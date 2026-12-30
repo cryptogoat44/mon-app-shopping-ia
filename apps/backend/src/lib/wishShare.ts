@@ -11,7 +11,7 @@ import { PublicImageError, downloadPublicImage } from "./publicImage.js";
 import { encodeSharedCopy, measureSharedSource, type SharedCopy } from "./photos.js";
 import { fetchHdImageUrls } from "./pieceImages.js";
 import { DatabaseReadError, parseDbRows } from "./validation.js";
-import { deleteOwnedStorageFile } from "./storage.js";
+import { removeOwnedFiles, removeWithAttempts, storageLeftovers } from "./storage.js";
 
 /** Bucket de la copie : celui des photos publiées, déjà vidé à la
  * suppression du compte (lib/storage.ts). */
@@ -122,15 +122,27 @@ export async function copyWishImage(
   userId: string,
   wish: ImageCopySource
 ): Promise<{ url: string; thumbUrl: string }> {
-  const copy = await bestSharedCopy(fastify, log, wish);
-  const base = `${userId}/${randomUUID()}`;
+  return storeInOwnFolder(fastify, userId, await bestSharedCopy(fastify, log, wish));
+}
+
+/** Range une image (deux tailles) dans le dossier de `userId`, sous un nom au
+ * hasard ; les deux fichiers, ou aucun. `prefix` : le début du nom, quand il
+ * dit ce qu'est l'image (un essai publié : lib/tryon/publishedImage.ts). */
+export async function storeInOwnFolder(
+  fastify: FastifyInstance,
+  userId: string,
+  copy: Pick<SharedCopy, "display" | "thumb">,
+  prefix = ""
+): Promise<{ url: string; thumbUrl: string }> {
+  const base = `${userId}/${prefix}${randomUUID()}`;
   const bucket = fastify.supabaseAdmin.storage.from(WISH_COPY_BUCKET);
-  const [displayUpload, thumbUpload] = await Promise.all([
+  // allSettled : même si l'un des envois lève une erreur, l'autre est effacé.
+  const uploads = await Promise.allSettled([
     bucket.upload(`${base}.jpg`, copy.display, { contentType: "image/jpeg", upsert: false }),
     bucket.upload(`${base}-mini.jpg`, copy.thumb, { contentType: "image/jpeg", upsert: false }),
   ]);
-  if (displayUpload.error || thumbUpload.error) {
-    await bucket.remove([`${base}.jpg`, `${base}-mini.jpg`]);
+  if (uploads.some((upload) => upload.status === "rejected" || upload.value.error)) {
+    if (!(await removeWithAttempts(bucket, [`${base}.jpg`, `${base}-mini.jpg`]))) fastify.log.error("Copie d'une image non enregistrée : fichier peut-être resté");
     throw new Error("Échec de l'enregistrement de la copie de l'image");
   }
   return {
@@ -205,9 +217,10 @@ export async function bestSharedCopy(fastify: FastifyInstance, log: FastifyBaseL
   return copy;
 }
 
-/** Supprime une copie (deux tailles), seulement dans le dossier de `ownerId`. */
+/** Supprime une copie (deux tailles), seulement dans le dossier de `ownerId`.
+ * Plusieurs essais : plus rien ne montre ces fichiers ensuite, personne ne
+ * viendrait les effacer après un refus d'un instant. */
 export async function deleteWishCopy(fastify: FastifyInstance, ownerId: string, urls: (string | null)[]): Promise<void> {
-  for (const url of urls) {
-    if (url) await deleteOwnedStorageFile(fastify, WISH_COPY_BUCKET, ownerId, url);
-  }
+  const leftovers = storageLeftovers([await removeOwnedFiles(fastify, WISH_COPY_BUCKET, urls.flatMap((url) => (url ? [{ ownerId, url }] : [])))]);
+  if (leftovers.length > 0) fastify.log.error({ leftovers }, "Copie d'une image : fichiers restés dans le stockage");
 }

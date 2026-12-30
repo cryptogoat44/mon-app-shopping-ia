@@ -65,7 +65,6 @@ import {
   SIDE_COLUMNS,
   SIDE_ROWS,
   findConversationId,
-  matchCard,
   messageActionsReady,
   messageColumns,
   messageReactionEmojisReady,
@@ -87,16 +86,18 @@ import {
   type SendPlan,
   type Side,
 } from "../lib/messaging.js";
-import { PRODUCT_MATCH_NOT_FOUND, findOwnMatchRow } from "../lib/ownMatches.js";
+import { PRODUCT_MATCH_NOT_FOUND } from "../lib/ownMatches.js";
 import { notInFilter, reportedIdsFor } from "../lib/reportedByViewer.js";
 import { INVALID_ID, idParamsSchema, parseDbRows, parseInput, userIdParamsSchema } from "../lib/validation.js";
 import { findViewablePost, isBlockedEitherWay } from "../lib/visibility.js";
-import { WishImageError, copyWishImage, deleteWishCopy, findOwnWish } from "../lib/wishShare.js";
-import { isFileTooLargeError, isTooManyPartsError } from "../lib/multipartErrors.js";
+import { WishImageError, deleteWishCopy, findOwnWish } from "../lib/wishShare.js";
 import { measureSharedSource } from "../lib/photos.js";
+import { resultRefusal } from "../lib/tryon/access.js";
 import { findOwnResult } from "../lib/tryon/ownResult.js";
+import { copyCardImages, copyUrls, ownPieceCards, toSharedPieces, type ImageCopy } from "../lib/tryon/pieces.js";
 import { SENT_RESULTS_FOLDER, readResultImage, removeResultImages, sendResultImage, storeResultImage } from "../lib/tryon/resultFiles.js";
-import { saveShare, sharedImagePath, sharingOpen, takeShare, type SharedPiece } from "../lib/tryon/shares.js";
+import { saveShare, sharedImagePath, sharingOpen, takeShare } from "../lib/tryon/shares.js";
+import { readTryonImages } from "../lib/tryon/upload.js";
 import { sharedWishForMessage } from "../lib/collections.js";
 import { activityPushAvailable, notifyNewMessage, pushAvailable } from "../lib/push.js";
 import { openBothWays, readReceiptsAfterSend, readReceiptsFor, readStamp } from "../lib/readReceipts.js";
@@ -156,9 +157,8 @@ type SendBody = z.infer<typeof sendSchema>;
 // « Avis » : l'image d'un essai (un fichier) et deux champs courts. Les pièces
 // ne viennent jamais de l'app : ce sont celles de l'essai, lues dans la base.
 const tryonFieldsSchema = z.object({ recipientId: ID, text: z.string().max(MESSAGE_MAX_LENGTH * 4).optional() }).strict();
-/** L'image rendue par un essai fait moins de 3 Mo (JPEG, bandeau compris) : large. */
-const TRYON_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
-const TRYON_UPLOAD_LIMITS = { files: 1, fileSize: TRYON_IMAGE_MAX_BYTES, fields: 2, fieldSize: MESSAGE_MAX_LENGTH * 16, parts: 3 } as const;
+/** Le formulaire d'un essai envoyé : une image, champ « image », et ces deux champs. */
+const TRYON_FORM = { fileField: "image", files: 1, fields: 2, fieldSize: MESSAGE_MAX_LENGTH * 16 } as const;
 /** L'image d'un essai vérifiée (lib/tryon/ownResult.ts), et ses pièces, dans l'ordre. */
 interface OwnTry {
   image: Buffer;
@@ -778,27 +778,21 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
     // par ses Envies. Même carte, même copie de l'image, mêmes limites.
     // « Avis » : une carte par pièce essayée, dans l'ordre ; la première est
     // celle du message.
-    const matchIds = tried ? tried.itemIds : body.matchId ? [body.matchId] : [];
-    const cards: AttachedCard[] = wish ? [wishCard(wish)] : [];
-    for (const matchId of matchIds) {
-      const match = await findOwnMatchRow(fastify, userId, matchId);
-      const card = match ? matchCard(match) : null;
-      if (!card) return reply.code(404).send(PRODUCT_MATCH_NOT_FOUND);
-      cards.push(card);
-    }
-    const copies: { url: string; thumbUrl: string }[] = [];
+    const matched = await ownPieceCards(fastify, userId, tried ? tried.itemIds : body.matchId ? [body.matchId] : []);
+    if (!matched) return reply.code(404).send(PRODUCT_MATCH_NOT_FOUND);
+    const cards: AttachedCard[] = wish ? [wishCard(wish)] : matched;
+    let copies: ImageCopy[] = [];
     let imagePath: string | null = null;
     /** Rien n'est parti : ce qui vient d'être rangé est effacé. */
     const discardFiles = async () => {
-      await deleteWishCopy(fastify, userId, copies.flatMap((copy) => [copy.url, copy.thumbUrl]));
+      await deleteWishCopy(fastify, userId, copyUrls(copies));
       if (imagePath) await removeResultImages(fastify, [imagePath]);
     };
     if (cards.length > 0) {
       if (!consumeRateLimit(request, "pieceSend")) return sendLimit(reply, "pieceSend");
       try {
-        for (const card of cards) copies.push(await copyWishImage(fastify, request.log, userId, card.imageSource));
+        copies = await copyCardImages(fastify, request.log, userId, cards);
       } catch (error) {
-        await discardFiles();
         if (error instanceof WishImageError) return reply.code(422).send(wish ? IMAGE_UNAVAILABLE : MATCH_IMAGE_UNAVAILABLE);
         throw error;
       }
@@ -846,16 +840,7 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
     }
     const rows = parseDbRows(MESSAGE_ROWS, { data: [data], error: null }, "Message envoyé");
     if (tried && imagePath) {
-      const pieces: SharedPiece[] = cards.map(({ columns }, index) => ({
-        title: columns.wish_title,
-        imageUrl: copies[index]!.url,
-        imageThumbUrl: copies[index]!.thumbUrl,
-        merchantName: columns.wish_merchant_name,
-        merchantUrl: columns.wish_merchant_url,
-        productMatchId: columns.wish_product_match_id,
-        priceMin: columns.wish_price_min === null ? null : Number(columns.wish_price_min),
-        currency: columns.wish_currency,
-      }));
+      const pieces = toSharedPieces(cards, copies);
       const share = { messageId: rows[0]!.id, senderId: userId, recipientId: body.recipientId, imagePath, ...imageSize, pieces };
       if (!(await saveShare(fastify, share))) {
         // Jamais une image promise et absente : le message repart avec elle.
@@ -910,19 +895,23 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
   fastify.post("/api/messages/tryon", sendGuards, async (request, reply) => {
     if (!(await ensureReady(fastify, reply))) return;
     if (!(await sharingOpen(fastify))) return reply.code(404).send(TRYON_SHARE_UNAVAILABLE);
+    // Accord retiré depuis l'essai : l'image ne va nulle part.
+    const refusal = await resultRefusal(fastify, request.user!.id);
+    if (refusal) return reply.code(403).send(refusal);
     if (!request.isMultipart()) return reply.code(400).send(INVALID_MESSAGE);
-    const upload = await readTryonImage(request);
+    const upload = await readTryonImages(request, TRYON_FORM);
     if (upload === "too_large") return reply.code(413).send(TRYON_IMAGE_UNKNOWN);
     if (upload === "invalid") return reply.code(400).send(INVALID_MESSAGE);
+    const image = upload.images[0]!;
     try {
       const fields = parseInput(tryonFieldsSchema, upload.fields, reply, INVALID_MESSAGE);
       if (!fields) return;
-      const own = await findOwnResult(fastify.supabaseAdmin, request.user!.id, upload.image);
+      const own = await findOwnResult(fastify.supabaseAdmin, request.user!.id, image);
       if (!own) return reply.code(403).send(TRYON_IMAGE_UNKNOWN);
-      return await sendMessage(request, reply, fields, { image: upload.image, itemIds: own.itemIds });
+      return await sendMessage(request, reply, fields, { image, itemIds: own.itemIds });
     } finally {
       // Comme après un essai : l'image ne reste pas en mémoire.
-      upload.image.fill(0);
+      image.fill(0);
     }
   });
 
@@ -1096,26 +1085,6 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
     request.log.info({ kept }, "Message supprimé par son auteur");
     return reply.code(204).send();
   });
-}
-
-/** Lit l'envoi d'un essai, en mémoire : l'image (champ « image ») et les champs
- * courts, vérifiés ensuite. Tout autre fichier rend l'envoi invalide. */
-async function readTryonImage(request: FastifyRequest): Promise<{ image: Buffer; fields: Record<string, string> } | "too_large" | "invalid"> {
-  let image: Buffer | null = null;
-  const fields: Record<string, string> = {};
-  try {
-    for await (const part of request.parts({ limits: TRYON_UPLOAD_LIMITS })) {
-      if (part.type === "field") fields[part.fieldname] = String(part.value);
-      else if (part.fieldname === "image" && image === null) image = await part.toBuffer();
-      else return "invalid";
-    }
-  } catch (error) {
-    image?.fill(0);
-    if (isFileTooLargeError(error)) return "too_large";
-    if (isTooManyPartsError(error)) return "invalid";
-    throw error;
-  }
-  return image && image.length > 0 ? { image, fields } : "invalid";
 }
 
 function sendLimit(reply: FastifyReply, name: "messageInvite" | "pieceSend") {

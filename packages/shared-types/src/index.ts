@@ -1205,6 +1205,41 @@ export interface PostTaggedPiece {
   productMatchId: string | null;
 }
 
+// ---- Un essai publié dans le Fil (migration 0067, 30 décembre 2026) ----
+// Le membre publie l'image de son essai avec les pièces essayées, et peut
+// demander l'avis des personnes qui voient la publication. C'est une
+// publication « Une photo » ordinaire (visibilité, « j'aime », commentaires,
+// signalement, suppression), sauf pour son image : l'app y écrit toujours
+// « Image générée par IA ». Une app plus ancienne (niveau de vocabulaire
+// sous 3), qui ne sait pas l'écrire, reçoit la publication sans son image,
+// avec ses pièces dans `taggedPieces`.
+
+/** « yes_no » : « Oui » ou « Non » (une image). « which » : une réponse par image, donc par pièce. */
+export type PostTryonVoteKind = "yes_no" | "which";
+
+export interface PostTryonVote {
+  kind: PostTryonVoteKind;
+  /** Réponses par choix, dans l'ordre : [oui, non], ou une par pièce. null :
+   * ce lecteur n'a pas encore répondu (l'auteur, lui, les voit toujours).
+   * Jamais qui a répondu quoi. */
+  counts: number[] | null;
+  /** La réponse de ce lecteur : sa place dans `counts` ; null : aucune. */
+  choice: number | null;
+}
+
+export interface PostTryon {
+  /** Une à cinq pièces ; avec plusieurs images, la pièce n est celle de l'image n. Vide seulement quand le serveur n'a pas
+   * pu les lire : l'image reste celle d'un essai. */
+  pieces: MessageWishCard[];
+  /** null : la publication ne demande pas d'avis (ou plus, l'essayage étant éteint). */
+  vote: PostTryonVote | null;
+}
+
+/** POST /api/posts/:id/tryon-vote : répond, ou change sa réponse. Réponse : PostTryonVote. */
+export interface PostTryonVoteRequest {
+  choice: number;
+}
+
 /** Entrée envoyée par le client pour taguer une pièce à la création d'une
  * publication : exactement l'une des deux origines. */
 export type TaggedPieceInput = { vaultItemId: string } | { productMatchId: string };
@@ -1250,6 +1285,9 @@ export interface Post {
   /** Épinglée sur le profil depuis cette date, ou null (migration 0049) : sur
    * ses propres publications seulement ; absent sans 0049 (l'app cache l'entrée). */
   pinnedAt?: string | null;
+  /** Un essai publié, avec ses pièces et l'avis demandé (migration 0067) ; absent sinon. Présent : l'image est générée par
+   * IA, et l'app l'écrit. */
+  tryon?: PostTryon;
 }
 
 // Commentaires (Lot F, section 5.A du programme) : à plat, 1 000 caractères
@@ -2904,6 +2942,8 @@ export type TryonStatus =
       /** Vidéo et direct (30 décembre 2026) : absents tant que le serveur ne les propose pas. */
       video?: TryonVideoStatus;
       live?: TryonLiveStatus;
+      /** « Avis » dans le Fil (migration 0067) : l'essai peut être publié, par POST /api/tryon/posts. Absent ou faux : l'app ne le propose pas. */
+      publishing?: boolean;
     };
 
 /** POST /api/tryon/age-gate : date de naissance AAAA-MM-JJ (jamais gardée). */
@@ -3403,8 +3443,9 @@ export function pieceLabelKey(label: string): string {
 // Ces champs ne sont envoyés qu'à une app qui dit les comprendre
 // (paramètre `v=2` des lectures et de l'envoi).
 
-/** Niveau de vocabulaire que l'app annonce au serveur (paramètre `v`). */
-export const CLIENT_LEVEL = "2";
+/** Niveau de vocabulaire que l'app annonce au serveur (paramètre `v`). « 3 » :
+ * elle écrit « Image générée par IA » sur un essai publié (`Post.tryon`). */
+export const CLIENT_LEVEL = "3";
 
 /** Longueur maximale de l'extrait d'un message cité. */
 export const MESSAGE_QUOTE_MAX_LENGTH = 80;
@@ -3505,9 +3546,10 @@ export interface MessageQuote {
 /** Une publication envoyée dans un message, relue pour la personne qui
  * regarde à chaque affichage. `available: false` : supprimée, masquée,
  * signalée par elle, ou qu'elle n'a pas le droit de voir (rien d'autre n'est
- * transmis : ni auteur, ni légende, ni image). */
+ * transmis : ni auteur, ni légende, ni image). `tryon` : un essai publié ; sa
+ * miniature est générée par IA, et l'app l'écrit. */
 export type MessagePostCard =
-  | { available: true; id: string; author: PostAuthor; thumbUrl: string | null; caption: string | null }
+  | { available: true; id: string; author: PostAuthor; thumbUrl: string | null; caption: string | null; tryon?: true }
   | { available: false };
 
 /** PUT /api/messages/:id/reaction : aimer un message, ou ne plus l'aimer.

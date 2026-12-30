@@ -4,6 +4,7 @@ import sharp from "sharp";
 import type { TryonStatus } from "@monapp/shared-types";
 import { resetFormulasProbe } from "../src/lib/formulas/formula.js";
 import { downloadPublicImage } from "../src/lib/publicImage.js";
+import { resultRefusal } from "../src/lib/tryon/access.js";
 import { TRYON_CONSENT_VERSION } from "../src/lib/tryon/config.js";
 import { TRYON_LIVE_CONSENT_VERSION } from "../src/lib/tryon/liveConfig.js";
 import { FakeProvider } from "../src/lib/tryon/providers/fake.js";
@@ -214,6 +215,19 @@ describe("âge minimum", () => {
     // L'ancien refus est effacé, rien d'autre n'est gardé.
     expect(fake.table("tryon_profiles")[0]).toMatchObject({ age_status: null, age_checked_at: null, age_minimum: null });
     expect((await run()).statusCode).toBe(200);
+  });
+
+  it("envoyer à un ami ou publier l'image d'un essai suit la même règle d'âge que l'essai", async () => {
+    await bench({ minimumAge: 15, profile: { ...BOTH_CONSENTS, age_status: null, age_checked_at: null } });
+    expect(await resultRefusal(app!, USER, 15)).toBeNull();
+    expect((await resultRefusal(app!, USER, 18))?.error).toBe("tryon_age_required");
+    await app!.close();
+    await bench({ minimumAge: 15, profile: { ...BOTH_CONSENTS, age_status: "minor", age_minimum: 15 } });
+    expect(await resultRefusal(app!, USER, 15)).toEqual({ error: "tryon_minor", message: "L'essayage virtuel est réservé aux personnes de 15 ans et plus." });
+    await app!.close();
+    // L'accord d'abord, à tout âge.
+    await bench({ minimumAge: 15, profile: null });
+    expect((await resultRefusal(app!, USER, 15))?.error).toBe("tryon_consent_required");
   });
 
   it("18 ans (par défaut) : la porte d'âge reste, avec ou sans 0063", async () => {

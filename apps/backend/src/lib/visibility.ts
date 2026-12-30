@@ -67,6 +67,15 @@ export async function canViewPost(
   return postVisibleTo(await readAudienceOf(fastify, viewerId, post.user_id, { suspended: false, requested: false }), post.privacy);
 }
 
+/** Visibilité proposée par ce membre pour ses publications (son réglage),
+ * quand l'app n'en envoie pas. Illisible : une erreur, rien n'est publié —
+ * jamais « abonnés » pour qui avait choisi « privé ». */
+export async function readDefaultPrivacy(fastify: FastifyInstance, userId: string): Promise<PrivacyLevel> {
+  const { data: profile, error } = await fastify.supabaseAdmin.from("profiles").select("default_privacy").eq("id", userId).single();
+  if (error && error.code !== "PGRST116") throw new DatabaseReadError("Visibilité par défaut : lecture impossible");
+  return (profile?.default_privacy as PrivacyLevel | undefined) ?? "followers";
+}
+
 const postRefSchema = z.object({ id: z.guid(), user_id: z.guid(), privacy: z.enum(PRIVACY_LEVELS) });
 export type PostRef = z.infer<typeof postRefSchema>;
 

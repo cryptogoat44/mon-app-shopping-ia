@@ -76,3 +76,16 @@ export function accessRefusal(profile: TryonProfileRow | null, currentVersion: s
   if (!hasStandingConsent(profile)) return "tryon_consent_required";
   return profile.consent_version === currentVersion ? null : "tryon_consent_outdated";
 }
+
+/** Ces refus, tels que l'app les reçoit (403) et sait les traiter (elle
+ * redemande l'âge ou l'accord) : pour essayer, et pour envoyer ou publier
+ * l'image d'un essai. */
+export const ACCESS_REFUSALS: Record<TryonAccessRefusal, { error: TryonAccessRefusal; message: string }> = {
+  tryon_age_required: { error: "tryon_age_required", message: "Indiquez d'abord votre date de naissance." },
+  tryon_minor: { error: "tryon_minor", message: "L'essayage virtuel est réservé aux personnes majeures." },
+  tryon_consent_required: { error: "tryon_consent_required", message: "Acceptez d'abord les conditions de l'essayage virtuel." },
+  tryon_consent_outdated: {
+    error: "tryon_consent_outdated",
+    message: "Les conditions de l'essayage virtuel ont changé. Relisez-les, puis acceptez-les à nouveau.",
+  },
+};

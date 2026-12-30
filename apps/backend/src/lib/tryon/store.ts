@@ -13,7 +13,7 @@ import type { AgeStatus } from "./ageGate.js";
 import type { TryonAlertKind } from "./alerts.js";
 import type { BudgetAlertKind } from "./budget.js";
 import { TRYON_CONSENT_VERSION, type TryonConfig } from "./config.js";
-import { hasStandingConsent, TRYON_PROFILE_ROW, type TryonProfileRow } from "./consent.js";
+import { accessRefusal, hasStandingConsent, TRYON_PROFILE_ROW, type TryonAccessRefusal, type TryonProfileRow } from "./consent.js";
 import type { TryonFailureCode } from "./failures.js";
 
 type Db = FastifyInstance["supabaseAdmin"];

@@ -68,8 +68,9 @@ describe("bouton d'abonnement : Suivre, Demandé, Abonné(e)", () => {
     for (const body of [null, undefined, {}, { state: "autre" }, "requested", 204]) expect(parseFollowResponse(body)).toBe("following");
   });
 
-  it("les deux écrans passent par ces fonctions, et l'app demande le nouveau vocabulaire (« v=2 »)", () => {
-    expect(CLIENT_LEVEL_QUERY).toBe("v=2");
+  it("les deux écrans passent par ces fonctions, et l'app demande le nouveau vocabulaire (« v=2 » et au-delà)", () => {
+    // 30 décembre 2026 : « v=3 » comprend tout ce que « v=2 » comprenait, et l'image d'un essai publié dans le Fil.
+    expect(CLIENT_LEVEL_QUERY).toBe("v=3");
     const profil = read("app/(app)/profil.tsx");
     // Charte (R30) : « Suivi », comme partout ; VoiceOver dit que le toucher ne suit plus.
     expect(profil).toContain("const follow = followButton(followState, t.peopleSearch.following);");

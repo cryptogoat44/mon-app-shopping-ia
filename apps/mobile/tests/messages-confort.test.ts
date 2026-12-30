@@ -377,8 +377,9 @@ describe("les écrans, lus comme du texte", () => {
   const screen = read("app/(app)/conversation.tsx");
   const sheet = read("components/message-actions-sheet.tsx");
 
-  it("l'app dit au serveur qu'elle comprend le nouveau vocabulaire (v=2) sur les quatre lectures, et lui renvoie la date de sa dernière réponse", () => {
-    expect(CLIENT_LEVEL).toBe("2");
+  it("l'app dit au serveur qu'elle comprend le nouveau vocabulaire (CLIENT_LEVEL) sur les quatre lectures, et lui renvoie la date de sa dernière réponse", () => {
+    // 30 décembre 2026 : « 3 », l'app sait aussi écrire « Image générée par IA » sur un essai publié dans le Fil.
+    expect(CLIENT_LEVEL).toBe("3");
     expect(api).toContain("const SPEAKS = `v=${CLIENT_LEVEL}`;");
     expect(api).toContain("authorizedFetch(`/api/conversations?${SPEAKS}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : \"\"}`)");
     expect(api).toContain("authorizedFetch(`/api/conversations/${encodeURIComponent(id)}?${SPEAKS}${page}${changed}`)");

@@ -27,6 +27,7 @@ import {
   type WishAlertKind,
   type WishAlertStatus,
   type SEARCH_FAILURE_MESSAGES,
+  type PostTryonVoteKind,
   type TryonReportReason,
 } from "@monapp/shared-types";
 import type { ExportDataKey } from "./exportData.js";
@@ -613,6 +614,21 @@ export const EXPORT_COLUMNS = {
     created_at: shown("Envoyé le", "Sent on"),
     expires_at: shown("Image gardée jusqu'au", "Image kept until"),
   },
+  // « Avis dans le Fil » (migration 0067) : les essais publiés…
+  tryonPosts: {
+    post_id: technical("Publication", "Post"),
+    pieces: shown("Pièces essayées", "Pieces tried on"),
+    vote: shown("Avis demandé", "Opinion asked for"),
+    created_at: shown("Publié le", "Posted on"),
+  },
+  // … et vos réponses à ceux des autres.
+  tryonVotes: {
+    post_id: shown("Essai publié", "Try-on posted"),
+    vote: shown("Question posée", "Question asked"),
+    choice: shown("Votre réponse", "Your answer"),
+    created_at: shown("Répondu le", "Answered on"),
+    updated_at: shown("Réponse changée le", "Answer changed on"),
+  },
   // Mémoire collective des vidéos (migrations 0038 et 0039) : vos spots…
   videoSpots: {
     canonical_url: shown("Vidéo", "Video"),
@@ -824,10 +840,10 @@ export const EXPORT_SECTIONS = {
   tryon: {
     title: { fr: "Votre essayage virtuel", en: "Your virtual try-on" },
     intro: {
-      fr: `Votre statut d'âge et votre consentement pour l'essayage virtuel, vos essais, vos essais offerts, ce que vous avez envoyé à un ami et vos signalements. Vos photos ne sont pas conservées par ${BRAND}. L'image d'un essai non plus, sauf si vous l'avez envoyée à un ami : elle est alors gardée 30 jours au plus, et se voit dans votre conversation. Votre date de naissance n'est jamais gardée, seulement « majeur » ou « mineur ».`,
-      en: `Your age status and consent for virtual try-on, your try-ons, your free try-ons, what you sent to a friend and your reports. ${BRAND} doesn't keep your photos. It doesn't keep the image of a try-on either, unless you sent it to a friend: it is then kept for up to 30 days, and you can see it in your conversation. Your date of birth is never kept, only "adult" or "minor".`,
+      fr: `Votre statut d'âge et votre consentement pour l'essayage virtuel, vos essais, vos essais offerts, ce que vous avez envoyé à un ami ou publié, vos réponses aux essais des autres et vos signalements. Vos photos ne sont pas conservées par ${BRAND}. L'image d'un essai non plus, sauf si vous l'avez envoyée à un ami (elle est alors gardée 30 jours au plus, et se voit dans votre conversation) ou publiée dans votre Fil (elle est gardée tant que la publication existe, et se voit dans vos publications). Votre date de naissance n'est jamais gardée, seulement « majeur » ou « mineur ».`,
+      en: `Your age status and consent for virtual try-on, your try-ons, your free try-ons, what you sent to a friend or posted, your answers to other members' try-ons and your reports. ${BRAND} doesn't keep your photos. It doesn't keep the image of a try-on either, unless you sent it to a friend (it is then kept for up to 30 days, and you can see it in your conversation) or posted it to your feed (it is kept as long as the post exists, and you can see it in your posts). Your date of birth is never kept, only "adult" or "minor".`,
     },
-    keys: ["tryonProfile", "tryonEvents", "tryonBonusGrants", "tryonShares", "tryonReports"],
+    keys: ["tryonProfile", "tryonEvents", "tryonBonusGrants", "tryonShares", "tryonPosts", "tryonVotes", "tryonReports"],
   },
   posts: {
     title: { fr: "Vos publications", en: "Your posts" },
@@ -1138,6 +1154,12 @@ export const TRYON_REPORT_REASON_LABELS: Record<TryonReportReason, Bilingual> = 
   wrong_piece: { fr: "Ce n'est pas la bonne pièce", en: "Not the right piece" },
   poor_quality: { fr: "Mauvaise qualité", en: "Poor quality" },
   other: { fr: "Autre", en: "Other" },
+};
+
+/** L'avis demandé sous un essai publié (migration 0067). */
+export const TRYON_VOTE_LABELS: Record<PostTryonVoteKind, Bilingual> = {
+  yes_no: { fr: "« Oui » ou « Non »", en: "“Yes” or “No”" },
+  which: { fr: "Laquelle des pièces", en: "Which of the pieces" },
 };
 
 const TRYON_TECHNICAL_FAILURE: Bilingual = { fr: "Incident technique", en: "Technical problem" };
@@ -1534,6 +1556,10 @@ export const EXPORT_TEXT = {
   tryonGrantTitle: { fr: "{count} essais offerts", en: "{count} free try-ons" },
   tryonSharesTitle: { fr: "Essais envoyés à un ami ({count})", en: "Try-ons sent to a friend ({count})" },
   tryonShareTitle: { fr: "Envoyé le {date}", en: "Sent on {date}" },
+  tryonPostsTitle: { fr: "Essais publiés dans votre Fil ({count})", en: "Try-ons posted to your feed ({count})" },
+  tryonPostTitle: { fr: "Publié le {date}", en: "Posted on {date}" },
+  tryonVotesTitle: { fr: "Vos réponses aux essais publiés ({count})", en: "Your answers to posted try-ons ({count})" },
+  tryonVotePiece: { fr: "Pièce n° {count}", en: "Piece no. {count}" },
   tryonReportsTitle: { fr: "Signalements de résultats ({count})", en: "Result reports ({count})" },
   // Quotas par membre (migration 0053).
   entitlementsTitle: { fr: "Votre abonnement", en: "Your subscription" },

@@ -3,6 +3,7 @@ import type { MessagePostCard as PostCard } from "@monapp/shared-types";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
+import { tryonText } from "@/i18n/tryon";
 import { TEXT_SIGN, wordSafeMaxScale } from "@/lib/text-fit";
 import { Avatar } from "@/components/avatar";
 import { MessagePhoto, messageCardWidth } from "@/components/message-photo";
@@ -41,9 +42,9 @@ export function MessagePostCard({ card, onOpen, onLongPress }: { card: PostCard;
       style={withPressed([styles.card, { width }])}
       testID="carte-publication"
       accessibilityRole="link"
-      accessibilityLabel={t.messageActions.openPost(card.author.displayName)}
+      accessibilityLabel={card.tryon ? `${t.messageActions.openPost(card.author.displayName)}, ${tryonText.post.aiImage}` : t.messageActions.openPost(card.author.displayName)}
     >
-      <MessagePhoto uri={card.thumbUrl} />
+      <MessagePhoto uri={card.thumbUrl} tryon={card.tryon} />
       <View style={styles.words}>
         <View style={styles.by}>
           <Avatar uri={card.author.avatarUrl} userId={card.author.id} displayName={card.author.displayName} username={card.author.username} size={AUTHOR_FACE} />

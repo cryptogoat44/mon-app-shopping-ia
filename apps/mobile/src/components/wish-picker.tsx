@@ -30,6 +30,8 @@ export interface PickedWish {
   title: string;
   imageUrl: string | null;
   kind?: AttachedKind;
+  /** Un essai publié : son image est générée par IA, et l'app l'écrit. */
+  tryon?: boolean;
 }
 
 // « Joindre une envie » (lot messages) : une de vos Envies, choisie dans la

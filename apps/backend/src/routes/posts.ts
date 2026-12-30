@@ -18,16 +18,15 @@ import {
   type PostTaggedPiece,
   type PostWish,
   type PinPostResponse,
-  type PrivacyLevel,
   type TaggedPieceInput,
 } from "@monapp/shared-types";
 import { isFileTooLargeError } from "../lib/multipartErrors.js";
 import { fetchAffiliateUrls, isAffiliateLink } from "../lib/affiliateLinks.js";
 import { DatabaseReadError, INVALID_CURSOR, INVALID_ID, cursorQuerySchema, idParamsSchema, parseDbRows, parseInput, webUrlOrNull } from "../lib/validation.js";
-import { canViewPost, findViewablePost, shownPosts } from "../lib/visibility.js";
+import { canViewPost, findViewablePost, readDefaultPrivacy, shownPosts } from "../lib/visibility.js";
 import { fetchHdImageUrls } from "../lib/pieceImages.js";
 import { PHOTO_SIZES, optimizePhoto } from "../lib/photos.js";
-import { deleteOwnedStorageFile, extractOwnedStoragePath } from "../lib/storage.js";
+import { removeOwnedFiles, storageLeftovers } from "../lib/storage.js";
 import { CONTENT_NOT_ALLOWED, containsBannedWords } from "../lib/contentFilter.js";
 import { notInFilter, reportedIdsFor } from "../lib/reportedByViewer.js";
 import { withoutSuspendedFaces } from "../lib/profileModeration.js";
@@ -42,12 +41,19 @@ import { readSavedState, savedPostsReady } from "../lib/savedPosts.js";
 import { ImageQueueFullError } from "../lib/imageSafety.js";
 import { PINS_UNAVAILABLE, profileExtrasReady } from "../lib/profileExtras.js";
 import { ACCOUNT_SUSPENDED, isSuspended } from "../lib/moderation.js";
+import { readPostTryons, storedPieces } from "../lib/tryon/posts.js";
+import { isPublishedTryon } from "../lib/tryon/publishedImage.js";
+import { pieceUrls } from "../lib/tryon/shares.js";
 import { consumeRateLimit } from "../plugins/rateLimit.js";
 
 // Une publication ne peut pas devenir une liste sans fin de tags — reste
 // large pour un usage légitime (plusieurs pièces sur une même tenue) sans
 // ouvrir la porte à un abus.
 const MAX_TAGGED_PIECES = 10;
+
+/** Légende d'une publication : 280 caractères au plus. */
+export const CAPTION_MAX_LENGTH = 280;
+export const CAPTION_TOO_LONG = { error: "invalid_body", message: "Le texte est trop long (280 caractères maximum)." } as const;
 
 const taggedPieceInputSchema = z.union([
   z.object({ vaultItemId: z.guid() }).strict(),
@@ -74,7 +80,7 @@ const peopleTagsInputSchema = z
   .max(PEOPLE_TAGS_MAX)
   .refine((ids) => new Set(ids).size === ids.length);
 const INVALID_PEOPLE_TAGS = { error: "invalid_body", message: "Identifications invalides." } as const;
-const POST_NOT_FOUND = { error: "post_not_found", message: "Publication introuvable." } as const;
+export const POST_NOT_FOUND = { error: "post_not_found", message: "Publication introuvable." } as const;
 const POST_MEDIA_CLOSED = { error: "post_media_closed", message: "Cette publication ne peut plus recevoir de photo." } as const;
 const POST_MEDIA_FULL = { error: "post_media_full", message: "Cette publication a déjà ses 5 photos." } as const;
 const POST_MEDIA_CONFLICT = { error: "post_media_conflict", message: "Une autre photo de cette publication arrivait au même moment. Réessayez." } as const;
@@ -469,7 +475,7 @@ export async function hydratePosts(
   // personne identifiée — jamais une liste non filtrée, jamais une erreur
   // pour une publication déjà enregistrée.
   const noExtras: PostExtras = { media: new Map(), people: new Map() };
-  const [hdUrls, wishByItem, extras, saved] = await Promise.all([
+  const [hdUrls, wishByItem, extras, saved, tryons] = await Promise.all([
     fetchHdImageUrls(fastify, purchaseVaultItems),
     fetchPostWishes(fastify, rows),
     readPostExtras(fastify, rows, viewerId).catch(() => {
@@ -477,6 +483,7 @@ export async function hydratePosts(
       return noExtras;
     }),
     readViewerSaved(fastify, rows, viewerId, knownBlocked !== undefined),
+    readPostTryons(fastify, rows, viewerId),
   ]);
   purchaseVaultItems.forEach((item, index) => hdByVaultItem.set(item.id, hdUrls[index] ?? null));
 
@@ -487,6 +494,7 @@ export async function hydratePosts(
       vaultItem && row.media_url === vaultItem.image_url ? (hdByVaultItem.get(vaultItem.id) ?? null) : null;
     const media = extras.media.get(row.id);
     const people = extras.people.get(row.id);
+    const tryon = tryons.get(row.id);
     return {
       id: row.id,
       type: row.type,
@@ -512,6 +520,8 @@ export async function hydratePosts(
       commentCount: counts.commentCount.get(row.id) ?? 0,
       ...(media ? { media } : {}),
       ...(people && people.length > 0 ? { people } : {}),
+      // Essai publié : l'app écrit « Image générée par IA » et montre ses pièces (`taggedPieces` porte les mêmes, taguées).
+      ...(tryon ? { tryon } : {}),
       ...(saved ? { viewerHasSaved: saved.has(row.id), viewerSavedCollectionId: saved.get(row.id) ?? null } : {}),
       // Épingle (migration 0049) : sur ses propres publications seulement. Les
       // autres lecteurs reçoivent les épinglées à part (`pinned`, première page
@@ -675,9 +685,7 @@ export default async function postsRoutes(fastify: FastifyInstance) {
       let vaultItemId: string | null = null;
       let caption = fields.caption?.trim() || null;
 
-      if (caption && caption.length > 280) {
-        return reply.code(400).send({ error: "invalid_body", message: "Le texte est trop long (280 caractères maximum)." });
-      }
+      if (caption && caption.length > CAPTION_MAX_LENGTH) return reply.code(400).send(CAPTION_TOO_LONG);
       // Filtre des mots interdits (chantier 3, règle 1.2 d'Apple), avant tout envoi de photo.
       if (containsBannedWords(caption)) return reply.code(400).send(CONTENT_NOT_ALLOWED);
 
@@ -739,18 +747,8 @@ export default async function postsRoutes(fastify: FastifyInstance) {
       if (!optionalFields) return;
 
       // Visibilité par défaut (l'app envoie toujours la sienne) : lue AVANT
-      // l'envoi de la photo. Illisible : une erreur, rien n'est publié — jamais
-      // « abonnés » pour qui avait choisi « privé ».
-      let privacy = optionalFields.privacy;
-      if (!privacy) {
-        const { data: profile, error: profileError } = await fastify.supabaseAdmin
-          .from("profiles")
-          .select("default_privacy")
-          .eq("id", userId)
-          .single();
-        if (profileError && profileError.code !== "PGRST116") throw new DatabaseReadError("Visibilité par défaut : lecture impossible");
-        privacy = (profile?.default_privacy as PrivacyLevel | undefined) ?? "followers";
-      }
+      // l'envoi de la photo ; illisible, rien n'est publié.
+      const privacy = optionalFields.privacy ?? (await readDefaultPrivacy(fastify, userId));
 
       if (type === "purchase") {
         vaultItemId = optionalFields.vaultItemId ?? null;
@@ -984,6 +982,8 @@ export default async function postsRoutes(fastify: FastifyInstance) {
       );
       for (const photo of extras) extraFiles.push(photo.media_url, photo.media_thumb_url);
     }
+    // Essai publié (migration 0067) : les copies des images de ses pièces, de même.
+    extraFiles.push(...pieceUrls(await storedPieces(fastify, { id: params.id, media_url: post.media_url as string | null })));
 
     const { error } = await fastify.supabaseAdmin.from("posts").delete().eq("id", params.id).eq("user_id", userId);
     if (error) {
@@ -991,12 +991,10 @@ export default async function postsRoutes(fastify: FastifyInstance) {
       return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue." });
     }
 
-    const mediaUrl = post.media_url as string | null;
-    for (const url of [mediaUrl, post.media_thumb_url as string | null, ...extraFiles]) {
-      if (url && extractOwnedStoragePath(url, "post-media", userId)) {
-        await deleteOwnedStorageFile(fastify, "post-media", userId, url);
-      }
-    }
+    // Plusieurs essais : la publication n'est plus là, personne ne reviendrait effacer une photo restée en ligne.
+    const urls = [post.media_url as string | null, post.media_thumb_url as string | null, ...extraFiles];
+    const leftovers = storageLeftovers([await removeOwnedFiles(fastify, "post-media", urls.flatMap((url) => (url ? [{ ownerId: userId, url }] : [])))]);
+    if (leftovers.length > 0) request.log.error({ leftovers }, "Publication supprimée : fichiers restés dans le stockage");
     return reply.code(204).send();
   });
 
@@ -1023,6 +1021,8 @@ export default async function postsRoutes(fastify: FastifyInstance) {
       const post = data === null ? null : parsePostRow(data);
       if (!post || post.type !== "lifestyle" || post.media_url === null) return reply.code(404).send(POST_NOT_FOUND);
       if (Date.now() - Date.parse(post.created_at) >= POST_MEDIA_WINDOW_MIN * 60_000) return reply.code(409).send(POST_MEDIA_CLOSED);
+      // Un essai publié ne porte que des essais (migration 0067) : jamais une photo libre à côté.
+      if (isPublishedTryon(post.media_url)) return reply.code(409).send(POST_MEDIA_CLOSED);
 
       const db = fastify.supabaseAdmin;
       const countExtras = async (): Promise<number> => {

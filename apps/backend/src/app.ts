@@ -35,6 +35,8 @@ import pushTokensRoutes from "./routes/pushTokens.js";
 import wishAlertsRoutes from "./routes/wishAlerts.js";
 import tryonRoutes from "./routes/tryon.js";
 import tryonLiveRoutes from "./routes/tryonLive.js";
+import tryonPostsRoutes from "./routes/tryonPosts.js";
+import { hideTryonPicturesFromOlderApps } from "./lib/tryon/publishedImage.js";
 import videoLinksRoutes from "./routes/videoLinks.js";
 import videoLinkAnalysisRoutes from "./routes/videoLinkAnalysis.js";
 import videoLinkFilmstripRoutes from "./routes/videoLinkFilmstrip.js";
@@ -161,6 +163,10 @@ export async function buildApp(options: { logger?: LoggerOption } = {}): Promise
   // posé dans la réponse, jamais dans la base (lib/affiliation/replyLinks.ts).
   if (env.AFFILIATE_ENABLED) addAffiliateLinksToReplies(fastify);
 
+  // L'image d'un essai publié ne part qu'à une app qui écrit « Image générée
+  // par IA » dessus (lib/tryon/publishedImage.ts).
+  hideTryonPicturesFromOlderApps(fastify);
+
   // Mise à jour obligatoire de l'app iPhone (lot « app iPhone prête »,
   // lib/appVersion.ts) : un build sous le minimum réglé chez Render reçoit
   // 426 sur tout appel, avant toute vérification de compte. Sans minimum
@@ -206,6 +212,8 @@ export async function buildApp(options: { logger?: LoggerOption } = {}): Promise
   // Essayage vidéo et direct (Decart), éteints par défaut : en plus,
   // TRYON_VIDEO_ENABLED, TRYON_LIVE_ENABLED et la migration 0063.
   await fastify.register(tryonLiveRoutes);
+  // « Avis dans le Fil » (migration 0067) : éteint avec lui (routes/tryonPosts.ts).
+  await fastify.register(tryonPostsRoutes);
   await fastify.register(videoLinksRoutes);
   // Analyse automatique d'un lien TikTok ou Instagram (lot « vidéo auto »),
   // coupée par défaut : VIDEO_LINK_ANALYSIS_ENABLED et les réglages du

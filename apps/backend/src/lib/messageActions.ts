@@ -51,6 +51,7 @@ import type { Locale } from "./locale.js";
 import { clip, toChatMessages, type MessageRow } from "./messaging.js";
 import { withoutSuspendedFaces } from "./profileModeration.js";
 import { reportedIdsFor } from "./reportedByViewer.js";
+import { isPublishedTryon } from "./tryon/publishedImage.js";
 import { readShareCards } from "./tryon/shares.js";
 import { findViewablePost, shownPosts } from "./visibility.js";
 
@@ -242,7 +243,8 @@ export async function readPostCards(fastify: FastifyInstance, log: FastifyBaseLo
       if (!allowed.has(post.id) || !profile) continue;
       const author: PostAuthor = { id: profile.id, username: profile.username ?? "", displayName: profile.display_name, avatarUrl: profile.avatar_url };
       const removed = typeof post.media_removed_at === "string";
-      cards.set(post.id, { available: true, id: post.id, author, thumbUrl: removed ? null : (post.media_thumb_url ?? post.media_url), caption: post.caption });
+      const thumbUrl = removed ? null : (post.media_thumb_url ?? post.media_url);
+      cards.set(post.id, { available: true, id: post.id, author, thumbUrl, caption: post.caption, ...(isPublishedTryon(thumbUrl) ? { tryon: true as const } : {}) });
     }
   } catch {
     log.warn("Publications envoyées illisibles : montrées « indisponibles »");

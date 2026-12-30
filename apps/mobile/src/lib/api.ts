@@ -21,6 +21,8 @@ import type {
   ModerationPage,
   ModerationStatus,
   Post,
+  PostTryonVote,
+  PostTryonVoteRequest,
   PrivacyLevel,
   Profile,
   ProductMatchClickResponse,
@@ -144,6 +146,7 @@ import { wasTimedOut } from "./app-timeout";
 import { recentSearchesPath } from "./recent-searches";
 import { nextMoment } from "./history-marks";
 import { noteLikeAnswer, withLikeAnswers } from "./post-like";
+import { noteVoteAnswer, withVoteAnswers } from "./post-vote";
 import { readPhotoFacts, readPhotosResponse, type PhotoFacts } from "./piece-gallery";
 import { foundPiecesOff, readFoundPieceDetail, readFoundPieces, type AttestAnswer } from "./found-pieces";
 import { mostSpottedOff, readMostSpotted } from "./most-spotted";
@@ -698,12 +701,20 @@ export async function removeFollower(userId: string): Promise<void> {
   await authorizedFetch(`/api/followers/${userId}`, { method: "DELETE" });
 }
 
-/** Une page de publications. Un « j'aime » répondu pendant cette lecture y garde sa réponse (lib/post-like.ts). */
+/** L'adresse d'une publication ou d'une page de publications, avec le niveau de vocabulaire de l'app : sans lui, le serveur
+ * retient l'image d'un essai publié, que cette app ne saurait pas dire « générée par IA ». */
+function withClientLevel(path: string): string {
+  return `${path}${path.includes("?") ? "&" : "?"}${CLIENT_LEVEL_QUERY}`;
+}
+
+/** Une page de publications. Un « j'aime » ou un avis répondu pendant cette lecture y garde sa réponse (lib/post-like.ts,
+ * lib/post-vote.ts). */
 async function readPostsPage<P extends { posts: Post[]; pinned?: Post[] }>(path: string): Promise<P> {
   const askedAt = nextMoment();
-  const response = await authorizedFetch(path);
+  const response = await authorizedFetch(withClientLevel(path));
   const page: P = await response.json();
-  return { ...page, posts: withLikeAnswers(page.posts, askedAt), ...(page.pinned ? { pinned: withLikeAnswers(page.pinned, askedAt) } : {}) };
+  const fresh = (posts: Post[]) => withVoteAnswers(withLikeAnswers(posts, askedAt), askedAt);
+  return { ...page, posts: fresh(page.posts), ...(page.pinned ? { pinned: fresh(page.pinned) } : {}) };
 }
 
 export async function fetchFeed(cursor?: string): Promise<FeedPage> {
@@ -727,18 +738,18 @@ export async function fetchSuggestions(): Promise<SuggestionsResponse> {
 
 export async function fetchMyLifestylePosts(): Promise<Post[]> {
   const askedAt = nextMoment();
-  const response = await authorizedFetch("/api/posts/mine");
-  return withLikeAnswers<Post>(await response.json(), askedAt);
+  const response = await authorizedFetch(withClientLevel("/api/posts/mine"));
+  return withVoteAnswers(withLikeAnswers<Post>(await response.json(), askedAt), askedAt);
 }
 
 export async function fetchPost(id: string): Promise<Post> {
   const askedAt = nextMoment();
-  const response = await authorizedFetch(`/api/posts/${id}`);
-  return withLikeAnswers<Post>([await response.json()], askedAt)[0]!;
+  const response = await authorizedFetch(withClientLevel(`/api/posts/${id}`));
+  return withVoteAnswers(withLikeAnswers<Post>([await response.json()], askedAt), askedAt)[0]!;
 }
 
 export async function updatePostPrivacy(id: string, privacy: PrivacyLevel): Promise<Post> {
-  const response = await authorizedFetch(`/api/posts/${id}`, { method: "PATCH", body: JSON.stringify({ privacy }) });
+  const response = await authorizedFetch(withClientLevel(`/api/posts/${id}`), { method: "PATCH", body: JSON.stringify({ privacy }) });
   const post: Post = await response.json();
   track("post_visibility_changed", { visibility: post.privacy });
   return post;
@@ -1428,6 +1439,30 @@ export async function reactToPost(postId: string): Promise<ReactToPostResponse> 
   noteLikeAnswer(postId, result);
   if (result.viewerHasReacted) track("like_added");
   return result;
+}
+
+// ---- Essais publiés dans le Fil (migration 0067) ----
+
+/** Publier un essai, ou plusieurs (cinq au plus) : chaque image repart telle que le serveur l'a rendue, à l'octet près ; il
+ * n'accepte que les vôtres, des dernières 24 heures, et retrouve lui-même leurs pièces. `ask` : demander un avis. Aucun suivi
+ * d'usage, comme pour tout l'essayage. */
+export async function publishTryonPost({ images, caption, privacy, ask }: { images: readonly string[]; caption: string; privacy: PrivacyLevel; ask: boolean }): Promise<Post> {
+  const form = new FormData();
+  form.append("caption", caption);
+  form.append("privacy", privacy);
+  form.append("ask", ask ? "1" : "0");
+  for (const image of images) await appendImageFile(form, "images", image);
+  const response = await authorizedFetch(withClientLevel("/api/tryon/posts"), { method: "POST", body: form });
+  return response.json();
+}
+
+/** Répondre à l'avis demandé (« Oui » : 0, « Non » : 1, ou le rang d'une pièce), ou changer sa réponse. */
+export async function voteOnTryonPost(postId: string, choice: number): Promise<PostTryonVote> {
+  const body: PostTryonVoteRequest = { choice };
+  const response = await authorizedFetch(`/api/posts/${encodeURIComponent(postId)}/tryon-vote`, { method: "POST", body: JSON.stringify(body) });
+  const vote: PostTryonVote = await response.json();
+  noteVoteAnswer(postId, vote);
+  return vote;
 }
 
 // ---- Publications enregistrées (migration 0048) ----

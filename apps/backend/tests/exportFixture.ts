@@ -411,7 +411,7 @@ export function fixture(): ExportData {
     tryonProfile: {
       age_status: "adult",
       age_checked_at: "2026-10-05T09:00:00+00:00",
-      consent_version: "2026-12-v2",
+      consent_version: "2026-12-v3",
       consent_accepted_at: "2026-10-05T09:01:00+00:00",
       consent_withdrawn_at: null,
     },
@@ -519,6 +519,19 @@ export function fixture(): ExportData {
         created_at: "2026-10-06T18:10:00+00:00",
         expires_at: "2026-11-05T18:10:00+00:00",
       },
+    ],
+    // « Avis dans le Fil » (migration 0067) : un essai publié, et deux réponses à ceux d'un ami.
+    tryonPosts: [
+      {
+        post_id: OWN_POST,
+        pieces: ["Trench en coton", "Manteau en laine"].map((title) => ({ title, imageUrl: "https://stockage.example/post-media/piece.jpg", imageThumbUrl: "https://stockage.example/post-media/piece-mini.jpg", merchantName: "Maison Rivière", merchantUrl: "https://maison-riviere.example/piece", productMatchId: null, priceMin: 310, currency: "EUR" })),
+        vote: "which",
+        created_at: "2026-10-07T18:10:00+00:00",
+      },
+    ],
+    tryonVotes: [
+      { post_id: FRIEND_POST, vote: "which", choice: 1, created_at: "2026-10-08T18:10:00+00:00", updated_at: "2026-10-09T18:10:00+00:00" },
+      { post_id: BLOCKER_POST, vote: "yes_no", choice: 1, created_at: "2026-10-07T18:10:00+00:00", updated_at: "2026-10-07T18:10:00+00:00" },
     ],
     monthlyQuota: { month: "2026-11", searches_counted: 37, tryon_free_used: 2, tryon_bonus_remaining: 4 },
     // Les trois formules (migration 0063) : une période payée, un bonus d'achat, deux périodes, deux mois de référence.

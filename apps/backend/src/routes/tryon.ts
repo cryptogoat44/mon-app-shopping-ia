@@ -60,7 +60,7 @@ import { notifyTryonAlert, type TryonAlertKind } from "../lib/tryon/alerts.js";
 import { addAiBand } from "../lib/tryon/band.js";
 import { dayIn, dayKeyAt, monthKeyAt } from "../lib/tryon/calendar.js";
 import { isProductionServer, logTryonConfigState, readTryonConfig, TRYON_CONSENT_VERSION, type TryonConfig, type TryonConfigState } from "../lib/tryon/config.js";
-import { accessRefusal, ageGateOf, consentStateOf, hasStandingConsent, type TryonAccessRefusal } from "../lib/tryon/consent.js";
+import { ACCESS_REFUSALS, accessRefusal, ageGateOf, consentStateOf, hasStandingConsent, type TryonAccessRefusal } from "../lib/tryon/consent.js";
 import { tryonGarmentUrls } from "../lib/tryon/eligibility.js";
 import type { TryonFailureCode } from "../lib/tryon/failures.js";
 import { featureFlagReader } from "../lib/tryon/featureFlag.js";
@@ -71,9 +71,9 @@ import { formulaLedger, monthlyLedger, type PhotoCompletion, type PhotoLedger, t
 import { TryonProviderError, type TryOnProvider, type TryonRunOutput } from "../lib/tryon/provider.js";
 import { createTryonProvider } from "../lib/tryon/providers/index.js";
 import { rememberOwnResult } from "../lib/tryon/ownResult.js";
+import { publishingReady } from "../lib/tryon/posts.js";
 import { sharesReady, sharesSchemaState } from "../lib/tryon/shares.js";
 import {
-  ACCESS_REFUSALS,
   accessRefusalBody,
   AGE_ALREADY_SET,
   ATTEST_REQUIRED,
@@ -410,11 +410,12 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
       try {
         const formulas = await formulasReady(fastify);
         const ledger = await ledgerFor(request.log, userId, config, formulas);
-        const [profile, remaining, live, sharing] = await Promise.all([
+        const [profile, remaining, live, sharing, publishing] = await Promise.all([
           profileOf(userId, formulas),
           ledger.remaining(),
           formulas ? liveStatus(userId) : {},
           sharesReady(fastify),
+          publishingReady(fastify),
         ]);
         const status: TryonStatus = {
           enabled: true,
@@ -422,6 +423,7 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
           consent: consentStateOf(profile, TRYON_CONSENT_VERSION),
           remaining,
           ...(sharing ? { sharing } : {}),
+          ...(publishing ? { publishing } : {}),
           ...live,
         };
         return reply.send(status);

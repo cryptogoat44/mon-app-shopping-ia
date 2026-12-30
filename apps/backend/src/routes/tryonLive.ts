@@ -38,7 +38,7 @@ import { notifyTryonAlert } from "../lib/tryon/alerts.js";
 import { monthKeyAt } from "../lib/tryon/calendar.js";
 import { CLIP_MAX_BYTES, prepareClip } from "../lib/tryon/clip.js";
 import { isProductionServer, readTryonConfig, type TryonConfig, type TryonConfigState } from "../lib/tryon/config.js";
-import { accessRefusal } from "../lib/tryon/consent.js";
+import { ACCESS_REFUSALS, accessRefusal } from "../lib/tryon/consent.js";
 import { tryonGarmentUrls } from "../lib/tryon/eligibility.js";
 import { featureFlagReader } from "../lib/tryon/featureFlag.js";
 import { jpegDataUri, prepareGarmentImage } from "../lib/tryon/images.js";
@@ -48,7 +48,6 @@ import { logLiveConfigState, readLiveConfig, TRYON_LIVE_CONSENT_VERSION, type Li
 import { garmentPrompt } from "../lib/tryon/prompt.js";
 import { createLiveProvider } from "../lib/tryon/providers/live.js";
 import {
-  ACCESS_REFUSALS,
   accessRefusalBody,
   BUDGET_REACHED,
   BUSY,

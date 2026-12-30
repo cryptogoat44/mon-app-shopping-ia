@@ -74,11 +74,20 @@ export function TryonWindow({ openFor, piece, keep, shop, onClose }: TryonWindow
     });
   }
 
+  /** La cabine d'abord : la publication s'ouvrirait sous elle. */
+  function openPost(id: string) {
+    setView(null);
+    next.schedule(() => {
+      onClose();
+      router.push({ pathname: "/publication", params: { id } });
+    });
+  }
+
   if (!item) return null;
   return (
     <>
       <TryonAccessSheet visible={view === "access"} onClose={onClose} onDismiss={next.flush} onGranted={() => follow("cabin")} />
-      <TryonCabin visible={view === "cabin"} itemId={item} piece={piece} keep={keep} shop={shop} userId={userId} onClose={onClose} onDismiss={next.flush} onAccess={() => follow("access")} onFormulas={seeFormulas} />
+      <TryonCabin visible={view === "cabin"} itemId={item} piece={piece} keep={keep} shop={shop} userId={userId} onClose={onClose} onDismiss={next.flush} onAccess={() => follow("access")} onFormulas={seeFormulas} onOpenPost={openPost} />
     </>
   );
 }

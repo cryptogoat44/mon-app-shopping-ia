@@ -3,7 +3,7 @@
 // phrase a sa traduction anglaise dans lib/messages.ts (tests/messages.test.ts).
 import type { TryonErrorCode, TryonLiveErrorCode } from "@monapp/shared-types";
 import { GENERIC_CLIENT_ERROR } from "../messages.js";
-import type { TryonAccessRefusal } from "./consent.js";
+import { ACCESS_REFUSALS, type TryonAccessRefusal } from "./consent.js";
 import type { TryonProviderErrorKind } from "./provider.js";
 
 export type TryonErrorBody = { error: TryonErrorCode | TryonLiveErrorCode | "invalid_request" | "file_too_large" | "server_busy" | "internal_error"; message: string };
@@ -11,15 +11,6 @@ export type TryonErrorBody = { error: TryonErrorCode | TryonLiveErrorCode | "inv
 export const FEATURE_DISABLED: TryonErrorBody = { error: "feature_disabled", message: "L'essayage virtuel n'est pas disponible." };
 export const BIRTH_DATE_INVALID: TryonErrorBody = { error: "tryon_birth_date_invalid", message: "Cette date de naissance n'est pas valide." };
 export const AGE_ALREADY_SET: TryonErrorBody = { error: "tryon_age_already_set", message: "Votre âge a déjà été vérifié." };
-export const ACCESS_REFUSALS: Record<TryonAccessRefusal, TryonErrorBody> = {
-  tryon_age_required: { error: "tryon_age_required", message: "Indiquez d'abord votre date de naissance." },
-  tryon_minor: { error: "tryon_minor", message: "L'essayage virtuel est réservé aux personnes majeures." },
-  tryon_consent_required: { error: "tryon_consent_required", message: "Acceptez d'abord les conditions de l'essayage virtuel." },
-  tryon_consent_outdated: {
-    error: "tryon_consent_outdated",
-    message: "Les conditions de l'essayage virtuel ont changé. Relisez-les, puis acceptez-les à nouveau.",
-  },
-};
 const TOO_YOUNG: TryonErrorBody = { error: "tryon_minor", message: "L'essayage virtuel est réservé aux personnes de 15 ans et plus." };
 /** Le refus d'accès, avec le bon âge quand il est réglé à 15 ans. */
 export function accessRefusalBody(refusal: TryonAccessRefusal, requireAdult: boolean): TryonErrorBody {

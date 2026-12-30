@@ -3,6 +3,7 @@ import { Pressable, Text, View, useWindowDimensions, type FlatList, type ScrollV
 import { SafeAreaView } from "@/components/safe-area";
 import * as Haptics from "expo-haptics";
 import { SpotImage } from "@/components/spot-image";
+import { TryonThumb, gridPostLabel } from "@/components/tryon-photo";
 import { PieceTile } from "@/components/piece-tile";
 import { FirstWave } from "@/components/rise";
 import { ImageUnavailable } from "@/components/image-unavailable";
@@ -626,10 +627,12 @@ export default function ProfileScreen() {
                         {...menu}
                         accessibilityRole="button"
                         // R13 : « plusieurs photos » est dit avec la case (la marque, dedans, n'est jamais atteinte).
-                        accessibilityLabel={cellLabel(gridCellLabel(post.caption ?? t.profile.lifestylePhoto, lifestyleGrid.pinnedIds.has(post.id)), hasSeveralPhotos(post))}
+                        accessibilityLabel={cellLabel(gridCellLabel(gridPostLabel(post, t.profile.lifestylePhoto), lifestyleGrid.pinnedIds.has(post.id)), hasSeveralPhotos(post))}
                       >
                         {post.mediaUrl === null ? (
                           <ImageUnavailable variant="tile" />
+                        ) : post.tryon ? (
+                          <TryonThumb post={post} />
                         ) : (
                           <SpotImage
                             size="small"

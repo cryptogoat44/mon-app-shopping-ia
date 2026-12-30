@@ -19,6 +19,7 @@ function sameStatus(a: TryonStatus, b: TryonStatus): boolean {
   return (
     a.ageGate === b.ageGate &&
     (a.sharing === true) === (b.sharing === true) &&
+    (a.publishing === true) === (b.publishing === true) &&
     a.consent.required === b.consent.required &&
     a.consent.version === b.consent.version &&
     a.remaining.free === b.remaining.free &&

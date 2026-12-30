@@ -37,6 +37,7 @@ import { pressedStyle } from "@/theme/pressed";
 import { DOUBLE_TAP_MS, duration, easing } from "@/theme/motion";
 import { reduceMotionNow, useReduceMotion } from "@/lib/use-reduce-motion";
 import { getActiveLocale, t } from "@/i18n";
+import { tryonText } from "@/i18n/tryon";
 import {
   ApiError,
   acceptInvitation,
@@ -113,10 +114,13 @@ import { ImageUnavailable } from "@/components/image-unavailable";
 import { MessageActionsSheet, actionLabel, type MessageMenuAnchor } from "@/components/message-actions-sheet";
 import { MESSAGE_MAX_SHARE, messageCardWidth, messagePhotoHeight } from "@/components/message-photo";
 import { MessagePostCard } from "@/components/message-post-card";
-import { MessageTryonCard, messageTryonFrame, messageTryonWidth, openTriedPiece, triedPieceLabel } from "@/components/message-tryon-card";
+import { MessageTryonCard, messageTryonFrame, messageTryonWidth, triedPieceContext } from "@/components/message-tryon-card";
 import { MessageWishCard } from "@/components/message-wish-card";
 import { FieldSilk } from "@/components/silk";
 import { SwipeToReply } from "@/components/swipe-to-reply";
+import { SpotImage } from "@/components/spot-image";
+import { openTriedPiece, triedPieceLabel } from "@/components/tried-piece-line";
+import { TryonFrame } from "@/components/tryon-photo";
 import { ReportBlockMenu, useReportBlock } from "@/components/report-block-menu";
 import { SendSheet } from "@/components/send-sheet";
 import { useSheetContent } from "@/components/sheet";
@@ -508,7 +512,7 @@ function Bubble({
     const kind = reactionOfAction(event.nativeEvent.actionName);
     if (kind) onReact?.(kind);
     const piece = triedPieces.find((_, index) => pieceActionName(index) === event.nativeEvent.actionName);
-    if (piece) void openTriedPiece(piece, message.mine);
+    if (piece) void openTriedPiece(piece, triedPieceContext(message.mine));
   }
 
   return (
@@ -847,7 +851,7 @@ export default function ConversationScreen() {
     fetchPost(postId)
       .then((post) =>
         setWish((current) =>
-          current?.id === postId ? { id: postId, title: t.messageActions.attachedPostBy(post.author.displayName), imageUrl: post.mediaThumbUrl ?? post.mediaUrl, kind: "post" } : current
+          current?.id === postId ? { id: postId, title: t.messageActions.attachedPostBy(post.author.displayName), imageUrl: post.mediaThumbUrl ?? post.mediaUrl, kind: "post", tryon: post.tryon !== undefined } : current
         )
       )
       .catch(() => {});
@@ -1346,7 +1350,8 @@ export default function ConversationScreen() {
   // « Vu » ou « Envoyé », sous votre dernier message seulement (ou rien).
   const receipt = receiptMention(messages, thread.readReceipts, other.displayName);
   // Ce qui est joint, en un mot, au-dessus de son nom.
-  const attachedKind = wish?.kind === "post" ? t.messageActions.attachedPost : wish?.kind === "match" ? t.messages.attachedPieceKind : t.messages.attachedWishKind;
+  // Un essai publié : trop petit pour porter la mention, elle s'écrit à côté (la ligne du dessous dit que c'est une publication).
+  const attachedKind = wish?.tryon ? tryonText.post.aiImage : wish?.kind === "post" ? t.messageActions.attachedPost : wish?.kind === "match" ? t.messages.attachedPieceKind : t.messages.attachedWishKind;
   // Groupes de bulles et lignes de date (lib/message-thread.ts).
   const layout = threadLayout(messages, getActiveLocale(), new Date(dayStart));
 
@@ -1471,7 +1476,11 @@ export default function ConversationScreen() {
                   ) : null}
                   {wish ? (
                     <View style={styles.attached}>
-                      {wish.imageUrl ? (
+                      {wish.imageUrl && wish.tryon ? (
+                        <TryonFrame style={[styles.attachedThumb, styles.attachedNoPhoto]}>
+                          <SpotImage size="small" hdUri={null} fallbackUri={wish.imageUrl} style={StyleSheet.absoluteFill} fit="cover" position="top" />
+                        </TryonFrame>
+                      ) : wish.imageUrl ? (
                         <FadeInImage source={wish.imageUrl} corner="vignette" style={styles.attachedThumb} />
                       ) : (
                         <View style={[styles.attachedThumb, styles.attachedNoPhoto]}>
@@ -1479,7 +1488,8 @@ export default function ConversationScreen() {
                         </View>
                       )}
                       <View style={styles.replyText} accessible accessibilityLabel={attachedLabels(wish).title}>
-                        <Text style={styles.replyTitle} numberOfLines={1}>
+                        {/* « Image générée par IA » ne se coupe jamais : deux lignes en très grand texte. */}
+                        <Text style={styles.replyTitle} numberOfLines={wish.tryon ? 2 : 1} maxFontSizeMultiplier={wish.tryon ? 2 : undefined}>
                           {attachedKind}
                         </Text>
                         {wish.title !== attachedKind ? (

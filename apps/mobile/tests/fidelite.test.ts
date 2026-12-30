@@ -882,7 +882,8 @@ describe("partie B1 : l'interrupteur du site", () => {
   const web = code("components/switch.web.tsx");
   // Nouveau look (version 6) : les réglages passent tous par la ligne commune (components/settings-rows.tsx), qui porte
   // l'interrupteur et ses couleurs une seule fois.
-  const users = ["components/settings-rows.tsx", "components/wish-alert-sheet.tsx"];
+  // L'avis demandé dans le Fil (30 décembre 2026) : l'interrupteur de la feuille « Nouvelle publication » d'un essai.
+  const users = ["components/settings-rows.tsx", "components/tryon-publish-sheet.tsx", "components/wish-alert-sheet.tsx"];
   const throughRow = ["app/(app)/settings.tsx", "components/activity-push-setting.tsx", "components/discoverable-setting.tsx", "components/latest-video-setting.tsx", "components/message-push-setting.tsx", "components/private-account-setting.tsx", "components/read-receipts-setting.tsx", "components/named-piece-setting.tsx", "components/wish-alerts-setting.tsx"];
 
   it("iPhone : le Switch de React Native, centré sur sa ligne ; site : un interrupteur annoncé comme tel, piste 51 × 31, zone de 44", () => {

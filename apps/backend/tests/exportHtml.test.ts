@@ -961,8 +961,18 @@ describe("export lisible : essayage virtuel (migration 0042)", () => {
     expect(section).toContain("Essais envoyés à un ami (1)");
     expect(section).toContain("Pièces essayées Veste en daim camel");
     expect(section).toContain("Image gardée jusqu'au");
+    // « Avis dans le Fil » (0067) : l'image publiée vit autant que la publication.
+    expect(section).toContain("elle est gardée tant que la publication existe");
+    expect(section).toContain("Essais publiés dans votre Fil (1)");
+    expect(section).toContain("Pièces essayées Trench en coton, Manteau en laine");
+    expect(section).toContain("Avis demandé Laquelle des pièces");
+    expect(section).toContain("Vos réponses aux essais publiés (2)");
+    expect(section).toContain("Votre réponse Pièce n° 2");
+    expect(section).toContain("Question posée « Oui » ou « Non » Votre réponse Non");
+    // Une seule réponse a changé : une seule date de changement.
+    expect(section.split("Réponse changée le")).toHaveLength(2);
     expect(section).toContain("Statut d'âge Majeur (18 ans ou plus)");
-    expect(section).toContain("Version du texte accepté 2026-12-v2");
+    expect(section).toContain("Version du texte accepté 2026-12-v3");
     expect(section).toContain("Essais (2)");
     expect(section).toContain("Résultat Réussi");
     expect(section).toContain("Décompté sur Essais gratuits du mois");
@@ -988,10 +998,11 @@ describe("export lisible : essayage virtuel (migration 0042)", () => {
     expect(section).toContain("Reason for the failure Figure not detected in the photo");
     expect(section).toContain("Free try-ons granted (1)");
     expect(section).toContain("Not the right piece");
+    expect(section).toContain("Question asked “Yes” or “No” Your answer No");
   });
 
   it("sans essayage : la section dit « Aucune donnée »", () => {
-    const data = { ...fixture(), tryonProfile: null, tryonEvents: [], tryonBonusGrants: [], tryonShares: [], tryonReports: [] };
+    const data = { ...fixture(), tryonProfile: null, tryonEvents: [], tryonBonusGrants: [], tryonShares: [], tryonPosts: [], tryonVotes: [], tryonReports: [] };
     expect(visibleText(sectionHtml(render({}, data), "tryon"))).toContain(EXPORT_TEXT.noData.fr);
   });
 });

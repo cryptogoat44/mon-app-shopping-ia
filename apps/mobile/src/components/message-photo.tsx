@@ -4,6 +4,7 @@ import { frameInnerWidth } from "@/lib/cell-width";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { PhotoEdge } from "@/components/photo-edge";
 import { SpotImage } from "@/components/spot-image";
+import { AiPill, TryonFrame } from "@/components/tryon-photo";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Version 6 : ce qu'on partage dans une conversation (une publication, une envie) n'a plus de boîte. Sa photo, 4:5, est
@@ -34,8 +35,19 @@ export function messagePhotoHeight(windowWidth: number): number {
   return messageCardWidth(windowWidth) / PHOTO_RATIO;
 }
 
-/** La photo d'un partage. `hdUri` : l'image nette, quand le serveur la donne (la vignette d'abord, puis elle). */
-export function MessagePhoto({ hdUri = null, uri, label }: { hdUri?: string | null; uri: string | null; label?: string }) {
+/** La photo d'un partage. `hdUri` : l'image nette, quand le serveur la donne (la vignette d'abord, puis elle). `tryon` : un
+ * essai publié, dans le cadre du Fil, avec « Image générée par IA » (components/tryon-photo.tsx). */
+export function MessagePhoto({ hdUri = null, uri, label, tryon = false }: { hdUri?: string | null; uri: string | null; label?: string; tryon?: boolean }) {
+  if (tryon && uri)
+    return (
+      <View style={styles.photo}>
+        <TryonFrame style={styles.fill}>
+          <SpotImage hdUri={hdUri} fallbackUri={uri} style={styles.fill} fit="cover" position="top" size="small" fadeIn ground accessibilityLabel={label} />
+        </TryonFrame>
+        <AiPill />
+        <PhotoEdge corner={radius.bubble} />
+      </View>
+    );
   return (
     <View style={styles.photo}>
       {uri ? <SpotImage hdUri={hdUri} fallbackUri={uri} style={styles.fill} fit="cover" size={hdUri ? "card" : "small"} fadeIn ground accessibilityLabel={label} /> : <ImageUnavailable variant="thumb" />}
