@@ -75,11 +75,11 @@ describe("catalogue des formules", () => {
     }
   });
 
-  it("aucun nombre ni aucun prix dans les textes : seulement les « 24 heures » d'Apple", () => {
+  it("aucun nombre ni aucun prix dans les textes : seulement les « 24 heures » d'Apple et les « 14 jours » pour renoncer", () => {
     for (const path of ["i18n/formules-fr.ts", "i18n/formules-en.ts"]) {
       // `n === 1`, `n > 0` : l'accord, pas un nombre montré.
       const written = code(path).replace(/[=><]=?=?\s*[01]\b/g, "");
-      expect(written.match(/\d+/g)?.filter((n) => n !== "24") ?? [], path).toEqual([]);
+      expect(written.match(/\d+/g)?.filter((n) => n !== "24" && n !== "14") ?? [], path).toEqual([]);
       expect(written, path).not.toMatch(/€|EUR|\$(?!\{)/);
     }
     expect(spaced(formulesFr.offers.terms("PRIX"))).toContain("24 heures avant");
@@ -291,6 +291,24 @@ describe("les écrans", () => {
     // Une formule offerte n'est prélevée nulle part ; un serveur plus ancien ne le dit pas : dit comme avant (la même règle, maintenant dans `hasSubscription`).
     expect(deletion).toContain("const pays = member !== null && hasSubscription(member) && member.willRenew !== false;");
     expect(deletion).toMatch(/\{pays \? \([\s\S]*?formulesText\.mine\.deletion[\s\S]*?manageSubscription\(\)/);
+  });
+
+  // Point 29 de l'avocat (30 décembre 2026).
+  it("« Résilier votre contrat » et « Renoncer au contrat (14 jours) » : abonné seulement, vers les pages d'Apple", () => {
+    expect([formulesFr.mine.cancelContract, formulesFr.mine.withdraw]).toEqual(["Résilier votre contrat", "Renoncer au contrat (14 jours)"]);
+    expect(formulesFr.mine.withdrawNote).toBe("Pour un premier abonnement, vous pouvez aussi demander l'annulation à Apple dans les 14 jours suivant votre reçu.");
+    const mine = code("app/(app)/ma-formule.tsx");
+    const group = mine.slice(mine.indexOf("{subscribed ? (\n"), mine.indexOf(") : canChoose ? ("));
+    // Déjà résilié : rien à résilier, « Gérer ou résilier » permet encore de reprendre.
+    expect(group).toContain("status.willRenew === false ? mine.manage : mine.cancelContract");
+    expect(group).toContain("{canWithdraw ? <AppleRow label={mine.withdraw}");
+    expect(mine.match(/mine\.(?:cancelContract|withdraw)\b/g)).toHaveLength(2);
+    // Un droit européen : pas là où l'app applique les règles américaines.
+    expect(mine).toContain("const canWithdraw = subscribed && minimumAge === MINIMUM_AGE;");
+    const links = read("lib/apple-links.ts");
+    expect(links).toContain('"https://apps.apple.com/account/subscriptions"');
+    expect(links).toContain('"https://reportaproblem.apple.com/"');
+    for (const file of ["lib/store-purchase.ts", "lib/store-purchase.web.ts"]) expect(code(file), file).toMatch(/withdrawFromContract\(\)[^{]*\{\s*await Linking\.openURL\(APPLE_REFUND_URL\)/);
   });
 
   it("« Ma formule » est dans Réglages seulement quand le serveur a les formules", () => {

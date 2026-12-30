@@ -92,6 +92,11 @@ export const formulesFr = {
     change: "Changer de formule",
     manage: "Gérer ou résilier",
     manageHint: "Ouvre les abonnements de votre compte Apple",
+    /** Point 29 de l'avocat, mot pour mot. Déjà résilié : « Gérer ou résilier » reste. */
+    cancelContract: "Résilier votre contrat",
+    withdraw: "Renoncer au contrat (14 jours)",
+    withdrawHint: "Ouvre la page d'Apple où demander un remboursement",
+    withdrawNote: "Pour un premier abonnement, vous pouvez aussi demander l'annulation à Apple dans les 14 jours suivant votre reçu.",
     kept: "Un achat attend d'être enregistré. Votre formule s'ouvrira toute seule, sans rien repayer.",
     unread: "Impossible de charger votre formule.",
     /** « Supprimer mon compte », pour un abonné. */
