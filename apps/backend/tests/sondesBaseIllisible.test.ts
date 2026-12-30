@@ -196,7 +196,7 @@ describe("ce qui dit une panne au lieu de « rien » : état des messages, expor
   /** Tout est là (0032, 0033… et les fonctions des versions) ; `down` nomme
    * les tables et les fonctions dont la sonde n'obtient pas de réponse. */
   async function world() {
-    const versions: Record<string, number> = { wish_alerts_version: 3, tryon_version: 1, video_memory_version: 2, member_quotas_version: 1, member_formulas_version: 1, usage_stats_version: 1 };
+    const versions: Record<string, number> = { wish_alerts_version: 3, tryon_version: 1, video_memory_version: 2, member_quotas_version: 1, member_formulas_version: 1, usage_stats_version: 2 };
     const down = new Set<string>();
     const fake = fakeSupabase({
       rpc: async (fn) => {

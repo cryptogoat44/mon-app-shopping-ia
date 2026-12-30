@@ -121,11 +121,12 @@ export default function CompleteProfileScreen() {
       // AVANT d'ouvrir l'app : sans preuve enregistrée (avec la version
       // acceptée), pas d'accès (audit Lot Q, PRO-04).
       await acceptConsents(["terms", "privacy_policy", "age_declaration"]);
-      // Choix « statistiques d'usage » toujours enregistré (accord ou refus) :
-      // la demande discrète ne sera donc jamais montrée à ce compte. Là où elles
-      // sont éteintes (les États-Unis), rien n'est demandé ni enregistré.
-      const analytics = rules.usageStats && analyticsChecked;
-      if (rules.usageStats) await recordAnalyticsChoice(analytics);
+      // Choix « statistiques d'usage » enregistré, accord ou refus : la demande
+      // discrète ne sera donc pas montrée à ce compte. Là où elles sont éteintes
+      // (les États-Unis), rien n'est demandé ni enregistré. Case FACULTATIVE : un
+      // enregistrement qui échoue n'empêche jamais de s'inscrire ; rien n'est
+      // alors partagé, et la demande revient à une prochaine ouverture.
+      const analytics = rules.usageStats && (await recordAnalyticsChoice(analyticsChecked).then(() => analyticsChecked, () => false));
       forgetSignupConsents();
       await updateMyProfile({ username: normalizedUsername, displayName: displayName.trim() });
       if (session?.user.id) {

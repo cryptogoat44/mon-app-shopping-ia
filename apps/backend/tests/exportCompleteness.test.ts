@@ -149,9 +149,9 @@ const sharedLooksProbe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVI
 const SHARED_LOOK_SECTIONS = sharedLooksProbe.error ? [] : (["sharedLooks"] as const);
 
 // Statistiques sur les pièces : une ligne, écrite directement, seulement une fois
-// la migration 0066 appliquée sur la base des tests (sans elle, la clé n'existe pas).
+// les migrations 0066 et 0076 appliquées sur la base des tests (sans elles, la clé n'existe pas).
 const usageProbe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }).rpc("usage_stats_version");
-const USAGE_SECTIONS = !usageProbe.error && usageProbe.data === 1 ? (["usageEvents"] as const) : [];
+const USAGE_SECTIONS = !usageProbe.error && usageProbe.data === 2 ? (["usageEvents"] as const) : [];
 
 // Achats signalés par une boutique : une ligne, écrite directement, seulement une fois
 // la migration 0068 appliquée sur la base des tests (sans elle, la clé n'existe pas).

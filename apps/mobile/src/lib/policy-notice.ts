@@ -29,6 +29,19 @@ export function shouldAskAnalytics(statuses: readonly ConsentStatus[]): boolean 
   return !analytics?.decidedAt;
 }
 
+/** Demande « pièces qui plaisent » : seulement au membre à qui le serveur la
+ * propose, et une seule fois (le choix, accord ou refus, est gardé sur le serveur). */
+export function shouldAskPieceTrends(statuses: readonly ConsentStatus[]): boolean {
+  const trends = statuses.find((status) => status.type === "piece_trends");
+  return trends?.offered === true && !trends.decidedAt;
+}
+
+/** Réglages : la ligne « pièces qui plaisent », si elle est proposée, ou déjà acceptée (toujours retirable). */
+export function pieceTrendsShown(statuses: readonly ConsentStatus[]): boolean {
+  const trends = statuses.find((status) => status.type === "piece_trends");
+  return trends?.offered === true || !!trends?.grantedAt;
+}
+
 /** Consentement en vigueur : dernier choix = accord, sur le texte actuel. */
 export function hasCurrentConsent(statuses: readonly ConsentStatus[], type: ConsentType): boolean {
   return statuses.find((status) => status.type === type)?.isCurrent === true;

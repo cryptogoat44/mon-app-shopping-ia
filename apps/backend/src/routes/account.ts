@@ -35,7 +35,9 @@ import { accountShares } from "../lib/tryon/shares.js";
 import { deleteAllPushTokens, pushReady } from "../lib/push.js";
 import { LOOK_IMAGE_BUCKET, lookImagesOf, lookPagesReady, removeLookImages } from "../lib/lookPages.js";
 import { forgetUsageStatsChoice, opensUsageStats } from "../lib/usageStats/consent.js";
+import { pieceTrendsOffered } from "../lib/usageStats/offer.js";
 import { forgetUsage } from "../lib/usageStats/record.js";
+import { usageStatsSchemaState } from "../lib/usageStats/schema.js";
 import { usageStatsClosedFor } from "../lib/memberCountry.js";
 import { MINIMUM_AGE_REQUIRED, minimumAgeOf } from "../lib/minimumAge.js";
 import { memberSeen } from "../lib/memberVisit.js";
@@ -53,8 +55,8 @@ const RECEIVED_PIECE_ROWS = z.array(
   z.object({ sender_id: z.guid(), image_url: z.string().nullable(), image_thumb_url: z.string().nullable() })
 );
 
-/** Un accord aux statistiques d'usage donné là où elles sont éteintes (lib/memberCountry.ts) : rien n'est enregistré, l'app le sait. */
-const NOT_RECORDED: RecordConsentsResponse = { notRecorded: ["analytics"] };
+/** Les deux choix sur les statistiques, chacun sa case (avis de l'avocat du 30 décembre 2026, point 13). */
+const isStatistics = (type: ConsentType) => type === "analytics" || type === "piece_trends";
 
 const recordConsentsSchema = z.object({
   consents: z
@@ -118,6 +120,7 @@ export default async function accountRoutes(fastify: FastifyInstance) {
 
     // Là où les statistiques sont éteintes, un accord donné ailleurs ne vaut pas : l'app n'envoie rien.
     const statsClosed = await usageStatsClosedFor(fastify, request, userId);
+    const trendsOffered = await pieceTrendsOffered(fastify, statsClosed);
 
     // On ne garde que l'événement le plus récent par type (déjà trié par
     // created_at décroissant ci-dessus).
@@ -139,10 +142,11 @@ export default async function accountRoutes(fastify: FastifyInstance) {
     // consentement facultatif, un refus / retrait (revoked_at).
     const statuses: ConsentStatus[] = CONSENT_TYPES.map((type) => {
       const latest = latestByType.get(type);
-      const grantedAt = type === "analytics" && statsClosed ? null : (latest?.granted_at ?? null);
+      const grantedAt = isStatistics(type) && statsClosed ? null : (latest?.granted_at ?? null);
       const decidedAt = latest?.granted_at ?? latest?.revoked_at ?? null;
       const version = latest?.document_version ?? null;
       const isCurrent = grantedAt !== null && (!isVersioned(type) || (version !== null && ACCEPTED_CONSENT_VERSIONS[type].includes(version)));
+      if (type === "piece_trends") return { type, grantedAt, decidedAt, version, isCurrent, offered: trendsOffered };
       if (type !== "analyse_video_ia" || !latestNamedPiece) return { type, grantedAt, decidedAt, version, isCurrent };
       const namedGrantedAt = latestNamedPiece.granted_at ?? null;
       const namedPiece = { grantedAt: namedGrantedAt, decidedAt: namedGrantedAt ?? latestNamedPiece.revoked_at ?? null, version: latestNamedPiece.document_version };
@@ -192,11 +196,20 @@ export default async function accountRoutes(fastify: FastifyInstance) {
     if (age && age.version === CONSENT_VERSIONS.age_declaration && (await minimumAgeOf(fastify, request, userId)) > MINIMUM_AGE) {
       return reply.code(403).send(MINIMUM_AGE_REQUIRED);
     }
-    // Statistiques éteintes dans son pays : aucun accord n'est enregistré, même demandé par une ancienne app. Un refus, si.
-    const asksStats = parsed.data.consents.some((consent) => consent.type === "analytics" && consent.granted !== false);
-    const consents = asksStats && (await usageStatsClosedFor(fastify, request, userId)) ? parsed.data.consents.filter((consent) => consent.type !== "analytics" || consent.granted === false) : parsed.data.consents;
-    const ignored = consents.length < parsed.data.consents.length;
-    if (consents.length === 0) return reply.send(NOT_RECORDED);
+    // Statistiques éteintes dans son pays, ou « pièces qui plaisent » non proposée à ce membre (lib/usageStats/offer.ts) :
+    // l'accord n'est pas enregistré, même demandé par une ancienne app, et l'app l'apprend. Un refus, si.
+    const refused = new Set<ConsentType>();
+    const asked = parsed.data.consents.filter((consent) => isStatistics(consent.type) && consent.granted !== false).map((consent) => consent.type);
+    if (asked.length > 0) {
+      const closed = await usageStatsClosedFor(fastify, request, userId);
+      if (closed && asked.includes("analytics")) refused.add("analytics");
+      if (asked.includes("piece_trends") && !(await pieceTrendsOffered(fastify, closed))) refused.add("piece_trends");
+    }
+    // Base sans 0076 : elle ne connaît pas cette case. Rien n'a pu y être accepté, donc rien n'est à retirer.
+    const unknownThere = parsed.data.consents.some((consent) => consent.type === "piece_trends") && (await usageStatsSchemaState(fastify)) === "absent";
+    const consents = parsed.data.consents.filter((consent) => consent.granted === false ? !(unknownThere && consent.type === "piece_trends") : !refused.has(consent.type));
+    const answer = () => (refused.size > 0 ? reply.send({ notRecorded: [...refused] } satisfies RecordConsentsResponse) : reply.code(204).send());
+    if (consents.length === 0) return answer();
 
     const { error } = await fastify.supabaseAdmin.from("consents").insert(
       consents.map((consent) => {
@@ -217,13 +230,13 @@ export default async function accountRoutes(fastify: FastifyInstance) {
     }
     // Suivi des achats par lien affilié : le nouveau choix vaut dès la réponse suivante.
     if (consents.some((consent) => consent.type === "affiliate_links")) forgetAffiliateChoice(userId);
-    // Statistiques sur les pièces (0066) : tout nouveau choix qui n'est pas un accord sur LEUR texte (refus, retrait, ou
-    // accord d'une app ancienne sur l'ancien texte) arrête la collecte et efface le détail déjà noté.
-    const statistics = consents.filter((consent) => consent.type === "analytics");
-    if (statistics.length > 0 && statistics.every(opensUsageStats)) forgetUsageStatsChoice(userId);
-    else if (statistics.length > 0) forgetUsage(fastify, userId);
+    // « Pièces qui plaisent » : un refus ou un retrait arrête la collecte et efface le détail déjà noté. Le choix sur les
+    // statistiques d'usage (PostHog, côté app) n'y touche pas, ni l'inverse.
+    const trends = consents.filter((consent) => consent.type === "piece_trends");
+    if (trends.length > 0 && trends.every(opensUsageStats)) forgetUsageStatsChoice(userId);
+    else if (trends.length > 0) forgetUsage(fastify, userId);
 
-    return ignored ? reply.send(NOT_RECORDED) : reply.code(204).send();
+    return answer();
   });
 
   // Export RGPD (droit d'accès et de portabilité) : TOUTES les données

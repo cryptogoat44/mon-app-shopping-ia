@@ -1578,6 +1578,15 @@ export async function recordAnalyticsChoice(granted: boolean): Promise<void> {
   setAnalyticsConsent(granted && !answer?.notRecorded?.includes("analytics"));
 }
 
+/** « Pièces qui plaisent » : accord (true), refus ou retrait (false). Un choix à
+ * part : il ne touche jamais aux statistiques d'usage. Tout se note et s'efface
+ * sur le serveur ; un accord qu'il ne propose pas à ce membre n'est pas gardé. */
+export async function recordPieceTrendsChoice(granted: boolean): Promise<void> {
+  forgetLaunchConsents();
+  const body: RecordConsentsRequest = { consents: [{ type: "piece_trends", version: CONSENT_VERSIONS.piece_trends, granted }] };
+  await authorizedFetch("/api/consents", { method: "POST", body: JSON.stringify(body) });
+}
+
 /** Précision par écrit avec l'IA (lot 7B) : accord (true) ou refus (false)
  * donné sur SON texte (NAMED_PIECE_CONSENT_VERSION), sous le type
  * « analyse_video_ia ». Choix séparé de celui des vidéos (le serveur filtre la

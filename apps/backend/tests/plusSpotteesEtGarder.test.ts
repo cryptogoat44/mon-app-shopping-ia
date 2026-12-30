@@ -13,7 +13,7 @@ vi.mock("../src/env.js", async (importOriginal) => {
 });
 
 import type { KeepSharedItemResponse, MostSpottedResponse } from "@monapp/shared-types";
-import { USAGE_TRENDS_CONSENT_VERSION, WISHLIST_ITEMS_MAX } from "@monapp/shared-types";
+import { CONSENT_VERSIONS, WISHLIST_ITEMS_MAX } from "@monapp/shared-types";
 import { env } from "../src/env.js";
 import {
   MOST_SPOTTED_CACHE_MS,
@@ -365,7 +365,7 @@ describe("POST /api/video-links/keep", () => {
     expect(rpcCalls.filter((call) => call.fn === "video_products").map((call) => [call.args.p_viewer_id, call.args.p_min_members])).toEqual([[VIEWER, 2]]);
   });
 
-  it("statistiques d'usage allumées (0066), avec l'accord du membre : l'ajout est noté, sans la vidéo ; déjà gardée : rien de plus", async () => {
+  it("statistiques sur les pièces allumées (0066 et 0076), avec l'accord du membre : l'ajout est noté, sans la vidéo ; déjà gardée : rien de plus", async () => {
     Object.assign(env, { USAGE_STATS_ENABLED: true });
     try {
       const target = await buildApp();
@@ -373,9 +373,9 @@ describe("POST /api/video-links/keep", () => {
       fake.db.rpc = ((fn: string, args: Record<string, unknown>) => {
         if (!fn.startsWith("usage_")) return known(fn, args);
         rpcCalls.push({ fn, args });
-        return Promise.resolve({ data: 1, error: null });
+        return Promise.resolve({ data: 2, error: null });
       }) as typeof known;
-      fake.table("consents").push({ user_id: VIEWER, type: "analytics", granted_at: ago(5), revoked_at: null, document_version: USAGE_TRENDS_CONSENT_VERSION, created_at: ago(5) });
+      fake.table("consents").push({ user_id: VIEWER, type: "piece_trends", granted_at: ago(5), revoked_at: null, document_version: CONSENT_VERSIONS.piece_trends, created_at: ago(5) });
       products = [productRow("sac")];
       expect((await keep(target, productKeyOf(shopUrl("sac")))).statusCode).toBe(201);
       expect((await keep(target, productKeyOf(shopUrl("sac")))).statusCode).toBe(200);

@@ -6,11 +6,11 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// Statistiques d'usage (30 décembre 2026, migration 0066, USAGE_STATS_ENABLED
-// éteinte par défaut) : les VRAIES routes sur une fausse base en mémoire. Les
+// Statistiques sur les pièces (30 décembre 2026, migrations 0066 et 0076 : leur
+// propre case, « piece_trends » ; USAGE_STATS_ENABLED éteinte par défaut) : les VRAIES routes sur une fausse base en mémoire. Les
 // fonctions de la base sont imitées ici ; leurs vraies règles (accord relu,
 // verrou, 50 membres, mois figés) sont prouvées sur PostgreSQL par
-// supabase/verifications/0066-essai.sql.
+// supabase/verifications/0066-essai.sql et 0076-essai.sql.
 const { switches } = vi.hoisted(() => ({ switches: { on: true } }));
 vi.mock("../src/env.js", async (importOriginal) => {
   const original = await importOriginal<typeof import("../src/env.js")>();
@@ -30,7 +30,7 @@ vi.mock("../src/lib/searchBreaker.js", async (importOriginal) => {
   return { ...original, breakerPause: vi.fn(async () => null), observeBreakerAfter: vi.fn(async () => undefined) };
 });
 
-import { ACCEPTED_CONSENT_VERSIONS, CONSENT_VERSIONS, USAGE_TRENDS_CONSENT_VERSION, USAGE_TRENDS_CONSENT_VERSIONS } from "@monapp/shared-types";
+import { ACCEPTED_CONSENT_VERSIONS, CONSENT_VERSIONS, OPTIONAL_CONSENTS, USAGE_TRENDS_CONSENT_VERSIONS, type ConsentType } from "@monapp/shared-types";
 import { resetCollectionsProbe } from "../src/lib/collections.js";
 import { hasCurrentConsent } from "../src/lib/consents.js";
 import { collectExport } from "../src/lib/exportData.js";
@@ -44,7 +44,6 @@ import {
   forgetUsage,
   purgeUsageEvents,
   recordNetworkPurchaseUsage,
-  recordTryonUsage,
   recordUsage,
   resetUsageStats,
   waitForUsageStats,
@@ -73,18 +72,21 @@ const MATCH = "d0000000-0000-4000-8000-000000000004";
 const COLLECTION = "e0000000-0000-4000-8000-000000000005";
 const ITEM = "e0000000-0000-4000-8000-000000000006";
 const BOB_WISH = "e0000000-0000-4000-8000-000000000007";
-const OLD = CONSENT_VERSIONS.analytics;
-const NEW = USAGE_TRENDS_CONSENT_VERSION;
+/** Les deux cases : les statistiques d'usage (PostHog), et les pièces qui plaisent. */
+const USAGE = CONSENT_VERSIONS.analytics;
+const NEW = CONSENT_VERSIONS.piece_trends;
 const TODAY = parisDay(new Date())!;
 const LEVIS = { url: "https://www.zalando.fr/levis-501.html?utm_source=google", name: "Levi's 501 Jean droit bleu" };
 
 /** Les seuls champs qu'une ligne a le droit d'avoir. */
 const ALLOWED = ["brand", "category", "country", "currency", "day", "kind", "piece_key", "piece_name", "price", "source", "user_id"];
 
-type Choice = { version: string; granted: boolean };
+type Choice = { type?: ConsentType; version: string; granted: boolean };
 interface Options {
   choices?: Choice[];
   migrated?: boolean;
+  /** Ce que répond la sonde : 1, une base qui a 0066 sans 0076. */
+  schema?: number;
   /** Ce qui tombe en panne. */
   broken?: "record" | "throws" | "consents" | "piece" | "forget";
 }
@@ -94,19 +96,20 @@ let fake: ReturnType<typeof fakeSupabase>;
 let calls: string[];
 let logs: string[];
 let broken: Options["broken"];
+let schema: number;
 
 const events = () => fake.table("usage_events");
 const usageCalls = () => calls.filter((call) => call.startsWith("usage_"));
 
-/** Le dernier choix, relu comme usage_consent_day (0066). */
+/** Le dernier choix sur la case, relu comme usage_consent_day (0076). */
 function agreedInBase(userId: string, versions: string[]): boolean {
-  const latest = fake.table("consents").filter((row) => row.user_id === userId && row.type === "analytics").at(-1);
+  const latest = fake.table("consents").filter((row) => row.user_id === userId && row.type === "piece_trends").at(-1);
   return latest !== undefined && latest.granted_at !== null && versions.includes(String(latest.document_version));
 }
 
 async function rpc(fn: string, args: Record<string, unknown>): Promise<{ data: unknown; error: { code: string; message: string } | null }> {
   calls.push(fn);
-  if (fn === "usage_stats_version") return { data: 1, error: null };
+  if (fn === "usage_stats_version") return { data: schema, error: null };
   if (fn === "usage_event_record") {
     if (broken === "throws") throw new Error(`réseau coupé pour ${String(args.p_user_id)}`);
     if (broken === "record") return { data: null, error: { code: "57014", message: `trop long pour ${String(args.p_user_id)}` } };
@@ -138,7 +141,7 @@ async function rpc(fn: string, args: Record<string, unknown>): Promise<{ data: u
 
 function choose(userId: string, choice: Choice): void {
   const at = new Date().toISOString();
-  fake.table("consents").push({ user_id: userId, type: "analytics", granted_at: choice.granted ? at : null, revoked_at: choice.granted ? null : at, document_version: choice.version, created_at: at });
+  fake.table("consents").push({ user_id: userId, type: choice.type ?? "piece_trends", granted_at: choice.granted ? at : null, revoked_at: choice.granted ? null : at, document_version: choice.version, created_at: at });
 }
 
 async function buildApp(options: Options = {}): Promise<FastifyInstance> {
@@ -147,6 +150,7 @@ async function buildApp(options: Options = {}): Promise<FastifyInstance> {
   resetCollectionsProbe();
   resetMemberCountries();
   broken = options.broken;
+  schema = options.schema ?? 2;
   calls = [];
   logs = [];
   fake = fakeSupabase({
@@ -255,8 +259,8 @@ const click = (target: FastifyInstance) => target.inject({ method: "POST", url: 
 const keep = (target: FastifyInstance) =>
   target.inject({ method: "POST", url: "/api/wishlist", headers, payload: { title: LEVIS.name, imageUrl: "https://images.exemple.test/jean.jpg", merchantUrl: LEVIS.url, productMatchId: MATCH } });
 const buy = (target: FastifyInstance, fields: Record<string, string> = { productMatchId: MATCH }) => target.inject({ method: "POST", url: "/api/vault", ...form({ title: "Mon jean", category: "clothing", ...fields }) });
-const consent = (target: FastifyInstance, version: string, granted?: boolean) =>
-  target.inject({ method: "POST", url: "/api/consents", headers, payload: { consents: [{ type: "analytics", version, ...(granted === undefined ? {} : { granted }) }] } });
+const consent = (target: FastifyInstance, type: "analytics" | "piece_trends", granted?: boolean, version: string = CONSENT_VERSIONS[type]) =>
+  target.inject({ method: "POST", url: "/api/consents", headers, payload: { consents: [{ type, version, ...(granted === undefined ? {} : { granted }) }] } });
 
 /** Tout ce qu'un membre fait dans une journée ; rend les réponses, sans ce qui change à chaque essai. */
 async function day(target: FastifyInstance): Promise<unknown[]> {
@@ -356,17 +360,16 @@ describe("ce qui est noté, et rien d'autre", () => {
     expect(routes).toContain("if (completes) noteSearchUsage(fastify, request, result);");
   });
 
-  it("essayage : la pièce, jamais la photo ; achat d'un réseau : la date seulement", async () => {
+  it("achat d'un réseau : la date seulement ; l'essayage, dont la case ne parle pas : jamais", async () => {
     const target = await buildApp({ choices: [accepted] });
     fake.table("member_country").push({ user_id: ALICE, country: "FR", seen_on: TODAY });
-    recordTryonUsage(target, { userId: ALICE, country: "FR", piece: { matchId: MATCH } });
     recordNetworkPurchaseUsage(target, { userId: ALICE, at: `${TODAY}T10:00:00Z` });
     recordNetworkPurchaseUsage(target, { userId: ALICE, at: "pas une date" });
     await waitForUsageStats();
     expect(events()).toEqual([
       { user_id: ALICE, kind: "achat", source: "reseau", day: TODAY, piece_key: null, piece_name: null, brand: null, category: null, price: null, currency: null, country: null },
-      { ...jean, kind: "essayage" },
     ]);
+    for (const folder of ["routes", "lib/tryon", "lib/usageStats"]) for (const file of readdirSync(join(SRC, folder))) if (file.endsWith(".ts")) expect(source(`${folder}/${file}`), file).not.toMatch(/recordTryonUsage|kind: "essayage"/);
   });
 });
 
@@ -381,12 +384,12 @@ describe("rien sans l'interrupteur, la migration et l'accord ; les réponses ne 
     switches.on = true;
     const cases: [string, Options][] = [
       ["sans la migration 0066", { choices: [accepted], migrated: false }],
+      ["0066 sans 0076", { choices: [accepted], schema: 1 }],
       ["jamais répondu", {}],
-      ["ancien accord", { choices: [{ version: OLD, granted: true }] }],
-      ["refus du nouveau texte", { choices: [{ version: NEW, granted: false }] }],
+      ["accord aux statistiques d'usage seulement", { choices: [{ type: "analytics", version: USAGE, granted: true }] }],
+      ["refus", { choices: [{ version: NEW, granted: false }] }],
       ["accord puis retrait", { choices: [accepted, { version: NEW, granted: false }] }],
-      ["accord puis retrait sur l'ancien texte", { choices: [accepted, { version: OLD, granted: false }] }],
-      ["accord, puis une app ancienne renvoie l'ancien accord", { choices: [accepted, { version: OLD, granted: true }] }],
+      ["accord sur un texte inconnu", { choices: [{ version: "pieces-qui-plaisent-2020-01-01", granted: true }] }],
       ["la base refuse la ligne", { choices: [accepted], broken: "record" }],
       ["le réseau est coupé", { choices: [accepted], broken: "throws" }],
       ["l'accord est illisible", { choices: [accepted], broken: "consents" }],
@@ -400,7 +403,7 @@ describe("rien sans l'interrupteur, la migration et l'accord ; les réponses ne 
   }, 60_000);
 
   it("sans accord, la base n'est même pas appelée pour écrire, et l'accord n'est lu qu'une fois", async () => {
-    const target = await buildApp({ choices: [{ version: OLD, granted: true }] });
+    const target = await buildApp({ choices: [{ type: "analytics", version: USAGE, granted: true }] });
     for (let i = 0; i < 3; i += 1) await click(target);
     await waitForUsageStats();
     expect(usageCalls()).toEqual(["usage_stats_version"]);
@@ -459,50 +462,84 @@ describe("rien sans l'interrupteur, la migration et l'accord ; les réponses ne 
   });
 });
 
-describe("l'accord", () => {
-  it("le nouveau texte vaut aussi pour les statistiques d'usage ; l'ancien ne vaut jamais pour les pièces", () => {
-    expect(ACCEPTED_CONSENT_VERSIONS.analytics).toEqual([OLD, NEW]);
+describe("l'accord : deux cases séparées (point 13 de l'avocat)", () => {
+  type Status = { type: string; isCurrent: boolean; decidedAt: string | null; version: string | null; offered?: boolean };
+  const statuses = async (target: FastifyInstance) => (await target.inject({ url: "/api/consents", headers })).json<Status[]>();
+  const statusOf = async (target: FastifyInstance, type: ConsentType) => (await statuses(target)).find((row) => row.type === type)!;
+
+  it("chaque case a son texte ; l'accord d'avant à PostHog reste valable, et n'ouvre jamais les pièces", () => {
+    expect(ACCEPTED_CONSENT_VERSIONS.analytics).toEqual(["statistiques-2026-09-30", USAGE]);
     expect(USAGE_TRENDS_CONSENT_VERSIONS).toEqual([NEW]);
-    expect(CONSENT_VERSIONS.analytics).toBe(OLD);
-    expect(opensUsageStats({ type: "analytics", version: NEW })).toBe(true);
-    expect(opensUsageStats({ type: "analytics", version: NEW, granted: false })).toBe(false);
-    expect(opensUsageStats({ type: "analytics", version: OLD, granted: true })).toBe(false);
-    expect(opensUsageStats({ type: "terms", version: NEW })).toBe(false);
+    expect(OPTIONAL_CONSENTS).toEqual(expect.arrayContaining(["analytics", "piece_trends"]));
+    expect(opensUsageStats({ type: "piece_trends", version: NEW })).toBe(true);
+    expect(opensUsageStats({ type: "piece_trends", version: NEW, granted: false })).toBe(false);
+    expect(opensUsageStats({ type: "analytics", version: USAGE, granted: true })).toBe(false);
+    expect(opensUsageStats({ type: "analytics", version: NEW, granted: true })).toBe(false);
   });
 
-  it("accepter commence aussitôt ; retirer arrête aussitôt et efface tout le détail ; l'ancien accord ne rouvre rien", async () => {
+  it("accepter commence aussitôt ; retirer arrête aussitôt et efface tout le détail du membre, et de lui seul", async () => {
     const target = await buildApp();
-    const statuses = async () => (await target.inject({ url: "/api/consents", headers })).json<{ type: string; isCurrent: boolean; version: string | null }[]>().find((row) => row.type === "analytics");
     await click(target);
     await waitForUsageStats();
     expect(events()).toEqual([]);
 
-    expect((await consent(target, NEW)).statusCode).toBe(204);
-    expect(await statuses()).toMatchObject({ isCurrent: true, version: NEW });
-    expect(await hasCurrentConsent(target, ALICE, "analytics")).toBe(true);
+    expect((await consent(target, "piece_trends")).statusCode).toBe(204);
+    expect(await statusOf(target, "piece_trends")).toMatchObject({ isCurrent: true, version: NEW, offered: true });
     await click(target);
     await waitForUsageStats();
     expect(events()).toHaveLength(1);
     events().push({ user_id: BOB, kind: "recherche" });
 
-    // Une app ancienne renvoie son accord : statistiques d'usage gardées, pièces arrêtées et effacées.
-    expect((await consent(target, OLD)).statusCode).toBe(204);
+    expect((await consent(target, "piece_trends", false)).statusCode).toBe(204);
     await click(target);
     await waitForUsageStats();
     expect(events()).toEqual([{ user_id: BOB, kind: "recherche" }]);
-    expect(await statuses()).toMatchObject({ isCurrent: true, version: OLD });
+    expect(await statusOf(target, "piece_trends")).toMatchObject({ isCurrent: false, offered: true });
+  });
 
-    for (const version of [NEW, OLD]) {
-      await consent(target, NEW);
-      await click(target);
+  it("retirer une case ne touche jamais l'autre, dans les deux sens ; l'ancienne app non plus", async () => {
+    const target = await buildApp();
+    await consent(target, "analytics");
+    await consent(target, "piece_trends");
+    await click(target);
+    await waitForUsageStats();
+    expect(events()).toHaveLength(1);
+
+    // Les statistiques d'usage retirées, puis redonnées par une app installée (son ancien texte) : les pièces restent.
+    for (const [granted, version] of [[false, USAGE], [true, "statistiques-2026-09-30"]] as const) {
+      expect((await consent(target, "analytics", granted, version)).statusCode).toBe(204);
       await waitForUsageStats();
-      expect(events()).toHaveLength(2);
-      expect((await consent(target, version, false)).statusCode).toBe(204);
-      await click(target);
-      await waitForUsageStats();
-      expect(events()).toEqual([{ user_id: BOB, kind: "recherche" }]);
-      expect(await hasCurrentConsent(target, ALICE, "analytics")).toBe(false);
+      expect(events()).toHaveLength(1);
+      expect(await hasCurrentConsent(target, ALICE, "analytics")).toBe(granted);
+      expect(await hasCurrentConsent(target, ALICE, "piece_trends")).toBe(true);
     }
+    expect(calls).not.toContain("usage_events_forget");
+
+    // Les pièces retirées : les statistiques d'usage restent.
+    await consent(target, "piece_trends", false);
+    await waitForUsageStats();
+    expect(events()).toEqual([]);
+    expect(await hasCurrentConsent(target, ALICE, "analytics")).toBe(true);
+    expect(await hasCurrentConsent(target, ALICE, "piece_trends")).toBe(false);
+  });
+
+  it("éteinte, ou base sans 0076 : la case n'est pas proposée, un accord n'est pas enregistré, le reste si", async () => {
+    for (const [name, on, options] of [["éteinte", false, {}], ["sans 0066", true, { migrated: false }], ["0066 seule", true, { schema: 1 }]] as const) {
+      switches.on = on;
+      const target = await buildApp(options);
+      expect((await statusOf(target, "piece_trends")).offered, name).toBe(false);
+      const both = await target.inject({ method: "POST", url: "/api/consents", headers, payload: { consents: [{ type: "piece_trends", version: NEW, granted: true }, { type: "analytics", version: USAGE, granted: true }] } });
+      expect([both.statusCode, both.json()], name).toEqual([200, { notRecorded: ["piece_trends"] }]);
+      expect(fake.table("consents").map((row) => row.type), name).toEqual(["analytics"]);
+    }
+    // Un refus est enregistré partout où la base connaît la case ; ailleurs, il n'y a rien à retirer.
+    switches.on = false;
+    const target = await buildApp();
+    expect((await consent(target, "piece_trends", false)).statusCode).toBe(204);
+    expect(fake.table("consents")).toHaveLength(1);
+    const before = await buildApp({ schema: 1 });
+    expect((await consent(before, "piece_trends", false)).statusCode).toBe(204);
+    expect(fake.table("consents")).toHaveLength(0);
   });
 
   it("retirer efface même quand l'interrupteur vient d'être éteint ; un autre consentement n'efface rien", async () => {
@@ -514,7 +551,7 @@ describe("l'accord", () => {
     await waitForUsageStats();
     expect(events()).toHaveLength(1);
     switches.on = false;
-    await consent(target, NEW, false);
+    await consent(target, "piece_trends", false);
     await waitForUsageStats();
     expect(events()).toEqual([]);
   });
@@ -535,12 +572,15 @@ describe("l'accord", () => {
   });
 
   it("une version inconnue reste refusée", async () => {
-    expect((await consent(await buildApp(), "statistiques-pieces-2099-01-01")).statusCode).toBe(409);
+    const target = await buildApp();
+    // « statistiques-pieces-2026-12-30 » : le texte unique d'avant les deux cases, qu'aucune app n'a jamais montré.
+    for (const version of ["pieces-qui-plaisent-2099-01-01", "statistiques-pieces-2026-12-30"]) expect((await consent(target, "piece_trends", true, version)).statusCode).toBe(409);
+    expect((await consent(target, "analytics", true, "statistiques-pieces-2026-12-30")).statusCode).toBe(409);
   });
 });
 
 describe("la purge, avec les autres, après une préparation", () => {
-  it("une fois par jour, interrupteur éteint compris ; sans 0066, rien ; en panne, refaite", async () => {
+  it("une fois par jour, interrupteur éteint compris ; sans 0066 et 0076, rien ; en panne, refaite", async () => {
     switches.on = false;
     const target = await buildApp();
     await purgeUsageEvents(target);
@@ -614,11 +654,14 @@ describe("aux États-Unis : aucune ligne, aucun accord", () => {
   it("l'accord d'une ancienne app n'est pas enregistré, le refus et les autres documents si ; l'app l'apprend", async () => {
     const target = await buildApp();
     const send = (consents: unknown[], from: Record<string, string> = american) => target.inject({ method: "POST", url: "/api/consents", headers: from, payload: { consents } });
-    const both = await send([{ type: "terms", version: CONSENT_VERSIONS.terms }, { type: "analytics", version: NEW, granted: true }]);
-    expect([both.statusCode, both.json()]).toEqual([200, { notRecorded: ["analytics"] }]);
-    expect((await send([{ type: "analytics", version: NEW, granted: true }])).json()).toEqual({ notRecorded: ["analytics"] });
+    const usage = { type: "analytics", version: USAGE, granted: true };
+    const pieces = { type: "piece_trends", version: NEW, granted: true };
+    const all = await send([{ type: "terms", version: CONSENT_VERSIONS.terms }, usage, pieces]);
+    expect([all.statusCode, all.json()]).toEqual([200, { notRecorded: ["analytics", "piece_trends"] }]);
+    expect((await send([usage])).json()).toEqual({ notRecorded: ["analytics"] });
+    expect((await send([pieces])).json()).toEqual({ notRecorded: ["piece_trends"] });
     expect(fake.table("consents").map((row) => row.type)).toEqual(["terms"]);
-    expect((await send([{ type: "analytics", version: NEW, granted: false }])).statusCode).toBe(204);
+    expect((await send([{ ...usage, granted: false }])).statusCode).toBe(204);
     expect(fake.table("consents")).toHaveLength(2);
   });
 
@@ -627,7 +670,7 @@ describe("aux États-Unis : aucune ligne, aucun accord", () => {
     await click(target);
     await waitForUsageStats();
     expect(events()).toHaveLength(1);
-    const status = async (from: Record<string, string>) => (await target.inject({ url: "/api/consents", headers: from })).json<{ type: string; isCurrent: boolean }[]>().find((row) => row.type === "analytics")!.isCurrent;
+    const status = async (from: Record<string, string>) => (await target.inject({ url: "/api/consents", headers: from })).json<{ type: string; isCurrent: boolean }[]>().find((row) => row.type === "piece_trends")!.isCurrent;
     expect(await status(headers)).toBe(true);
     expect(await status(american)).toBe(false);
     // Un autre document accepté depuis un iPhone américain : le pays du compte est retenu.

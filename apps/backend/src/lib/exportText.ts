@@ -1160,7 +1160,6 @@ export const USAGE_KIND_LABELS: Record<UsageKind, Bilingual> = {
   clic_boutique: { fr: "Boutique ouverte", en: "Shop opened" },
   envie_ajoutee: { fr: "Ajoutée aux Envies", en: "Added to your Wishlist" },
   envie_retiree: { fr: "Retirée des Envies", en: "Removed from your Wishlist" },
-  essayage: { fr: "Essayée", en: "Tried on" },
   achat: { fr: "Achetée", en: "Bought" },
 };
 
@@ -1362,6 +1361,7 @@ export const CONSENT_TYPE_LABELS: Record<ConsentType, Bilingual> = {
   marketing_email: { fr: "E-mails d'information", en: "Information emails" },
   analyse_video_ia: { fr: "Analyse automatique des vidéos par une IA", en: "Automatic video analysis by an AI" },
   affiliate_links: { fr: "Suivi des achats par lien affilié", en: "Purchase tracking through affiliate links" },
+  piece_trends: { fr: "Savoir quelles pièces plaisent", en: "Knowing which pieces people like" },
 };
 
 /** Phrase qui suit l'auteur de la notification. */

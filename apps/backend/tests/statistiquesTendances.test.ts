@@ -101,7 +101,7 @@ describe("le calcul de la nuit", () => {
     const calls: { fn: string; args: unknown }[] = [];
     const log = { info: vi.fn(), warn: vi.fn() };
     const rpc = async (fn: string, args: unknown) => {
-      if (fn === "usage_stats_version") return { data: 1, error: null };
+      if (fn === "usage_stats_version") return { data: 2, error: null };
       calls.push({ fn, args });
       return { data: 0, error: null, ...answers.shift() };
     };

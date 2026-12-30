@@ -681,7 +681,9 @@ describe("Réglages (maquette 7)", () => {
   // mot ; l'accord de l'IA reste écrit sous son interrupteur, sans rien ouvrir.
   it("les phrases nécessaires restent à l'écran ou à un geste (« En savoir plus »), mot pour mot (consentements, statistiques, compte privé, précision par l'IA)", () => {
     for (const phrase of ["[t.settings.analyticsOn, t.settings.analyticsWhenOff]", "[t.settings.analyticsOff, t.settings.analyticsWhenOn]", 'consentLine("terms")', 'consentLine("privacy_policy")']) expect(settings, phrase).toContain(phrase);
-    expect(blockOf("t.settings.dataSection")).toContain("more={{ order: [t.settings.analyticsTitle, t.settings.namedPieceTitle,");
+    expect(blockOf("t.settings.dataSection")).toContain("more={{ order: [...(usageStats ? [t.settings.analyticsTitle] : []), t.settings.namedPieceTitle,");
+    // Point 13 de l'avocat (30 décembre 2026) : l'interrupteur vaut accord, le texte accepté reste donc écrit dessous.
+    expect(blockOf("t.settings.dataSection")).toContain("footnote={consentsFailed ? t.settings.latestVideoUnavailable : t.legal.analyticsPrompt}");
     expect(code("components/private-account-setting.tsx")).toContain("detail={t.privateAccount.settingHelp}");
     expect(blockOf("t.privateAccount.sectionTitle")).toContain("more={{ order: [t.privateAccount.settingTitle, t.forYou.settingTitle,");
     // Le texte d'une ligne montrée (`detail`) est rangé dans la feuille de son bloc, ouverte par « En savoir plus ».

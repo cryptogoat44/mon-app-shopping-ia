@@ -94,7 +94,7 @@ describe("les règles du pays : la réponse du serveur, sinon ce que dit l'appar
     for (const screen of ["app/sign-up.tsx", "app/complete-profile.tsx"]) {
       expect(source(screen), screen).toMatch(/\{rules\.usageStats \? \(\s+<CheckboxRow style=\{CONSENT_ROW\} label=\{t\.auth\.signUp\.analyticsConsent\}/);
     }
-    expect(source("app/complete-profile.tsx")).toContain("if (rules.usageStats) await recordAnalyticsChoice(analytics);");
+    expect(source("app/complete-profile.tsx")).toContain("const analytics = rules.usageStats && (await recordAnalyticsChoice(analyticsChecked)");
     expect(source("components/app-notices.tsx")).toContain("if (shouldAskAnalytics(statuses) && countryRules().usageStats)");
     expect(source("app/(app)/settings.tsx")).toMatch(/\{usageStats \? \(\s+<SettingsRow\s+title=\{t\.settings\.analyticsTitle\}/);
   });
