@@ -4,8 +4,8 @@
 // « [À vérifier : …] », « [To be completed: …] »…) dans le code de l'app,
 // avec son fichier et sa ligne, et les réglages de l'identité de l'éditeur
 // (EXPO_PUBLIC_PUBLISHER_*) absents de l'environnement où il est lancé : sans
-// eux, les pages légales et la page d'aide affichent « [À compléter : …] » à
-// la place des coordonnées de l'éditeur. Il dit aussi quels documents
+// eux, les pages légales et la page d'aide ne disent pas qui édite l'app (un
+// membre ne voit jamais de crochets : memberText, src/lib/legal.ts). Il dit aussi quels documents
 // juridiques sont encore en « projet » (le bandeau « Projet — à faire valider
 // par un professionnel. » s'affiche alors en tête de la page).
 //

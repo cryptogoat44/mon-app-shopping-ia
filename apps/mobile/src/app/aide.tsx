@@ -9,8 +9,6 @@ import { SectionTitle } from "@/components/section-title";
 import { APP_NAME_DISPLAY } from "@/constants/brand";
 import { CONTACT_EMAIL } from "@/lib/contact";
 import { keepDocumentTogether } from "@/lib/format";
-import { helpContactText } from "@/lib/help";
-import { splitPlaceholders } from "@/lib/legal";
 import { headingLevel } from "@/lib/site-layout";
 import { getActiveLocale, t } from "@/i18n";
 import { color, font, lineHeight, size, space, weight } from "@/theme/tokens";
@@ -20,34 +18,14 @@ import { themedStyles } from "@/theme/themed-styles";
 // lisible connecté ou non (hors des groupes protégés du layout racine),
 // adresse publique « /aide ». Sert d'adresse d'assistance pour l'App Store.
 // L'adresse de contact est celle de l'éditeur (lib/contact.ts) ; tant
-// qu'elle n'est pas fournie, l'emplacement « [À compléter : …] » s'affiche,
-// comme dans les documents juridiques, et aucun lien n'est proposé.
+// qu'elle n'est pas fournie, rien n'est proposé (30 décembre 2026 : jamais un
+// « à compléter » devant un membre ; un build de production s'arrête sans elle).
 // Retour du fondateur du 15 décembre 2026 : avec une adresse réelle, seul le
 // lien « Nous contacter » est montré (il ouvre la messagerie, comme avant) ;
 // l'adresse n'est plus écrite dessous. Le moyen de nous joindre que demande
 // Apple (ici, l'adresse d'assistance de l'App Store) reste ce lien.
 // Version 6 : le titre dans la barre, puis trois parties et leurs lignes, sans carte : nous écrire, les questions et
 // leurs réponses, à lire d'un trait (rien à toucher : c'est aussi la page d'assistance publique), les documents.
-
-/** Sans adresse réelle : le « [À compléter : …] » mis en évidence, et rien d'autre. Une valeur saisie mais refusée
- * (adresse mal formée) n'est pas écrite non plus : jamais d'adresse à l'écran (15 décembre 2026). */
-function ContactAddress({ text }: { text: string }) {
-  const parts = splitPlaceholders(text);
-  if (!parts.some((part) => part.placeholder)) return null;
-  return (
-    <Text selectable style={styles.body}>
-      {parts.map((part, index) =>
-        part.placeholder ? (
-          <Text key={index} style={styles.placeholder}>
-            {part.text}
-          </Text>
-        ) : (
-          part.text
-        )
-      )}
-    </Text>
-  );
-}
 
 export default function HelpScreen() {
   const router = useRouter();
@@ -62,7 +40,7 @@ export default function HelpScreen() {
 
         <SectionTitle title={t.help.contactTitle} style={styles.tight} />
         <Text style={styles.body}>{t.help.contactBody}</Text>
-        {CONTACT_EMAIL ? <ContactEntry asLine email={CONTACT_EMAIL} textStyle={styles.body} style={styles.contact} /> : <ContactAddress text={helpContactText(getActiveLocale())} />}
+        {CONTACT_EMAIL ? <ContactEntry asLine email={CONTACT_EMAIL} textStyle={styles.body} style={styles.contact} /> : null}
 
         <SectionTitle title={t.help.faqTitle} />
         <View style={styles.faq}>
@@ -98,7 +76,4 @@ const styles = themedStyles(() => ({
   faq: { gap: space.page },
   question: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre, marginBottom: space.xs },
   contact: { marginTop: space.xs },
-  // Un blanc à remplir de la page d'aide (« [À compléter : …] ») : en demi-gras, sans trait (recette du build 12 ; décision du
-  // fondateur du 16 décembre 2026 : plus aucun texte souligné, nulle part).
-  placeholder: { fontWeight: weight.semibold },
 }));

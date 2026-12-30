@@ -2,7 +2,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ACCEPTED_CONSENT_VERSIONS, CONSENT_VERSIONS, LEGAL_DOCUMENT_VERSIONS, VIDEO_LINK_CONSENT_VERSIONS } from "@monapp/shared-types";
-import { consentFor, parseLegalVersion, pendingConsents, splitPlaceholders } from "../src/lib/legal";
+import { consentFor, memberSections, memberText, parseLegalVersion, pendingConsents, splitPlaceholders } from "../src/lib/legal";
 import { termsOfUse } from "../src/legal/conditions";
 import { termsOfUseEn } from "../src/legal/conditions.en";
 import { buildPrivacyPolicy, privacyPolicy } from "../src/legal/confidentialite";
@@ -73,8 +73,39 @@ describe("documents juridiques", () => {
     expect(filled.name).toBe("Nom Exemple");
     expect(filled.address).toBe("[À compléter : adresse postale]");
     expect(filled.email).toBe("contact@example.com");
-    // Mis en évidence à l'écran comme les autres champs à compléter.
     expect(splitPlaceholders(`Adresse : ${readPublisher({}).address}.`)[1]).toEqual({ text: "[À compléter : adresse postale]", placeholder: true });
+  });
+
+  it("un membre ne lit jamais un crochet ni un « à compléter », quoi qu'il reste à remplir (30 décembre 2026)", () => {
+    for (const doc of [termsOfUse, termsOfUseEn, privacyPolicy, privacyPolicyEn]) {
+      const read = memberSections(doc.sections).flatMap((section) => section.blocks.flat());
+      expect(read.length).toBeGreaterThan(30);
+      for (const text of read) expect(text).not.toMatch(/\[|\uFFFC|compléter :|To be completed|^\s|\s$| {2}/);
+    }
+    // L'écran passe par là, et n'a aucun autre chemin vers les textes.
+    const view = readFileSync(join(__dirname, "../src/components/legal-document-view.tsx"), "utf8");
+    expect(view).toContain("const sections = memberSections(document.sections);");
+    expect(view.match(/document\.sections/g)).toHaveLength(1);
+  });
+
+  it("la note s'en va seule, ou avec la phrase qui ne tenait que par elle ; le reste ne bouge pas", () => {
+    const who = (values: Parameters<typeof readPublisher>[0]) => {
+      const { name, status, address, email, phone } = readPublisher(values);
+      return [`App est éditée par ${name}, ${status}, ${address}.`, `Directeur de la publication : ${name}.`, `Contact : ${email} — téléphone : ${phone}.`].map(memberText);
+    };
+    expect(who({})).toEqual(["", "", ""]);
+    expect(who({ name: "Société Exemple", email: "contact@example.com" })).toEqual(["App est éditée par Société Exemple.", "Directeur de la publication : Société Exemple.", "Contact : contact@example.com."]);
+    expect(who({ name: "Société Exemple", status: "SASU au capital de 1 000 €", address: "1 rue Exemple, Paris", email: "contact@example.com", phone: "+33 1 00 00 00 00" })).toEqual([
+      "App est éditée par Société Exemple, SASU au capital de 1 000 €, 1 rue Exemple, Paris.",
+      "Directeur de la publication : Société Exemple.",
+      "Contact : contact@example.com — téléphone : +33 1 00 00 00 00.",
+    ]);
+    expect(memberText("Une règle. [À vérifier : base légale. Deux phrases.]")).toBe("Une règle.");
+    expect(memberText("Une règle. [À vérifier : base] Une suite.")).toBe("Une règle. Une suite.");
+    expect(memberText("Gardé 7 jours. Chez l'hébergeur : [À vérifier : durée].")).toBe("Gardé 7 jours.");
+    const untouched = "« Que cherchez-vous ? » : rien n'est gardé.";
+    expect(memberText(untouched)).toBe(untouched);
+    expect(memberSections([{ title: "Vide", blocks: ["[À vérifier : tout]", ["[À compléter : rien]"]] }])).toEqual([]);
   });
 
   it("aucune coordonnée personnelle dans le code des documents (dépôt public)", () => {

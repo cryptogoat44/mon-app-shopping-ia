@@ -260,7 +260,7 @@ function problemesBuild(env, dossierLegal) {
   const incomplets = REGLAGES_EDITEUR.filter((nom) => vide(env[nom]) || CROCHETS.some((crochet) => env[nom].includes(crochet)));
   if (incomplets.length > 0) {
     provisoire(
-      `Identité de l'éditeur incomplète : ${incomplets.join(", ")} ${incomplets.length > 1 ? "manquent" : "manque"} ${chezExpo}. Sans ${incomplets.length > 1 ? "eux" : "lui"}, les pages légales et la page d'aide affichent « [À compléter : …] » à la place de vos coordonnées. ${refusApple}.`
+      `Identité de l'éditeur incomplète : ${incomplets.join(", ")} ${incomplets.length > 1 ? "manquent" : "manque"} ${chezExpo}. Sans ${incomplets.length > 1 ? "eux" : "lui"}, les pages légales et la page d'aide ne disent pas qui édite l'app ni comment vous joindre. ${refusApple}.`
     );
   }
   if (dossierLegal !== undefined) {

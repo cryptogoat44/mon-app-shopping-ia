@@ -9,7 +9,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useCountryRules } from "@/lib/use-app-country";
 import { useToast } from "@/lib/toast-context";
 import { formatLongDate, keepDocumentTogether } from "@/lib/format";
-import { consentFor, parseLegalVersion, pendingConsents, splitPlaceholders } from "@/lib/legal";
+import { consentFor, memberSections, parseLegalVersion, pendingConsents } from "@/lib/legal";
 import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import type { LegalDocument } from "@/legal/types";
 import { APP_NAME_DISPLAY } from "@/constants/brand";
@@ -38,15 +38,7 @@ function Paragraph({ text, style, maxScale }: { text: string; style: StyleProp<T
   const { fontScale } = useWindowDimensions();
   return (
     <Text style={style} maxFontSizeMultiplier={maxScale}>
-      {splitPlaceholders(text).map((part, index) =>
-        part.placeholder ? (
-          <Text key={index} style={styles.placeholder}>
-            {part.text}
-          </Text>
-        ) : (
-          keepDocumentTogether(part.text, fontScale)
-        )
-      )}
+      {keepDocumentTogether(text, fontScale)}
     </Text>
   );
 }
@@ -139,7 +131,9 @@ export function LegalDocumentView({ document }: { document: LegalDocument }) {
   const { width } = useWindowDimensions();
   // Texte très grand : une seule taille pour tout le document, celle qui garde entier son mot le plus long, même dans une
   // liste (16 : la puce et son écart).
-  const words = document.sections.flatMap((section) => section.blocks.flat()).join(" ");
+  // Jamais un crochet ni un « à compléter » devant un membre (30 décembre 2026, lib/legal.ts).
+  const sections = memberSections(document.sections);
+  const words = sections.flatMap((section) => section.blocks.flat()).join(" ");
   const maxScale = wordSafeMaxScale(words, font.secondary, contentWidth(width) - space.md);
   const version = parseLegalVersion(LEGAL_DOCUMENT_VERSIONS[document.type]);
   const versionLabel = version.day
@@ -156,7 +150,7 @@ export function LegalDocumentView({ document }: { document: LegalDocument }) {
         <Text style={styles.meta}>{t.legal.version(versionLabel)}</Text>
         {version.isDraft ? <Text style={styles.draft}>{t.legal.draftBanner}</Text> : null}
 
-        {document.sections.map((section) => (
+        {sections.map((section) => (
           <View key={section.title}>
             <SectionTitle title={section.title} style={styles.sectionTitle} />
             {section.blocks.map((block, index) =>
@@ -198,9 +192,6 @@ const styles = themedStyles(() => ({
   // Le dernier paragraphe garde 8 dessous : 28 en tout entre deux parties.
   sectionTitle: { marginTop: space.page, marginBottom: space.sm },
   body: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary, marginBottom: space.sm },
-  // Un blanc à remplir d'un document (« [À compléter : …] ») : en demi-gras, sans trait (recette du build 12 ; décision du
-  // fondateur du 16 décembre 2026 : plus aucun texte souligné, nulle part).
-  placeholder: { fontWeight: weight.semibold },
   list: { marginBottom: space.sm },
   listItem: { flexDirection: "row", gap: space.sm },
   listText: { flex: 1, minWidth: 0 },
