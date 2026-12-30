@@ -1032,7 +1032,8 @@ export const fr = {
       no: "Non, pas encore",
       later: "Plus tard",
       shareTitle: "La partager dans votre fil ?",
-      share: "Partager…",
+      // Le fondateur, 30 décembre 2026 : « que la personne puisse le publier si elle le souhaite ».
+      publish: "Publier",
       keepAndFollow: "Garder la pièce et suivre son prix ?",
       // Sans alerte possible : sans parler de prix.
       keepOnly: "Garder la pièce ?",
@@ -2375,6 +2376,26 @@ export const fr = {
     // L'accord est donné, mais plus aucune récompense n'est annoncée : il se retire quand même.
     reported: "Les boutiques partenaires nous signalent vos achats.",
     whenOff: "Désactivé, vos liens ouvrent la boutique sans récompense.",
+  },
+  // L'achat confirmé (croquis B « la soie se retire », choisi par le fondateur le 30 décembre 2026) : la fête d'une pièce entrée
+  // dans Mes achats, et la question quand la boutique signale un achat sans dire lequel. Jamais « Achat vérifié » ni une
+  // récompense que le serveur n'a pas dites.
+  purchaseParty: {
+    title: "Elle est à vous.",
+    verified: "Achat vérifié, ajoutée à Mes achats",
+    gain: {
+      both: (searches: number, photos: number) => `+ ${searches} recherches et + ${photos} essais photo`,
+      searches: (n: number) => `+ ${n} ${n === 1 ? "recherche" : "recherches"}`,
+      photos: (n: number) => `+ ${n} ${n === 1 ? "essai photo" : "essais photo"}`,
+      unlimited: (n: number) => `+ ${n} recherches avant une pause possible`,
+    },
+    friends: "Vos amis la verront dans vos achats (Réglages).",
+    undone: "Retirée de Mes achats",
+    doubtTitle: "C'est bien cette pièce ?",
+    doubtAnnouncement: (name: string) => `C'est bien cette pièce ? ${name}`,
+    doubtBody: "La boutique nous signale un achat, sans dire lequel.",
+    doubtYes: "Oui, c'est elle",
+    doubtNo: "Non, autre chose",
   },
   moderation: {
     reportUser: "Signaler ce profil",

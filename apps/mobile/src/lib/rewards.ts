@@ -113,6 +113,18 @@ export function rewardPromise(from: MembershipStatus | null, affiliation: Affili
   return affiliation && (affiliation.granted || affiliation.askFor.length > 0) ? rewardGain(from) : null;
 }
 
+/** Une récompense vraiment donnée (la réponse du serveur à un achat signalé), telle que ce membre la voit. null : rien à annoncer. */
+export function givenGain(from: MembershipStatus | null, bonus: { searches: number; photos: number } | null): RewardGain | null {
+  return from && bonus ? rewardGain({ ...from, purchaseBonus: bonus }) : null;
+}
+
+/** Les achats peuvent-ils être signalés par les boutiques ? Le membre a accepté, ou une boutique partenaire peut encore le lui
+ * demander. Affiliation éteinte ou pas encore lue : non, tout reste comme avant. */
+export function purchasesCanBeReported(): boolean {
+  const known = rewards();
+  return known !== null && (known.granted || known.askFor.length > 0);
+}
+
 /** Les mots d'une récompense (i18n `rewards`) : jamais un essai photo quand il n'y en a pas. */
 export interface RewardWords {
   both: (searches: number, photos: number) => string;
@@ -143,6 +155,8 @@ export function isPartnerShop(url: string, sites: readonly string[]): boolean {
 export interface ShopOpening {
   /** Le lien direct, celui que le membre a touché. */
   url: string;
+  /** La pièce ouverte (sa proposition) ; null quand elle n'est pas connue. */
+  matchId: string | null;
   /** Ouvre la boutique par ce lien. Site : à appeler dans le geste même, sinon le navigateur bloque la fenêtre. */
   open: (url: string) => void;
   /** L'écran a été quitté avant la réponse : rien ne s'ouvre. */
@@ -185,11 +199,11 @@ export function endRewardQuestion(asked: RewardQuestion): void {
 
 /** iPhone, après « Activer » : l'accord d'abord, puis le lien de ce membre. L'accord n'est jamais abandonné en route : il
  * vaut pour les achats suivants même si cette boutique s'ouvre par son lien direct. */
-export async function rewardedLink(url: string): Promise<string> {
+export async function rewardedLink(url: string, matchId: string | null): Promise<string> {
   try {
     const link = await withTimeout(REWARD_LINK_TIMEOUT_MS, async (signal) => {
       await chooseRewards(true);
-      return signal.aborted ? null : fetchRewardLink(url, signal);
+      return signal.aborted ? null : fetchRewardLink(url, matchId, signal);
     });
     return link ?? url;
   } catch {

@@ -27,9 +27,10 @@ export async function recordRewardChoice(granted: boolean): Promise<void> {
   await authorizedFetch("/api/consents", { method: "POST", body: JSON.stringify(body) });
 }
 
-/** Le lien de ce membre vers cette page de la boutique ; null : réponse illisible, le lien direct s'ouvre. */
-export async function fetchRewardLink(url: string, signal: AbortSignal): Promise<string | null> {
-  const response = await authorizedFetch("/api/affiliation/link", { method: "POST", body: JSON.stringify({ url }), signal });
+/** Le lien de ce membre vers cette page de la boutique ; null : réponse illisible, le lien direct s'ouvre. `matchId` : la
+ * pièce, pour qu'un achat signalé par la boutique la retrouve (sans elle, seule la récompense compte). */
+export async function fetchRewardLink(url: string, matchId: string | null, signal: AbortSignal): Promise<string | null> {
+  const response = await authorizedFetch("/api/affiliation/link", { method: "POST", body: JSON.stringify(matchId ? { url, matchId } : { url }), signal });
   const link: unknown = ((await response.json().catch(() => null)) as { url?: unknown } | null)?.url;
   return isWebUrl(link) ? link : null;
 }

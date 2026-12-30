@@ -27,6 +27,7 @@
 // Module natif et appels au serveur : push.ts (site : push.web.ts).
 import {
   ACTIVITY_PUSH_KINDS,
+  isPurchasesPushData,
   parseActivityPushData,
   parseWishAlertPushData,
   type ActivityPushKind,
@@ -34,7 +35,7 @@ import {
   type NotificationType,
   type WishAlertsStatus,
 } from "@monapp/shared-types";
-import { WISHLIST_SEGMENT } from "./wishlist-link";
+import { PURCHASES_SEGMENT, WISHLIST_SEGMENT } from "./wishlist-link";
 
 /** Réponse de la personne, gardée sur l'appareil, par compte. */
 export type PushDecision = "on" | "off";
@@ -258,20 +259,23 @@ export function conversationHref(id: string) {
  * elle est lue en premier, jamais prise pour une alerte.
  * Lot « découverte » : une notification d'activité porte une seule clé, la
  * publication (`{ postId }`), le membre (`{ userId }`) ou la liste des
- * demandes (`{ screen: "requests" }`), chaque identifiant vérifié. */
+ * demandes (`{ screen: "requests" }`), chaque identifiant vérifié.
+ * 30 décembre 2026 : un achat confirmé par la boutique (`{ screen: "purchases" }`), sans dire lequel. */
 export type NotificationTarget =
   | { kind: "conversation"; id: string }
   | { kind: "wish"; id: string }
   | { kind: "wishes" }
   | { kind: "post"; id: string }
   | { kind: "profile"; id: string }
-  | { kind: "requests" };
+  | { kind: "requests" }
+  | { kind: "purchases" };
 
 export function notificationTarget(data: unknown): NotificationTarget | null {
   if (typeof data === "object" && data !== null && "conversationId" in data) {
     const conversation = conversationIdFromNotification(data);
     return conversation ? { kind: "conversation", id: conversation } : null;
   }
+  if (isPurchasesPushData(data)) return { kind: "purchases" };
   const activity = parseActivityPushData(data);
   if (activity) {
     if ("postId" in activity) return { kind: "post", id: activity.postId };
@@ -304,6 +308,8 @@ export function notificationHref(target: NotificationTarget) {
       return { pathname: "/profil" as const, params: { id: target.id } };
     case "requests":
       return { pathname: "/membres" as const, params: { kind: "requests" } };
+    case "purchases":
+      return { pathname: "/profile" as const, params: { segment: PURCHASES_SEGMENT } };
   }
 }
 

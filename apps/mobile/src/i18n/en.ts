@@ -901,7 +901,7 @@ export const en: Catalog = {
       no: "Not yet",
       later: "Later",
       shareTitle: "Share it in your feed?",
-      share: "Share…",
+      publish: "Post",
       keepAndFollow: "Save it and follow its price?",
       // No alert possible: no mention of the price.
       keepOnly: "Save it?",
@@ -2061,6 +2061,23 @@ export const en: Catalog = {
     },
     reported: "Partner shops tell us about your purchases.",
     whenOff: "When it's off, your links open the shop without rewards.",
+  },
+  purchaseParty: {
+    title: "It's yours.",
+    verified: "Verified purchase, added to My purchases",
+    gain: {
+      both: (searches: number, photos: number) => `+ ${searches} searches and + ${photos} photo try-ons`,
+      searches: (n: number) => `+ ${n} ${n === 1 ? "search" : "searches"}`,
+      photos: (n: number) => `+ ${n} ${n === 1 ? "photo try-on" : "photo try-ons"}`,
+      unlimited: (n: number) => `+ ${n} searches before a possible break`,
+    },
+    friends: "Your friends will see it in your purchases (Settings).",
+    undone: "Removed from My purchases",
+    doubtTitle: "Is this the piece?",
+    doubtAnnouncement: (name: string) => `Is this the piece? ${name}`,
+    doubtBody: "The shop told us about a purchase, without saying which one.",
+    doubtYes: "Yes, that's it",
+    doubtNo: "No, something else",
   },
   moderation: {
     reportUser: "Report this profile",

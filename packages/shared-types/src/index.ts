@@ -4279,6 +4279,8 @@ export interface ReportedPurchase {
   matchId: string;
   title: string;
   imageUrl: string;
+  /** L'image de la boutique, bien plus nette ; null quand elle n'est pas connue. */
+  imageHdUrl: string | null;
   merchantName: string | null;
 }
 

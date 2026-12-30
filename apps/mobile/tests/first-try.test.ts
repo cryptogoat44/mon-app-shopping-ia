@@ -145,10 +145,11 @@ describe("boutique à l'étranger", () => {
 });
 
 describe("« Voir mes Envies » : le Profil s'ouvre sur l'onglet Envies", () => {
-  it("seul « wishlist » change d'onglet ; sans paramètre, le Profil s'ouvre sur son premier onglet (Lifestyle, point 49)", () => {
+  // 30 décembre 2026 : la notification d'un achat confirmé ouvre Mes achats (« vault »).
+  it("seuls « wishlist » et « vault » changent d'onglet ; sans paramètre, le Profil s'ouvre sur son premier onglet (Lifestyle, point 49)", () => {
     expect(requestedProfileSegment("wishlist")).toBe("wishlist");
     expect(requestedProfileSegment(undefined)).toBeNull();
-    expect(requestedProfileSegment("vault")).toBeNull();
+    expect(requestedProfileSegment("vault")).toBe("vault");
     expect(requestedProfileSegment("autre")).toBeNull();
     expect(requestedProfileSegment(["wishlist"])).toBeNull();
   });

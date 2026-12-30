@@ -384,7 +384,7 @@ describe("ce que l'app demande", () => {
     order_ref: "c".repeat(64),
     proves: true,
     reported_at: "2026-12-30T10:00:00Z",
-    product_matches: { id: MATCH, product_name: "Escarpins en cuir", image_url: "https://images.example/e.jpg", merchant_name: "Maison Rivière", merchant_url: PAGE },
+    product_matches: { id: MATCH, product_name: "Escarpins en cuir", image_url: "https://images.example/e.jpg", image_hd_url: "https://images.example/e-hd.jpg", merchant_name: "Maison Rivière", merchant_url: PAGE },
     ...over,
   });
   async function appWith(db: ReturnType<typeof base>) {
@@ -409,7 +409,7 @@ describe("ce que l'app demande", () => {
       waiting({ id: "3", state: "dismissed" }),
       waiting({ id: "4", product_matches: null })
     );
-    const piece = { matchId: MATCH, title: "Escarpins en cuir", imageUrl: "https://images.example/e.jpg", merchantName: "Maison Rivière" };
+    const piece = { matchId: MATCH, title: "Escarpins en cuir", imageUrl: "https://images.example/e.jpg", imageHdUrl: "https://images.example/e-hd.jpg", merchantName: "Maison Rivière" };
     expect(await (await appWith(db)).list()).toEqual({ purchases: [{ id: PURCHASE, sure: true, ...piece }, { id: ITEM, sure: false, ...piece }] });
   });
 
@@ -466,7 +466,7 @@ describe("ce que l'app demande", () => {
 
   it("un titre très long est coupé à 120 caractères, jamais au milieu d'un emoji", async () => {
     const db = base();
-    db.table("reported_purchases").push(waiting({ product_matches: { id: MATCH, product_name: `${"a".repeat(119)}👠 suite`, image_url: "https://images.example/e.jpg", merchant_name: null, merchant_url: PAGE } }));
+    db.table("reported_purchases").push(waiting({ product_matches: { id: MATCH, product_name: `${"a".repeat(119)}👠 suite`, image_url: "https://images.example/e.jpg", image_hd_url: "https://images.example/e-hd.jpg", merchant_name: null, merchant_url: PAGE } }));
     await (await appWith(db)).answer({ answer: "yes" });
     expect(db.called("purchase_answer")[0]!.p_title).toBe("a".repeat(119));
   });

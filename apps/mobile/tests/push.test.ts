@@ -352,7 +352,8 @@ describe("une notification touchée ouvre la conversation", () => {
     expect(conversationHref(CONVERSATION)).toEqual({ pathname: "/conversation", params: { id: CONVERSATION } });
     expect(read("app/(app)/conversation.tsx")).toContain("const { id, userId, wishId, collectionItemId, matchId } = useLocalSearchParams<{");
     // Nouveau look (version 9) : l'animation du logo à l'ouverture s'arrête d'abord, l'écran touché s'ouvre tout de suite.
-    expect(read("lib/use-push-notifications.ts")).toContain("listenToNotifications((target) => {\n      skipOpening();\n      router.push(notificationHref(target));\n    })");
+    // 30 décembre 2026 : un achat confirmé est demandé tout de suite (tests/achat-confirme.test.ts).
+    expect(read("lib/use-push-notifications.ts")).toContain("listenToNotifications((target) => {\n      skipOpening();\n      if (target.kind === \"purchases\") lookForPurchases();\n      router.push(notificationHref(target));\n    })");
     expect(notificationHref({ kind: "conversation", id: CONVERSATION })).toEqual(conversationHref(CONVERSATION));
   });
 

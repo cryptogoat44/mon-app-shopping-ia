@@ -64,7 +64,7 @@ function Question({ question, visible }: { question: RewardQuestion; visible: bo
       return;
     }
     setBusy(true);
-    leaveFor(await rewardedLink(question.url));
+    leaveFor(await rewardedLink(question.url, question.matchId));
     setBusy(false);
   }
 

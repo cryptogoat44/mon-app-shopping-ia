@@ -184,7 +184,7 @@ const WAITING = z.array(
     network: z.string(),
     order_ref: z.string(),
     proves: z.boolean(),
-    product_matches: z.object({ id: z.string(), product_name: z.string(), image_url: z.string(), merchant_name: z.string().nullable(), merchant_url: z.string() }).nullable(),
+    product_matches: z.object({ id: z.string(), product_name: z.string(), image_url: z.string(), image_hd_url: z.string().nullable(), merchant_name: z.string().nullable(), merchant_url: z.string() }).nullable(),
   })
 );
 
@@ -202,7 +202,7 @@ export interface WaitingPurchase {
 export async function waitingPurchases(fastify: Database, userId: string, id: string | null = null): Promise<WaitingPurchase[]> {
   let query = fastify.supabaseAdmin
     .from("reported_purchases")
-    .select("id, state, network, order_ref, proves, product_matches(id, product_name, image_url, merchant_name, merchant_url)")
+    .select("id, state, network, order_ref, proves, product_matches(id, product_name, image_url, image_hd_url, merchant_name, merchant_url)")
     .eq("user_id", userId)
     .in("state", ["ready", "to_confirm"]);
   if (id !== null) query = query.eq("id", id);
@@ -217,7 +217,7 @@ export async function waitingPurchases(fastify: Database, userId: string, id: st
       ? []
       : [
           {
-            shown: { id: purchaseId, sure: state === "ready", matchId: piece.id, title: piece.product_name, imageUrl: piece.image_url, merchantName: piece.merchant_name },
+            shown: { id: purchaseId, sure: state === "ready", matchId: piece.id, title: piece.product_name, imageUrl: piece.image_url, imageHdUrl: piece.image_hd_url, merchantName: piece.merchant_name },
             merchantUrl: piece.merchant_url,
             proves,
             order: { network, ref },

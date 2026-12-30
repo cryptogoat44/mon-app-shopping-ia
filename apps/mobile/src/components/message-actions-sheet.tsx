@@ -15,6 +15,7 @@ import { useKeyboardHeight } from "@/lib/toast-context";
 import { asOneWord, OVERLINE, overlineMaxScale, smallestCap, wordSafeMaxScale, wordWidth } from "@/lib/text-fit";
 import { moveAccessibilityFocus } from "@/lib/accessibility";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
+import { useWindowOpen } from "@/lib/open-windows";
 import { WindowBelow, useWindowsAbove } from "@/lib/windows-above";
 import { useDayStart } from "@/lib/use-clock";
 import { FeedIcon, HeartIcon, PlusIcon, SendIcon } from "@/components/icons";
@@ -246,6 +247,7 @@ export function MessageActionsSheet({
   // La grille du « + » demandée, tout geste sur le menu est ignoré jusqu'à ce qu'elle soit repartie, et le menu ne se ferme
   // qu'après elle (lib/windows-above.ts : l'app se bloquait, « + » touché puis l'écran balayé aussitôt).
   const { hold, held, above } = useWindowsAbove();
+  useWindowOpen(visible || held);
   // `askedMore` : retenu dès le toucher, avant même que la grille soit dessinée.
   const askedMore = useRef(false);
   const busyAbove = () => askedMore.current || above();

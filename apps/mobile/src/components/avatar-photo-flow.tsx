@@ -6,6 +6,7 @@ import { pressedStyle } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { themedStyles } from "@/theme/themed-styles";
 import { useAuth } from "@/lib/auth-context";
+import { useWindowOpen } from "@/lib/open-windows";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useToast } from "@/lib/toast-context";
 import { confirmDestructive } from "@/lib/confirm";
@@ -64,6 +65,7 @@ export function AvatarPhotoFlow({
   const [flow, dispatch] = useReducer(avatarFlow, CLOSED);
   // Le cadrage monte du bas comme un écran entier d'iOS ; sous « Réduire les animations », il apparaît en fondu (R13).
   const reduceMotion = useReduceMotion();
+  useWindowOpen(flow.step === "crop" || flow.step === "sending");
   // Le menu d'iOS accroché à l'écran (pas de feuille) : iPhone, avec un déclencheur dessiné par l'écran. Point 72 des
   // retours du build 12 : pas sur iOS 18 aux tailles d'accessibilité du texte (le menu d'iOS y perd le déclencheur) ;
   // la feuille, comme sur le site (lib/native-menus.ts, systemMenusUsable).

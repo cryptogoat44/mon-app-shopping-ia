@@ -174,11 +174,36 @@ describe("la question (iPhone)", () => {
 
   it("« Activer » : l'accord d'abord, puis le lien du membre", async () => {
     const { rewards } = await start();
-    expect(await rewards.rewardedLink(SHOP)).toBe(REWARDED);
+    expect(await rewards.rewardedLink(SHOP, null)).toBe(REWARDED);
     expect(authorizedFetch.mock.calls.map(([path]) => path)).toEqual(["/api/consents", "/api/affiliation/link"]);
     expect(sent("/api/consents")[0]).toMatchObject({ consents: [{ type: "affiliate_links", granted: true }] });
     expect(sent("/api/affiliation/link")).toEqual([{ url: SHOP }]);
     expect(rewards.rewards()).toEqual({ ...ASK, granted: true });
+  });
+
+  it("la pièce ouverte part avec le lien : c'est elle que la boutique signalera", async () => {
+    const { rewards, open } = await start();
+    void open(SHOP, "7b0d0f8e-3b1a-4c7e-9a55-0c2f6f1f2a10");
+    const asked = rewards.rewardQuestion()!;
+    expect(asked.matchId).toBe("7b0d0f8e-3b1a-4c7e-9a55-0c2f6f1f2a10");
+    await rewards.rewardedLink(asked.url, asked.matchId);
+    expect(sent("/api/affiliation/link")).toEqual([{ url: SHOP, matchId: asked.matchId }]);
+    expect(readFileSync(join(__dirname, "../src/components/reward-question.tsx"), "utf8")).toContain("rewardedLink(question.url, question.matchId)");
+  });
+
+  it("le retour sait si la boutique ouverte est partenaire : « Activer » oui, « Non merci » non", async () => {
+    const { rewards, open } = await start();
+    const activated = open();
+    const first = rewards.rewardQuestion()!;
+    rewards.endRewardQuestion(first);
+    first.open(REWARDED);
+    expect(await activated).toMatchObject({ partner: true });
+    const again = await start();
+    const refused = again.open();
+    const second = again.rewards.rewardQuestion()!;
+    again.rewards.endRewardQuestion(second);
+    second.open(second.url);
+    expect(await refused).not.toHaveProperty("partner");
   });
 
   it("« Activer » devant une annonce retirée : elle est retenue sous le lien touché, jamais sous le lien affilié", async () => {
@@ -202,12 +227,12 @@ describe("la question (iPhone)", () => {
       { link: async () => json({ url: "javascript:alert(1)", isAffiliate: true }) },
       { link: async () => json({}) },
     ];
-    for (const server of failures) expect(await (await start(server)).rewards.rewardedLink(SHOP)).toBe(SHOP);
+    for (const server of failures) expect(await (await start(server)).rewards.rewardedLink(SHOP, null)).toBe(SHOP);
   });
 
   it("accord non enregistré : les récompenses restent éteintes, et aucun lien n'est demandé", async () => {
     const { rewards } = await start({ consent: async () => Promise.reject(new Error("500")) });
-    await rewards.rewardedLink(SHOP);
+    await rewards.rewardedLink(SHOP, null);
     expect(rewards.rewards()).toEqual(ASK);
     expect(sent("/api/affiliation/link")).toEqual([]);
   });
@@ -216,7 +241,7 @@ describe("la question (iPhone)", () => {
     let recorded = () => {};
     const { rewards } = await start({ consent: () => new Promise((resolve) => (recorded = () => resolve(json(null, 204)))) });
     vi.useFakeTimers();
-    const link = rewards.rewardedLink(SHOP);
+    const link = rewards.rewardedLink(SHOP, null);
     await vi.advanceTimersByTimeAsync(rewards.REWARD_LINK_TIMEOUT_MS);
     expect(await link).toBe(SHOP);
     recorded();

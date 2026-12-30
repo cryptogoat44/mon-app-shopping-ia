@@ -57,6 +57,7 @@ import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useRewards } from "@/lib/use-rewards";
 import type { ResultWork } from "@/lib/use-tryon-result";
 import { useTryonStatus } from "@/lib/use-tryon-status";
+import { useWindowOpen } from "@/lib/open-windows";
 import { WindowBelow, useWindowsAbove } from "@/lib/windows-above";
 import { keepFill } from "@/theme/motion";
 import { withPressed } from "@/theme/pressed";
@@ -119,6 +120,7 @@ type SceneProps = Omit<TryonCabinProps, "visible" | "onDismiss" | "mode"> & { le
 export function TryonCabin({ visible, onClose, onDismiss, onFormulas, mode, onAccess, ...scene }: TryonCabinProps) {
   const reduceMotion = useReduceMotion();
   const { hold, held } = useWindowsAbove();
+  useWindowOpen(visible || held);
   // Le retour d'Android et le geste d'échappement de VoiceOver passent par la même question que la croix.
   const leave = useRef(onClose);
   return (

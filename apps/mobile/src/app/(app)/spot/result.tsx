@@ -1107,6 +1107,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       },
       turnOnAlert: () => turnOnAlertFor(touched),
       turnOffAlert: () => turnOffAlertFor(touched),
+      undone: () => setBought((prev) => new Set([...prev].filter((id) => id !== touched.id))),
     };
   }
 

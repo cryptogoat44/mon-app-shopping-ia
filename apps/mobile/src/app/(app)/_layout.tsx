@@ -12,6 +12,7 @@ import { useStorePurchases } from "@/lib/use-store-purchases";
 import { WAITING_ENTRY } from "@/lib/waiting-timeline";
 import { PHOTO_ENTRY } from "@/lib/photo-flight";
 import { PhotoFlight } from "@/components/photo-flight";
+import { PurchaseArrivals } from "@/components/purchase-arrivals";
 import { RewardQuestionHost } from "@/components/reward-question";
 import { useMembership } from "@/lib/use-membership";
 import { useRewards } from "@/lib/use-rewards";
@@ -105,6 +106,8 @@ export default function AppLayout() {
       {/* « Vos achats vous rapportent », devant une boutique partenaire. Une boutique ouverte depuis une feuille ou la cabine
           a sa propre place dedans : l'iPhone n'ouvre une fenêtre que depuis celle du dessus. */}
       <RewardQuestionHost />
+      {/* L'achat confirmé par la boutique : il arrive tout seul, à l'ouverture et à chaque retour dans l'app. */}
+      <PurchaseArrivals />
     </>
   );
 }

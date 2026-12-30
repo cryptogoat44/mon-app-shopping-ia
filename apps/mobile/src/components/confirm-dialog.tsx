@@ -4,6 +4,7 @@ import { t } from "@/i18n";
 import { Button } from "@/components/button";
 import { useSheetContent } from "@/components/sheet";
 import { setWebConfirmListener, type DestructiveConfirm } from "@/lib/confirm";
+import { useWindowOpen } from "@/lib/open-windows";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -37,6 +38,7 @@ export function ConfirmDialogHost() {
     current?.onConfirm();
   }
 
+  useWindowOpen(request !== null);
   return (
     <Modal visible={request !== null} transparent animationType="fade" onRequestClose={cancel}>
       <View style={styles.backdrop}>
