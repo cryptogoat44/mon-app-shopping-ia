@@ -4,8 +4,8 @@
 //   (il ne prend la main qu'à deux doigts) : entre ×1 et ×2, le point sous les doigts reste sous les doigts ;
 // - un toucher simple attend 250 ms (pour le distinguer de deux touchers) : à ×1, il fait ce que l'écran veut (relancer
 //   la vidéo) ; à ×2, rien ;
-// - on entoure sur l'image agrandie : la couche de tracé reste à l'échelle de l'écran (la poudre et la lueur gardent
-//   leur taille en points), seule l'image posée est agrandie ; la zone est rapportée à l'image ENTIÈRE avant d'être
+// - on entoure sur l'image agrandie : la couche de tracé reste à l'échelle de l'écran (le trait garde sa taille
+//   en points), seule l'image posée est agrandie ; la zone est rapportée à l'image ENTIÈRE avant d'être
 //   rendue (lib/zoom-view.ts, zoneToImage) — l'image envoyée n'est jamais agrandie ;
 // - retour à ×1 quand la zone est retenue, à la lecture, au changement de photo (resetKey), et dès que l'agrandissement
 //   n'est plus permis : un mouvement de 240 ms, aucun sous « Réduire les animations » ;
@@ -22,7 +22,7 @@ import { font, radius } from "@/theme/tokens";
 import { t } from "@/i18n";
 import type { Size } from "@/lib/crop-geometry";
 import type { PieceZone } from "@/lib/piece-trace";
-import { MESSAGE_PILL } from "@/lib/powder-trace";
+import { MESSAGE_PILL } from "@/lib/trace-light";
 import {
   DOUBLE_TAP_MS,
   ZOOM_IDENTITY,
@@ -79,6 +79,9 @@ export interface ZoomTraceProps {
   accessibilityRole?: "image" | "button";
   accessibilityLabel?: string;
   accessibilityHint?: string;
+  /** L'adresse de l'image posée : la lumière y suit le contour de la pièce (components/trace-layer.tsx) ; null : pas
+   * encore là. */
+  image: string | null;
   /** Ce qui s'agrandit : l'image posée (à la taille du cadre). */
   zoomed: ReactNode;
   /** Build 10 : posé par-dessus, à ×1 seulement (le compte et la plateforme écrits sur le cadre d'Instagram) : retiré
@@ -289,6 +292,9 @@ export function ZoomTrace(p: ZoomTraceProps) {
         accessibilityLabel={p.accessibilityLabel}
         accessibilityHint={p.accessibilityHint}
         instruction={p.instruction}
+        image={p.image}
+        // Tracée agrandie : la lumière attend que l'image soit revenue à sa place.
+        holdLight={zoomShown}
       >
         <View ref={originView} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill}>
           <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ translateX: shownX }, { translateY: shownY }, { scale }] }, p.restHidden === true && !zoomShown ? styles.rest : null]}>

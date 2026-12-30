@@ -11,8 +11,8 @@ const COLOR_ALLOWED: Record<string, string> = {
   "theme/tokens.ts": "LES jetons : les deux palettes, les teintes des photos de profil",
   "lib/player-host-page.ts": "réglages validés du lecteur (page hôte injectée, tests/reglages-valides.test.ts) : intouchables",
   "lib/instagram-frame-script.ts": "réglages validés du lecteur (fond du cadre Instagram, tests/reglages-valides.test.ts) : intouchables",
-  "lib/powder-trace.ts":
-    "le tracé de poudre dessiné SUR une photo (nacre, ivoire, or, masques noir et blanc du voile) : le même dans les deux thèmes, comme surImage ; tests/powder-trace.test.ts",
+  "lib/trace-light.ts":
+    "le trait, la pastille du « S » et la consigne posés SUR une photo (ivoire, noir translucide) : les mêmes dans les deux thèmes, comme surImage ; tests/trace-light.test.ts",
   "lib/tryon-photo.web.ts": "le fond blanc d'un canevas avant l'export JPEG (les pixels de la photo, pas l'interface)",
 };
 
