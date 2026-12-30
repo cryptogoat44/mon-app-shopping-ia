@@ -120,7 +120,7 @@ export default async function accountRoutes(fastify: FastifyInstance) {
 
     // Là où les statistiques sont éteintes, un accord donné ailleurs ne vaut pas : l'app n'envoie rien.
     const statsClosed = await usageStatsClosedFor(fastify, request, userId);
-    const trendsOffered = await pieceTrendsOffered(fastify, statsClosed);
+    const trendsOffered = await pieceTrendsOffered(fastify, userId, statsClosed);
 
     // On ne garde que l'événement le plus récent par type (déjà trié par
     // created_at décroissant ci-dessus).
@@ -203,7 +203,7 @@ export default async function accountRoutes(fastify: FastifyInstance) {
     if (asked.length > 0) {
       const closed = await usageStatsClosedFor(fastify, request, userId);
       if (closed && asked.includes("analytics")) refused.add("analytics");
-      if (asked.includes("piece_trends") && !(await pieceTrendsOffered(fastify, closed))) refused.add("piece_trends");
+      if (asked.includes("piece_trends") && !(await pieceTrendsOffered(fastify, userId, closed))) refused.add("piece_trends");
     }
     // Base sans 0076 : elle ne connaît pas cette case. Rien n'a pu y être accepté, donc rien n'est à retirer.
     const unknownThere = parsed.data.consents.some((consent) => consent.type === "piece_trends") && (await usageStatsSchemaState(fastify)) === "absent";

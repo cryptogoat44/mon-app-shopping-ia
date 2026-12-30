@@ -87,8 +87,10 @@ interface Options {
   migrated?: boolean;
   /** Ce que répond la sonde : 1, une base qui a 0066 sans 0076. */
   schema?: number;
+  /** Ce que la base sait de l'âge d'ALICE ; null : aucun profil, on ne sait rien. */
+  age?: "adult" | "minor" | null;
   /** Ce qui tombe en panne. */
-  broken?: "record" | "throws" | "consents" | "piece" | "forget";
+  broken?: "record" | "throws" | "consents" | "piece" | "forget" | "tryon_profiles";
 }
 
 let app: FastifyInstance | null = null;
@@ -104,6 +106,7 @@ const usageCalls = () => calls.filter((call) => call.startsWith("usage_"));
 /** Le dernier choix sur la case, relu comme usage_consent_day (0076). */
 function agreedInBase(userId: string, versions: string[]): boolean {
   const latest = fake.table("consents").filter((row) => row.user_id === userId && row.type === "piece_trends").at(-1);
+  if (!fake.table("tryon_profiles").some((row) => row.user_id === userId && row.age_status === "adult")) return false;
   return latest !== undefined && latest.granted_at !== null && versions.includes(String(latest.document_version));
 }
 
@@ -156,7 +159,7 @@ async function buildApp(options: Options = {}): Promise<FastifyInstance> {
   fake = fakeSupabase({
     ...(options.migrated === false ? {} : { rpc }),
     failRead: (table, columns) =>
-      (broken === "consents" && table === "consents") || (broken === "piece" && table === "product_matches" && columns === "product_name, merchant_url, price_min, currency")
+      (broken === "consents" && table === "consents") || (broken === "tryon_profiles" && table === "tryon_profiles") || (broken === "piece" && table === "product_matches" && columns === "product_name, merchant_url, price_min, currency")
         ? { code: "57014", message: `lecture impossible pour ${ALICE}` }
         : null,
   });
@@ -193,6 +196,7 @@ async function buildApp(options: Options = {}): Promise<FastifyInstance> {
     product_match_id: null,
     created_at: "2026-11-01T00:00:00Z",
   });
+  if (options.age !== null) fake.table("tryon_profiles").push({ user_id: ALICE, age_status: options.age ?? "adult" });
   for (const choice of options.choices ?? []) choose(ALICE, choice);
 
   const from = (table: string) => {
@@ -521,6 +525,21 @@ describe("l'accord : deux cases séparées (point 13 de l'avocat)", () => {
     expect(events()).toEqual([]);
     expect(await hasCurrentConsent(target, ALICE, "analytics")).toBe(true);
     expect(await hasCurrentConsent(target, ALICE, "piece_trends")).toBe(false);
+  });
+
+  it("proposée et acceptée seulement pour un membre connu comme majeur ; sinon rien n'est montré, demandé ni noté", async () => {
+    for (const [name, options] of [["on ne sait rien", { age: null }], ["mineur", { age: "minor" }], ["âge illisible", { broken: "tryon_profiles" }]] as const) {
+      const target = await buildApp(options);
+      expect(await statusOf(target, "piece_trends"), name).toMatchObject({ offered: false, decidedAt: null });
+      expect((await consent(target, "piece_trends")).json(), name).toEqual({ notRecorded: ["piece_trends"] });
+      expect(fake.table("consents"), name).toEqual([]);
+      // La base refuse aussi une ligne, même avec un accord : usage_consent_day (0076), essayé dans 0076-essai.sql.
+      expect((await consent(target, "piece_trends", false)).statusCode, name).toBe(204);
+    }
+    // L'accord aux statistiques d'usage ne dépend pas de l'âge ; la case « au moins 15 ans » ne prouve pas 18 ans.
+    const target = await buildApp({ age: null, choices: [{ type: "age_declaration", version: CONSENT_VERSIONS.age_declaration, granted: true }] });
+    expect((await consent(target, "analytics")).statusCode).toBe(204);
+    expect((await statusOf(target, "piece_trends")).offered).toBe(false);
   });
 
   it("éteinte, ou base sans 0076 : la case n'est pas proposée, un accord n'est pas enregistré, le reste si", async () => {
