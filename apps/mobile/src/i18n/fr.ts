@@ -2202,6 +2202,11 @@ export const fr = {
     pieceTrendsConsent: PIECE_TRENDS_CONSENT,
     analyticsPromptYes: "Oui, volontiers",
     analyticsPromptNo: "Non merci",
+    // Point 8 de l'avocat : les textes à jour, acceptés une fois à la première ouverture de la version publique (éteint d'ici là).
+    acceptNotice: "Nos conditions d'utilisation et notre politique de confidentialité ont été mises à jour. Merci de les lire et de les accepter.",
+    acceptNoticeTerms: "Conditions",
+    acceptNoticePrivacy: "Confidentialité",
+    acceptNoticeYes: "J'accepte",
     // Information de la version « projet-2026-11-05 » (POLICY_UPDATE_NOTICE, shared-types).
     updateNotice:
       "Notre politique de confidentialité a été mise à jour : elle décrit les nouvelles recherches dans d'autres boutiques et avec vos mots. Une IA lit les titres des résultats, jamais votre photo.",

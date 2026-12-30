@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ACCEPTED_CONSENT_VERSIONS, CONSENT_VERSIONS, LEGAL_DOCUMENT_VERSIONS, POLICY_UPDATE_NOTICE } from "@monapp/shared-types";
-import { parseSeenNotices, seenNoticesKey, shouldShowNotice } from "../src/lib/policy-notice";
+import { parseSeenNotices, seenNoticesKey, shouldShowNotice, textsToAccept } from "../src/lib/policy-notice";
 import { privacyPolicy } from "../src/legal/confidentialite";
 import { privacyPolicyEn } from "../src/legal/confidentialite.en";
 import { fr as frCatalog } from "../src/i18n/fr";
@@ -171,5 +173,32 @@ describe("version « projet-2026-11-05 » (voie C) : simple information, avec me
   it("la politique promet toujours ce court message pour une simple information", () => {
     expect(JSON.stringify(privacyPolicy)).toContain("Lorsqu'il s'agit d'une simple information (par exemple un changement du lieu d'hébergement), un court message vous en informe, avec un lien vers cette page.");
     expect(JSON.stringify(privacyPolicyEn)).toContain("When it is simply for your information (for example a change of hosting location), a short message lets you know, with a link to this page.");
+  });
+});
+
+// Point 8 de l'avocat (30 décembre 2026) : prêt, éteint tant que les textes sont des « projet- ».
+describe("les textes à jour, acceptés une fois à la sortie", () => {
+  const PUBLIC = { terms: "2027-01-15", privacy_policy: "2027-01-15" };
+  const choice = (type: "terms" | "privacy_policy", isCurrent: boolean) => ({ type, grantedAt: "2026-09-25T10:00:00Z", decidedAt: "2026-09-25T10:00:00Z", version: "v", isCurrent });
+
+  it("aujourd'hui : rien n'est demandé, à personne", () => {
+    expect(LEGAL_DOCUMENT_VERSIONS.terms).toMatch(/^projet-/);
+    expect(LEGAL_DOCUMENT_VERSIONS.privacy_policy).toMatch(/^projet-/);
+    expect(textsToAccept([])).toEqual([]);
+    expect(textsToAccept([choice("terms", false), choice("privacy_policy", false)])).toEqual([]);
+    expect(textsToAccept([choice("terms", false)], { ...PUBLIC, privacy_policy: "projet-2026-11-05" })).toEqual([]);
+  });
+
+  it("à la version publique : les deux textes, une seule fois ; un compte créé après n'a rien à refaire", () => {
+    expect(textsToAccept([choice("terms", false), choice("privacy_policy", false)], PUBLIC)).toEqual(["terms", "privacy_policy"]);
+    expect(textsToAccept([choice("terms", true), choice("privacy_policy", false)], PUBLIC)).toEqual(["privacy_policy"]);
+    expect(textsToAccept([choice("terms", true), choice("privacy_policy", true)], PUBLIC)).toEqual([]);
+  });
+
+  it("le bandeau : avant les autres, il remplace la simple information, et ne se ferme qu'une fois l'acceptation gardée", () => {
+    const notices = readFileSync(join(__dirname, "../src/components/app-notices.tsx"), "utf8");
+    expect(notices).toMatch(/if \(texts\.length > 0\) next\.push\("accept"\);\s*else if \(shouldShowNotice/);
+    expect(notices).toContain("answer(() => acceptConsents(documents), true, t.legal.acceptFailed)");
+    for (const catalogue of [frCatalog, enCatalog]) expect(catalogue.legal.acceptNotice.length).toBeLessThan(160);
   });
 });

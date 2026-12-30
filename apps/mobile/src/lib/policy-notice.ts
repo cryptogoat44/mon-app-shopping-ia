@@ -2,7 +2,8 @@
 // nouvelle acceptation (décision du fondateur, 2026-09-29 : le lieu
 // d'hébergement relève de l'information, pas du consentement).
 // Imports relatifs : ce fichier est testé par vitest.
-import type { ConsentStatus, ConsentType, LegalDocumentType } from "@monapp/shared-types";
+import { LEGAL_DOCUMENT_VERSIONS, type ConsentStatus, type ConsentType, type LegalDocumentType } from "@monapp/shared-types";
+import { parseLegalVersion } from "./legal";
 
 export interface PolicyNotice {
   id: string;
@@ -19,6 +20,16 @@ export function shouldShowNotice(statuses: readonly ConsentStatus[], seenIds: re
   if (seenIds.includes(notice.id)) return false;
   const accepted = statuses.find((status) => status.type === notice.document);
   return !accepted?.version || !notice.alreadyCovered.includes(accepted.version);
+}
+
+/** Point 8 de l'avocat (30 décembre 2026) : à la première ouverture de la version publique, une seule acceptation des textes
+ * à jour. Rend les documents à accepter ; vide tant que l'un des deux est encore un « projet- » : prêt, mais éteint. Le jour
+ * de la sortie, changer les versions suffit (MISE-EN-LIGNE.md, « Le jour de la sortie : faire accepter les textes »).
+ * L'acceptation est gardée sur le serveur : elle ne revient sur aucun appareil. */
+export function textsToAccept(statuses: readonly ConsentStatus[], versions: Record<LegalDocumentType, string> = LEGAL_DOCUMENT_VERSIONS): LegalDocumentType[] {
+  const documents: LegalDocumentType[] = ["terms", "privacy_policy"];
+  if (documents.some((document) => parseLegalVersion(versions[document]).isDraft)) return [];
+  return documents.filter((document) => !hasCurrentConsent(statuses, document));
 }
 
 /** Demande « statistiques d'usage » : une seule fois, tant qu'aucun choix

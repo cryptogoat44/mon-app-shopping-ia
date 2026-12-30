@@ -1910,6 +1910,10 @@ export const en: Catalog = {
     pieceTrendsConsent: PIECE_TRENDS_CONSENT,
     analyticsPromptYes: "Yes, gladly",
     analyticsPromptNo: "No, thank you",
+    acceptNotice: "Our terms of use and our privacy policy have been updated. Please read and accept them.",
+    acceptNoticeTerms: "Terms",
+    acceptNoticePrivacy: "Privacy",
+    acceptNoticeYes: "I accept",
     updateNotice:
       "Our privacy policy has been updated: it describes the new searches at other shops and with your words. An AI reads the titles of the results, never your photo.",
     updateNoticeRead: "Read the policy",

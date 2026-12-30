@@ -69,6 +69,18 @@ Pour un build envoyé à la validation d'Apple : la liste de contrôle, la fiche
 
 Les iPhone déjà installés gardent leur version jusqu'à la mise à jour. N'obligez une mise à jour (`APP_MIN_IOS_BUILD`) qu'une fois le nouveau build disponible sur l'App Store.
 
+### Le jour de la sortie : faire accepter les textes
+
+Point 8 de l'avocat (30 décembre 2026). L'app est prête : dès que les deux textes ne sont plus des « projets », chaque membre déjà inscrit voit une fois, à l'ouverture, « Nos conditions d'utilisation et notre politique de confidentialité ont été mises à jour. », avec « Conditions », « Confidentialité » et « J'accepte ». Le bandeau revient à chaque ouverture jusqu'à l'acceptation, mais ne bloque pas l'app. Un compte créé ensuite accepte les textes à l'inscription et ne le voit jamais.
+
+À faire par Claude, avec votre accord, dans un seul envoi (`packages/shared-types/src/index.ts`) :
+
+1. plus aucun passage entre crochets dans les textes (`node apps/mobile/scripts/lister-textes-provisoires.js`), et l'ancien type de téléphone effacé (`apps/backend/supabase/effacements/`) : la politique dit qu'il n'est plus gardé ;
+2. `LEGAL_DOCUMENT_VERSIONS` : la date du jour pour les deux textes, sans « projet- » ;
+3. `ACCEPTED_CONSENT_VERSIONS` : pour `terms` et `privacy_policy`, **seulement** cette nouvelle version. Si une ancienne y reste, rien n'est demandé à ceux qui l'ont acceptée ;
+4. `POLICY_UPDATE_NOTICE.alreadyCovered` : ajouter la nouvelle version, sinon l'ancienne information reviendrait après l'acceptation ;
+5. le serveur **d'abord**, puis l'app : un serveur plus ancien refuserait la nouvelle version. Une app plus ancienne, elle, ne peut plus inscrire personne après l'envoi du serveur : fixez en même temps le build minimal.
+
 ## 5. Vérifier la version servie
 
 - https://spotto-api.onrender.com/health : `"version"` = les 7 premiers caractères du commit en service. Comparez avec la liste des commits de `main` sur GitHub, ou avec la ligne « Deploy live » de Render.
