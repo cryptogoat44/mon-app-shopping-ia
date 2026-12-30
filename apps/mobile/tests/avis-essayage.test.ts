@@ -158,7 +158,10 @@ describe("dans la conversation", () => {
       expect(note).toContain(opinion.question);
       expect(note).toContain("30");
     }
-    expect(tryonFr.opinion.note("x")).toContain("Votre ami la verra pendant 30 jours. Supprimer le message l'efface, sauf s'il a été signalé.");
+    // Texte exact de l'avocat (30 décembre 2026) : une copie reste possible, et la modération garde l'image d'un message signalé.
+    expect(tryonFr.opinion.note("x")).toContain(
+      "Votre ami pourra la voir 30 jours au plus, et pourrait en garder une copie. Supprimer le message l'efface. S'il a été signalé, notre modération garde l'image, dans la même limite."
+    );
   });
 });
 

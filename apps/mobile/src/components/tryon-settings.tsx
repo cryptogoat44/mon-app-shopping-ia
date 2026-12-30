@@ -6,10 +6,10 @@ import { tryonText } from "@/i18n/tryon";
 import { useAuth } from "@/lib/auth-context";
 import { confirmDestructive } from "@/lib/confirm";
 import { useToast } from "@/lib/toast-context";
-import { withdrawTryonConsent } from "@/lib/tryon-api";
 import { canWithdrawConsent, failureOf, withdrawFailureMessage } from "@/lib/tryon-flow";
 import { deleteOwnPhoto, onOwnPhoto, readOwnPhoto } from "@/lib/tryon-own-photo";
 import { updateTryonStatus } from "@/lib/tryon-status";
+import { withdrawPhotoConsent } from "@/lib/tryon-withdraw";
 import { useTryonConsentsGiven } from "@/lib/use-tryon-consent";
 import { useTryonStatus } from "@/lib/use-tryon-status";
 
@@ -51,7 +51,7 @@ export function TryonSettings() {
     }
     setSaving(true);
     try {
-      updateTryonStatus({ consent: await withdrawTryonConsent() });
+      updateTryonStatus({ consent: await withdrawPhotoConsent(showToast) });
       setChosen(false);
     } catch (e) {
       setError(withdrawFailureMessage(failureOf(e)));

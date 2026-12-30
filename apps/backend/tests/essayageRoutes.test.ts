@@ -242,7 +242,8 @@ describe("éteint : rien n'est proposé, rien ne part", () => {
     expect(english.json()).toEqual({ error: "feature_disabled", message: "Virtual try-on isn't available." });
     const withdrawn = await target.inject({ method: "DELETE", url: "/api/tryon/consent" });
     expect(withdrawn.statusCode).toBe(200);
-    expect(withdrawn.json()).toEqual({ consent: { required: true, version: TRYON_CONSENT_VERSION } });
+    // `imagesLeft` : aucune image publiée ni envoyée à effacer (tests/effacerEssais.test.ts).
+    expect(withdrawn.json()).toEqual({ consent: { required: true, version: TRYON_CONSENT_VERSION }, imagesLeft: false });
     expect(fake.table("tryon_profiles")[0]!.consent_withdrawn_at).toBe(NOW.toISOString());
   });
 
@@ -413,7 +414,8 @@ describe("consentement versionné", () => {
     expect(await status(target)).toMatchObject({ consent: { required: false } });
 
     const withdrawn = await target.inject({ method: "DELETE", url: "/api/tryon/consent" });
-    expect(withdrawn.json()).toEqual({ consent: { required: true, version: TRYON_CONSENT_VERSION } });
+    // `imagesLeft` : aucune image publiée ni envoyée à effacer (tests/effacerEssais.test.ts).
+    expect(withdrawn.json()).toEqual({ consent: { required: true, version: TRYON_CONSENT_VERSION }, imagesLeft: false });
     expect(await status(target)).toMatchObject({ consent: { required: true } });
     expect(fake.table("tryon_profiles")[0]).toMatchObject({ consent_version: TRYON_CONSENT_VERSION, consent_withdrawn_at: NOW.toISOString() });
     expect((await run(target)).json().error).toBe("tryon_consent_required");

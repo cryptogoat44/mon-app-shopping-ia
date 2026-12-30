@@ -122,6 +122,11 @@ export function readConsentResponse(body: unknown): TryonConsentState | null {
   return isRecord(body) ? readConsentState(body.consent) : null;
 }
 
+/** DELETE /api/tryon/consent : reste-t-il des images d'essai publiées ou envoyées ? */
+export function readImagesLeft(body: unknown): boolean {
+  return isRecord(body) && body.imagesLeft === true;
+}
+
 /** GET /api/tryon/consent : { consent: { given, version } }, rien d'autre. */
 export function readConsentReadResponse(body: unknown): TryonConsentReadResponse["consent"] | null {
   if (!isRecord(body) || !isRecord(body.consent)) return null;

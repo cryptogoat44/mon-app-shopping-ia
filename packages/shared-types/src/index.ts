@@ -2978,6 +2978,9 @@ export interface TryonConsentRequest {
 /** POST et DELETE /api/tryon/consent. */
 export interface TryonConsentResponse {
   consent: TryonConsentState;
+  /** Retrait de l'accord photo seulement : il reste une image d'essai publiée ou
+   * envoyée. L'app demande s'il faut l'effacer aussi (DELETE /api/tryon/images). */
+  imagesLeft?: boolean;
 }
 
 /** GET /api/tryon/consent : le consentement du membre, lisible même fonction

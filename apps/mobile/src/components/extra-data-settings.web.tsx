@@ -9,9 +9,10 @@
 import { useRef, useState } from "react";
 import { t } from "@/i18n";
 import { tryonText } from "@/i18n/tryon";
-import { withdrawTryonConsent } from "@/lib/tryon-api";
 import { canWithdrawConsent, failureOf, withdrawFailureMessage } from "@/lib/tryon-flow";
+import { useToast } from "@/lib/toast-context";
 import { updateTryonStatus } from "@/lib/tryon-status";
+import { withdrawPhotoConsent } from "@/lib/tryon-withdraw";
 import { useTryonConsentGiven } from "@/lib/use-tryon-consent";
 import { useTryonStatus } from "@/lib/use-tryon-status";
 import { confirmDestructive } from "@/lib/confirm";
@@ -25,6 +26,7 @@ export const extraDataTitles = (): readonly string[] => [tryonText.settings.titl
 export function ExtraDataSettings() {
   const status = useTryonStatus();
   const given = useTryonConsentGiven();
+  const { showToast } = useToast();
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
   // Double appui avant le nouveau rendu : un seul retrait part.
@@ -36,7 +38,7 @@ export function ExtraDataSettings() {
     setPhase("withdrawing");
     setError(null);
     try {
-      const consent = await withdrawTryonConsent();
+      const consent = await withdrawPhotoConsent(showToast);
       updateTryonStatus({ consent });
       setPhase("withdrawn");
     } catch (e) {

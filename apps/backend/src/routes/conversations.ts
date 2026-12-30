@@ -96,7 +96,7 @@ import { resultRefusal } from "../lib/tryon/access.js";
 import { findOwnResult } from "../lib/tryon/ownResult.js";
 import { copyCardImages, copyUrls, ownPieceCards, toSharedPieces, type ImageCopy } from "../lib/tryon/pieces.js";
 import { SENT_RESULTS_FOLDER, readResultImage, removeResultImages, sendResultImage, storeResultImage } from "../lib/tryon/resultFiles.js";
-import { saveShare, sharedImagePath, sharingOpen, takeShare } from "../lib/tryon/shares.js";
+import { saveShare, sharedImagePath, sharingOpen } from "../lib/tryon/shares.js";
 import { readTryonImages } from "../lib/tryon/upload.js";
 import { sharedWishForMessage } from "../lib/collections.js";
 import { activityPushAvailable, notifyNewMessage, pushAvailable } from "../lib/push.js";
@@ -104,6 +104,7 @@ import { openBothWays, readReceiptsAfterSend, readReceiptsFor, readStamp } from 
 import { withoutSuspendedFaces } from "../lib/profileModeration.js";
 import { speaksV2 } from "../lib/clientLevel.js";
 import { requestLocale } from "../lib/locale.js";
+import { eraseMessage } from "../lib/ownErase.js";
 import { isDeleted, previewOf, reactionColumns, reactionOfRow, toShownMessages, type MessageReader, type ShownOptions } from "../lib/messageActions.js";
 
 /** Messages par page d'une conversation. */
@@ -1025,64 +1026,7 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
     const found = await visibleMessage(fastify, request, params.id, userId);
     // Le message d'un autre : la même réponse qu'un message inexistant.
     if (!found || found.row.sender_id !== userId) return reply.code(404).send(MESSAGE_NOT_FOUND);
-    const { row } = found;
-    if (isDeleted(row)) return reply.code(204).send();
-
-    const db = fastify.supabaseAdmin;
-    const reports = await db.from("reports").select("id").eq("target_type", "message").eq("target_id", row.id).limit(1);
-    if (reports.error) {
-      // Dans le doute, rien n'est effacé.
-      request.log.error({ error: reports.error }, "Échec de lecture des signalements d'un message à supprimer");
-      return reply.code(500).send(SERVER_ERROR);
-    }
-    const kept = ((reports.data as unknown[] | null) ?? []).length > 0;
-    const now = new Date().toISOString();
-    const erased = {
-      body: null,
-      wish_title: null,
-      wish_image_url: null,
-      wish_image_thumb_url: null,
-      wish_merchant_name: null,
-      wish_merchant_url: null,
-      wish_product_match_id: null,
-      wish_price_min: null,
-      wish_currency: null,
-      post_id: null,
-      shared_post: false,
-      reply_to_id: null,
-    };
-    const { error } = await db
-      .from("messages")
-      .update({ deleted_at: now, updated_at: now, ...(kept ? {} : erased) })
-      .eq("id", row.id)
-      .eq("sender_id", userId)
-      .is("deleted_at", null);
-    if (error) {
-      request.log.error({ error }, "Échec de la suppression d'un message");
-      return reply.code(500).send(SERVER_ERROR);
-    }
-    // Ses « j'aime » partent avec lui ; les réponses qui le citaient sont
-    // relues par l'app de l'autre membre (elles montrent « Message indisponible »).
-    const [reactions, quoting] = await Promise.all([
-      db.from("message_reactions").delete().eq("message_id", row.id),
-      db.from("messages").update({ updated_at: now }).eq("reply_to_id", row.id),
-    ]);
-    if (reactions.error || quoting.error) request.log.warn({ code: (reactions.error ?? quoting.error)?.code ?? null }, "Message supprimé, suites incomplètes");
-    // La copie de l'image de l'envie jointe : effacée du stockage, sauf contenu
-    // conservé. « Avis » : l'image de l'essai et les copies de ses pièces aussi
-    // (conservée pour la modération, elle part quand même au bout de 30 jours).
-    if (!kept) {
-      let share: Awaited<ReturnType<typeof takeShare>> = null;
-      try {
-        share = await takeShare(fastify, row.id);
-      } catch (shareError) {
-        request.log.error({ error: shareError }, "Message supprimé, essai envoyé non effacé (purge à 30 jours)");
-      }
-      await deleteWishCopy(fastify, userId, [...new Set([row.wish_image_url, row.wish_image_thumb_url, ...(share?.pieceUrls ?? [])])]);
-      if (share && (await removeResultImages(fastify, [share.imagePath])).failed > 0) request.log.error("Message supprimé, image de l'essai restée (purge à 30 jours)");
-    }
-    // Jamais le texte : seulement ce qui a été fait.
-    request.log.info({ kept }, "Message supprimé par son auteur");
+    if (!(await eraseMessage(fastify, request.log, userId, found.row))) return reply.code(500).send(SERVER_ERROR);
     return reply.code(204).send();
   });
 }

@@ -6,7 +6,7 @@
 import type { TryonAgeGateRequest, TryonConsentReadResponse, TryonConsentRequest, TryonConsentState, TryonReportRequest, TryonRunResponse, TryonStatus } from "@monapp/shared-types";
 import { authorizedFetch } from "./api";
 import { readLiveConsent } from "./tryon-live-read";
-import { isGuid, readAgeGateResponse, readConsentReadResponse, readConsentResponse, readRunResponse, readTryonStatus } from "./tryon-read";
+import { isGuid, readAgeGateResponse, readConsentReadResponse, readConsentResponse, readImagesLeft, readRunResponse, readTryonStatus } from "./tryon-read";
 
 const TRYON_PATH = "/api/tryon";
 
@@ -65,12 +65,19 @@ export async function acceptTryonConsent(version: string): Promise<TryonConsentS
   return consent;
 }
 
-/** Retire le consentement (Réglages). Possible même fonction éteinte côté serveur. */
-export async function withdrawTryonConsent(): Promise<TryonConsentState> {
+/** Retire le consentement (Réglages). Possible même fonction éteinte côté serveur. `imagesLeft` : il reste des images d'essai
+ * publiées ou envoyées (un serveur plus ancien ne le dit pas : non). Appelé par lib/tryon-withdraw.ts, qui pose la question. */
+export async function withdrawTryonConsent(): Promise<{ consent: TryonConsentState; imagesLeft: boolean }> {
   const response = await authorizedFetch(`${TRYON_PATH}/consent`, { method: "DELETE" });
-  const consent = readConsentResponse(await jsonOf(response));
+  const body = await jsonOf(response);
+  const consent = readConsentResponse(body);
   if (!consent) throw new TryonResponseError();
-  return consent;
+  return { consent, imagesLeft: readImagesLeft(body) };
+}
+
+/** Efface ses images d'essai publiées ou envoyées, avec leur publication ou leur message. Seulement après son « Effacer ». */
+export async function eraseTryonImages(): Promise<void> {
+  await authorizedFetch(`${TRYON_PATH}/images`, { method: "DELETE" });
 }
 
 export interface TryonRunRequest {

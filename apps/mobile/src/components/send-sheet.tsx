@@ -74,7 +74,7 @@ export interface SendSheetProps {
   onSent?: (to: SendPerson) => void;
   /** Croquis 59 : le titre de la feuille (« Transférer ») ; absent, « Envoyer ». */
   title?: string;
-  /** Une phrase sous les visages (« Votre ami la verra pendant 30 jours… »). */
+  /** Une phrase sous les visages (« Votre ami pourra la voir 30 jours au plus… »). */
   note?: string;
   /** Croquis 59 : plusieurs personnes à la fois (un message transféré seulement) ; absent, une seule. */
   multiple?: boolean;
