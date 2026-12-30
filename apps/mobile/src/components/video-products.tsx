@@ -265,6 +265,7 @@ export function VideoProducts({
   products,
   own = NO_OWN,
   onOpenOwn,
+  onBrowse,
   videoUrl,
   showEmpty,
   post = false,
@@ -272,6 +273,8 @@ export function VideoProducts({
   products: readonly VideoProduct[];
   own?: readonly OwnPiece[];
   onOpenOwn?: (searchId: string) => void;
+  /** Le membre ouvre la feuille des pièces : la vidéo qui se prépare derrière ne doit pas prendre sa place. */
+  onBrowse?: () => void;
   videoUrl: string;
   showEmpty: boolean;
   post?: boolean;
@@ -285,11 +288,15 @@ export function VideoProducts({
       setOpen(false);
       onOpenOwn?.(searchId);
     });
+  const browse = () => {
+    onBrowse?.();
+    setOpen(true);
+  };
   if (!found) return showEmpty ? <NothingFound post={post} /> : null;
   const { thumbs, lead } = found;
   return (
     <View style={styles.section}>
-      <PiecesPeek thumbs={thumbs} count={thumbs.length} lead={lead} onOpen={() => setOpen(true)} />
+      <PiecesPeek thumbs={thumbs} count={thumbs.length} lead={lead} onOpen={browse} />
       {/* `nested` : « Voir chez … » peut poser la question des récompenses, par-dessus cette feuille. */}
       <Sheet ref={sheet} visible={open} onClose={() => setOpen(false)} title={post ? t.videoLink.productsTitlePost : t.videoLink.productsTitle} style={styles.sheet} testID="feuille-deja-trouvee" nested={<RewardQuestionHost />}>
         <Text style={styles.sheetLead}>{lead}</Text>

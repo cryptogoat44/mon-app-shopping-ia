@@ -28,6 +28,9 @@ describe("textes : « cette publication » pour des photos", () => {
         texts.videoLink.leadBusy("TikTok"),
         texts.videoLink.leadLimitedPost(12),
         texts.videoLink.leadLimitedPost(null),
+        texts.videoLink.leadWaitingPost,
+        texts.videoLink.leadWaitingLimitedPost(12),
+        texts.videoLink.leadWaitingLimitedPost(null),
         texts.player.openPost,
       ];
       for (const text of post) expect(text).not.toMatch(/vidéo|video/i);
@@ -49,7 +52,10 @@ describe("textes : « cette publication » pour des photos", () => {
     expect(gate).toContain("const showEmpty = Boolean(lookup?.memoryAvailable && link);");
     expect(gate).toContain("showEmpty={showEmpty} post={post} />");
     expect(gate).toContain("<NothingFound post={post} />");
-    expect(gate).toContain("<VideoFallback post={post} lead={fallbackLead(stage.reason, platformName, post, stage.waitMinutes ?? null)}");
+    // 30 décembre 2026 : le guide sert aussi pendant que les essais continuent (waitingLead), avec la même règle.
+    expect(gate).toContain("const guideProps = { post, onOpenVideo: openVideo,");
+    expect(gate).toContain("<VideoFallback lead={fallbackLead(stage.reason, post)} {...guideProps} />");
+    expect(gate).toContain("<VideoFallback post={post} lead={waitingLead(guide.reason, post, minutes)} {...rest} />");
     expect(read("src", "components", "video-products.tsx")).toContain("{post ? t.videoLink.productsTitlePost : t.videoLink.productsTitle}");
     const fallback = read("src", "components", "video-fallback.tsx");
     expect(fallback).toContain("title = post ? t.videoLink.fallbackTitlePost : t.videoLink.fallbackTitle,");
@@ -67,13 +73,14 @@ describe("textes : « cette publication » pour des photos", () => {
 
   it("relecture du build 10 : la phrase sous le titre de l'écran de secours suit aussi, pour toutes les raisons", () => {
     const gate = read("src", "components", "official-gate.tsx");
-    const body = gate.slice(gate.indexOf("function fallbackLead("), gate.indexOf("\n}\n", gate.indexOf("function fallbackLead(")));
+    // 30 décembre 2026 : les pannes passagères (nos limites, plateforme muette) ont leurs propres phrases, waitingLead.
+    const body = gate.slice(gate.indexOf("function waitingLead("), gate.indexOf("\n}\n", gate.indexOf("function fallbackLead(")));
     const returns = body.split("\n").filter((line) => line.includes("return "));
     // Build 11 : une phrase de plus, nos limites par membre (« Beaucoup de vidéos / publications d'un coup »), avec le délai.
     expect(returns.length).toBe(8);
     for (const line of returns) {
-      // Seules les phrases sans le mot « vidéo » (le serveur occupé, l'image du moment) sont communes.
-      if (line.includes("leadBusy(") || line.includes("fallbackLead.snapshot")) continue;
+      // Seule la phrase sans le mot « vidéo » (l'image du moment) est commune.
+      if (line.includes("fallbackLead.snapshot")) continue;
       expect(line, line).toMatch(/return post \? t\.videoLink\.[\w.]+Post(\(waitMinutes\))? : t\.videoLink\.[\w.]+(\(waitMinutes\))?;$/);
     }
   });

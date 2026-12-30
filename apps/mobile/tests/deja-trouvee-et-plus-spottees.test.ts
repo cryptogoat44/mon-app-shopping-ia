@@ -45,7 +45,9 @@ describe("croquis 46 : l'aperçu « Déjà trouvée » et sa feuille", () => {
   it("l'aperçu (trois vignettes, le nombre, la flèche de la famille) ouvre la feuille commune, titrée comme la liste d'avant", () => {
     expect(products).toContain("const PEEK_THUMBS = 3;");
     expect(products).toContain("thumbs.slice(0, PEEK_THUMBS)");
-    expect(products).toContain("<PiecesPeek thumbs={thumbs} count={thumbs.length} lead={lead} onOpen={() => setOpen(true)} />");
+    expect(products).toContain("<PiecesPeek thumbs={thumbs} count={thumbs.length} lead={lead} onOpen={browse} />");
+    // 30 décembre 2026 : l'ouvrir dit aussi à la porte de ne pas mettre la vidéo à la place de la feuille.
+    expect(products).toMatch(/const browse = \(\) => \{\s+onBrowse\?\.\(\);\s+setOpen\(true\);\s+\};/);
     expect(products).toContain('accessibilityLabel={t.videoLink.peekLabel(count, lead)}');
     expect(products).toContain("<ChevronIcon direction=\"right\" size={18} tint={color.acier} />");
     expect(products).not.toContain("›");
@@ -53,7 +55,7 @@ describe("croquis 46 : l'aperçu « Déjà trouvée » et sa feuille", () => {
     expect(products).toMatch(/<Sheet ref=\{sheet\} visible=\{open\} onClose=\{\(\) => setOpen\(false\)\} title=\{post \? t\.videoLink\.productsTitlePost : t\.videoLink\.productsTitle\}/);
     expect(products).not.toContain("<Modal");
     // Sur la page de secours seulement : sous le lecteur, l'onglet et sa page (26 décembre 2026, tests/onglet-sous-le-lecteur.test.ts).
-    expect(read("src", "components", "official-gate.tsx")).toContain("{lookup || own.length > 0 ? <VideoProducts products={products} own={own} onOpenOwn={openOwn} videoUrl={canonicalUrl} showEmpty={showEmpty} post={post} /> : null}");
+    expect(read("src", "components", "official-gate.tsx")).toContain("{lookup || own.length > 0 ? <VideoProducts products={products} own={own} onOpenOwn={openOwn} onBrowse={() => setElsewhere(\"away\")} videoUrl={canonicalUrl} showEmpty={showEmpty} post={post} /> : null}");
   });
 
   it("« Garder » sur chaque carte : gardée tout de suite (R26), la vibration après la réponse (R17), une phrase si le serveur refuse", () => {

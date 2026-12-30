@@ -163,6 +163,9 @@ interface CommonProps {
   /** La sorte réellement montrée, à chaque changement (relecture du build 10 : un lien « /video/ » qui se révèle être
    * des photos ; la liste des pièces dit alors « cette publication »). */
   onKind?: (kind: OfficialKind) => void;
+  /** Le voile est levé, ou la plateforme a donné une réponse nette (publication retirée, toucher demandé) : la porte arrête
+   * ses essais automatiques et retire le guide posé par-dessus (lib/player-patience.ts). */
+  onReady?: () => void;
   /** Build 10 : l'heure où l'attente a commencé (la porte) : « Préparation… » continue d'elle, sans repartir de zéro. */
   waitingSince?: number;
 }
@@ -182,7 +185,7 @@ export interface OfficialInstagramSpotProps extends CommonProps {
   controlsAllowed: boolean;
   /** Instagram dit que la vidéo ne se lit pas ici (filet du script) : la carte « À voir dans Instagram ». */
   onUnplayable: () => void;
-  /** La page d'Instagram est arrivée sans la vidéo : l'appelant la rouvre une fois, sous le même voile (absent : déjà fait). */
+  /** La page d'Instagram est arrivée sans la vidéo : l'appelant la rouvre, sous le même voile (absent : assez essayé). */
   onReopen?: () => void;
   /** La vue web arrêtée par iOS : l'appelant rouvre le lecteur à l'instant montré. */
   onCrash?: (seconds: number) => void;
@@ -271,7 +274,7 @@ export function OfficialSpot({ videoId, kind, startAt, onFallback, ...rest }: Of
     // Le titre de la page suit le lien (pas la machine) : la page ne se recharge pas quand des photos se révèlent.
     title: kind === "photos" ? t.player.photos.photosTitle(platformName) : t.player.frameTitle(platformName),
     baseUrl: BASE_URL,
-    onFallback: () => fallback(),
+    onFallback: fallback,
     autoplay,
   });
   return <OfficialSpotView driver={driver} openKind={kind} startAt={startAt} onFallback={fallback} {...rest} />;
@@ -297,7 +300,7 @@ export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, on
   const unplayable = useOnce(onUnplayable);
   const reopen = useOnce(onReopen ?? noop);
   // Retour du fondateur sur le build 15 (« quand on tape réessayer, la plupart du temps ça refonctionne ») : avant toute carte,
-  // la page est rouverte une fois toute seule ; le voile reste baissé jusqu'à la page suivante.
+  // la page est rouverte toute seule (la porte compte : lib/player-patience.ts) ; le voile reste baissé jusqu'à la suivante.
   const reopening = onReopen !== undefined && driver.card && worthReopening(driver.cardReason);
   useEffect(() => {
     if (reopening) return reopen();
@@ -312,7 +315,7 @@ interface ViewProps extends CommonProps {
   openKind: OfficialKind;
 }
 
-function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momentImage, playWhenReady, onFallback, onBack, onShot, onKind, found = null, onOpenOwn = noop, nothingFound, waitingSince }: ViewProps) {
+function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momentImage, playWhenReady, onFallback, onBack, onShot, onKind, onReady, found = null, onOpenOwn = noop, nothingFound, waitingSince }: ViewProps) {
   const router = useRouter();
   const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -380,6 +383,10 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   // d'Instagram, carte d'Instagram telle quelle non figée) ; le voile ne le cache pas.
   const layersShown = hook.layersShown || frozen;
   const revealed = hook.revealed || !hook.layersShown;
+  const settled = revealed || hook.notice !== null;
+  useEffect(() => {
+    if (settled) onReady?.();
+  }, [settled, onReady]);
   // Publication Instagram, d'une vidéo à une autre (~0,3 s d'amorçage) : le script garde l'élément quitté à l'écran. Le
   // voile « Préparation… » ne se repose que si la vidéo rejointe tarde ; il clignotait à chaque changement, depuis que
   // chaque vidéo se lit toute seule (plus d'image de pause à garder en pont). Rien n'est entourable pendant ce temps.
@@ -1529,13 +1536,8 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                       <Text style={styles.link}>{t.player.openIn(platformName)}</Text>
                     </Pressable>
                   ) : null}
-                  {hook.notice?.action === "retry" ? (
-                    <Pressable onPress={hook.retry} style={styles.inlineAction} accessibilityRole="button">
-                      <Text style={styles.link}>{t.videoLink.retry}</Text>
-                    </Pressable>
-                  ) : null}
                   {terminal ? (
-                    <Pressable onPress={() => fallback(hook.notice?.action === "retry" ? "no_answer" : "player_error")} style={styles.inlineAction} accessibilityRole="button">
+                    <Pressable onPress={() => fallback("player_error")} style={styles.inlineAction} accessibilityRole="button">
                       <Text style={styles.link}>{t.player.official.screenshotInstead}</Text>
                     </Pressable>
                   ) : null}

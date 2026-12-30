@@ -146,7 +146,7 @@ describe("« C'est bien cette pièce » sous « Votre pièce » : lien probable 
 describe("l'écran vidéo (build 9) : la pré-lecture tourne EN MÊME TEMPS que le lecteur officiel d'Instagram, dans l'app iPhone", () => {
   it("la porte entoure le lecteur officiel d'Instagram (OfficialGate) ; plus d'interrupteur ; jamais l'écran du build 8", () => {
     const official = read("components/official-gate.tsx");
-    expect(official).toContain("<InstagramPrecheckGate url={stage.canonicalUrl} unplayable={stage.unplayable}>");
+    expect(official).toContain("<InstagramPrecheckGate url={stage.canonicalUrl} unplayable={stage.unplayable} onCard={onPreReadCard}>");
     expect(official.match(/<InstagramPrecheckGate/g)).toHaveLength(1);
     const screen = read("app/(app)/spot/lecteur.tsx");
     expect(screen).not.toMatch(/InstagramPrecheckGate|INSTAGRAM_ELSEWHERE_CARD/);

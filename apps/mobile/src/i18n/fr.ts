@@ -559,7 +559,6 @@ export const fr = {
       photoPosition: (i: number, n: number) => `Photo ${i} sur ${n}`,
       photoPositionUnknown: (i: number) => `Photo ${i}`,
       gone: "Cette publication TikTok n'est plus disponible ici.",
-      busy: "TikTok ne répond pas pour le moment.",
       tapPlay: "Touchez Lecture pour lancer la vidéo.",
       screenshotInstead: "Faire une capture à la place",
     },
@@ -642,6 +641,14 @@ export const fr = {
     leadNotPlayablePost: "Instagram ne permet pas d'afficher cette publication en dehors de son app. Trois gestes suffisent :",
     leadRefused: "Instagram ne permet pas d'afficher cette vidéo ici (compte privé, vidéo retirée ou partage désactivé). Trois gestes suffisent :",
     leadRefusedPost: "Instagram ne permet pas d'afficher cette publication ici (compte privé, publication retirée ou partage désactivé). Trois gestes suffisent :",
+    // Demande du fondateur du 30 décembre 2026 (« on réessaye tout seul, sans que l'utilisateur le voit ») : la capture est
+    // proposée pendant que les essais continuent ; la vidéo s'ouvre d'elle-même (components/official-gate.tsx).
+    leadWaiting: "Cette vidéo met plus de temps que d'habitude à arriver. Elle s'ouvrira ici toute seule. En attendant, trois gestes suffisent :",
+    leadWaitingPost: "Cette publication met plus de temps que d'habitude à arriver. Elle s'ouvrira ici toute seule. En attendant, trois gestes suffisent :",
+    leadWaitingLimited: (minutes: number | null) =>
+      minutes ? `Beaucoup de vidéos d'un coup. Celle-ci s'ouvrira ici toute seule dans ${minutes} min. En attendant, trois gestes suffisent :` : "Beaucoup de vidéos d'un coup. Celle-ci s'ouvrira ici toute seule dans quelques minutes. En attendant, trois gestes suffisent :",
+    leadWaitingLimitedPost: (minutes: number | null) =>
+      minutes ? `Beaucoup de publications d'un coup. Celle-ci s'ouvrira ici toute seule dans ${minutes} min. En attendant, trois gestes suffisent :` : "Beaucoup de publications d'un coup. Celle-ci s'ouvrira ici toute seule dans quelques minutes. En attendant, trois gestes suffisent :",
     leadBusy: (platform: string) => `${platform} ne répond pas pour le moment. Vous pouvez réessayer, ou suivre ces trois gestes :`,
     // Build 11 (essai du fondateur du 15 décembre 2026) : nos limites par membre (429), avec le délai lu sur le serveur.
     leadLimited: (minutes: number | null) =>

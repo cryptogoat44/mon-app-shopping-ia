@@ -54,7 +54,7 @@ export interface OfficialDriverState {
 /** Le message de la plateforme, à la place de notre barre, et son action. */
 export interface OfficialNotice {
   text: string;
-  action: "open" | "retry" | null;
+  action: "open" | null;
   /** Le lecteur ne reviendra pas seul : « Faire une capture à la place » est proposé. */
   terminal: boolean;
 }
@@ -112,7 +112,6 @@ export interface OfficialDriver {
   /** Photos TikTok, musique en route : la photo montrée est gardée, la musique continue. Sans effet pour Instagram. */
   keepPhoto: () => void;
   goToPhoto: (index: number) => void;
-  retry: () => void;
   /** Build 10, TikTok seulement : la vidéo est arrêtée par la vue figée (lib/tiktok-official.ts, « pause tenue »). */
   holds: boolean;
   /** Build 10, TikTok seulement : une image se fige ou un pas est en cours ; un toucher sur le lecteur ne relance pas la
@@ -140,7 +139,8 @@ export interface TikTokDriverInput {
   photoIndex?: number;
   title: string;
   baseUrl: string;
-  onFallback: () => void;
+  /** `no_answer` : le lecteur est resté muet, ou la page n'est pas arrivée (passager) ; absent : il ne marche pas. */
+  onFallback: (reason?: "no_answer") => void;
   /** Build 10 : lecture d'arrivée (le voile se lève sur la vidéo qui joue). */
   autoplay?: boolean;
 }
@@ -160,9 +160,8 @@ export function useTikTokDriver(input: TikTokDriverInput): OfficialDriver {
       ? { text: t.player.official.tapPlay, action: null, terminal: false }
       : tk.phase === "gone"
         ? { text: t.player.official.gone, action: "open", terminal: true }
-        : tk.phase === "busy"
-          ? { text: t.player.official.busy, action: "retry", terminal: true }
-          : null;
+        : // 2001 (« ne répond pas ») : plus de message ni de bouton, la machine recharge toute seule sous le voile.
+          null;
   return {
     platform: "tiktok",
     state: {
@@ -212,7 +211,6 @@ export function useTikTokDriver(input: TikTokDriverInput): OfficialDriver {
     toggleMusic: hook.toggleMusic,
     keepPhoto: hook.keepPhoto,
     goToPhoto: hook.goToPhoto,
-    retry: hook.retry,
     holds: hook.holds,
     busy: hook.busy,
     setHolder: hook.setHolder,
@@ -421,7 +419,6 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
       },
       [ig.goToItem]
     ),
-    retry: noop,
     // La pause tenue est celle du lecteur de TikTok ; Instagram garde sa pause (aucune vidéo suggérée).
     holds: false,
     busy: false,
