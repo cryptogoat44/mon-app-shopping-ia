@@ -33,7 +33,7 @@ export type LimitsNotice =
   // Formules (lib/month-searches.ts) : le compteur d'un compte gratuit, toujours là ; `today` : la part du jour, si elle
   // est plus petite et presque finie.
   | { kind: "counter"; remaining: number; today: number | null }
-  // Formules : un abonné au-delà de la limite du jour. Une pause, jamais « vos N recherches » : on les lui dit illimitées.
+  // Formules : un abonné arrêté pour la journée. Une pause, jamais « vos N recherches » : son nombre est celui du mois.
   | { kind: "day_pause"; resetsAt: string };
 
 /** Le reste du mois, avec la date du serveur quand elle n'est pas un 1er. */

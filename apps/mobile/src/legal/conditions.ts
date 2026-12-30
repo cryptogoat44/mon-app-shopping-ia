@@ -74,7 +74,7 @@ export const termsOfUse: LegalDocument = {
       blocks: [
         "L'app iPhone peut proposer des formules payantes. Ce que chacune comprend et son prix, celui de l'App Store, sont affichés avant l'achat. Vous n'êtes jamais obligé d'en prendre une : sans elle, votre compte reste gratuit.",
         `Une formule est un abonnement d'un mois, pris et payé auprès d'Apple avec votre compte Apple. Il se renouvelle chaque mois, sauf si vous le résiliez au moins 24 heures avant l'échéance, dans les réglages de votre compte App Store. Résilié, il reste ouvert jusqu'à la fin du mois payé. Supprimer l'app ou votre compte ${BRAND} ne le résilie pas. [À vérifier : vendeur, prix toutes taxes comprises, rappel avant renouvellement et droit de rétractation.]`,
-        "Ce qui est compris dans une formule repart à chaque renouvellement ; ce qui n'est pas utilisé n'est pas reporté. Quand une formule annonce des recherches illimitées, un usage raisonnable s'applique : au-delà du nombre écrit dans l'app pour un mois, les recherches sont mises en pause jusqu'au renouvellement.",
+        "Ce qui est compris dans une formule repart à chaque renouvellement ; ce qui n'est pas utilisé n'est pas reporté. Une formule comprend un nombre de recherches par mois, écrit dans l'app avant l'achat. Si vos récompenses sont activées, chaque achat signalé par une boutique y ajoute le nombre annoncé dans l'app. Une fois ces recherches utilisées, elles reviennent au renouvellement.",
         "Un remboursement se demande à Apple. Un abonnement remboursé n'ouvre plus sa formule. [À vérifier : garanties légales de conformité d'un service numérique.]",
       ],
     },

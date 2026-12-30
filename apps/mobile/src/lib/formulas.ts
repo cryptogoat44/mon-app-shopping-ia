@@ -25,7 +25,7 @@ export interface CounterLine {
   value: string;
   /** Lu par VoiceOver (« 21 minutes 40 secondes sur 30 minutes »). */
   spoken: string;
-  /** Ce qui reste, entre 0 et 1. null : illimité, aucune barre. */
+  /** Ce qui reste, entre 0 et 1. null : le reste n'est pas connu, aucune barre. */
   share: number | null;
 }
 
@@ -38,8 +38,8 @@ export function formatLive(seconds: number): string {
   return [minutes > 0 ? `${minutes}\u00a0min` : null, rest > 0 || minutes === 0 ? `${rest}\u00a0s` : null].filter(Boolean).join("\u00a0");
 }
 
-/** Les compteurs du membre, dans l'ordre des croquis : les recherches d'abord pour un compte gratuit, « Illimitées » à la fin pour un
- * abonné. Un compteur que le serveur ne donne pas n'a pas de ligne. */
+/** Les compteurs du membre, dans l'ordre des croquis : les recherches d'abord pour un compte gratuit, à la fin pour un abonné.
+ * Un compteur que le serveur ne donne pas n'a pas de ligne, sauf les recherches d'un abonné : leur nombre par mois. */
 export function counterLines(status: MembershipStatus, text: FormulesCatalog["mine"], number: (n: number) => string): CounterLine[] {
   const line = (key: CounterLine["key"], counter: FormulaCounter | null): CounterLine[] => {
     if (!counter) return [];
@@ -58,8 +58,12 @@ export function counterLines(status: MembershipStatus, text: FormulesCatalog["mi
         },
       ]
     : [];
-  const unlimited: CounterLine[] = status.formula !== "gratuit" && !status.searches ? [{ key: "searches", title: text.searches, value: text.unlimited, spoken: text.unlimited, share: null }] : [];
-  return [...line("searches", status.searches), ...line("photos", status.photos), ...line("videos", status.videos), ...live, ...unlimited];
+  const tries = [...line("photos", status.photos), ...line("videos", status.videos), ...live];
+  if (status.formula === "gratuit") return [...line("searches", status.searches), ...tries];
+  const monthly = monthlySearches(status);
+  if (status.searches || monthly === null) return [...tries, ...line("searches", status.searches)];
+  const value = text.monthly(number(monthly));
+  return [...tries, { key: "searches", title: text.searches, value, spoken: value, share: null }];
 }
 
 /** La phrase sous le nom de la formule. `day` : « 14 janvier ». On ne dit « renouvelée » que si le serveur le sait. L'autre formule
@@ -71,19 +75,19 @@ export function periodSentence(status: MembershipStatus, day: string, text: Form
   return nextFormula && nextFormula !== formula ? text.nextPlan(names[formula], day, names[nextFormula]) : text.renews(day);
 }
 
-/** L'usage raisonnable des recherches d'un abonné : son vrai plafond du mois, recherches gagnées comprises ; un serveur plus ancien
- * ne donne que celui de l'offre. null : rien à dire (compte gratuit, nombre inconnu). */
-export function fairUseSearches(status: MembershipStatus): number | null {
-  if (status.formula === "gratuit" || status.searches) return null;
-  return status.fairUseSearches ?? status.offers.find((offer) => offer.formula === status.formula)?.fairUseSearches ?? null;
+/** Les recherches du mois d'un abonné, celles gagnées comprises ; un serveur plus ancien ne donne que le nombre de l'offre.
+ * null : rien à dire (compte gratuit, nombre inconnu). */
+export function monthlySearches(status: MembershipStatus): number | null {
+  if (status.formula === "gratuit") return null;
+  return status.searches?.limit ?? status.fairUseSearches ?? status.offers.find((offer) => offer.formula === status.formula)?.fairUseSearches ?? null;
 }
 
-/** Les trois lignes d'une carte. */
+/** Les trois lignes d'une carte ; les recherches en dernier, ce qu'un achat y ajoute se dit juste dessous. */
 export function offerLines(offer: MembershipOffer, text: FormulesCatalog["offers"]): string[] {
   const { liveMinutes, videos, photos } = offer;
   const tries = videos > 0 && photos > 0 ? text.videosAndPhotos(videos, photos) : videos > 0 ? text.videosOfYou(videos) : photos > 0 ? text.photos(photos) : null;
   const lines = liveMinutes > 0 ? [text.live(liveMinutes), tries] : [videos > 0 ? text.videosOfYou(videos) : null, photos > 0 ? text.photos(photos) : null];
-  return [...lines, text.searches].filter((line): line is string => line !== null);
+  return [...lines, offer.fairUseSearches > 0 ? text.searches(offer.fairUseSearches) : null].filter((line): line is string => line !== null);
 }
 
 /** Rien à acheter : la formule en cours, qui se renouvelle déjà (résiliée, elle peut se reprendre) ; ou, une formule offerte en

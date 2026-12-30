@@ -129,7 +129,7 @@ describe("la question (iPhone)", () => {
     const { rewards, open } = await start();
     const opened = open(SHOP, "proposition-1");
     const question = rewards.rewardQuestion()!;
-    expect(question).toMatchObject({ url: SHOP, gain: { searches: 100, photos: 5, unlimited: false } });
+    expect(question).toMatchObject({ url: SHOP, gain: { searches: 100, photos: 5 } });
     expect(openBrowserAsync).not.toHaveBeenCalled();
     // Le doigt retouche le bouton pendant que la feuille arrive : une seule ouverture.
     expect(await open(SHOP, "proposition-2")).toEqual({ blocked: false });
@@ -266,7 +266,7 @@ describe("la question (site)", () => {
 describe("ce qu'on promet ailleurs (la limite, « Ma formule », la cabine)", () => {
   it("accepté, ou une boutique partenaire peut encore le demander ; sinon rien", async () => {
     const { rewardPromise } = (await start()).rewards;
-    const gain = { searches: 100, photos: 5, unlimited: false };
+    const gain = { searches: 100, photos: 5 };
     expect(rewardPromise(MEMBER, ASK)).toEqual(gain);
     expect(rewardPromise(MEMBER, { askFor: [], granted: true })).toEqual(gain);
     for (const affiliation of [null, { askFor: [], granted: false }]) expect(rewardPromise(MEMBER, affiliation)).toBeNull();
@@ -275,7 +275,7 @@ describe("ce qu'on promet ailleurs (la limite, « Ma formule », la cabine)", ()
 });
 
 describe("les nombres du serveur", () => {
-  it("jamais un essai photo quand l'essayage est éteint ; un abonné repousse seulement sa limite", async () => {
+  it("jamais un essai photo quand l'essayage est éteint ; les mêmes mots pour un abonné", async () => {
     const { rewardGain, rewardText } = (await start()).rewards;
     const { fr } = await import("../src/i18n/fr");
     // Insécables (relecture) : un nombre ne reste pas seul en fin de ligne.
@@ -284,7 +284,7 @@ describe("les nombres du serveur", () => {
     expect(say(MEMBER)).toBe("100 recherches et 5 essais photo de plus");
     expect(say({ ...MEMBER, photos: null })).toBe("100 recherches de plus");
     expect(say({ ...MEMBER, purchaseBonus: { searches: 0, photos: 1 } })).toBe("1 essai photo de plus");
-    expect(say({ ...MEMBER, formula: "video", searches: null, purchaseBonus: { searches: 100, photos: 0 } })).toBe("100 recherches de plus avant une pause possible");
+    expect(say({ ...MEMBER, formula: "video", searches: null, purchaseBonus: { searches: 100, photos: 0 } })).toBe("100 recherches de plus");
     expect(rewardGain(null)).toBeNull();
   });
 

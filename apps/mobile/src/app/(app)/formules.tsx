@@ -19,8 +19,10 @@ import type { PurchaseOutcome, StorePrices } from "@/lib/purchase-flow";
 import { buyFormula, loadPrices, manageSubscription, restorePurchases } from "@/lib/store-purchase";
 import { ACCESSIBILITY_TEXT_SCALE_FROM, asOneWord, blockWidth, contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { useToast } from "@/lib/toast-context";
+import { rewardPromise } from "@/lib/rewards";
 import { useFreshMembership } from "@/lib/use-fresh-membership";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
+import { useRewards } from "@/lib/use-rewards";
 import { lienSouligne } from "@/theme/accent";
 import { withPressed } from "@/theme/pressed";
 import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
@@ -62,6 +64,9 @@ export default function FormulasScreen() {
   const chosen = sold ? (sold.offers.find((offer) => offer.productId === picked && !isRunning(sold, offer.formula)) ?? firstChoice(sold)) : null;
   const price = chosen ? prices?.[chosen.productId] : undefined;
   const resetDay = sold ? asOneWord(formatDayMonth(sold.resetsOn, getActiveLocale())) : "";
+  // Ce qu'un achat ajoute vraiment à ce membre (lib/rewards.ts) ; rien n'est promis si les récompenses sont fermées ou refusées.
+  const gain = rewardPromise(sold, useRewards());
+  const more = gain && gain.searches > 0 ? text.searchesMore(gain.searches) : null;
   const freeNow = sold?.formula === "gratuit" && sold.searches && sold.photos ? text.freeNow(sold.searches.limit, sold.photos.limit, resetDay) : null;
 
   function close() {
@@ -169,6 +174,7 @@ export default function FormulasScreen() {
                       key={offer.productId}
                       offer={offer}
                       price={prices?.[offer.productId]}
+                      more={more}
                       current={sold.formula === offer.formula}
                       running={isRunning(sold, offer.formula)}
                       selected={offer === chosen}
@@ -182,11 +188,6 @@ export default function FormulasScreen() {
                 {freeNow ? (
                   <Text style={styles.note} maxFontSizeMultiplier={cap(freeNow)}>
                     {freeNow}
-                  </Text>
-                ) : null}
-                {chosen && chosen.fairUseSearches > 0 ? (
-                  <Text style={styles.note} maxFontSizeMultiplier={cap(text.fairUse(chosen.fairUseSearches))}>
-                    {text.fairUse(chosen.fairUseSearches)}
                   </Text>
                 ) : null}
               </View>
@@ -206,7 +207,7 @@ export default function FormulasScreen() {
 
 /** Une formule : son nom, son prix, ce qu'elle ouvre. Toute la carte se touche ; celle du membre (`current`) se lit seulement, sauf
  * s'il l'a résiliée : elle peut se reprendre. */
-function OfferCard({ offer, price, current, running, selected, onPress }: { offer: MembershipOffer; price: string | undefined; current: boolean; running: boolean; selected: boolean; onPress: () => void }) {
+function OfferCard({ offer, price, more, current, running, selected, onPress }: { offer: MembershipOffer; price: string | undefined; more: string | null; current: boolean; running: boolean; selected: boolean; onPress: () => void }) {
   const { width } = useWindowDimensions();
   const { offers: text, names } = formulesText;
   const lines = offerLines(offer, text);
@@ -218,7 +219,7 @@ function OfferCard({ offer, price, current, running, selected, onPress }: { offe
       accessibilityRole="radio"
       accessibilityState={{ checked: selected, disabled: running }}
       aria-checked={selected}
-      accessibilityLabel={[names[offer.formula], current ? text.current : null, price ? text.priceSpoken(price) : null, ...lines].filter(Boolean).join(", ")}
+      accessibilityLabel={[names[offer.formula], current ? text.current : null, price ? text.priceSpoken(price) : null, ...lines, more].filter(Boolean).join(", ")}
       testID={`formule-${offer.formula}`}
       style={withPressed(styles.card)}
     >
@@ -238,6 +239,11 @@ function OfferCard({ offer, price, current, running, selected, onPress }: { offe
           {line}
         </Text>
       ))}
+      {more ? (
+        <Text style={styles.more} maxFontSizeMultiplier={wordSafeMaxScale(more, font.caption, blockWidth(width))}>
+          {more}
+        </Text>
+      ) : null}
       {current ? <Text style={styles.current}>{text.current}</Text> : null}
       <View pointerEvents="none" style={[styles.edge, selected ? styles.edgeSelected : null]} />
     </Pressable>
@@ -271,6 +277,7 @@ const styles = themedStyles(() => ({
   price: { fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },
   perMonth: { color: color.acier },
   line: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
+  more: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   current: { marginTop: space.sm, fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.signeMot },
   // Le tour, posé par-dessus : choisir une carte ne bouge rien.
   edge: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0, borderRadius: radius.photo, borderCurve: "continuous", borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet },

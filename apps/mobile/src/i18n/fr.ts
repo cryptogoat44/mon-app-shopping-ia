@@ -2336,16 +2336,16 @@ export const fr = {
       buyDetail: (searches: number, photos: number) =>
         photos > 0 ? `+ ${searches} recherches et + ${photos} essais photo, en boutique partenaire` : `+ ${searches} recherches, en boutique partenaire`,
       formula: "Prendre une formule",
-      formulaDetail: "Recherches illimitées",
-      formulaFrom: (price: string) => `Recherches illimitées, à partir de ${price} par mois`,
+      formulaDetail: (searches: number) => `${searches} recherches par mois`,
+      formulaFrom: (searches: number, price: string) => `${searches} recherches, à partir de ${price} par mois`,
       waitUntil: (day: string) => `Attendre le ${day}`,
       wait: "Attendre",
-      // Un abonné au-delà de la limite contre les abus : rien à payer, rien à faire (mêmes mots que « Ma formule »).
+      // Un abonné qui a utilisé les recherches de sa formule : rien à payer, rien à faire.
       cappedUntil: (day: string) => `Vos recherches reviennent le ${day}`,
       capped: "Vos recherches font une pause",
       pause: "Une pause s'applique après un grand nombre de recherches. Vous n'avez rien à faire.",
-      pauseBeyond: (limit: number) => `Au-delà de ${limit} recherches dans le mois, une pause s'applique. Vous n'avez rien à faire.`,
-      // Un abonné au-delà de la limite du jour : sans nombre, ses recherches sont dites illimitées. La suite est `pause`.
+      pauseBeyond: (limit: number) => `Vos ${limit} recherches du mois sont utilisées. Vous n'avez rien à faire.`,
+      // Un abonné arrêté pour la journée (son nombre est celui du mois) : une pause, sans nombre. La suite est `pause`.
       pausedToday: (until: string) => `Vos recherches font une pause ${until}.`,
       understood: "OK",
     },
@@ -2359,8 +2359,6 @@ export const fr = {
       both: (searches: number, photos: number) => `${searches} recherches et ${photos} essais photo de plus`,
       searches: (n: number) => (n === 1 ? "1 recherche de plus" : `${n} recherches de plus`),
       photos: (n: number) => (n === 1 ? "1 essai photo de plus" : `${n} essais photo de plus`),
-      // Un abonné a déjà les recherches illimitées : l'achat repousse seulement la limite contre les abus.
-      unlimited: (n: number) => `${n} recherches de plus avant une pause possible`,
     },
     without: "Ouvrir sans",
     withoutLabel: "Ouvrir sans récompense",
@@ -2373,7 +2371,6 @@ export const fr = {
       both: (searches: number, photos: number) => `+ ${searches} recherches et + ${photos} essais par achat`,
       searches: (n: number) => `+ ${n} ${n === 1 ? "recherche" : "recherches"} par achat`,
       photos: (n: number) => `+ ${n} ${n === 1 ? "essai photo" : "essais photo"} par achat`,
-      unlimited: (n: number) => `+ ${n} recherches par achat, avant une pause possible`,
     },
     // L'accord est donné, mais plus aucune récompense n'est annoncée : il se retire quand même.
     reported: "Les boutiques partenaires nous signalent vos achats.",

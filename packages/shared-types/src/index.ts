@@ -4327,7 +4327,7 @@ export interface MembershipStatus {
   paidWithApple?: boolean;
   /** Le vrai plafond de recherches de la période, bonus reçus compris, quand aucun compteur n'est montré ; null sinon. */
   fairUseSearches?: number | null;
-  /** null : aucun compteur de recherches à montrer (abonné). */
+  /** null : aucun compteur de recherches à montrer (abonné, sans la migration 0073). */
   searches: FormulaCounter | null;
   /** null : essayage éteint, ou pas dans cette formule. `live` : des secondes. */
   photos: FormulaCounter | null;
@@ -4346,7 +4346,7 @@ export interface MembershipOffer {
   photos: number;
   videos: number;
   liveMinutes: number;
-  /** Usage raisonnable des recherches, écrit dans les conditions. */
+  /** Les recherches de chaque mois, dites avant l'achat. */
   fairUseSearches: number;
 }
 

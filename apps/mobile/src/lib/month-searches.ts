@@ -10,7 +10,7 @@ import type { MembershipOffer, MembershipStatus, SearchCapacityStatus, TryonStat
 import type { SpotResult } from "../api/types";
 import { t } from "../i18n";
 import { formatDayMonth } from "./format";
-import { fairUseSearches, RANK } from "./formulas";
+import { monthlySearches, RANK } from "./formulas";
 import type { Locale } from "./preferences";
 import type { RewardGain } from "./rewards";
 import { limitsNotice, type LimitsNotice } from "./search-limits";
@@ -24,7 +24,7 @@ export interface MonthCounter {
 export type MonthSearches =
   /** `counter` null : les deux lectures ont passé leur date, le nouveau compteur n'est pas encore lu. */
   | { formula: "free"; counter: MonthCounter | null }
-  /** `capped` : la limite contre les abus est atteinte. */
+  /** `capped` : les recherches de sa formule sont utilisées. */
   | { formula: "paid"; capped: boolean };
 
 /** Les formules changent-elles l'écran de ce membre ? `store` : l'app sait acheter (lib/store-purchase.ts). Un abonné n'a
@@ -63,7 +63,7 @@ export function monthRefusal(result: SpotResult | null): { resumesOn: string | n
  * le dit). Un abonné n'a aucun décompte, même du jour. */
 export function dayNotice(month: MonthSearches, status: SearchCapacityStatus | null, now: number): LimitsNotice | null {
   const notice = limitsNotice(status ? { ...status, monthlyQuota: null } : null, now);
-  // Ses recherches sont dites illimitées : la limite du jour est une pause, sans nombre.
+  // Sa formule compte par mois : un arrêt pour la journée est une pause, sans nombre.
   if (notice?.kind === "used_up" && month.formula === "paid") return { kind: "day_pause", resetsAt: notice.resetsAt };
   if (notice?.kind !== "low") return notice;
   // « Ce qui reste maintenant » est aussi borné par le mois : à égalité, le compteur suffit.
@@ -108,8 +108,8 @@ export interface LimitSheetInput {
   member: MembershipStatus;
   /** La date du refus du serveur ; sinon celle de la formule, tant qu'elle n'est pas passée. */
   resumesOn: string | null;
-  /** Une formule peut être prise ici (firstOffer, et l'app sait acheter). */
-  sells: boolean;
+  /** Une formule peut être prise ici (firstOffer, et l'app sait acheter) : ses recherches par mois ; null : aucune. */
+  sells: number | null;
   /** Son prix, tel que l'App Store l'écrit ; null : pas (encore) connu. */
   price: string | null;
   /** Ce qu'un achat rapporte à ce membre (lib/rewards.ts, rewardPromise) ; null : rien à promettre. */
@@ -118,7 +118,7 @@ export interface LimitSheetInput {
   locale: Locale;
 }
 
-/** Ce que dit la feuille. Abonné au-delà de la limite contre les abus : une phrase et la date, rien à payer. */
+/** Ce que dit la feuille. Abonné, recherches de sa formule utilisées : une phrase et la date, rien à payer. */
 export function limitSheetView({ member, resumesOn, sells, price, gain, now, locale }: LimitSheetInput): LimitSheetView {
   const words = t.searchLimits.month;
   const day = resumesOn ?? (Date.parse(member.periodEnd) > now ? member.resetsOn : null);
@@ -127,11 +127,11 @@ export function limitSheetView({ member, resumesOn, sells, price, gain, now, loc
   const back = date ? t.monthlyQuota.backOn(date) : t.monthlyQuota.backMonthly;
   if (member.formula !== "gratuit") {
     // Des achats ont pu repousser la limite : sans le vrai plafond (serveur plus ancien), le nombre de l'offre serait faux.
-    const fairUse = member.purchaseBonus && !member.fairUseSearches ? null : fairUseSearches(member);
-    return { title: date ? words.cappedUntil(date) : words.capped, text: fairUse === null ? words.pause : words.pauseBeyond(fairUse), buy: null, formulas: null, wait: words.understood };
+    const limit = member.purchaseBonus && !member.searches && !member.fairUseSearches ? null : monthlySearches(member);
+    return { title: date ? words.cappedUntil(date) : words.capped, text: limit === null ? words.pause : words.pauseBeyond(limit), buy: null, formulas: null, wait: words.understood };
   }
   const buy = gain && gain.searches > 0 ? words.buyDetail(gain.searches, gain.photos) : null;
-  const formulas = sells ? (price ? words.formulaFrom(price) : words.formulaDetail) : null;
+  const formulas = sells === null ? null : price ? words.formulaFrom(sells, price) : words.formulaDetail(sells);
   return {
     title: member.searches ? words.usedUp(member.searches.limit) : words.usedUpUnknown,
     text: buy !== null || formulas !== null ? `${back} ${words.also}` : back,

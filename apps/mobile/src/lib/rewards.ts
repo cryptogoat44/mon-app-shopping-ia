@@ -94,8 +94,6 @@ export async function chooseRewards(granted: boolean): Promise<void> {
 export interface RewardGain {
   searches: number;
   photos: number;
-  /** Un abonné : ses recherches sont illimitées, elles ne font que repousser la pause possible. */
-  unlimited: boolean;
 }
 
 /** null : aucune récompense annoncée (affiliation éteinte, serveur sans formules) ; rien n'est alors proposé. Les essais
@@ -104,7 +102,7 @@ export function rewardGain(from: MembershipStatus | null): RewardGain | null {
   if (!from?.purchaseBonus) return null;
   const { searches } = from.purchaseBonus;
   const photos = from.photos ? from.purchaseBonus.photos : 0;
-  return searches > 0 || photos > 0 ? { searches, photos, unlimited: from.searches === null } : null;
+  return searches > 0 || photos > 0 ? { searches, photos } : null;
 }
 
 /** Ce qu'un achat rapportera vraiment à ce membre, pour l'annoncer (la limite, « Ma formule », la cabine) : il a accepté, ou une
@@ -118,12 +116,11 @@ export interface RewardWords {
   both: (searches: number, photos: number) => string;
   searches: (count: number) => string;
   photos: (count: number) => string;
-  unlimited: (searches: number) => string;
 }
-export function rewardText({ searches, photos, unlimited }: RewardGain, words: RewardWords): string {
+export function rewardText({ searches, photos }: RewardGain, words: RewardWords): string {
   if (searches > 0 && photos > 0) return words.both(searches, photos);
   if (photos > 0) return words.photos(photos);
-  return unlimited ? words.unlimited(searches) : words.searches(searches);
+  return words.searches(searches);
 }
 
 // ——— La question ———
