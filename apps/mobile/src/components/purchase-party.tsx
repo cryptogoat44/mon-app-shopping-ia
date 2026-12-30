@@ -5,6 +5,7 @@ import { Button } from "@/components/button";
 import { PhotoEdge } from "@/components/photo-edge";
 import { Rise } from "@/components/rise";
 import { SpotImage } from "@/components/spot-image";
+import { VerifiedMark } from "@/components/verified-mark";
 import { t } from "@/i18n";
 import { announce } from "@/lib/accessibility";
 import { updateVaultItem } from "@/lib/api";
@@ -60,14 +61,14 @@ export function PurchaseParty({ target, party, from, onUndo, onPublish, onLater 
 
   return (
     <View testID="fete-achat">
-      <PartyScene target={target} neighbours={party.neighbours} from={from} start={start} />
+      <PartyScene target={target} verified={party.verified} neighbours={party.neighbours} from={from} start={start} />
       <Rise delay={start + purchaseParty.words}>
         <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(text.title, font.title, row, "serif")}>
           {text.title}
         </Text>
       </Rise>
       <Rise delay={start + purchaseParty.words} order={1} style={styles.added}>
-        <Text style={styles.addedText} maxFontSizeMultiplier={wordSafeMaxScale(added, font.secondary, row)}>
+        <Text style={[styles.addedText, styles.beside]} maxFontSizeMultiplier={wordSafeMaxScale(added, font.secondary, row)}>
           {added}
         </Text>
         {party.alreadyInVault ? null : <Button variant="tertiary" size="compact" label={t.common.undo} onPress={onUndo} style={styles.undo} testID="annuler-achat" />}
@@ -120,7 +121,7 @@ function PartyAudience({ vaultItemId, canShow, room }: { vaultItemId: string; ca
 
   return (
     <>
-      <Text style={styles.line} maxFontSizeMultiplier={wordSafeMaxScale(line, font.caption, room)}>
+      <Text style={[styles.line, styles.beside]} maxFontSizeMultiplier={wordSafeMaxScale(line, font.caption, room)}>
         {line}
       </Text>
       {canShow ? <Button variant="tertiary" size="compact" label={shown ? text.keepToMyself : text.showFriends} onPress={() => void change()} disabled={busy} style={styles.undo} testID="montrer-a-mes-amis" /> : null}
@@ -128,7 +129,7 @@ function PartyAudience({ vaultItemId, canShow, room }: { vaultItemId: string; ca
   );
 }
 
-const PartyScene = memo(function PartyScene({ target, neighbours, from, start }: { target: QuestionTarget; neighbours: Party["neighbours"]; from: number | null; start: number }) {
+const PartyScene = memo(function PartyScene({ target, verified, neighbours, from, start }: { target: QuestionTarget; verified: boolean; neighbours: Party["neighbours"]; from: number | null; start: number }) {
   const { width } = useWindowDimensions();
   const [still] = useState(reduceMotionNow);
   const [moves] = useState(() => {
@@ -181,6 +182,8 @@ const PartyScene = memo(function PartyScene({ target, neighbours, from, start }:
       })}
       <Animated.View style={[styles.tile, photo]}>
         <SpotImage hdUri={target.imageHdUrl} fallbackUri={target.imageUrl} style={styles.fill} fit="cover" />
+        {/* Sous la soie : elle la découvre avec la photo. */}
+        {verified ? <VerifiedMark /> : null}
         {still ? null : (
           <Animated.View style={[styles.silk, { opacity: moves.cover, transform: [{ translateX: between(moves.slide, SILK.from, SILK.to) }] }]}>
             <Image source={require("../../assets/marque/eau/soie-fete.webp") as number} style={styles.fill} contentFit="fill" cachePolicy="memory" />
@@ -203,7 +206,9 @@ const styles = themedStyles(() => ({
   // « Annuler » garde toute sa hauteur sous le doigt sans écarter les lignes.
   added: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "center", marginTop: -space.sm, marginBottom: -space.xs },
   addedText: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "center", flexShrink: 1 },
-  undo: { paddingHorizontal: space.sm },
+  // Au grand texte, le bouton passe dessous : cet air garde les lignes de se toucher, et le bouton passe à la ligne sans sortir.
+  beside: { paddingVertical: space.sm },
+  undo: { paddingHorizontal: space.sm, maxWidth: "100%" },
   line: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textAlign: "center" },
   share: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre, textAlign: "center", marginTop: space.lg, marginBottom: space.sm },
   button: { marginTop: space.sm },

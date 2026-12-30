@@ -174,7 +174,7 @@ export function FriendShelfCell({ entry, onOpen }: { entry: ShelfItem; onOpen: (
                 <ImageUnavailable variant="tile" accessible={false} />
               </View>
             ) : (
-              <PieceTile variant="grid" size={shelfCellImageSize(entry.kind)} corner="tileSmall" hdUri={hd} fallbackUri={thumb} recyclingKey={`${entry.kind}-${entry.item.id}`} />
+              <PieceTile variant="grid" size={shelfCellImageSize(entry.kind)} corner="tileSmall" hdUri={hd} fallbackUri={thumb} recyclingKey={`${entry.kind}-${entry.item.id}`} verified={entry.kind === "vault" && entry.item.verified === true} />
             )}
           </Pressable>
         )}
@@ -231,7 +231,7 @@ export function FriendShelfSheet({ entry: opened, onClose }: { entry: ShelfItem 
         {small === null || large === null ? (
           <ImageUnavailable variant="frame" />
         ) : (
-          <PieceTile variant="hero" size="large" hdUri={large} fallbackUri={small} accessibilityLabel={entry.item.title} style={styles.image} />
+          <PieceTile variant="hero" size="large" hdUri={large} fallbackUri={small} accessibilityLabel={entry.item.title} style={styles.image} verified={entry.kind === "vault" && entry.item.verified === true} />
         )}
         {meta ? <Text style={styles.meta}>{meta}</Text> : null}
         {details.map((line) => (

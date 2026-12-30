@@ -103,10 +103,11 @@ export function PersonIcon({ size = 24, tint = color.encre, strokeWidth = iconSt
   );
 }
 
-export function VerifiedIcon({ size = 16, tint = color.vert, strokeWidth = iconStroke(size, 16) }: IconProps) {
+/** `disc` : sur un rond plein de cette couleur, sans trait autour (components/verified-mark.tsx). */
+export function VerifiedIcon({ size = 16, tint = color.vert, strokeWidth = iconStroke(size, 16), disc }: IconProps & { disc?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 16 16" fill="none">
-      <Circle cx={8} cy={8} r={7} stroke={tint} strokeWidth={strokeWidth} />
+      {disc ? <Circle cx={8} cy={8} r={8} fill={disc} /> : <Circle cx={8} cy={8} r={7} stroke={tint} strokeWidth={strokeWidth} />}
       <Path d="M5 8.2l2 2 4-4.4" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );

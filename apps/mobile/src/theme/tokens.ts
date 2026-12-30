@@ -80,7 +80,8 @@ export interface Palette {
   signe: string; // fond d'une petite pastille (badge, cloche allumée) et le bout bronze du dégradé d'un avis
   surSigne: string; // texte ou icône posé dessus, sur tout le dégradé
   signeMot: string; // une icône, un mot ou un trait seul, posé sur le fond ; plus clair la nuit, pour s'y lire
-  avisIvoire: string; // le bout ivoire du dégradé d'un avis (components/notice-fill.tsx)
+  signeFonce: string; // le bronze d'un rond plein posé sur une photo, le même le jour et la nuit : un signe ivoire s'y lit (components/verified-mark.tsx)
+  avisIvoire: string; // le bout ivoire du dégradé d'un avis (components/notice-fill.tsx) ; la marque d'un achat vérifié
   pointClair: string; // un point sans rien d'écrit dessus : le même dégradé, plus soutenu, sinon son bout ivoire se perd
   pointFonce: string;
   disque: string;
@@ -143,6 +144,7 @@ export const lightPalette: Palette = {
   signe: "#B98558",
   surSigne: "#161615", // 5,7:1 sur signe, 13,6:1 sur avisIvoire
   signeMot: "#8A5A34", // 5,6:1 sur porcelaine, 5,1:1 sur plinthe
+  signeFonce: "#8A5A34", // avisIvoire dessus : 4,4:1
   avisIvoire: "#F0DDBD",
   pointClair: "#B98558",
   pointFonce: "#8A5A34",
@@ -202,6 +204,7 @@ export const darkPalette: Palette = {
   signe: "#B98558",
   surSigne: "#161615",
   signeMot: "#C9986B", // 7,5:1 sur porcelaine
+  signeFonce: "#8A5A34",
   avisIvoire: "#F6E3C2",
   pointClair: "#D9AF82",
   pointFonce: "#B98558",

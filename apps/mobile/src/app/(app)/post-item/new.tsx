@@ -34,6 +34,7 @@ import { pressOnce } from "@/lib/press-lock";
 import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { TextTabs } from "@/components/text-tabs";
 import { Skeleton } from "@/components/skeleton";
+import { VerifiedMark } from "@/components/verified-mark";
 import { TextField } from "@/components/text-field";
 import { themedStyles } from "@/theme/themed-styles";
 import { Sheet, SheetRow, SheetRows } from "@/components/sheet";
@@ -442,11 +443,12 @@ export default function NewPostScreen() {
                       accessibilityState={{ checked: chosen }}
                       // Le site ne lit pas accessibilityState (react-native-web) : l'état coché passe par aria-checked.
                       aria-checked={chosen}
-                      accessibilityLabel={item.title}
+                      accessibilityLabel={[item.title, item.verified ? t.profile.verified : null].filter(Boolean).join(", ")}
                     >
                       <View style={styles.vaultThumb}>
                         <SpotImage hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} style={styles.photoPreview} fit="cover" size="small" />
                         <PhotoEdge corner={radius.tileSmall} />
+                        {item.verified ? <VerifiedMark /> : null}
                         {chosen ? <View pointerEvents="none" style={styles.vaultChosen} /> : null}
                       </View>
                       <Text style={[styles.vaultTitle, chosen ? styles.vaultTitleChosen : null]} numberOfLines={vaultLarge ? undefined : 2} maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.caption, room * (vaultLarge ? 0.48 : 0.32))}>

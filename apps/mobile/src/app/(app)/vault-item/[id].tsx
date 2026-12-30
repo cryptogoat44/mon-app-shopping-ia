@@ -12,7 +12,7 @@ import { PrivateAccountNote } from "@/components/private-account-note";
 import { ProductFrame } from "@/components/product-frame";
 import type { ZoomState } from "@/components/image-viewer";
 import { PRIVACY_LEVELS } from "@/lib/vault-labels";
-import { CameraIcon, EditIcon, NewPostIcon, VerifiedIcon } from "@/components/icons";
+import { CameraIcon, EditIcon, NewPostIcon } from "@/components/icons";
 import { useToast, useToastKeepClear } from "@/lib/toast-context";
 import { useAuth } from "@/lib/auth-context";
 import { vaultItemNote, vaultShownNow } from "@/lib/friend-shelves";
@@ -346,6 +346,7 @@ export default function VaultItemDetailScreen() {
             fullResolution
             onZoomStateChange={setZoomState}
             place={editing ? EDIT_PHOTO : photoPlace}
+            verified={item.verified}
           />
         </ZoomTarget>
         {editing ? (
@@ -391,7 +392,6 @@ export default function VaultItemDetailScreen() {
               {item.title}
             </Text>
             <View style={styles.facts} accessible accessibilityLabel={[mark, category].filter(Boolean).join(", ")}>
-              {item.verified ? <VerifiedIcon size={13} tint={color.encre} /> : null}
               <Text style={styles.category}>
                 {mark ? <Text style={styles.markText}>{mark}</Text> : null}
                 {mark ? `, ${category}` : category}

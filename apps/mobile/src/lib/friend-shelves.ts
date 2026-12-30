@@ -190,11 +190,11 @@ export function friendShelfDetails(entry: ShelfItem, locale: Locale): string[] {
   return lines;
 }
 
-/** Le libellé VoiceOver d'une case : nom, puis prix (envie) ou catégorie (pièce du Vault). */
+/** Le libellé VoiceOver d'une case : nom, puis prix (envie) ou catégorie (pièce du Vault), et « Achat vérifié » quand sa marque est sur la photo. */
 export function shelfCellLabel(entry: ShelfItem): string {
   const detail =
     entry.kind === "wishes" ? sharedItemPrice(entry.item, getActiveLocale()) : (t.vaultLabels.categories[entry.item.category] ?? t.vaultLabels.categories.other);
-  return detail ? `${entry.item.title}, ${detail}` : entry.item.title;
+  return [entry.item.title, detail, entry.kind === "vault" && entry.item.verified === true ? t.profile.verified : null].filter(Boolean).join(", ");
 }
 
 /** La taille d'image d'une case de la grille. Une pièce du Vault : « card »,
