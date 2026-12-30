@@ -2,7 +2,8 @@
 -- purge, seuil de 50 membres, mois figés). À lancer sur une base d'ESSAI
 -- seulement (jamais spotto-prod) : tout se passe dans une transaction annulée à
 -- la fin, rien ne reste. Résultat attendu : « ESSAI 0066 : tout est bon » dans
--- les messages, et aucune erreur.
+-- les messages, et aucune erreur. ⚠️ AVANT la migration 0076 : après elle, c'est
+-- 0076-essai.sql (l'accord a sa propre case, les nombres un arrondi plus grand).
 begin;
 do $$
 declare
