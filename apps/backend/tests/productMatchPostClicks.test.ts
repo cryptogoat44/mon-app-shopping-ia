@@ -28,8 +28,9 @@ async function taggedMatch(app: FastifyInstance, authorId: string, privacy: Priv
 }
 
 // Audit Lot Q, DON-02 : un clic sur une pièce taguée dans la publication
-// d'un autre était toujours refusé (404) et jamais enregistré.
-describe("suivi des clics sur les pièces taguées des publications", () => {
+// d'un autre était toujours refusé (404). Depuis le 30 décembre 2026, un clic
+// n'est plus enregistré sans accord (tests/clicsBoutique.test.ts).
+describe("ouverture d'une boutique sur les pièces taguées des publications", () => {
   let app: FastifyInstance;
   let author: TestUser;
   let follower: TestUser;
@@ -82,14 +83,10 @@ describe("suivi des clics sur les pièces taguées des publications", () => {
     expect(res.statusCode).toBe(expected);
   });
 
-  it("enregistre le clic avec le contexte « post » pour le lecteur", async () => {
+  it("sans accord, rien n'est enregistré pour le lecteur", async () => {
     await click(stranger, matches.public);
-    const { data } = await app.supabaseAdmin
-      .from("affiliate_clicks")
-      .select("context")
-      .eq("user_id", stranger.id)
-      .eq("context", "post");
-    expect((data ?? []).length).toBeGreaterThan(0);
+    const { data } = await app.supabaseAdmin.from("affiliate_clicks").select("id").eq("user_id", stranger.id);
+    expect(data).toEqual([]);
   });
 
   it("l'auteur peut toujours cliquer sur ses propres pièces, même dans une publication privée", async () => {

@@ -4,7 +4,10 @@
 -- Une ligne par site, les 60 premiers, sur les 90 derniers jours :
 --   site : l'adresse de la boutique, sans « www. » ;
 --   propositions : combien de fois elle est sortie dans une recherche ;
---   ouvertures : combien de fois un membre est allé la voir ;
+--   ouvertures : combien de fois un membre est allé la voir. Depuis le
+--     30 décembre 2026, un clic n'est gardé qu'avec l'accord du membre et pour
+--     une boutique qui a déjà un programme : ailleurs, ce nombre baisse puis
+--     reste à 0. Se fier aux deux autres ;
 --   envies : combien de fois une de ses pièces est gardée en ce moment.
 -- Les premières lignes sont celles dont un programme rapporterait le plus.
 -- Les liens Google (offre ouverte par Google, sans adresse de boutique) sont ôtés.
@@ -28,5 +31,5 @@ select p.site, count(*) as propositions, coalesce(max(o.n), 0) as ouvertures, co
   left join envies e on e.site = p.site
  where p.site is not null and p.site !~ '(^|\.)google\.[a-z.]+$'
  group by p.site
- order by ouvertures desc, envies desc, propositions desc, p.site
+ order by envies desc, propositions desc, ouvertures desc, p.site
  limit 60;

@@ -863,9 +863,9 @@ export interface ProductMatchClickResponse {
   url: string;
 }
 
-/** D'où l'utilisateur a ouvert un lien marchand — sert à mesurer l'usage
- * réel des différentes surfaces sans identifier personne (remplace l'IP
- * hachée, retirée de `affiliate_clicks`). Source unique : le mobile et le
+/** D'où l'utilisateur a ouvert un lien marchand. Envoyé par l'app, mais plus
+ * enregistré par le serveur depuis le 30 décembre 2026 (avis de l'avocat,
+ * points 9 et 10 : routes/productMatches.ts) ; les lignes d'avant le gardent. Source unique : le mobile et le
  * backend importent `MERCHANT_LINK_CONTEXTS` plutôt que de dupliquer la
  * liste, pour qu'une faute de frappe ou un contexte oublié soit impossible. */
 export const MERCHANT_LINK_CONTEXTS = ["result", "similar", "vault", "wishlist", "post", "price_alert", "received"] as const;

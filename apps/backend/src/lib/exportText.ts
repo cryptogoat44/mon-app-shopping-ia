@@ -996,8 +996,8 @@ export const EXPORT_SECTIONS = {
   clicks: {
     title: { fr: "Vos clics vers les marchands", en: "Your clicks to retailers" },
     intro: {
-      fr: `Chaque fois que vous avez ouvert le site d'un marchand depuis ${BRAND} : la pièce, l'endroit de l'app, le navigateur utilisé et la date.`,
-      en: `Each time you opened a retailer's site from ${BRAND}: the piece, where in the app, the browser used and the date.`,
+      fr: `Les sites de marchands que vous avez ouverts depuis ${BRAND} et que nous avons gardés : la pièce et la date. Les plus anciens disent aussi l'endroit de l'app et le navigateur utilisé ; nous n'enregistrons plus ni l'un ni l'autre.`,
+      en: `The retailers' sites you opened from ${BRAND} that we kept: the piece and the date. The oldest ones also say where in the app and the browser used; we no longer record either.`,
     },
     keys: ["affiliateClicks", "affiliateConversions"],
   },
