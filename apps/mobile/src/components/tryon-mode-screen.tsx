@@ -44,8 +44,16 @@ export function ModeScreen({ cabin, frame, foot, children }: { cabin: CabinHandl
   );
 }
 
-/** La glace éteinte du premier écran : ce que fait le mode. `note` : une phrase de plus, plus petite (« Votre image est
- * envoyée à Decart… »). */
+/** Sous chaque bouton qui envoie des images à Decart, à chaque séance, même l'accord déjà donné (avocat, 30 décembre 2026). */
+export function DecartReminder() {
+  return (
+    <Text style={styles.reminder} testID="rappel-decart">
+      {tryonLiveText.reminder}
+    </Text>
+  );
+}
+
+/** La glace éteinte du premier écran : ce que fait le mode. `note` : une phrase de plus, plus petite. */
 export function ModeIntro({ room, title, body, note }: { room: Room; title: string; body?: string; note?: string }) {
   return (
     <View style={[styles.frame, { width: room.width, minHeight: room.height }]}>
@@ -95,6 +103,7 @@ export function ModeInvitation({ mode, allowance, piece, shop, cabin }: TryonMod
 }
 
 const styles = themedStyles(() => ({
+  reminder: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.brume, textAlign: "center" },
   screen: { flex: 1, backgroundColor: color.nuit },
   safe: { flex: 1 },
   page: { flexGrow: 1, width: "100%", maxWidth: size.contentMaxWidth, alignSelf: "center" },

@@ -8,7 +8,7 @@ import { MirrorChooseSheet } from "@/components/tryon-mirror-choose-sheet";
 import { MirrorDone } from "@/components/tryon-mirror-done";
 import { LiveMirror } from "@/components/tryon-mirror-live";
 import { ReadyTray } from "@/components/tryon-mirror-tray";
-import { ModeIntro, ModeInvitation, ModeScreen } from "@/components/tryon-mode-screen";
+import { DecartReminder, ModeIntro, ModeInvitation, ModeScreen } from "@/components/tryon-mode-screen";
 import { getActiveLocale } from "@/i18n";
 import { tryonLiveText } from "@/i18n/tryon-live";
 import { useAnnounce } from "@/lib/accessibility";
@@ -113,7 +113,14 @@ export function TryonMirror(props: TryonModeProps) {
       foot={
         <>
           <ReadyTray tray={tray} left={leftText(mode, allowance)} onChoose={() => setChoosing(true)} />
-          {dark?.blocked ? shop : <Button label={end ? text.turnOnAgain : text.turnOn} onPress={() => void start()} loading={phase === "opening"} fullWidth testID="allumer-le-miroir" />}
+          {dark?.blocked ? (
+            shop
+          ) : (
+            <>
+              <Button label={end ? text.turnOnAgain : text.turnOn} onPress={() => void start()} loading={phase === "opening"} fullWidth testID="allumer-le-miroir" />
+              <DecartReminder />
+            </>
+          )}
         </>
       }
     >

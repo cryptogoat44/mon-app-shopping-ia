@@ -4,7 +4,7 @@ import * as Haptics from "expo-haptics";
 import { Button } from "@/components/button";
 import { ResultActions } from "@/components/tryon-cabin";
 import type { TryonModeProps } from "@/components/tryon-cabin-modes";
-import { ModeIntro, ModePieceLine, ModeScreen } from "@/components/tryon-mode-screen";
+import { DecartReminder, ModeIntro, ModePieceLine, ModeScreen } from "@/components/tryon-mode-screen";
 import { ResultFrame, VideoWaitLine, WaitFrame } from "@/components/tryon-video-frame";
 import { getActiveLocale } from "@/i18n";
 import { tryonText } from "@/i18n/tryon";
@@ -132,7 +132,13 @@ export function VideoFailed({ job, why, elsewhere, onRefilm, ...props }: TryonMo
     buttons = (
       <>
         <Button label={failed.retry} onPress={askRetry} disabled={held} fullWidth testID="reessayer-video" />
-        {canBringAgain(job) ? null : <Button variant="secondary" label={video.take.again} onPress={onRefilm} disabled={held} fullWidth testID="refaire-video" />}
+        {/* Une vidéo déjà prête se rapporte sans rien renvoyer à Decart. */}
+        {canBringAgain(job) ? null : (
+          <>
+            <DecartReminder />
+            <Button variant="secondary" label={video.take.again} onPress={onRefilm} disabled={held} fullWidth testID="refaire-video" />
+          </>
+        )}
       </>
     );
   else if (action === "retry" || action === "restart") buttons = <Button label={failed.restart} onPress={onRefilm} disabled={held} fullWidth testID="recommencer-video" />;
