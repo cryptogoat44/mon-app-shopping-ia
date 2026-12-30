@@ -1562,6 +1562,12 @@ export interface RecordConsentsRequest {
   consents: ConsentInput[];
 }
 
+/** POST /api/consents : 204 d'habitude ; ceci quand un accord facultatif n'a
+ * pas été enregistré, parce que la fonction est éteinte dans le pays du membre. */
+export interface RecordConsentsResponse {
+  notRecorded: ConsentType[];
+}
+
 /** « piece_received » (lot 5) : une personne vous a envoyé une pièce (in-app, jamais push).
  * « follow_request » et « follow_accepted » (compte privé, migration 0045),
  * « reply » et « mention » (commentaires, migration 0046), « tag » (identification
@@ -1882,11 +1888,12 @@ export const APP_REGION_HEADER = "x-app-region";
 /** Le pays de l'App Store du membre (« USA », donné par StoreKit) : app iPhone seulement. */
 export const STORE_COUNTRY_HEADER = "x-store-country";
 
-/** GET /api/country-rules, sans compte : ce qui est ouvert là où est la
- * personne, d'après ce que son appareil envoie. Le serveur refuse de toute façon. */
+/** GET /api/country-rules : ce qui est ouvert là où est la personne, d'après ce
+ * que son appareil envoie, et son compte si elle est connectée. Le serveur
+ * refuse de toute façon. */
 export interface CountryRules {
   minimumAge: number;
-  /** Faux : l'app ne demande pas l'accord et ne montre pas le réglage. */
+  /** Statistiques d'usage. Faux : l'app ne demande pas l'accord, ne montre pas le réglage et n'envoie rien. */
   usageStats: boolean;
 }
 

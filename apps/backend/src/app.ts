@@ -27,6 +27,7 @@ import moderationRoutes from "./routes/moderation.js";
 import piecesRoutes from "./routes/pieces.js";
 import searchCapacityRoutes from "./routes/searchCapacity.js";
 import appVersionRoutes from "./routes/appVersion.js";
+import countryRulesRoutes from "./routes/countryRules.js";
 import conversationsRoutes from "./routes/conversations.js";
 import collectionsRoutes from "./routes/collections.js";
 import savedPostsRoutes from "./routes/savedPosts.js";
@@ -201,6 +202,7 @@ export async function buildApp(options: { logger?: LoggerOption } = {}): Promise
   await fastify.register(piecesRoutes);
   await fastify.register(searchCapacityRoutes);
   await fastify.register(appVersionRoutes);
+  await fastify.register(countryRulesRoutes);
   await fastify.register(conversationsRoutes);
   await fastify.register(collectionsRoutes);
   await fastify.register(savedPostsRoutes);

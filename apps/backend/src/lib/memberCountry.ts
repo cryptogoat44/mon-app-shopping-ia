@@ -90,6 +90,23 @@ export function usageStatsClosedIn(countries: readonly string[]): boolean {
   return closed(PAYS_SANS_STATISTIQUES, countries);
 }
 
+/** … et pour ce membre ? Pays illisible : oui, dans le doute (rien n'est demandé ni noté). */
+export async function usageStatsClosedFor(fastify: CountryDatabase, request: Headers, userId: string): Promise<boolean> {
+  if (usageStatsClosedIn(requestCountries(request))) return true;
+  try {
+    return usageStatsClosedIn(await memberCountries(fastify, request, userId));
+  } catch (error) {
+    fastify.log.error({ error }, "Statistiques d'usage : pays du membre illisible");
+    return true;
+  }
+}
+
+/** Le pays à noter avec une action : celui que l'appareil envoie, null s'il
+ * n'en dit rien, false là où les statistiques sont fermées (rien n'est noté). */
+export function statsCountry(request: Headers): string | null | false {
+  return usageStatsClosedIn(requestCountries(request)) ? false : deviceCountry(request);
+}
+
 /** Retient le pays d'un membre (à l'ouverture de l'app et à l'inscription).
  * L'app iPhone connaît le pays de l'App Store : elle remplace le pays gardé. Le
  * site ne peut qu'ajouter un pays où quelque chose est fermé, jamais en effacer

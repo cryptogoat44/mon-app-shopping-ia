@@ -15,7 +15,7 @@ import { findOwnMatch } from "../lib/ownMatches.js";
 import { guessVaultCategory } from "../lib/vaultCategory.js";
 import { shownPosts } from "../lib/visibility.js";
 import { forgetPurchase, markPurchase } from "../lib/wishAlerts.js";
-import { deviceCountry } from "../lib/locale.js";
+import { statsCountry } from "../lib/memberCountry.js";
 import { recordUsage } from "../lib/usageStats/record.js";
 
 const SHARED_POST_ROWS = z.array(z.object({ id: z.guid(), privacy: z.enum(PRIVACY_LEVELS), created_at: z.string() }));
@@ -381,7 +381,7 @@ export default async function vaultRoutes(fastify: FastifyInstance) {
     if (match) await markPurchase(fastify, request.log, userId, { merchantUrl: match.merchantUrl, merchantName: match.merchantName });
     // Statistiques d'usage (lib/usageStats/, éteintes par défaut) : « Je l'ai achetée » seulement. Un ajout à la main
     // n'est pas noté : son titre et sa photo sont ceux du membre.
-    if (match) recordUsage(fastify, { userId, kind: "achat", country: deviceCountry(request), piece: { matchId: match.id }, source: "membre" });
+    if (match) recordUsage(fastify, { userId, kind: "achat", country: statsCountry(request), piece: { matchId: match.id }, source: "membre" });
     return reply.send(created);
   });
 

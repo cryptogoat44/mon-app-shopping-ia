@@ -21,6 +21,7 @@ import { LARGE_TITLE_MAX_SCALE } from "@/components/screen-header";
 import { optInFeatures } from "@/lib/features";
 import { withCaptchaOption } from "@/lib/robot-check";
 import { useAccessibilityFocus } from "@/lib/accessibility";
+import { useCountryRules } from "@/lib/use-app-country";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Build 11 (croquis 9 et 13 « Connexion », validés par le fondateur le 14 décembre 2026) : la même page que la
@@ -40,6 +41,7 @@ export default function SignUpScreen() {
   const passwordRef = useRef<TextInput>(null);
   const [consentChecked, setConsentChecked] = useState(false);
   const [ageChecked, setAgeChecked] = useState(false);
+  const rules = useCountryRules();
   // Facultatif, décoché par défaut (lot 2).
   const [analyticsChecked, setAnalyticsChecked] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,7 +96,7 @@ export default function SignUpScreen() {
     setSubmitting(true);
     // Mémorisé AVANT l'appel : la session peut s'ouvrir (et la « Dernière
     // étape » s'afficher) avant la fin de l'appel. Effacé en cas d'échec.
-    rememberSignupConsents(email, analyticsChecked);
+    rememberSignupConsents(email, rules.usageStats && analyticsChecked);
     const { data, error: signUpError } = await supabase.auth.signUp(
       withCaptchaOption(
         {
@@ -225,7 +227,10 @@ export default function SignUpScreen() {
         <CheckboxRow style={CONSENT_ROW} label={t.auth.signUp.consent} maxFontSizeMultiplier={consentMaxScale(width)} checked={consentChecked} onToggle={() => setConsentChecked((c) => !c)} />
         {/* Version 6 : les documents juste sous la case qui les accepte. */}
         <LegalLinks />
-        <CheckboxRow style={CONSENT_ROW} label={t.auth.signUp.analyticsConsent} checked={analyticsChecked} onToggle={() => setAnalyticsChecked((c) => !c)} />
+        {/* Jamais demandé là où les statistiques sont éteintes (les États-Unis : lib/app-country.ts). */}
+        {rules.usageStats ? (
+          <CheckboxRow style={CONSENT_ROW} label={t.auth.signUp.analyticsConsent} checked={analyticsChecked} onToggle={() => setAnalyticsChecked((c) => !c)} />
+        ) : null}
       </View>
 
       {robot.widget}

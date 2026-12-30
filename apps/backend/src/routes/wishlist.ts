@@ -12,7 +12,8 @@ import { DatabaseReadError, INVALID_CURSOR, INVALID_ID, cursorQuerySchema, idPar
 import { deleteWishCopy, findWishPost } from "../lib/wishShare.js";
 import { collectionsReady, readCopy } from "../lib/collections.js";
 import { parisDay, trackNewWish } from "../lib/wishAlerts.js";
-import { deviceCountry, searchLocaleFor } from "../lib/locale.js";
+import { searchLocaleFor } from "../lib/locale.js";
+import { statsCountry } from "../lib/memberCountry.js";
 import { recordWishUsage } from "../lib/usageStats/record.js";
 import { env } from "../env.js";
 
@@ -252,7 +253,7 @@ export default async function wishlistRoutes(fastify: FastifyInstance) {
       searchLocaleFor(request).country
     );
     // Statistiques d'usage (lib/usageStats/, éteintes par défaut) : une envie gardée de nouveau n'en est pas une nouvelle.
-    if (parisDay(row.created_at) === parisDay(new Date())) recordWishUsage(fastify, userId, "envie_ajoutee", deviceCountry(request), row);
+    if (parisDay(row.created_at) === parisDay(new Date())) recordWishUsage(fastify, userId, "envie_ajoutee", statsCountry(request), row);
     // Retours du build 2 : l'image HD du résultat d'origine dans la réponse
     // (champ déjà dans le type, ajouté : rien ne change pour une app plus
     // ancienne), relue comme pour la liste et la fiche (lib/pieceImages.ts).
@@ -343,7 +344,7 @@ export default async function wishlistRoutes(fastify: FastifyInstance) {
     }
     if (friendsCopy) await deleteWishCopy(fastify, userId, [friendsCopy.image_url, friendsCopy.image_thumb_url]);
     const [gone] = removed ?? [];
-    if (gone) recordWishUsage(fastify, userId, "envie_retiree", deviceCountry(request), gone);
+    if (gone) recordWishUsage(fastify, userId, "envie_retiree", statsCountry(request), gone);
 
     return reply.code(204).send();
   });

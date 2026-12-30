@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { AnswerReportedPurchaseResponse, ReportedPurchases } from "@monapp/shared-types";
 import { env } from "../env.js";
 import { purchasesReady, waitingPurchases } from "../lib/affiliation/purchases.js";
-import { deviceCountry } from "../lib/locale.js";
+import { statsCountry } from "../lib/memberCountry.js";
 import { recordNetworkPurchaseUsage, recordUsage } from "../lib/usageStats/record.js";
 import { INVALID_ID, idParamsSchema, parseInput } from "../lib/validation.js";
 import { guessVaultCategory } from "../lib/vaultCategory.js";
@@ -63,7 +63,7 @@ export default async function reportedPurchasesRoutes(fastify: FastifyInstance) 
       await markPurchase(fastify, request.log, userId, { merchantUrl: waiting.merchantUrl, merchantName: waiting.shown.merchantName });
       // Statistiques : la pièce seulement si le membre l'a dit lui-même ; signalé par le réseau, le jour seul.
       if (waiting.shown.sure) recordNetworkPurchaseUsage(fastify, { userId, at: new Date() });
-      else recordUsage(fastify, { userId, kind: "achat", country: deviceCountry(request), piece: { matchId: waiting.matchId }, source: "membre" });
+      else recordUsage(fastify, { userId, kind: "achat", country: statsCountry(request), piece: { matchId: waiting.matchId }, source: "membre" });
     }
     return reply.send({ vaultItemId: added.vault_item_id, alreadyInVault: added.already } satisfies AnswerReportedPurchaseResponse);
   });

@@ -64,7 +64,8 @@ import { ANALYSIS_BUCKET, analysisImagePath, legacyAnalysisImagePath, purgeStale
 import { fetchAffiliateUrls } from "../lib/affiliateLinks.js";
 import { queueResultMerchantImages } from "../lib/merchantImage.js";
 import { queueSearchEdgeColors } from "../lib/edgeColor.js";
-import { deviceCountry, searchLocaleFor } from "../lib/locale.js";
+import { searchLocaleFor } from "../lib/locale.js";
+import { statsCountry } from "../lib/memberCountry.js";
 import { purgeUsageEvents, recordUsage } from "../lib/usageStats/record.js";
 import { ACCOUNT_SUSPENDED, isSuspended } from "../lib/moderation.js";
 import { DatabaseReadError, INVALID_ID, idParamsSchema, parseInput } from "../lib/validation.js";
@@ -780,7 +781,7 @@ function noteSearchUsage(fastify: FastifyInstance, request: FastifyRequest, sear
   const first = search.matches[0];
   if (!first || !request.user) return;
   const piece = { name: first.productName, merchantUrl: first.merchantUrl, price: first.priceMin, currency: first.currency };
-  recordUsage(fastify, { userId: request.user.id, kind: "recherche", country: deviceCountry(request), piece });
+  recordUsage(fastify, { userId: request.user.id, kind: "recherche", country: statsCountry(request), piece });
 }
 
 /** Écrit les colonnes finales de la recherche, puis la relit avec ses

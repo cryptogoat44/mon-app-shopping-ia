@@ -2,9 +2,10 @@
 // statistiques, âge minimum : backend, tests/essayagePays.test.ts) ; l'app transmet la région réglée et le pays de l'App Store.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { setDeviceRegion } from "../src/i18n";
-import { countryHeaders, setStoreCountry } from "../src/lib/app-country";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { setActiveLocale, setDeviceRegion } from "../src/i18n";
+import { __setAnalyticsTestHooks, isAnalyticsActive, setAnalyticsUser, track } from "../src/lib/analytics";
+import { countryHeaders, countryRules, readCountryRules, setCountryRules, setStoreCountry } from "../src/lib/app-country";
 
 const source = (path: string) => readFileSync(join(__dirname, "../src", path), "utf8");
 
@@ -35,7 +36,7 @@ describe("où ils partent", () => {
   it("avec chaque appel d'un membre ; la boutique est lue une fois, à la racine, sans que rien ne l'attende", () => {
     expect(source("lib/api.ts")).toMatch(/\.\.\.countryHeaders\(\),\s+"Accept-Language": acceptLanguage\(\),\s+Authorization:/);
     expect(source("app/_layout.tsx")).toContain("useAppCountry();");
-    expect(source("lib/use-app-country.ts")).toContain("void readStoreCountry().then(setStoreCountry);");
+    expect(source("lib/use-app-country.ts")).toContain("setStoreCountry(await readStoreCountry());");
   });
 
   it("sans boutique (site, ancien build) ou sans réponse d'Apple : null, jamais une erreur", () => {
@@ -43,5 +44,58 @@ describe("où ils partent", () => {
     const read = store.slice(store.indexOf("export async function readStoreCountry"));
     expect(read).toMatch(/if \(!storeAvailable\(\)\) return null;[\s\S]{0,160}catch \{\s+return null;/);
     expect(source("lib/store-purchase.web.ts")).toContain("readStoreCountry = async (): Promise<string | null> => null;");
+  });
+});
+
+// Demande du fondateur du 30 décembre 2026 : statistiques d'usage éteintes aux États-Unis, PostHog compris.
+describe("les règles du pays : la réponse du serveur, sinon ce que dit l'appareil", () => {
+  afterEach(() => {
+    setCountryRules(null);
+    setActiveLocale("fr");
+  });
+
+  it("sans réponse : un seul signe américain suffit ; ailleurs, 15 ans et les statistiques proposées", () => {
+    expect(countryRules()).toEqual({ minimumAge: 15, usageStats: true });
+    setDeviceRegion("US");
+    expect(countryRules()).toEqual({ minimumAge: 18, usageStats: false });
+    setDeviceRegion("FR");
+    setStoreCountry("USA");
+    expect(countryRules()).toEqual({ minimumAge: 18, usageStats: false });
+    setStoreCountry(null);
+    setDeviceRegion(null);
+    setActiveLocale("en");
+    expect(countryRules()).toEqual({ minimumAge: 18, usageStats: false });
+    // Toujours le même objet : un écran ne se redessine pas pour rien.
+    expect(countryRules()).toBe(countryRules());
+  });
+
+  it("la réponse du serveur l'emporte ; illisible, elle est ignorée ; jamais moins de 15 ans", () => {
+    setCountryRules(readCountryRules({ minimumAge: 18, usageStats: false }));
+    expect(countryRules()).toEqual({ minimumAge: 18, usageStats: false });
+    expect(readCountryRules({ minimumAge: 13, usageStats: true })).toEqual({ minimumAge: 15, usageStats: true });
+    for (const bad of [null, "x", {}, { minimumAge: "18", usageStats: false }, { minimumAge: 18 }]) expect(readCountryRules(bad)).toBeNull();
+  });
+
+  it("PostHog : rien ne part aux États-Unis, même avec un accord ; ailleurs, comme avant", () => {
+    const sender = vi.fn();
+    __setAnalyticsTestHooks({ apiKey: "cle-de-test", sender });
+    setAnalyticsUser("compte", true);
+    setDeviceRegion("US");
+    track("app_opened", {});
+    expect([isAnalyticsActive(), sender.mock.calls.length]).toEqual([false, 0]);
+    setDeviceRegion("FR");
+    track("app_opened", {});
+    expect([isAnalyticsActive(), sender.mock.calls.length]).toEqual([true, 1]);
+    setAnalyticsUser(null, false);
+    __setAnalyticsTestHooks({ apiKey: null });
+  });
+
+  it("aucun écran ne demande l'accord là où elles sont éteintes : inscription, dernière étape, message discret, Réglages", () => {
+    for (const screen of ["app/sign-up.tsx", "app/complete-profile.tsx"]) {
+      expect(source(screen), screen).toMatch(/\{rules\.usageStats \? \(\s+<CheckboxRow style=\{CONSENT_ROW\} label=\{t\.auth\.signUp\.analyticsConsent\}/);
+    }
+    expect(source("app/complete-profile.tsx")).toContain("if (rules.usageStats) await recordAnalyticsChoice(analytics);");
+    expect(source("components/app-notices.tsx")).toContain("if (shouldAskAnalytics(statuses) && countryRules().usageStats)");
+    expect(source("app/(app)/settings.tsx")).toMatch(/\{usageStats \? \(\s+<SettingsRow\s+title=\{t\.settings\.analyticsTitle\}/);
   });
 });

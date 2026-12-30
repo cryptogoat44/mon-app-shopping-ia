@@ -8,7 +8,8 @@
 // statistiques sur les pièces : rien n'est noté.
 //
 // Noté : le jour (Paris), l'action, la pièce, sa marque, sa catégorie, son
-// prix, le pays réglé sur le téléphone. JAMAIS : l'heure, les mots cherchés, une
+// prix, le pays réglé sur le téléphone. Dans les pays de
+// listes/paysReglementes.ts (les États-Unis) : rien, même avec l'accord. JAMAIS : l'heure, les mots cherchés, une
 // photo, une vidéo, la boutique, l'écran, l'appareil, l'adresse IP. Une ligne
 // par membre, par jour, par action et par pièce.
 //
@@ -18,6 +19,7 @@
 import { z } from "zod";
 import { USAGE_TRENDS_CONSENT_VERSIONS } from "@monapp/shared-types";
 import { env } from "../../env.js";
+import { storedCountry, usageStatsClosedIn } from "../memberCountry.js";
 import { parisDay } from "../wishAlerts.js";
 import { resetUsageStatsChoices, forgetUsageStatsChoice, usageStatsAgreed } from "./consent.js";
 import { pieceFacts, type UsagePiece } from "./pieceFacts.js";
@@ -43,8 +45,8 @@ export type UsagePieceSource = { matchId: string } | UsagePiece;
 export interface UsageAction {
   userId: string;
   kind: UsageKind;
-  /** deviceCountry(request), lib/locale.ts. */
-  country: string | null;
+  /** statsCountry(request), lib/memberCountry.ts ; false : pays où rien n'est noté. */
+  country: string | null | false;
   piece: UsagePieceSource | null;
   /** Achat seulement. */
   source?: "membre" | "reseau";
@@ -89,9 +91,13 @@ async function readPiece(fastify: UsageDatabase, source: UsagePieceSource | null
 }
 
 async function write(fastify: UsageDatabase, action: UsageAction, day: string): Promise<void> {
-  if ((await usageStatsSchemaState(fastify)) !== "ready") return;
+  const { country } = action;
+  if (country === false || (await usageStatsSchemaState(fastify)) !== "ready") return;
   if (!(await usageStatsAgreed(fastify, action.userId))) return;
-  const facts = pieceFacts(await readPiece(fastify, action.piece), action.country);
+  // Le pays du compte aussi (site compris). Un achat signalé par un réseau arrive sans pays : inconnu, il n'est pas noté.
+  const account = await storedCountry(fastify, action.userId);
+  if (account === null ? action.source === "reseau" : usageStatsClosedIn([account])) return;
+  const facts = pieceFacts(await readPiece(fastify, action.piece), country);
   const { error } = await fastify.supabaseAdmin.rpc("usage_event_record", {
     p_user_id: action.userId,
     p_versions: [...USAGE_TRENDS_CONSENT_VERSIONS],
@@ -103,7 +109,7 @@ async function write(fastify: UsageDatabase, action: UsageAction, day: string): 
     p_category: facts.category,
     p_price: facts.price,
     p_currency: facts.currency,
-    p_country: action.country,
+    p_country: country,
     p_source: action.source ?? null,
     p_months: USAGE_RETENTION_MONTHS,
   });
@@ -112,7 +118,7 @@ async function write(fastify: UsageDatabase, action: UsageAction, day: string): 
 
 /** Note une action réussie. Rend la main tout de suite, ne lève jamais d'erreur. */
 export function recordUsage(fastify: UsageDatabase, action: UsageAction): void {
-  if (!env.USAGE_STATS_ENABLED || pending.size >= USAGE_PENDING_MAX) return;
+  if (!env.USAGE_STATS_ENABLED || action.country === false || pending.size >= USAGE_PENDING_MAX) return;
   const day = action.day ?? parisDay(new Date());
   if (day === null) return;
   inBackground(fastify, action.kind, () => write(fastify, action, day));
@@ -126,7 +132,7 @@ export function recordWishUsage(
   fastify: UsageDatabase,
   userId: string,
   kind: "envie_ajoutee" | "envie_retiree",
-  country: string | null,
+  country: string | null | false,
   wish: { product_match_id: string | null; title: string; merchant_url: string | null; price_min: number | string | null; currency: string | null }
 ): void {
   const copied = wish.merchant_url === null ? null : { name: wish.title, merchantUrl: wish.merchant_url, price: wish.price_min, currency: wish.currency };
@@ -135,7 +141,7 @@ export function recordWishUsage(
 }
 
 /** Essayage réussi : la pièce essayée, jamais la photo ni l'image produite. */
-export function recordTryonUsage(fastify: UsageDatabase, tryon: { userId: string; country: string | null; piece: UsagePieceSource | null }): void {
+export function recordTryonUsage(fastify: UsageDatabase, tryon: { userId: string; country: string | null | false; piece: UsagePieceSource | null }): void {
   recordUsage(fastify, { ...tryon, kind: "essayage" });
 }
 

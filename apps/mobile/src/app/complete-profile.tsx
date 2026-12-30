@@ -19,6 +19,7 @@ import { takeSignupFromLook } from "@/lib/look-page";
 import { displayNameAfterUsername, missingFieldsText, missingProfileFields } from "@/lib/signup-help";
 import { buttonLabelMaxScale, contentWidth } from "@/lib/text-fit";
 import { suggestUsername } from "@/lib/username-suggestion";
+import { useCountryRules } from "@/lib/use-app-country";
 import { usePendingSharedItem } from "@/lib/use-shared-item";
 
 const USERNAME_REGEX = /^[a-z0-9_]{3,20}$/;
@@ -51,6 +52,8 @@ export default function CompleteProfileScreen() {
   // rechargée…), elles sont affichées et obligatoires.
   const [needsConsents] = useState(() => !hasSignupConsents(session?.user.email));
   const [ageChecked, setAgeChecked] = useState(false);
+  // L'âge minimum et les statistiques, selon le pays (lib/app-country.ts).
+  const rules = useCountryRules();
   const [documentsChecked, setDocumentsChecked] = useState(false);
   // Facultatif : choix de l'inscription si elle vient d'avoir lieu, sinon décoché.
   const [analyticsChecked, setAnalyticsChecked] = useState(() => signupAnalyticsChoice(session?.user.email));
@@ -116,12 +119,14 @@ export default function CompleteProfileScreen() {
       // acceptée), pas d'accès (audit Lot Q, PRO-04).
       await acceptConsents(["terms", "privacy_policy", "age_declaration"]);
       // Choix « statistiques d'usage » toujours enregistré (accord ou refus) :
-      // la demande discrète ne sera donc jamais montrée à ce compte.
-      await recordAnalyticsChoice(analyticsChecked);
+      // la demande discrète ne sera donc jamais montrée à ce compte. Là où elles
+      // sont éteintes (les États-Unis), rien n'est demandé ni enregistré.
+      const analytics = rules.usageStats && analyticsChecked;
+      if (rules.usageStats) await recordAnalyticsChoice(analytics);
       forgetSignupConsents();
       await updateMyProfile({ username: normalizedUsername, displayName: displayName.trim() });
       if (session?.user.id) {
-        setAnalyticsUser(session.user.id, analyticsChecked);
+        setAnalyticsUser(session.user.id, analytics);
         track("signup_completed", { locale: getActiveLocale() });
         // Inscription partie de « Trouver la mienne » (page look) dans cette session de l'onglet.
         if (takeSignupFromLook()) track("look_signup", {});
@@ -215,7 +220,9 @@ export default function CompleteProfileScreen() {
           <CheckboxRow style={CONSENT_ROW} label={t.auth.signUp.consent} maxFontSizeMultiplier={consentMaxScale(width)} checked={documentsChecked} onToggle={() => setDocumentsChecked((c) => !c)} />
           {/* Les documents juste sous la case qui les accepte. */}
           <LegalLinks />
-          <CheckboxRow style={CONSENT_ROW} label={t.auth.signUp.analyticsConsent} checked={analyticsChecked} onToggle={() => setAnalyticsChecked((c) => !c)} />
+          {rules.usageStats ? (
+            <CheckboxRow style={CONSENT_ROW} label={t.auth.signUp.analyticsConsent} checked={analyticsChecked} onToggle={() => setAnalyticsChecked((c) => !c)} />
+          ) : null}
         </View>
       ) : null}
 

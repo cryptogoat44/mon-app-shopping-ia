@@ -113,11 +113,11 @@ import type {
   FriendWishPage,
   UpdateFriendShelvesRequest,
 } from "@monapp/shared-types";
-import type { ShopOffer } from "@monapp/shared-types";
+import type { CountryRules, RecordConsentsResponse, ShopOffer } from "@monapp/shared-types";
 import { CLIENT_LEVEL, COMPLEMENT_DEFERRED, CONSENT_VERSIONS, NAMED_PIECE_AI, NAMED_PIECE_CONSENT_VERSION, parseSearchCapacity, type SearchCapacityStatus, type SearchComplementRequest } from "@monapp/shared-types";
 import { LENS_CATEGORY_FIELD, isLensCategory, type LensCategory } from "@monapp/shared-types";
 import { SEARCH_CHRONO_STEPS, type SearchChronoReply } from "@monapp/shared-types";
-import { countryHeaders } from "./app-country";
+import { countryHeaders, readCountryRules } from "./app-country";
 import { CLIENT_LEVEL_QUERY, parseFollowResponse } from "./follow-state";
 import { supabase } from "./supabase";
 import { analyticsAccount, setAnalyticsConsent, track } from "./analytics";
@@ -255,6 +255,16 @@ export async function fetchAppVersionInfo(): Promise<{ minimumBuild: number | nu
   connectivity.reached();
   if (!response.ok) return null;
   return readAppVersionInfo(await response.json().catch(() => null));
+}
+
+/** Les règles du pays (âge minimum, statistiques d'usage), avec ou sans compte (lib/use-app-country.ts). En dehors
+ * d'authorizedFetch : ni la mesure de la première réponse, ni la capsule du réseau ne la comptent. null : pas de réponse utile. */
+export async function fetchCountryRules(): Promise<CountryRules | null> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  const headers = { ...appBuildHeaders(), ...countryHeaders(), "Accept-Language": acceptLanguage(), ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  const response = await fetch(`${apiUrl}/api/country-rules`, { headers });
+  return response.ok ? readCountryRules(await response.json().catch(() => null)) : null;
 }
 
 /** La sonde de la capsule « Pas de connexion » (build 11, croquis 35, lib/connectivity.ts) : la même adresse, sans
@@ -1562,8 +1572,10 @@ export async function recordAnalyticsChoice(granted: boolean): Promise<void> {
   if (!granted) setAnalyticsConsent(false);
   forgetLaunchConsents();
   const body: RecordConsentsRequest = { consents: [{ type: "analytics", version: CONSENT_VERSIONS.analytics, granted }] };
-  await authorizedFetch("/api/consents", { method: "POST", body: JSON.stringify(body) });
-  setAnalyticsConsent(granted);
+  const response = await authorizedFetch("/api/consents", { method: "POST", body: JSON.stringify(body) });
+  // Statistiques éteintes dans le pays du membre : le serveur n'a rien enregistré, rien ne part.
+  const answer = response.status === 204 ? null : ((await response.json().catch(() => null)) as Partial<RecordConsentsResponse> | null);
+  setAnalyticsConsent(granted && !answer?.notRecorded?.includes("analytics"));
 }
 
 /** Précision par écrit avec l'IA (lot 7B) : accord (true) ou refus (false)
