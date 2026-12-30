@@ -22,6 +22,10 @@ export const tryonLiveEn: TryonLiveCatalog = {
       body: "Get up to 5 pieces ready, then switch from one to the next. Turn it off whenever you want.",
     },
   },
+  attest: {
+    video: "You are the person in this video and you are 18 or over.",
+    miroir: "You are the person in front of the camera and you are 18 or over.",
+  },
   reminder: "Decart may use these images to train its AI.",
   consent: {
     video: {

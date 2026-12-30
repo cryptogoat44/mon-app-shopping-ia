@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Text } from "react-native";
 import { Button } from "@/components/button";
+import { CheckboxRow } from "@/components/checkbox-row";
 import type { TryonModeProps } from "@/components/tryon-cabin-modes";
 import { DecartReminder, ModeIntro, ModeInvitation, ModePieceLine, ModeScreen } from "@/components/tryon-mode-screen";
 import { FilmingStage } from "@/components/tryon-video-camera";
@@ -11,6 +12,7 @@ import { tryonText } from "@/i18n/tryon";
 import { tryonLiveText } from "@/i18n/tryon-live";
 import { useAnnounce } from "@/lib/accessibility";
 import { useToast } from "@/lib/toast-context";
+import { attestedFor } from "@/lib/tryon-cabin";
 import { modeAccess } from "@/lib/tryon-modes";
 import { showAccessRefused } from "@/lib/tryon-refused";
 import { cameraOn, onAir } from "@/lib/tryon-video";
@@ -39,6 +41,9 @@ export function TryonVideo(props: TryonModeProps) {
   const filming = useFilming();
   const { state, tell } = filming;
   const { step } = state;
+  // La case obligatoire : à cocher pour chaque prise.
+  const [ticked, setTicked] = useState<string | null>(null);
+  const attested = attestedFor(ticked, state.clip);
   const job = jobs.get(itemId) ?? null;
   const running = runningVideo(jobs);
   /** Une autre pièce a sa vidéo en cours : le serveur n'en prépare qu'une à la fois. */
@@ -107,7 +112,7 @@ export function TryonVideo(props: TryonModeProps) {
   const send = () =>
     once(async () => {
       const { clip } = state;
-      if (!clip || !(await cabin.askConsent(video.acceptAndSend)) || !mounted.current) return;
+      if (!clip || !attested || !(await cabin.askConsent(video.acceptAndSend)) || !mounted.current) return;
       if (!videoJobs.send({ itemId, name: piece.name, clip })) return tell({ kind: "gone" });
       filming.handOver();
       tell({ kind: "close" });
@@ -148,7 +153,8 @@ export function TryonVideo(props: TryonModeProps) {
         foot={
           <>
             <ModePieceLine mode={mode} allowance={allowance} piece={piece} />
-            <Button label={video.take.use} onPress={() => void send()} disabled={elsewhere !== null} fullWidth testID="essayer-sur-cette-video" />
+            <CheckboxRow label={tryonLiveText.attest.video} checked={attested} onToggle={() => setTicked(attested ? null : clip)} />
+            <Button label={video.take.use} onPress={() => void send()} disabled={elsewhere !== null || !attested} fullWidth testID="essayer-sur-cette-video" />
             <DecartReminder />
             <Button variant="secondary" label={video.take.again} onPress={() => tell({ kind: "retake", room: filming.room() })} fullWidth testID="refaire-video" />
             {elsewhere ? <Text style={styles.note}>{elsewhere}</Text> : null}

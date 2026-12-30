@@ -34,7 +34,7 @@ import { holdLightStatusBar } from "@/lib/preferences-context";
 import { ACCESSIBILITY_TEXT_SCALE_FROM, contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { useToast } from "@/lib/toast-context";
 import { reportTryonResult, runTryon } from "@/lib/tryon-api";
-import { cabinFailure, isQuotaFailure, opinionMessage, outOfTries, triesLeftText, type OwnPhoto, type OwnPhotoPick, type TryonPiece } from "@/lib/tryon-cabin";
+import { attestedFor, cabinFailure, isQuotaFailure, opinionMessage, outOfTries, triesLeftText, type OwnPhoto, type OwnPhotoPick, type TryonPiece } from "@/lib/tryon-cabin";
 import {
   CLIENT_TIMEOUT_MS,
   failureNeedsCounter,
@@ -154,7 +154,8 @@ function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, onFormula
   const publishing = status.enabled && status.publishing === true;
   const [photo, setPhoto] = useState<OwnPhoto | null>(() => readOwnPhoto(userId));
   // La case obligatoire (avocat, 30 décembre 2026) : à cocher pour chaque photo, et à chaque ouverture de la cabine.
-  const [attested, setAttested] = useState(false);
+  const [ticked, setTicked] = useState<string | null>(null);
+  const attested = attestedFor(ticked, photo?.uri ?? null);
   // « Changer » : l'écran du choix, la photo d'avant gardée tant qu'une autre n'est pas choisie.
   const [changing, setChanging] = useState(false);
   const [attempt, setAttempt] = useState<Try>(IDLE);
@@ -230,7 +231,6 @@ function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, onFormula
       return;
     }
     setPhoto(chosen.photo);
-    setAttested(false);
     setChanging(false);
     setAttempt(IDLE);
   }
@@ -402,7 +402,7 @@ function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, onFormula
     return (
       <>
         {line}
-        <CheckboxRow label={tryonText.photo.attest} checked={attested} onToggle={() => setAttested(!attested)} />
+        <CheckboxRow label={tryonText.photo.attest} checked={attested} onToggle={() => setTicked(attested ? null : photo.uri)} />
         <Button label={tryonText.cabin.tryOn} onPress={() => void launch()} disabled={!attested} fullWidth testID="essayer-sur-moi" />
       </>
     );
