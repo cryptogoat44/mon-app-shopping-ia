@@ -877,9 +877,9 @@ export interface ProductMatchClickResponse {
   url: string;
 }
 
-/** D'où l'utilisateur a ouvert un lien marchand — sert à mesurer l'usage
- * réel des différentes surfaces sans identifier personne (remplace l'IP
- * hachée, retirée de `affiliate_clicks`). Source unique : le mobile et le
+/** D'où l'utilisateur a ouvert un lien marchand. Envoyé par l'app, mais plus
+ * enregistré par le serveur depuis le 30 décembre 2026 (avis de l'avocat,
+ * points 9 et 10 : routes/productMatches.ts) ; les lignes d'avant le gardent. Source unique : le mobile et le
  * backend importent `MERCHANT_LINK_CONTEXTS` plutôt que de dupliquer la
  * liste, pour qu'une faute de frappe ou un contexte oublié soit impossible. */
 export const MERCHANT_LINK_CONTEXTS = ["result", "similar", "vault", "wishlist", "post", "price_alert", "received"] as const;
@@ -1348,15 +1348,19 @@ export interface FeedPage {
 }
 
 /** Types de consentement enregistrés (une seule liste, serveur et app). */
-export const CONSENT_TYPES = ["terms", "privacy_policy", "age_declaration", "analytics", "marketing_email", "analyse_video_ia", "affiliate_links"] as const;
+export const CONSENT_TYPES = ["terms", "privacy_policy", "age_declaration", "analytics", "marketing_email", "analyse_video_ia", "affiliate_links", "piece_trends"] as const;
 export type ConsentType = (typeof CONSENT_TYPES)[number];
 
 /** Consentements facultatifs : ils peuvent être refusés ou retirés à tout
  * moment (chaque choix est un nouvel événement daté). « analyse_video_ia »
  * (lot 4, temps 1 bis) : quelques images réduites d'une vidéo envoyées à un
  * prestataire d'IA pour y trouver la pièce. « affiliate_links » (30 décembre
- * 2026, migration 0062) : compter un achat fait par un « Lien affilié ». */
-export const OPTIONAL_CONSENTS: readonly ConsentType[] = ["analytics", "analyse_video_ia", "affiliate_links"];
+ * 2026, migration 0062) : compter un achat fait par un « Lien affilié ».
+ * « analytics » et « piece_trends » (avis de l'avocat du 30 décembre 2026,
+ * point 13, migration 0076) : deux cases SÉPARÉES, les statistiques d'usage
+ * que reçoit PostHog, et les pièces qui plaisent, que garde notre serveur.
+ * Accepter ou retirer l'une ne change jamais l'autre. */
+export const OPTIONAL_CONSENTS: readonly ConsentType[] = ["analytics", "analyse_video_ia", "affiliate_links", "piece_trends"];
 
 /** Documents juridiques dont l'acceptation est enregistrée avec sa version. */
 export type LegalDocumentType = "terms" | "privacy_policy";
@@ -1426,13 +1430,13 @@ export function minimumAgeFor(countries: readonly string[]): number {
 
 /** Consentements enregistrés avec la version du texte accepté : les deux
  * documents, et la déclaration d'âge (« Je certifie avoir au moins 15 ans »). */
-export type VersionedConsentType = LegalDocumentType | "age_declaration" | "analytics" | "analyse_video_ia" | "affiliate_links";
+export type VersionedConsentType = LegalDocumentType | "age_declaration" | "analytics" | "analyse_video_ia" | "affiliate_links" | "piece_trends";
 
 export const CONSENT_VERSIONS: Record<VersionedConsentType, string> = {
   ...LEGAL_DOCUMENT_VERSIONS,
   age_declaration: `${MINIMUM_AGE}-ans-2026-09-25`,
-  // Texte de la case « statistiques d'usage » (lot 2).
-  analytics: "statistiques-2026-09-30",
+  // Texte de la case « statistiques d'usage » : celui de l'avocat du 30 décembre 2026, qui nomme PostHog.
+  analytics: "statistiques-2026-12-30",
   // Texte de l'écran « Analyse automatique de la vidéo » (lot 4, temps 1 bis).
   // Texte complété le 2026-10-06 (durée de conservation chez Anthropic), avant
   // toute mise en ligne : aucun accord n'avait été donné sur la version du 10-05.
@@ -1446,6 +1450,8 @@ export const CONSENT_VERSIONS: Record<VersionedConsentType, string> = {
   // par l'avocat). Il remplace « Vos achats vous rapportent » (version sans « -b »),
   // jamais mis en ligne : aucun accord n'avait été donné sur l'ancien texte.
   affiliate_links: "liens-affilies-2026-12-30-b",
+  // Texte de la case « pièces qui plaisent » : mot pour mot celui de l'avocat (30 décembre 2026, point 13).
+  piece_trends: "pieces-qui-plaisent-2026-12-30",
 };
 
 /** Versions dont l'acceptation reste valable. Une mise à jour qui demande
@@ -1459,14 +1465,16 @@ export const ACCEPTED_CONSENT_VERSIONS: Record<VersionedConsentType, readonly st
   terms: ["projet-2026-09-25"],
   privacy_policy: ["projet-2026-09-25", "projet-2026-09-29", "projet-2026-09-30", "projet-2026-09-30-b", "projet-2026-10-05", "projet-2026-10-05-b", "projet-2026-10-06", "projet-2026-10-25", "projet-2026-10-27", "projet-2026-11-05"],
   age_declaration: [CONSENT_VERSIONS.age_declaration, "18-ans-2026-12-30"],
-  // Accepter le texte des tendances (USAGE_TRENDS_CONSENT_VERSION, plus bas)
-  // vaut aussi pour les statistiques d'usage : il dit tout ce que dit l'autre.
-  analytics: [CONSENT_VERSIONS.analytics, "statistiques-pieces-2026-12-30"],
+  // L'accord donné sur l'ancien texte (lot 2) reste valable : même but, mêmes
+  // données, même destinataire (PostHog, nommé dans la politique acceptée avec
+  // lui). Le nouveau texte le nomme dans la case ; personne n'a à répondre de nouveau.
+  analytics: ["statistiques-2026-09-30", CONSENT_VERSIONS.analytics],
   // La version du 2026-10-06 (vidéo du téléphone seulement) reste valable pour
   // une vidéo du téléphone : personne n'a à accepter de nouveau. Elle ne vaut
   // PAS pour un lien (VIDEO_LINK_CONSENT_VERSIONS ci-dessous).
   analyse_video_ia: ["analyse-video-ia-2026-10-06", CONSENT_VERSIONS.analyse_video_ia],
   affiliate_links: [CONSENT_VERSIONS.affiliate_links],
+  piece_trends: [CONSENT_VERSIONS.piece_trends],
 };
 
 /** Analyse d'un lien TikTok ou Instagram (lot « vidéo auto ») : seuls les
@@ -1484,8 +1492,8 @@ export const LEGACY_RECORDABLE_CONSENT_VERSIONS: Partial<Record<VersionedConsent
   age_declaration: ["18-ans-2026-12-30"],
   // Précision par écrit avec l'IA (lot 7B) : son propre texte d'accord, enregistré lui aussi sous la version envoyée.
   analyse_video_ia: ["analyse-video-ia-2026-10-06", "piece-nommee-ia-2026-12-01"],
-  // Statistiques sur les pièces (30 décembre 2026) : son propre texte, enregistré sous la version envoyée.
-  analytics: ["statistiques-pieces-2026-12-30"],
+  // Les apps installées montrent encore l'ancien texte des statistiques d'usage : enregistré sous sa version.
+  analytics: ["statistiques-2026-09-30"],
 };
 
 /** Précision par écrit avec l'IA (retours du build 4, lot 7B) : version du
@@ -1510,22 +1518,10 @@ export function ageDeclarationVersion(minimumAge: number): string {
   return minimumAge > MINIMUM_AGE ? "18-ans-2026-12-30" : CONSENT_VERSIONS.age_declaration;
 }
 
-/** Statistiques sur les pièces (demande du fondateur du 30 décembre 2026,
- * migration 0066) : version du texte qui annonce que le serveur enregistre la
- * pièce, la marque, la catégorie, le prix, le pays et le jour (TEXTE À FAIRE
- * VALIDER PAR L'AVOCAT ; s'il change, cette version change). Le texte
- * « statistiques-2026-09-30 » promet le contraire (« jamais la pièce, la
- * boutique, le prix ni le jour ») : un accord donné sur lui ne vaut JAMAIS ici.
- *
- * Même type « analytics », donc un seul choix, le DERNIER, parmi trois :
- * - accord sur ce texte : statistiques d'usage ET statistiques sur les pièces ;
- * - accord sur l'ancien texte : statistiques d'usage seulement (une app
- *   ancienne qui l'envoie arrête aussi les pièces : le dernier texte lu
- *   promet de ne pas les noter) ;
- * - refus ou retrait, sur l'un ou l'autre texte : rien.
- * Aucune app ne l'envoie encore : tant que c'est le cas, rien n'est enregistré. */
-export const USAGE_TRENDS_CONSENT_VERSION = "statistiques-pieces-2026-12-30";
-export const USAGE_TRENDS_CONSENT_VERSIONS: readonly string[] = [USAGE_TRENDS_CONSENT_VERSION];
+/** Les textes d'accord qui permettent de noter une pièce (« piece_trends »,
+ * migration 0076) : le serveur et la base les relisent à chaque ligne. L'accord
+ * aux statistiques d'usage (« analytics ») ne vaut JAMAIS ici, ni l'inverse. */
+export const USAGE_TRENDS_CONSENT_VERSIONS: readonly string[] = ACCEPTED_CONSENT_VERSIONS.piece_trends;
 
 /** Précision par écrit avec l'IA (lot 7B) : champ facultatif du formulaire de
  * POST /api/searches/:id/run, envoyé par la nouvelle app SEULEMENT quand le
@@ -1578,6 +1574,10 @@ export interface ConsentStatus {
    * (NAMED_PIECE_CONSENT_VERSIONS), à part du statut des vidéos ci-dessus.
    * Absent : serveur plus ancien (rien n'est alors demandé). */
   namedPiece?: { grantedAt: string | null; decidedAt: string | null; version: string | null };
+  /** « Pièces qui plaisent », sur le seul « piece_trends » : la case peut-elle
+   * être proposée à ce membre ? Faux ou absent (serveur plus ancien) : l'app ne
+   * montre rien et ne demande rien ; un accord déjà donné reste retirable. */
+  offered?: boolean;
 }
 
 export interface ConsentInput {

@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Statistiques d'usage : les tendances (30 décembre 2026, migration 0066). La
 // page du fondateur, le calcul de la nuit, et ce que les FICHIERS SQL doivent
 // garantir. Le calcul lui-même (49 membres absents, 50 présents, mois figés) est
-// prouvé sur PostgreSQL par supabase/verifications/0066-essai.sql.
+// prouvé sur PostgreSQL par supabase/verifications/0066-essai.sql, et la
+// soustraction de deux tableaux (0076) par 0076-essai.sql.
 const { switches } = vi.hoisted(() => ({ switches: { on: true } }));
 vi.mock("../src/env.js", async (importOriginal) => {
   const original = await importOriginal<typeof import("../src/env.js")>();
@@ -75,6 +76,7 @@ describe("la page des tendances", () => {
   it("les groupes cachés : une phrase, jamais un nombre ni une ligne « autres »", () => {
     const page = trendsPage([row()], [], "Base");
     expect(page).toContain("Les groupes de moins de 50 membres ne sont pas montrés.");
+    expect(page).toContain("arrondis à la cinquantaine en dessous");
     expect(page).not.toMatch(/autres?\b|masqu/i);
   });
 
@@ -101,7 +103,7 @@ describe("le calcul de la nuit", () => {
     const calls: { fn: string; args: unknown }[] = [];
     const log = { info: vi.fn(), warn: vi.fn() };
     const rpc = async (fn: string, args: unknown) => {
-      if (fn === "usage_stats_version") return { data: 1, error: null };
+      if (fn === "usage_stats_version") return { data: 2, error: null };
       calls.push({ fn, args });
       return { data: 0, error: null, ...answers.shift() };
     };
@@ -114,7 +116,7 @@ describe("le calcul de la nuit", () => {
     expect(calls).toEqual([]);
     await trendsTick(target, at("2027-01-04T02:00:00Z"));
     await trendsTick(target, at("2027-01-04T14:00:00Z"));
-    expect(calls).toEqual([{ fn: "usage_trends_compute", args: { p_versions: [...USAGE_TRENDS_CONSENT_VERSIONS], p_months: 12 } }]);
+    expect(calls).toEqual([{ fn: "usage_trends_compute", args: { p_versions: [...USAGE_TRENDS_CONSENT_VERSIONS], p_months: 3 } }]);
     expect(log.info).toHaveBeenCalledWith({ mois: 1 }, "Statistiques d'usage : tendances calculées");
     await trendsTick(target, at("2027-01-05T14:00:00Z"));
     expect(calls).toHaveLength(2);
@@ -177,7 +179,8 @@ describe("0066 : ce que le fichier garantit", () => {
   });
 
   it("la durée et les textes acceptés viennent du serveur ; seul le serveur lit, écrit et appelle", () => {
-    expect(USAGE_RETENTION_MONTHS).toBe(12);
+    // 3 mois et non plus 12 : avis de l'avocat du 30 décembre 2026, point 15.
+    expect(USAGE_RETENTION_MONTHS).toBe(3);
     expect(STATEMENTS).not.toMatch(/statistiques-pieces|interval '12/);
     for (const table of ["usage_events", "usage_trend_months", "usage_trends"]) expect(STATEMENTS).toContain(`alter table ${table} enable row level security;`);
     expect(STATEMENTS).toContain("revoke all on table usage_events, usage_trend_months, usage_trends from public, anon, authenticated, service_role;");
@@ -200,5 +203,38 @@ describe("0066 : ce que le fichier garantit", () => {
     const registry = read("supabase/REGISTRE-MIGRATIONS.md");
     expect(registry.match(/^\| 0066 \|/gm)).toHaveLength(2);
     expect(registry).toContain("`supabase/verifications/0066-verification.sql`");
+  });
+});
+
+describe("0076 : « pièces qui plaisent », sa case, la majorité, la soustraction", () => {
+  const file = read("supabase/migrations/0076_pieces_qui_plaisent.sql");
+  const sql = statements(file);
+
+  it("la case à part, et un membre connu comme majeur : relus par la base avant chaque ligne", () => {
+    expect(sql).toContain("alter type consent_type add value if not exists 'piece_trends';");
+    const consent = sql.slice(sql.indexOf("function usage_consent_day"), sql.indexOf("function usage_trends_compute"));
+    expect(consent.match(/type::text = 'piece_trends'/g)).toHaveLength(2);
+    expect(consent).toContain("from tryon_profiles a where a.user_id = p_user_id and a.age_status = 'adult'");
+    expect(sql).not.toContain("'analytics'");
+  });
+
+  it("50 membres, même en soustrayant : le grand moins le petit, et le grand moins ses morceaux ; à la cinquantaine en dessous", () => {
+    expect(sql).toContain("c_members constant integer := 50;");
+    expect(sql).toContain("having count(distinct p.user_id) >= c_members");
+    expect(sql.match(/between 1 and c_members - 1/g)).toHaveLength(3);
+    expect(sql).toContain("where c.cell not in (select r.small from revealing r)");
+    expect(sql).toContain("where k.cell not in (select w.cell from withdrawn w)");
+    expect(sql).toContain("k.members / 50 * 50, k.events / 50 * 50");
+    expect(sql).toContain("check (members % 50 = 0 and events % 50 = 0 and events >= members)");
+  });
+
+  it("aucune donnée supprimée ; retour, vérification en lecture seule, essai annulé, registre à jour", () => {
+    expect(sql).not.toMatch(/\b(delete from|truncate|drop table|drop column)\b/i);
+    expect(file.slice(0, file.indexOf("-- ---- 1."))).toContain("-- Retour en arrière");
+    expect(statements(read("supabase/verifications/0076-verification.sql")).replace(/'[^']*'/g, "''")).not.toMatch(/\b(insert|update|delete|alter|drop|create|grant|revoke|truncate)\b/i);
+    const trial = statements(read("supabase/verifications/0076-essai.sql")).trim();
+    expect(trial).toMatch(/^begin;/);
+    expect(trial).toMatch(/rollback;$/);
+    expect(read("supabase/REGISTRE-MIGRATIONS.md").match(/^\| 0076 \|/gm)).toHaveLength(2);
   });
 });

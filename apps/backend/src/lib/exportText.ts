@@ -1001,8 +1001,8 @@ export const EXPORT_SECTIONS = {
   clicks: {
     title: { fr: "Vos clics vers les marchands", en: "Your clicks to retailers" },
     intro: {
-      fr: `Chaque fois que vous avez ouvert le site d'un marchand depuis ${BRAND} : la pièce, l'endroit de l'app, le navigateur utilisé et la date.`,
-      en: `Each time you opened a retailer's site from ${BRAND}: the piece, where in the app, the browser used and the date.`,
+      fr: `Les sites de marchands que vous avez ouverts depuis ${BRAND} et que nous avons gardés : la pièce et la date. Les plus anciens disent aussi l'endroit de l'app et le navigateur utilisé ; nous n'enregistrons plus ni l'un ni l'autre.`,
+      en: `The retailers' sites you opened from ${BRAND} that we kept: the piece and the date. The oldest ones also say where in the app and the browser used; we no longer record either.`,
     },
     keys: ["affiliateClicks", "affiliateConversions"],
   },
@@ -1165,7 +1165,6 @@ export const USAGE_KIND_LABELS: Record<UsageKind, Bilingual> = {
   clic_boutique: { fr: "Boutique ouverte", en: "Shop opened" },
   envie_ajoutee: { fr: "Ajoutée aux Envies", en: "Added to your Wishlist" },
   envie_retiree: { fr: "Retirée des Envies", en: "Removed from your Wishlist" },
-  essayage: { fr: "Essayée", en: "Tried on" },
   achat: { fr: "Achetée", en: "Bought" },
 };
 
@@ -1368,6 +1367,7 @@ export const CONSENT_TYPE_LABELS: Record<ConsentType | "tryon_photo" | "tryon_li
   marketing_email: { fr: "E-mails d'information", en: "Information emails" },
   analyse_video_ia: { fr: "Analyse automatique des vidéos par une IA", en: "Automatic video analysis by an AI" },
   affiliate_links: { fr: "Ouvrir avec un lien affilié", en: "Open with an affiliate link" },
+  piece_trends: { fr: "Savoir quelles pièces plaisent", en: "Knowing which pieces people like" },
   tryon_photo: { fr: "Essayage virtuel photo", en: "Virtual try-on with a photo" },
   tryon_live: { fr: "Essayage virtuel, vidéo et miroir", en: "Virtual try-on, video and mirror" },
 };
@@ -1675,8 +1675,8 @@ export const EXPORT_TEXT = {
   // Statistiques sur les pièces (migration 0066).
   usageEventsTitle: { fr: "Statistiques sur les pièces ({count})", en: "Piece statistics ({count})" },
   usageEventsIntro: {
-    fr: "Notées parce que vous l'avez accepté, avec le jour, jamais l'heure. Effacées après 12 mois, ou dès que vous retirez votre accord.",
-    en: "Recorded because you agreed to it, with the day, never the time. Deleted after 12 months, or as soon as you withdraw your agreement.",
+    fr: "Notées parce que vous l'avez accepté, avec le jour, jamais l'heure. Effacées après 3 mois, ou dès que vous retirez votre accord.",
+    en: "Recorded because you agreed to it, with the day, never the time. Deleted after 3 months, or as soon as you withdraw your agreement.",
   },
   // Signalements.
   followUp: { fr: "Suivi", en: "Follow-up" },

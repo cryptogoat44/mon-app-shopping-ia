@@ -268,9 +268,9 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
     expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("votre consentement, demandé à la première utilisation et de nouveau quand son texte change, que vous pouvez retirer à tout moment (Réglages → Vos données)");
     expect(section(privacyPolicyEn, "Why, and on what basis")).toContain("your consent, asked the first time you use it and again when its text changes, which you can withdraw at any time (Settings → Your data)");
     // Chaque choix est enregistré avec la version du texte présenté (POST /api/consents).
-    // 30 décembre 2026 : les liens affiliés (« affiliate_links ») s'y ajoutent.
-    expect(section(privacyPolicy, "Les données que nous utilisons")).toContain("pour les statistiques d'usage, l'analyse automatique des vidéos, la précision de la pièce avec l'IA et les liens affiliés, chacun avec sa date et la version du texte qui vous a été présenté.");
-    expect(section(privacyPolicyEn, "The data we use")).toContain("for usage statistics, automatic video analysis, naming the piece with the AI and affiliate links, each with its date and the version of the text shown to you.");
+    // 30 décembre 2026 : les liens affiliés (« affiliate_links ») et les pièces qui plaisent (« piece_trends ») s'y ajoutent.
+    expect(section(privacyPolicy, "Les données que nous utilisons")).toContain("pour les statistiques d'usage, les pièces qui plaisent, l'analyse automatique des vidéos, la précision de la pièce avec l'IA et les liens affiliés, chacun avec sa date et la version du texte qui vous a été présenté.");
+    expect(section(privacyPolicyEn, "The data we use")).toContain("for usage statistics, pieces people like, automatic video analysis, naming the piece with the AI and affiliate links, each with its date and the version of the text shown to you.");
     // Le code : l'app n'appelle plus l'analyse d'un lien.
     expect(readFileSync(join(__dirname, "../src/lib/api.ts"), "utf8").replace(/^\s*\/\/.*$/gm, "")).not.toMatch(/video-links\/analyze/);
   });
@@ -1474,5 +1474,28 @@ describe("politique : réactions aux messages (build 11)", () => {
     expect(enAll).toContain("In a conversation you can react to a message (a heart or another reaction), reply to it, send a post and delete your own messages.");
     expect(frAll).not.toContain("vous pouvez aimer un message");
     expect(enAll).not.toContain("you can like a message");
+  });
+});
+
+// Point 4 de l'avocat (30 décembre 2026) : les conditions disent ce que l'app fait déjà d'un signalement, d'un retrait et d'une suspension.
+describe("conditions d'utilisation : signaler, motif, contester", () => {
+  const read = (path: string) => readFileSync(join(__dirname, "../..", path), "utf8");
+  const section = (doc: LegalDocument, title: string) => doc.sections.find((part) => part.title === title)!.blocks.flat().join("\n");
+
+  it("français et anglais : tout ce qui se signale, le motif donné, où contester ; plus de passage à compléter sur ce point", () => {
+    const fr = section(termsOfUse, "Signaler, bloquer, modérer");
+    for (const part of ["une publication, un commentaire, un compte, une pièce reçue, un message ou une collection", "L'app vous confirme l'envoi", "prévenue dans l'app, avec le motif", "Pour contester une décision, écrivez-nous"]) expect(fr, part).toContain(part);
+    const en = section(termsOfUseEn, "Reporting, blocking, moderation");
+    for (const part of ["a post, a comment, an account, a piece you received, a message or a collection", "The app confirms that your report was sent", "told in the app, with the reason", "To contest a decision, write to us"]) expect(en, part).toContain(part);
+    expect(section(termsOfUse, "Suspension de votre compte")).toMatch(/annoncée dans l'app, avec son motif\..*Pour la contester/);
+    expect(section(termsOfUseEn, "Suspension of your account")).toMatch(/in the app, with its reason\..*To contest it/);
+    expect(section(termsOfUse, "Suspension de votre compte") + section(termsOfUseEn, "Suspension of your account")).not.toMatch(/procédure|procedure/);
+  });
+
+  it("le code : un motif est obligatoire pour masquer, retirer un élément du profil ou suspendre, et la personne le lit", () => {
+    const routes = read("backend/src/routes/moderation.ts");
+    expect(routes).toContain('.refine((d) => d.action === "dismiss" || d.reason !== undefined');
+    expect(fr.notifications.moderationReason("Spam")).toContain("Spam");
+    for (const type of ["user", "post", "comment", "piece", "message", "collection"]) expect(read("../packages/shared-types/src/index.ts")).toMatch(new RegExp(`REPORT_TARGET_TYPES = \\[[^\\]]*"${type}"`));
   });
 });

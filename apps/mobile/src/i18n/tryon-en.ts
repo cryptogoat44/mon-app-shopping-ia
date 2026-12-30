@@ -227,7 +227,7 @@ export const tryonEn: TryonCatalog = {
     tryon_birth_date_invalid: "This date isn't valid. Please check it and try again.",
     tryon_consent_required: "Please accept the consent text first.",
     tryon_consent_outdated: "The consent text has changed: please read it again and accept it to continue.",
-    tryon_attest_required: "Tick the box below your photo to continue.",
+    tryon_attest_required: "Check the box below your photo to continue.",
     tryon_item_not_found: "This piece can't be found.",
     tryon_item_not_eligible: "This piece can't be tried on: it needs an image and a link to buy it.",
     tryon_photo_invalid: "This photo couldn't be read. Choose a JPEG, PNG or WebP photo.",

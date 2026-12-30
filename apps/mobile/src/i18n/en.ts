@@ -5,6 +5,11 @@
 import { APP_FILE_SLUG, APP_NAME_DISPLAY as BRAND } from "../constants/brand";
 import type { Catalog } from "./types";
 
+// The two optional statistics boxes (30 December 2026): the same words wherever the consent is given. Changing a word
+// here requires a new version in CONSENT_VERSIONS (shared package).
+const USAGE_STATS_CONSENT = `Optional: share usage statistics to improve ${BRAND}. Our provider PostHog receives them. You can withdraw your consent at any time in Settings.`;
+const PIECE_TRENDS_CONSENT = `Optional: help us know which pieces people like. When you search for a piece, open a shop, add or remove a Wish, or report a purchase, ${BRAND} notes the day, the action, the piece, its brand, its category, its price and the country set on your phone. For a search, it's the first piece suggested. This information is linked to your account. Never your photos, your words, the shop or the time. The details are erased after 3 months, or as soon as you withdraw your consent in Settings. Monthly trends, with no link to any account, are kept.`;
+
 export const en: Catalog = {
   common: {
     back: "Back",
@@ -1765,6 +1770,8 @@ export const en: Catalog = {
     analyticsLoading: "Loading your choice…",
     analyticsFailed: "Your choice couldn't be saved. Try again.",
     analyticsSwitchLabel: "Share usage statistics",
+    pieceTrendsTitle: "Pieces people like",
+    pieceTrendsSwitchLabel: "Help us know which pieces people like",
     // Saving an AI consent failed: kept for the "name the piece with the AI" line (named-piece-setting).
     videoAiFailed: "Your choice couldn't be saved. Try again.",
     latestVideoTitle: "Suggest my latest video",
@@ -1803,7 +1810,7 @@ export const en: Catalog = {
     // In "Learn more", after the sentence of the current state: what the other one does.
     analyticsWhenOn: "On: you share usage statistics (never your content, your name or your email). Thank you.",
     analyticsWhenOff: "Off: no usage statistics are shared.",
-    dataNote: "Statistics never include your content, your name or your email.",
+    dataNote: "Usage statistics never include your content, your name or your email.",
     galleryTitle: "Your gallery",
     galleryNoAccess: `Both settings are on, but ${BRAND} doesn't have full access to your photos.`,
     galleryNote: `Without these two settings, ${BRAND} doesn't read your gallery.`,
@@ -1922,10 +1929,14 @@ export const en: Catalog = {
     acceptedToast: "Your acceptance has been recorded.",
     acceptFailed: "Your acceptance couldn't be recorded. Try again.",
     statusFailed: "Couldn\'t check your acceptance of this document.",
-    analyticsPrompt:
-      `Help us improve ${BRAND}: would you like to share usage statistics? Never your content, your name or your email. You can change this at any time in Settings.`,
+    analyticsPrompt: USAGE_STATS_CONSENT,
+    pieceTrendsConsent: PIECE_TRENDS_CONSENT,
     analyticsPromptYes: "Yes, gladly",
     analyticsPromptNo: "No, thank you",
+    acceptNotice: "Our terms of use and our privacy policy have been updated. Please read and accept them.",
+    acceptNoticeTerms: "Terms",
+    acceptNoticePrivacy: "Privacy",
+    acceptNoticeYes: "I accept",
     updateNotice:
       "Our privacy policy has been updated: it describes the new searches at other shops and with your words. An AI reads the titles of the results, never your photo.",
     updateNoticeRead: "Read the policy",
@@ -2323,8 +2334,7 @@ export const en: Catalog = {
       consent: "I accept the terms of use and the privacy policy.",
       ageDeclaration: (age: number) => `I confirm that I am at least ${age} years old.`,
       consentRequired: "Accept the terms of use and the privacy policy to continue.",
-      analyticsConsent:
-        `Optional: help improve ${BRAND} by sharing usage statistics (never your content, your name or your email).`,
+      analyticsConsent: USAGE_STATS_CONSENT,
       ageRequired: (age: number) => `You must be ${age} or older to use ${BRAND}. Confirm your age to continue.`,
       cta: "Create my account",
       ctaLoading: "Creating…",

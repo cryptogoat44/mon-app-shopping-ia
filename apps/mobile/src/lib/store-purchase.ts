@@ -7,6 +7,7 @@
 import { Linking, Platform } from "react-native";
 import { requireOptionalNativeModule } from "expo";
 import type { Purchase, PurchaseIOS } from "expo-iap";
+import { APPLE_REFUND_URL, APPLE_SUBSCRIPTIONS_URL } from "./apple-links";
 import { afterForeignScreen } from "./foreign-screen";
 import { membership, refreshMembership, renewalUnknownAfterPurchase } from "./membership";
 import { sendApplePurchase } from "./membership-api";
@@ -14,8 +15,6 @@ import { createPurchaseFlow, type StorePort, type StorePurchase } from "./purcha
 
 type Iap = typeof import("expo-iap");
 
-/** Les abonnements du compte Apple, si la feuille d'Apple ne s'ouvre pas dans l'app. */
-const APPLE_SUBSCRIPTIONS_URL = "https://apps.apple.com/account/subscriptions";
 /** Trois parties : ce qui n'a pas cette forme n'est pas un achat signé (expo-iap met alors le numéro de l'achat à la place). */
 const SIGNED = /^[\w-]+\.[\w-]+\.[\w-]+$/;
 
@@ -120,4 +119,9 @@ export async function manageSubscription(): Promise<void> {
     }
   }
   await Linking.openURL(APPLE_SUBSCRIPTIONS_URL).catch(() => undefined);
+}
+
+/** « Renoncer au contrat (14 jours) » : la page d'Apple qui reçoit la demande de remboursement. */
+export async function withdrawFromContract(): Promise<void> {
+  await Linking.openURL(APPLE_REFUND_URL).catch(() => undefined);
 }

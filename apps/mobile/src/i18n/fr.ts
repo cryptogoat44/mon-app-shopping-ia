@@ -4,6 +4,12 @@
 
 import { APP_FILE_SLUG, APP_NAME_DISPLAY as BRAND } from "../constants/brand";
 
+// Les deux cases facultatives sur les statistiques (point 13 de l'avocat, 30 décembre 2026) : MOT POUR MOT son texte, le
+// même partout où l'accord se donne (inscription, message discret, Réglages). Changer un mot ici demande une nouvelle
+// version dans CONSENT_VERSIONS (paquet partagé).
+const USAGE_STATS_CONSENT = `Facultatif : partager des statistiques d'usage pour améliorer ${BRAND}. Notre prestataire PostHog les reçoit. Vous pouvez retirer votre accord à tout moment dans Réglages.`;
+const PIECE_TRENDS_CONSENT = `Facultatif : nous aider à savoir quelles pièces plaisent. Quand vous cherchez une pièce, ouvrez une boutique, ajoutez ou retirez une Envie, ou signalez un achat, ${BRAND} note le jour, l'action, la pièce, sa marque, sa catégorie, son prix et le pays réglé sur votre téléphone. Pour une recherche, c'est la première pièce proposée. Ces informations sont rattachées à votre compte. Jamais vos photos, vos mots, la boutique ni l'heure. Le détail est effacé après 3 mois, ou dès que vous retirez votre accord dans Réglages. Les tendances par mois, sans lien avec un compte, sont conservées.`;
+
 export const fr = {
   common: {
     back: "Retour",
@@ -2050,6 +2056,8 @@ export const fr = {
     analyticsLoading: "Chargement de votre choix…",
     analyticsFailed: "Votre choix n'a pas pu être enregistré. Réessayez.",
     analyticsSwitchLabel: "Partager des statistiques d'usage",
+    pieceTrendsTitle: "Pièces qui plaisent",
+    pieceTrendsSwitchLabel: "Aider à savoir quelles pièces plaisent",
     // L'échec d'enregistrement d'un accord de l'IA : gardé pour la ligne « préciser la pièce avec l'IA » (named-piece-setting).
     videoAiFailed: "Votre choix n'a pas pu être enregistré. Réessayez.",
     latestVideoTitle: "Proposer ma dernière vidéo",
@@ -2088,7 +2096,7 @@ export const fr = {
     // Dans « En savoir plus », après la phrase de l'état en cours : ce que fait l'autre.
     analyticsWhenOn: "Activé : vous partagez des statistiques d'usage (jamais vos contenus, votre nom ni votre e-mail). Merci !",
     analyticsWhenOff: "Désactivé : aucune statistique d'usage n'est partagée.",
-    dataNote: "Les statistiques ne contiennent jamais vos contenus, votre nom ni votre e-mail.",
+    dataNote: "Les statistiques d'usage ne contiennent jamais vos contenus, votre nom ni votre e-mail.",
     galleryTitle: "Votre galerie",
     galleryNoAccess: `Ces deux réglages sont activés, mais ${BRAND} n'a pas l'accès complet à vos photos.`,
     galleryNote: `Sans ces deux réglages, ${BRAND} ne lit pas votre galerie.`,
@@ -2223,10 +2231,15 @@ export const fr = {
     acceptedToast: "Votre acceptation est enregistrée.",
     acceptFailed: "Votre acceptation n'a pas pu être enregistrée. Réessayez.",
     statusFailed: "Impossible de vérifier votre acceptation de ce document.",
-    analyticsPrompt:
-      `Aidez-nous à améliorer ${BRAND} : acceptez-vous de partager des statistiques d'usage ? Jamais vos contenus, votre nom ni votre e-mail. Modifiable à tout moment dans Réglages.`,
+    analyticsPrompt: USAGE_STATS_CONSENT,
+    pieceTrendsConsent: PIECE_TRENDS_CONSENT,
     analyticsPromptYes: "Oui, volontiers",
     analyticsPromptNo: "Non merci",
+    // Point 8 de l'avocat : les textes à jour, acceptés une fois à la première ouverture de la version publique (éteint d'ici là).
+    acceptNotice: "Nos conditions d'utilisation et notre politique de confidentialité ont été mises à jour. Merci de les lire et de les accepter.",
+    acceptNoticeTerms: "Conditions",
+    acceptNoticePrivacy: "Confidentialité",
+    acceptNoticeYes: "J'accepte",
     // Information de la version « projet-2026-11-05 » (POLICY_UPDATE_NOTICE, shared-types).
     updateNotice:
       "Notre politique de confidentialité a été mise à jour : elle décrit les nouvelles recherches dans d'autres boutiques et avec vos mots. Une IA lit les titres des résultats, jamais votre photo.",
@@ -2670,7 +2683,7 @@ export const fr = {
       consent: "J'accepte les conditions d'utilisation et la politique de confidentialité.",
       ageDeclaration: (age: number) => `Je certifie avoir au moins ${age} ans.`,
       consentRequired: "Merci d'accepter les conditions d'utilisation et la politique de confidentialité pour continuer.",
-      analyticsConsent: `Facultatif : aider à améliorer ${BRAND} en partageant des statistiques d'usage (jamais vos contenus, votre nom ni votre e-mail).`,
+      analyticsConsent: USAGE_STATS_CONSENT,
       ageRequired: (age: number) => `${BRAND} est réservé aux personnes âgées d'au moins ${age} ans : merci de le certifier pour continuer.`,
       cta: "Créer mon compte",
       ctaLoading: "Création…",

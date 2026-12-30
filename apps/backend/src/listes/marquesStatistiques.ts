@@ -22,6 +22,8 @@
 // Les tests (tests/statistiquesUsage.test.ts) vérifient l'écriture.
 import type { MaisonDeLuxe } from "./secondeMainDeLuxe.js";
 
+// Jamais ici : une marque de lingerie, de grossesse, de vêtement religieux ou médical (Etam, Oysho…). Ses pièces ne sont
+// pas notées du tout : src/listes/piecesJamaisNotees.ts.
 export const MARQUES_STATISTIQUES: readonly MaisonDeLuxe[] = [
   // Mode
   { nom: "Zara", adresses: ["zara.com"], sauf: ["Zara Home"] },
@@ -35,13 +37,11 @@ export const MARQUES_STATISTIQUES: readonly MaisonDeLuxe[] = [
   { nom: "Bershka", adresses: ["bershka.com"] },
   { nom: "Pull&Bear", adresses: ["pullandbear.com"], aussi: ["Pull and Bear"] },
   { nom: "Stradivarius", adresses: ["stradivarius.com"] },
-  { nom: "Oysho", adresses: ["oysho.com"] },
   { nom: "Primark", adresses: ["primark.com"] },
   { nom: "Kiabi", adresses: ["kiabi.com"] },
   { nom: "Celio", adresses: ["celio.com"] },
   { nom: "Jules", adresses: ["jules.com"], siteRequis: true },
   { nom: "Promod", adresses: ["promod.fr"] },
-  { nom: "Etam", adresses: ["etam.com"] },
   { nom: "Sézane", adresses: ["sezane.com"] },
   { nom: "ba&sh", adresses: ["ba-sh.com"] },
   { nom: "Maje", adresses: ["maje.com"] },

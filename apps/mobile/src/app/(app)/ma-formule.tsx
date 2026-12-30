@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { MINIMUM_AGE } from "@monapp/shared-types";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
 import { CounterRow } from "@/components/formula-counter";
@@ -16,9 +17,10 @@ import { formulesText } from "@/i18n/formules";
 import { formatDayMonth } from "@/lib/format";
 import { counterLines, dropSentence, firstChoice, hasSubscription, outcomeNotice, periodSentence, type OutcomeNotice } from "@/lib/formulas";
 import { rewardPromise } from "@/lib/rewards";
-import { manageSubscription, restorePurchases } from "@/lib/store-purchase";
+import { manageSubscription, restorePurchases, withdrawFromContract } from "@/lib/store-purchase";
 import { asOneWord, contentWidth, settingsNoteMaxScale, settingsRowTitleMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
 import { useToast } from "@/lib/toast-context";
+import { useCountryRules } from "@/lib/use-app-country";
 import { useFreshMembership } from "@/lib/use-fresh-membership";
 import { useRewards } from "@/lib/use-rewards";
 import { listRowPress, pressedStyle } from "@/theme/pressed";
@@ -39,6 +41,9 @@ export default function MyFormulaScreen() {
   const { mine, fullNames, names, offers, outcome: said } = formulesText;
   // Une formule offerte n'est pas un abonnement : rien à gérer ni à résilier chez Apple.
   const subscribed = status !== null && hasSubscription(status);
+  // Le droit de renoncer sous 14 jours est européen : pas aux États-Unis, reconnus ici à leur âge minimum (lib/app-country.ts).
+  const { minimumAge } = useCountryRules();
+  const canWithdraw = subscribed && minimumAge === MINIMUM_AGE;
   const canChoose = forSale && status !== null && firstChoice(status) !== null;
   const [restored, setRestored] = useState<OutcomeNotice | null>(null);
 
@@ -107,24 +112,10 @@ export default function MyFormulaScreen() {
               </Text>
             ) : null}
             {subscribed ? (
-              <SettingsGroup>
+              <SettingsGroup note={canWithdraw ? mine.withdrawNote : undefined}>
                 {canChoose ? <SettingsRow title={mine.change} onPress={() => router.push("/formules")} testID="changer-de-formule" /> : null}
-                <SettingsLine>
-                  <Pressable
-                    {...listRowPress}
-                    onPress={() => void manage()}
-                    accessibilityRole="button"
-                    accessibilityLabel={mine.manage}
-                    accessibilityHint={mine.manageHint}
-                    testID="gerer-abonnement"
-                    style={({ pressed }) => [styles.manage, pressed ? pressedStyle : null]}
-                  >
-                    <Text style={styles.manageLabel} maxFontSizeMultiplier={settingsRowTitleMaxScale(width, mine.manage, LEAVE_ICON + space.sm)}>
-                      {mine.manage}
-                    </Text>
-                    <ExternalLinkIcon size={LEAVE_ICON} tint={color.acier} />
-                  </Pressable>
-                </SettingsLine>
+                <AppleRow label={status.willRenew === false ? mine.manage : mine.cancelContract} hint={mine.manageHint} onPress={() => void manage()} testID="gerer-abonnement" />
+                {canWithdraw ? <AppleRow label={mine.withdraw} hint={mine.withdrawHint} onPress={() => void withdrawFromContract()} testID="renoncer-au-contrat" /> : null}
               </SettingsGroup>
             ) : canChoose ? (
               <Button label={mine.see} onPress={() => router.push("/formules")} fullWidth style={styles.see} testID="voir-les-formules" />
@@ -140,6 +131,21 @@ export default function MyFormulaScreen() {
         )}
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+/** Une ligne qui quitte l'app pour une page d'Apple. */
+function AppleRow({ label, hint, onPress, testID }: { label: string; hint: string; onPress: () => void; testID: string }) {
+  const { width } = useWindowDimensions();
+  return (
+    <SettingsLine>
+      <Pressable {...listRowPress} onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} testID={testID} style={({ pressed }) => [styles.manage, pressed ? pressedStyle : null]}>
+        <Text style={styles.manageLabel} maxFontSizeMultiplier={settingsRowTitleMaxScale(width, label, LEAVE_ICON + space.sm)}>
+          {label}
+        </Text>
+        <ExternalLinkIcon size={LEAVE_ICON} tint={color.acier} />
+      </Pressable>
+    </SettingsLine>
   );
 }
 

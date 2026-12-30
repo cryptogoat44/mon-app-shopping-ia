@@ -33,6 +33,8 @@ export const formulesFr = {
     videosAndPhotos: (videoCount: number, photoCount: number) => `${videos(videoCount)}, ${photos(photoCount)}`,
     /** Le nombre vient du serveur. Dessous, si les récompenses sont ouvertes : ce qu'un achat ajoute (phrase du fondateur, citée dans le document de l'avocat). */
     searches: (n: number) => `${searches(n)} par mois`,
+    /** Point 27 de l'avocat (30 décembre 2026), mot pour mot ; le nombre vient du serveur. */
+    searchesStop: (n: number) => `À ${searches(n)}, la recherche s'arrête jusqu'au renouvellement. Des limites par heure ou par jour, et des plafonds communs à tous les membres, peuvent l'arrêter plus tôt.`,
     searchesMore: (n: number) => `Si vous activez les récompenses, un achat signalé par une boutique partenaire en ajoute ${count(n)}, valables jusqu'au renouvellement.`,
     /** Dites avant l'achat (avocat, 30 décembre 2026) ; `time` vient du serveur. « quatrième » et non « deuxième » : le serveur est
      * indulgent trois fois, puis compte la durée entière (tryon_unreported_seconds, migration 0063). */
@@ -102,6 +104,11 @@ export const formulesFr = {
     change: "Changer de formule",
     manage: "Gérer ou résilier",
     manageHint: "Ouvre les abonnements de votre compte Apple",
+    /** Point 29 de l'avocat, mot pour mot. Déjà résilié : « Gérer ou résilier » reste. */
+    cancelContract: "Résilier votre contrat",
+    withdraw: "Renoncer au contrat (14 jours)",
+    withdrawHint: "Ouvre la page d'Apple où demander un remboursement",
+    withdrawNote: "Pour un premier abonnement, vous pouvez aussi demander l'annulation à Apple dans les 14 jours suivant votre reçu.",
     kept: "Un achat attend d'être enregistré. Votre formule s'ouvrira toute seule, sans rien repayer.",
     unread: "Impossible de charger votre formule.",
     /** « Supprimer mon compte », pour un abonné. */

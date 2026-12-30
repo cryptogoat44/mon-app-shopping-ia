@@ -141,7 +141,7 @@ export function trendsPage(rows: readonly TrendRow[], months: readonly string[],
 <main>
 <h1>Tendances ${escape(BRAND)}</h1>
 <p>Ce que font, par mois terminé, les membres qui ont accepté les statistiques sur les pièces.</p>
-<p>Les groupes de moins de ${TRENDS_MIN_MEMBERS} membres ne sont pas montrés. Les nombres sont arrondis à la dizaine en dessous : ils ne s'additionnent pas.</p>
+<p>Les groupes de moins de ${TRENDS_MIN_MEMBERS} membres ne sont pas montrés. Les nombres sont arrondis à la cinquantaine en dessous (99 devient 50) : ils ne s'additionnent pas. Un groupe est aussi caché quand une soustraction en montrerait un plus petit que ${TRENDS_MIN_MEMBERS}.</p>
 <p class="note">${escape(target)}</p>
 ${body}
 </main>

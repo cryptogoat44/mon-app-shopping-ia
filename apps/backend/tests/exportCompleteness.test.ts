@@ -149,9 +149,9 @@ const sharedLooksProbe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVI
 const SHARED_LOOK_SECTIONS = sharedLooksProbe.error ? [] : (["sharedLooks"] as const);
 
 // Statistiques sur les pièces : une ligne, écrite directement, seulement une fois
-// la migration 0066 appliquée sur la base des tests (sans elle, la clé n'existe pas).
+// les migrations 0066 et 0076 appliquées sur la base des tests (sans elles, la clé n'existe pas).
 const usageProbe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }).rpc("usage_stats_version");
-const USAGE_SECTIONS = !usageProbe.error && usageProbe.data === 1 ? (["usageEvents"] as const) : [];
+const USAGE_SECTIONS = !usageProbe.error && usageProbe.data === 2 ? (["usageEvents"] as const) : [];
 
 // Achats signalés par une boutique : une ligne, écrite directement, seulement une fois
 // les migrations 0068 et 0071 appliquées sur la base des tests (sans elles, la clé n'existe pas).
@@ -359,14 +359,15 @@ describe("export RGPD complet", () => {
     const { error: feedbackError } = await app.supabaseAdmin.from("match_feedback").insert({ user_id: user.id, match_id: match!.id, reason: "wrong_item" });
     if (feedbackError) throw feedbackError;
 
-    // Clic marchand avec contexte, puis un achat suivi rattaché à ce clic.
-    await app.inject({
-      method: "POST",
-      url: `/api/product-matches/${match!.id}/click`,
-      headers: { ...authHeaders(user.token), "user-agent": "test-agent" },
-      payload: { context: "result" },
-    });
-    const { data: click } = await app.supabaseAdmin.from("affiliate_clicks").select("id").eq("user_id", user.id).single();
+    // Un clic d'avant le 30 décembre 2026 (la route ne note plus ni l'écran ni l'appareil : tests/clicsBoutique.test.ts),
+    // que l'export doit toujours rendre, puis un achat suivi rattaché à ce clic.
+    const { data: opened } = await app.supabaseAdmin.from("affiliate_links").select("id").eq("product_match_id", match!.id).limit(1).single();
+    const { data: click, error: clickError } = await app.supabaseAdmin
+      .from("affiliate_clicks")
+      .insert({ affiliate_link_id: opened!.id, user_id: user.id, context: "result", user_agent: "test-agent" })
+      .select("id")
+      .single();
+    if (clickError) throw clickError;
     const { error: conversionError } = await app.supabaseAdmin.from("affiliate_conversions").insert({
       affiliate_click_id: click!.id,
       external_conversion_id: `test-${user.id}`,
@@ -777,7 +778,7 @@ describe("export RGPD complet", () => {
     expect((await exportOf(user, "?format=pdf")).statusCode).toBe(400);
   }, 60_000);
 
-  it("inclut le contexte et le navigateur des clics marchands", async () => {
+  it("inclut le contexte et le navigateur des anciens clics marchands", async () => {
     const body = (await exportOf(user)).json();
     expect(body.affiliateClicks[0].context).toBe("result");
     expect(body.affiliateClicks[0].user_agent).toBe("test-agent");

@@ -1,10 +1,11 @@
-// Statistiques d'usage : l'accord du membre (USAGE_TRENDS_CONSENT_VERSIONS,
-// paquet partagé). Seul son DERNIER choix sur les statistiques compte, et
-// seulement s'il a accepté le texte qui annonce la pièce, la marque, le prix et
-// le jour : l'ancien accord « statistiques d'usage » promet le contraire.
+// Statistiques sur les pièces : l'accord du membre, sa propre case « pièces qui
+// plaisent » (type « piece_trends », USAGE_TRENDS_CONSENT_VERSIONS, paquet
+// partagé). Seul son DERNIER choix sur CETTE case compte : l'accord aux
+// statistiques d'usage, que reçoit PostHog, est un autre choix et n'est jamais
+// lu ici (avis de l'avocat du 30 décembre 2026, point 13).
 //
 // Cette lecture évite seulement des écritures inutiles : la base relit
-// elle-même l'accord à chaque ligne (usage_event_record, 0066). Mémoire courte,
+// elle-même l'accord à chaque ligne (usage_event_record). Mémoire courte,
 // vidée dès qu'un choix est enregistré sur ce serveur.
 import { z } from "zod";
 import { USAGE_TRENDS_CONSENT_VERSIONS, type ConsentType } from "@monapp/shared-types";
@@ -20,7 +21,7 @@ let generation = 0;
 
 /** Ce choix, tout juste enregistré, vaut-il accord pour les statistiques sur les pièces ? */
 export function opensUsageStats(choice: { type: ConsentType; version?: string | undefined; granted?: boolean | undefined }): boolean {
-  return choice.type === "analytics" && choice.granted !== false && choice.version !== undefined && USAGE_TRENDS_CONSENT_VERSIONS.includes(choice.version);
+  return choice.type === "piece_trends" && choice.granted !== false && choice.version !== undefined && USAGE_TRENDS_CONSENT_VERSIONS.includes(choice.version);
 }
 
 /** Vrai si le membre a accepté. Lecture impossible : faux, sans le retenir. */
@@ -32,7 +33,7 @@ export async function usageStatsAgreed(fastify: UsageDatabase, userId: string, n
     .from("consents")
     .select("granted_at, document_version")
     .eq("user_id", userId)
-    .eq("type", "analytics")
+    .eq("type", "piece_trends")
     .order("created_at", { ascending: false })
     .limit(1);
   const rows = error ? null : ROWS.safeParse(data);

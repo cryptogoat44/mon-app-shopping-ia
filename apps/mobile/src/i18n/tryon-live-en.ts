@@ -46,7 +46,7 @@ export const tryonLiveEn: TryonLiveCatalog = {
     avoid: "Would you rather not? The photo try-on doesn't go through Decart.",
     agree: "I am 18 or older, I am the only person in the picture, and I agree that Decart may use my images to train its AI.",
     photo: "Try on with a photo",
-    tickFirst: "Tick the box first.",
+    tickFirst: "Check the box first.",
     whatTitle: "What is sent",
     never: "No sound: the app doesn't use your microphone. Neither your name nor your email address is sent.",
     keptTitle: "For how long",

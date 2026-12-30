@@ -16,6 +16,8 @@
 // the server, and the app tells them), each account's own month, and "Paid plans" (written "may": true while none is on sale).
 // 30 December 2026 (legal review, "results" lot), still WITHOUT changing LEGAL_DOCUMENT_VERSIONS: "How results are ranked"
 // (closest first, price and stock make no difference), the same rule as "How we rank results" in the app.
+// 30 December 2026, lawyer's opinion (points 4 and 27), still WITHOUT changing LEGAL_DOCUMENT_VERSIONS: same facts as the
+// French text (reports, removals, suspensions, and where a plan's searches stop).
 import { APP_NAME_DISPLAY as BRAND } from "../constants/brand";
 import { HOSTS_EN, PUBLISHER_EN } from "./publisher";
 import type { LegalDocument } from "./types";
@@ -70,7 +72,7 @@ export const termsOfUseEn: LegalDocument = {
       blocks: [
         "The iPhone app may offer paid plans. What each one includes and its price, set in the App Store, are shown before you buy. You never have to take one: without it, your account stays free. Plans are for people aged 18 and over, in every country: your date of birth is requested before the first purchase.",
         `A plan is a one-month subscription, taken out with Apple and paid with your Apple account. It renews every month, unless you cancel it at least 24 hours before it ends, in your App Store account settings. Once cancelled, it stays open until the end of the paid month. Deleting the app or your ${BRAND} account does not cancel it. [To be verified: seller, prices including taxes, reminder before renewal and right of withdrawal.]`,
-        "What a plan includes starts again at each renewal; what is not used is not carried over. A plan includes a number of searches per month, shown in the app before you buy. If you turn on rewards, a purchase reported by a partner shop adds the number announced in the app, valid until the renewal. Once these searches are used, they come back at the renewal.",
+        "What a plan includes starts again at each renewal; what is not used is not carried over. A plan includes a number of searches per month, shown in the app before you buy. If you turn on rewards, a purchase reported by a partner shop adds the number announced in the app, valid until the renewal. Once these searches are used, searching stops until the renewal. Hourly or daily limits, and caps shared by all members, can stop it sooner.",
         "Refunds are requested from Apple. A refunded subscription no longer opens its plan. [To be verified: legal guarantees of conformity for a digital service.]",
       ],
     },
@@ -107,8 +109,10 @@ export const termsOfUseEn: LegalDocument = {
     {
       title: "Reporting, blocking, moderation",
       blocks: [
-        "You can report a post, a comment or an account, and block an account: it no longer sees your posts or your profile, and you no longer see theirs.",
-        "The publisher reviews reports and may remove content that breaches these terms or the law, and suspend or delete the account concerned. [To be completed: processing times, and how the author of the content and the author of the report are informed of the decision and its reasons.]",
+        "You can report a post, a comment, an account, a piece you received, a message or a collection shown by a friend, from its menu, and a look page by email. The app confirms that your report was sent, then tells you when it has been handled.",
+        "You can also block an account: it no longer sees your posts or your profile, and you no longer see theirs.",
+        "The publisher reviews reports and may remove content that breaches these terms or the law, and suspend or delete the account concerned. Content reported by several people may be hidden automatically, pending this review. [To be completed: processing times.]",
+        `When a post, a comment, a message, a piece you sent, a collection, an image, a bio or a profile photo is hidden or removed, or an account is suspended, the person concerned is told in the app, with the reason, never with the name of whoever reported it. To contest a decision, write to us: ${PUBLISHER_EN.email}.`,
       ],
     },
     {
@@ -128,7 +132,7 @@ export const termsOfUseEn: LegalDocument = {
     {
       title: "Suspension of your account",
       blocks: [
-        "In the event of a serious or repeated breach of these terms, the publisher may suspend or delete your account. [To be completed: prior notice and appeal procedure.]",
+        `In the event of a serious or repeated breach of these terms, the publisher may suspend or delete your account. You are told of a suspension in the app, with its reason. You can still download your data and delete your account. To contest it, write to us: ${PUBLISHER_EN.email}.`,
       ],
     },
     {

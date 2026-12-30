@@ -1,11 +1,12 @@
-// Statistiques d'usage (demande du fondateur, 30 décembre 2026, migration
-// 0066). Le serveur note, dans les routes qui existent déjà et une fois l'action
-// réussie : recherche, clic vers une boutique, Envie ajoutée ou retirée,
-// essayage, achat signalé. Aucune nouvelle version de l'app n'est nécessaire.
+// Statistiques sur les pièces (demande du fondateur, 30 décembre 2026,
+// migrations 0066 et 0076). Le serveur note, dans les routes qui existent déjà
+// et une fois l'action réussie, ce que dit la case « pièces qui plaisent » et
+// rien de plus : recherche, clic vers une boutique, Envie ajoutée ou retirée,
+// achat signalé. Pas l'essayage : le texte accepté n'en parle pas.
 //
 // INTERRUPTEUR : USAGE_STATS_ENABLED (src/env.ts), éteint par défaut. Éteint,
-// sans la migration 0066, ou sans l'accord du membre sur le texte des
-// statistiques sur les pièces : rien n'est noté.
+// sans les migrations 0066 et 0076, ou sans l'accord du membre donné sur SA case
+// (consent.ts) : rien n'est noté.
 //
 // Noté : le jour (Paris), l'action, la pièce, sa marque, sa catégorie, son
 // prix, le pays réglé sur le téléphone. Dans les pays de
@@ -22,15 +23,19 @@ import { env } from "../../env.js";
 import { storedCountry, usageStatsClosedIn } from "../memberCountry.js";
 import { parisDay } from "../wishAlerts.js";
 import { resetUsageStatsChoices, forgetUsageStatsChoice, usageStatsAgreed } from "./consent.js";
+import { neverRecorded } from "./neverRecorded.js";
 import { pieceFacts, type UsagePiece } from "./pieceFacts.js";
 import { resetUsageStatsProbe, usageStatsSchemaState, type UsageDatabase } from "./schema.js";
 
-export type UsageKind = "recherche" | "clic_boutique" | "envie_ajoutee" | "envie_retiree" | "essayage" | "achat";
+export type UsageKind = "recherche" | "clic_boutique" | "envie_ajoutee" | "envie_retiree" | "achat";
 
-/** Conservation du détail par membre, en mois. ⚠️ La politique de
- * confidentialité laisse encore cette durée « [À vérifier] » : à confirmer par
- * l'avocat, puis à écrire dans la politique. Seul endroit à changer. */
-export const USAGE_RETENTION_MONTHS = 12;
+/** Conservation du détail par membre, en mois : 3, et non plus 12 (avis de
+ * l'avocat, 30 décembre 2026, point 15). La même durée est écrite dans l'accord
+ * montré au membre, la politique de confidentialité et l'export de ses données :
+ * la changer ici demande de les changer tous. Les tendances d'un mois sont
+ * calculées à partir du 4 du mois suivant (night.ts), donc bien avant que son
+ * premier jour ne s'efface : près de deux mois de marge pour un serveur endormi. */
+export const USAGE_RETENTION_MONTHS = 3;
 /** Écritures en même temps, au plus. */
 export const USAGE_PENDING_MAX = 20;
 /** Une écriture qui dure plus longtemps rend sa place. */
@@ -97,7 +102,11 @@ async function write(fastify: UsageDatabase, action: UsageAction, day: string): 
   // Le pays du compte aussi (site compris). Un achat signalé par un réseau arrive sans pays : inconnu, il n'est pas noté.
   const account = await storedCountry(fastify, action.userId);
   if (account === null ? action.source === "reseau" : usageStatsClosedIn([account])) return;
-  const facts = pieceFacts(await readPiece(fastify, action.piece), country);
+  const piece = await readPiece(fastify, action.piece);
+  const facts = pieceFacts(piece, country);
+  // Une pièce trop intime, ou dont on doute, ne laisse aucune ligne (neverRecorded.ts). Une action sans pièce, elle,
+  // ne dit rien d'autre que son jour (achat d'un réseau, envie sans boutique).
+  if (action.piece !== null && (piece === null || neverRecorded(piece, facts))) return;
   const { error } = await fastify.supabaseAdmin.rpc("usage_event_record", {
     p_user_id: action.userId,
     p_versions: [...USAGE_TRENDS_CONSENT_VERSIONS],
@@ -140,11 +149,6 @@ export function recordWishUsage(
   recordUsage(fastify, { userId, kind, country, piece });
 }
 
-/** Essayage réussi : la pièce essayée, jamais la photo ni l'image produite. */
-export function recordTryonUsage(fastify: UsageDatabase, tryon: { userId: string; country: string | null | false; piece: UsagePieceSource | null }): void {
-  recordUsage(fastify, { ...tryon, kind: "essayage" });
-}
-
 /** Achat signalé par le réseau d'une boutique : le jour de l'achat seulement,
  * car le réseau ne dit pas quelle pièce. `at` : l'instant de l'achat. */
 export function recordNetworkPurchaseUsage(fastify: UsageDatabase, purchase: { userId: string; at: string | Date }): void {
@@ -156,15 +160,14 @@ export function recordNetworkPurchaseUsage(fastify: UsageDatabase, purchase: { u
 // ---- Effacer ----
 // QUEL QUE SOIT l'interrupteur, comme l'essayage virtuel (lib/tryon/purge.ts) :
 // la durée promise et le retrait de l'accord tiennent même une fois les
-// statistiques éteintes. Sans 0066 : rien.
+// statistiques éteintes. Sans 0066 et 0076 : rien.
 
 /** Jour de la dernière purge complète réussie. */
 let purgedOn: string | null = null;
 
 const later = (ms: number) => new Promise<void>((resolve) => void setTimeout(resolve, ms).unref?.());
 
-/** Nouveau choix sur les statistiques qui n'est pas un accord sur le texte des
- * pièces : plus rien n'est noté, et tout le détail du membre est effacé. Un
+/** « Pièces qui plaisent » refusée ou retirée : plus rien n'est noté, et tout le détail du membre est effacé. Un
  * effacement qui échoue est refait, puis rattrapé par la purge suivante. */
 export function forgetUsage(fastify: UsageDatabase, userId: string, retryMs: number = FORGET_RETRY_MS): void {
   forgetUsageStatsChoice(userId);

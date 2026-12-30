@@ -22,7 +22,8 @@
 --    jamais l'heure ; la pièce, sa marque, sa catégorie, son prix, le pays.
 --    Jamais les mots cherchés, une image, une vidéo, la boutique, l'écran,
 --    l'appareil ni l'adresse IP. Une ligne par jour, par action et par pièce.
---    Effacé après 12 mois, au retrait de l'accord, et avec le compte.
+--    Effacé après 3 mois (la durée vient du serveur, qui la passe à chaque
+--    appel), au retrait de l'accord, et avec le compte.
 -- 2. usage_event_record : la SEULE écriture. La base relit elle-même le
 --    dernier choix du membre : sans accord sur le texte des tendances, rien.
 -- 3. usage_trends : les tendances, pour des mois ENTIERS et TERMINÉS. Sans

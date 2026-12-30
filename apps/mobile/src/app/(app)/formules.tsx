@@ -70,6 +70,9 @@ export default function FormulasScreen() {
   const gain = rewardGain(sold);
   const more = gain && gain.searches > 0 ? text.searchesMore(gain.searches) : null;
   const rules = sold ? mirrorRules(sold, formulesText) : null;
+  // Où la recherche s'arrête : dit avant de payer, avec le nombre de la formule choisie.
+  const paidSearches = (chosen ?? sold?.offers[0])?.fairUseSearches ?? 0;
+  const stop = paidSearches > 0 ? text.searchesStop(paidSearches) : null;
   const freeNow = sold?.formula === "gratuit" && sold.searches && sold.photos ? text.freeNow(sold.searches.limit, sold.photos.limit, resetDay) : null;
 
   function close() {
@@ -207,6 +210,11 @@ export default function FormulasScreen() {
                 {rules ? (
                   <Text style={styles.note} maxFontSizeMultiplier={cap(rules)} testID="regles-du-miroir">
                     {rules}
+                  </Text>
+                ) : null}
+                {stop ? (
+                  <Text style={styles.note} maxFontSizeMultiplier={cap(stop)}>
+                    {stop}
                   </Text>
                 ) : null}
                 {freeNow ? (

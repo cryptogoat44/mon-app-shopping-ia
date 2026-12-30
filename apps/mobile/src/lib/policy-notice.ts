@@ -2,7 +2,8 @@
 // nouvelle acceptation (décision du fondateur, 2026-09-29 : le lieu
 // d'hébergement relève de l'information, pas du consentement).
 // Imports relatifs : ce fichier est testé par vitest.
-import type { ConsentStatus, ConsentType, LegalDocumentType } from "@monapp/shared-types";
+import { LEGAL_DOCUMENT_VERSIONS, type ConsentStatus, type ConsentType, type LegalDocumentType } from "@monapp/shared-types";
+import { parseLegalVersion } from "./legal";
 
 export interface PolicyNotice {
   id: string;
@@ -21,12 +22,35 @@ export function shouldShowNotice(statuses: readonly ConsentStatus[], seenIds: re
   return !accepted?.version || !notice.alreadyCovered.includes(accepted.version);
 }
 
+/** Point 8 de l'avocat (30 décembre 2026) : à la première ouverture de la version publique, une seule acceptation des textes
+ * à jour. Rend les documents à accepter ; vide tant que l'un des deux est encore un « projet- » : prêt, mais éteint. Le jour
+ * de la sortie, changer les versions suffit (MISE-EN-LIGNE.md, « Le jour de la sortie : faire accepter les textes »).
+ * L'acceptation est gardée sur le serveur : elle ne revient sur aucun appareil. */
+export function textsToAccept(statuses: readonly ConsentStatus[], versions: Record<LegalDocumentType, string> = LEGAL_DOCUMENT_VERSIONS): LegalDocumentType[] {
+  const documents: LegalDocumentType[] = ["terms", "privacy_policy"];
+  if (documents.some((document) => parseLegalVersion(versions[document]).isDraft)) return [];
+  return documents.filter((document) => !hasCurrentConsent(statuses, document));
+}
+
 /** Demande « statistiques d'usage » : une seule fois, tant qu'aucun choix
  * (accord ou refus) n'a été enregistré pour ce compte. Le choix est gardé
  * sur le serveur : la demande ne revient sur aucun appareil. */
 export function shouldAskAnalytics(statuses: readonly ConsentStatus[]): boolean {
   const analytics = statuses.find((status) => status.type === "analytics");
   return !analytics?.decidedAt;
+}
+
+/** Demande « pièces qui plaisent » : seulement au membre à qui le serveur la
+ * propose, et une seule fois (le choix, accord ou refus, est gardé sur le serveur). */
+export function shouldAskPieceTrends(statuses: readonly ConsentStatus[]): boolean {
+  const trends = statuses.find((status) => status.type === "piece_trends");
+  return trends?.offered === true && !trends.decidedAt;
+}
+
+/** Réglages : la ligne « pièces qui plaisent », si elle est proposée, ou déjà acceptée (toujours retirable). */
+export function pieceTrendsShown(statuses: readonly ConsentStatus[]): boolean {
+  const trends = statuses.find((status) => status.type === "piece_trends");
+  return trends?.offered === true || !!trends?.grantedAt;
 }
 
 /** Consentement en vigueur : dernier choix = accord, sur le texte actuel. */

@@ -85,7 +85,9 @@ describe("product-matches click", () => {
     expect(res.statusCode).toBe(404);
   });
 
-  it("records a valid click with its context and returns the affiliate URL", async () => {
+  // Points 9 et 10 de l'avocat (30 décembre 2026) : sans accord, l'adresse à ouvrir et rien d'autre.
+  // Ce qui est écrit avec un accord : tests/clicsBoutique.test.ts.
+  it("returns the affiliate URL and records nothing without an agreement", async () => {
     const res = await app.inject({
       method: "POST",
       url: `/api/product-matches/${fixture.matchId}/click`,
@@ -98,12 +100,8 @@ describe("product-matches click", () => {
     const { data } = await app.supabaseAdmin
       .from("affiliate_clicks")
       .select("*")
-      .eq("user_id", owner.id)
-      .order("clicked_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    expect(data?.context).toBe("result");
-    expect(data).not.toHaveProperty("ip_hash");
+      .eq("user_id", owner.id);
+    expect(data).toEqual([]);
   });
 
   it("accepts a click without a context", async () => {

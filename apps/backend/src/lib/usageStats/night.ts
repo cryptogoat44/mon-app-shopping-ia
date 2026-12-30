@@ -1,4 +1,4 @@
-// Statistiques d'usage : le calcul des tendances (usage_trends_compute, 0066).
+// Statistiques d'usage : le calcul des tendances (usage_trends_compute, 0066 puis 0076).
 // À partir de 3 h (Paris), une fois par jour : la purge du détail, puis chaque
 // mois TERMINÉ qui manque. La base décide seule quels mois : un mois déjà
 // calculé ne l'est plus jamais, et le mois en cours jamais. Un serveur endormi

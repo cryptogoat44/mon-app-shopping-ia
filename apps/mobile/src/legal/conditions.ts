@@ -24,6 +24,9 @@
 // 30 décembre 2026 (relecture juridique, lot « résultats »), toujours SANS changer LEGAL_DOCUMENT_VERSIONS : « Classement
 // des résultats » (du plus proche au moins proche, prix et stock sans effet), la même règle que « Comment nous classons
 // les résultats » dans l'app (i18n, result.ranking).
+// 30 décembre 2026, avis de l'avocat (points 4 et 27), toujours SANS changer LEGAL_DOCUMENT_VERSIONS : ce que l'app fait déjà
+// d'un signalement, d'un retrait et d'une suspension (routes/reports.ts, routes/moderation.ts, écran Activité), et où la
+// recherche d'une formule s'arrête.
 import { APP_NAME_DISPLAY as BRAND } from "../constants/brand";
 import { HOSTS, PUBLISHER } from "./publisher";
 import type { LegalDocument } from "./types";
@@ -78,7 +81,7 @@ export const termsOfUse: LegalDocument = {
       blocks: [
         "L'app iPhone peut proposer des formules payantes. Ce que chacune comprend et son prix, celui de l'App Store, sont affichés avant l'achat. Vous n'êtes jamais obligé d'en prendre une : sans elle, votre compte reste gratuit. Les formules sont réservées aux personnes de 18 ans et plus, dans tous les pays : votre date de naissance vous est demandée avant le premier achat.",
         `Une formule est un abonnement d'un mois, pris et payé auprès d'Apple avec votre compte Apple. Il se renouvelle chaque mois, sauf si vous le résiliez au moins 24 heures avant l'échéance, dans les réglages de votre compte App Store. Résilié, il reste ouvert jusqu'à la fin du mois payé. Supprimer l'app ou votre compte ${BRAND} ne le résilie pas. [À vérifier : vendeur, prix toutes taxes comprises, rappel avant renouvellement et droit de rétractation.]`,
-        "Ce qui est compris dans une formule repart à chaque renouvellement ; ce qui n'est pas utilisé n'est pas reporté. Une formule comprend un nombre de recherches par mois, écrit dans l'app avant l'achat. Si vous activez les récompenses, un achat signalé par une boutique partenaire y ajoute le nombre annoncé dans l'app, valable jusqu'au renouvellement. Une fois ces recherches utilisées, elles reviennent au renouvellement.",
+        "Ce qui est compris dans une formule repart à chaque renouvellement ; ce qui n'est pas utilisé n'est pas reporté. Une formule comprend un nombre de recherches par mois, écrit dans l'app avant l'achat. Si vous activez les récompenses, un achat signalé par une boutique partenaire y ajoute le nombre annoncé dans l'app, valable jusqu'au renouvellement. Une fois ces recherches utilisées, la recherche s'arrête jusqu'au renouvellement. Des limites par heure ou par jour, et des plafonds communs à tous les membres, peuvent l'arrêter plus tôt.",
         "Un remboursement se demande à Apple. Un abonnement remboursé n'ouvre plus sa formule. [À vérifier : garanties légales de conformité d'un service numérique.]",
       ],
     },
@@ -115,8 +118,10 @@ export const termsOfUse: LegalDocument = {
     {
       title: "Signaler, bloquer, modérer",
       blocks: [
-        "Vous pouvez signaler une publication, un commentaire ou un compte, et bloquer un compte : il ne voit plus vos publications ni votre profil, et vous ne voyez plus les siens.",
-        "L'éditeur examine les signalements et peut retirer un contenu contraire à ces conditions ou à la loi, et suspendre ou supprimer le compte concerné. [À compléter : délais de traitement et manière dont l'auteur du contenu et l'auteur du signalement sont informés de la décision et de ses motifs.]",
+        "Vous pouvez signaler une publication, un commentaire, un compte, une pièce reçue, un message ou une collection montrée par un ami, depuis son menu, et une page look par e-mail. L'app vous confirme l'envoi, puis vous prévient quand votre signalement a été traité.",
+        "Vous pouvez aussi bloquer un compte : il ne voit plus vos publications ni votre profil, et vous ne voyez plus les siens.",
+        "L'éditeur examine les signalements et peut retirer un contenu contraire à ces conditions ou à la loi, et suspendre ou supprimer le compte concerné. Un contenu signalé par plusieurs personnes peut être masqué automatiquement, en attendant cet examen. [À compléter : délais de traitement.]",
+        `Quand une publication, un commentaire, un message, une pièce envoyée, une collection, une image, une bio ou une photo de profil est masquée ou retirée, ou qu'un compte est suspendu, la personne concernée en est prévenue dans l'app, avec le motif, jamais avec le nom de qui a signalé. Pour contester une décision, écrivez-nous : ${PUBLISHER.email}.`,
       ],
     },
     {
@@ -136,7 +141,7 @@ export const termsOfUse: LegalDocument = {
     {
       title: "Suspension de votre compte",
       blocks: [
-        "En cas de manquement grave ou répété à ces conditions, l'éditeur peut suspendre ou supprimer votre compte. [À compléter : procédure d'information préalable et de contestation.]",
+        `En cas de manquement grave ou répété à ces conditions, l'éditeur peut suspendre ou supprimer votre compte. Une suspension vous est annoncée dans l'app, avec son motif. Vous pouvez alors toujours télécharger vos données et supprimer votre compte. Pour la contester, écrivez-nous : ${PUBLISHER.email}.`,
       ],
     },
     {

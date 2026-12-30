@@ -23,6 +23,7 @@ import { TryonSettings } from "@/components/tryon-settings";
 import { RewardsSetting } from "@/components/rewards-setting";
 import { MyFormulaRow } from "@/components/my-formula-row";
 import { NamedPieceSetting } from "@/components/named-piece-setting";
+import { PieceTrendsSetting } from "@/components/piece-trends-setting";
 import { PieceSendsSetting } from "@/components/piece-sends-setting";
 import { PrivateAccountSetting } from "@/components/private-account-setting";
 import { MentionsFromSetting } from "@/components/mentions-from-setting";
@@ -424,10 +425,12 @@ export default function SettingsScreen() {
               switchValue={analyticsOn}
               onSwitchChange={(granted) => void toggleAnalytics(granted)}
               switchDisabled={!consents || analyticsSaving}
-              footnote={consentsFailed ? t.settings.latestVideoUnavailable : undefined}
+              // L'interrupteur vaut accord : le texte accepté reste écrit dessous, mot pour mot.
+              footnote={consentsFailed ? t.settings.latestVideoUnavailable : t.legal.analyticsPrompt}
             />
           ) : null}
           {analyticsError ? <SettingsError>{t.settings.analyticsFailed}</SettingsError> : null}
+          <PieceTrendsSetting consents={consents} onChange={setConsents} />
           {/* Décision du fondateur du 16 décembre 2026 (au soir) : l'analyse automatique des vidéos est retirée, et sa ligne
               avec elle (plus rien à accepter ni à retirer ici ; les choix déjà enregistrés restent dans l'export des
               données). Lot 7B : l'accord « préciser la pièce avec l'IA » (rien sans fonction ni accord). */}
