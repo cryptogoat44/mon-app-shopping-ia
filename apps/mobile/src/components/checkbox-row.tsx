@@ -1,5 +1,6 @@
 import { Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { CheckIcon } from "@/components/icons";
+import { useLook } from "@/lib/on-night";
 import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
@@ -11,7 +12,8 @@ import { themedStyles } from "@/theme/themed-styles";
 //   faisait 1,2:1, la case vide se voyait à peine) ; cochée, pleine à l'accent ;
 // - la coche est l'icône commune (components/icons.tsx, R31), plus un « ✓ » de texte ;
 // - la ligne fait 44 pt sous le doigt (R13), sans zone agrandie qui déborderait sur la ligne voisine ; touchée, elle
-//   pâlit (R23).
+//   pâlit (R23) ;
+// - dans la cabine de l'essayage, noire le jour aussi, elle prend ses couleurs de nuit (lib/on-night.ts), comme le bouton.
 export const CHECKBOX_SIZE = 22;
 
 export function CheckboxRow({
@@ -28,17 +30,18 @@ export function CheckboxRow({
   /** Texte très grand : le plafond qui garde entier le mot le plus long du libellé. */
   maxFontSizeMultiplier?: number;
 }) {
+  const { look, paint } = useLook(styles);
   return (
     <Pressable
-      style={({ pressed }) => [styles.row, style, pressed ? pressedStyle : null]}
+      style={({ pressed }) => [look.row, style, pressed ? pressedStyle : null]}
       onPress={onToggle}
       accessibilityRole="checkbox"
       accessibilityState={{ checked }}
       aria-checked={checked}
       accessibilityLabel={label}
     >
-      <View style={[styles.box, checked ? styles.boxChecked : null]}>{checked ? <CheckIcon size={15} tint={color.blanc} /> : null}</View>
-      <Text style={styles.label} maxFontSizeMultiplier={maxFontSizeMultiplier}>
+      <View style={[look.box, checked ? look.boxChecked : null]}>{checked ? <CheckIcon size={15} tint={paint.blanc} /> : null}</View>
+      <Text style={look.label} maxFontSizeMultiplier={maxFontSizeMultiplier}>
         {label}
       </Text>
     </Pressable>

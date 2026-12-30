@@ -79,7 +79,7 @@ export interface TryonRunRequest {
   itemId: string;
   /** Le JPEG préparé sur l'appareil (site : lib/tryon-photo.web.ts ; iPhone : lib/tryon-own-photo.ts). */
   photo: Blob;
-  /** « Cette photo est la mienne », cochée : sans elle, rien ne part. */
+  /** La case obligatoire sous la photo, cochée : sans elle, rien ne part. */
   attestSelf: true;
   signal?: AbortSignal;
 }

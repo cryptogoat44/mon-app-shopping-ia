@@ -5,6 +5,7 @@ import { StatusBar } from "expo-status-bar";
 import type { TryonReportReason } from "@monapp/shared-types";
 import { ACTION_ROW_ICON_SIZE, ActionCell, ActionCellMenu, ActionRow } from "@/components/action-row";
 import { Button } from "@/components/button";
+import { CHECKBOX_SIZE, CheckboxRow } from "@/components/checkbox-row";
 import { ErrorMessage } from "@/components/error-message";
 import { CloseIcon, DownloadIcon, MoreIcon, SendIcon } from "@/components/icons";
 import { KeepIcon } from "@/components/living-icons";
@@ -80,12 +81,12 @@ const IDLE: Try = { step: "idle" };
  * de sa pastille (« Maintenir : avant »). */
 const FRAME_MIN = 220;
 const FRAME_MIN_LARGE = 360;
-/** Le bas de la cabine garde sa hauteur d'une étape à l'autre (la ligne de la pièce et deux boutons) : la photo ne bouge pas
- * entre le choix, l'attente et le résultat. Texte très agrandi : la hauteur de ce qui est écrit. */
-const FOOT_MIN = 52 + 2 * (space.cell + size.button);
-/** Avec la rangée des modes : de quoi tenir deux boutons, marges comprises. En passant d'un mode à l'autre, la glace ne
- * change pas de taille (components/tryon-mode-screen.tsx a le même pied). */
-export const CABIN_FOOT_MIN = FOOT_MIN + space.cell + space.sm;
+/** La case à cocher de la photo, sur deux lignes : un peu plus haute qu'un bouton. */
+const ATTEST_HEIGHT = 2 * lineHeight.caption + (size.touchTarget - CHECKBOX_SIZE);
+/** Le bas de la cabine garde sa hauteur d'une étape à l'autre (la ligne de la pièce, un bouton et la case, marges comprises) :
+ * la photo ne bouge pas entre le choix, l'attente et le résultat. En passant d'un mode à l'autre, la glace ne change pas de
+ * taille (components/tryon-mode-screen.tsx a le même pied). Texte très agrandi : la hauteur de ce qui est écrit. */
+export const CABIN_FOOT_MIN = space.cell + 52 + space.cell + size.button + space.cell + ATTEST_HEIGHT + space.sm;
 
 /** La place de la glace, au-dessus du pied ; null tant que l'écran n'est pas mesuré. La même dans tous les modes. */
 export function cabinRoom(width: number, viewport: number, foot: number, large: boolean): Room | null {
@@ -152,6 +153,8 @@ function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, onFormula
   const sharing = status.enabled && status.sharing === true;
   const publishing = status.enabled && status.publishing === true;
   const [photo, setPhoto] = useState<OwnPhoto | null>(() => readOwnPhoto(userId));
+  // La case obligatoire (avocat, 30 décembre 2026) : à cocher pour chaque photo, et à chaque ouverture de la cabine.
+  const [attested, setAttested] = useState(false);
   // « Changer » : l'écran du choix, la photo d'avant gardée tant qu'une autre n'est pas choisie.
   const [changing, setChanging] = useState(false);
   const [attempt, setAttempt] = useState<Try>(IDLE);
@@ -227,6 +230,7 @@ function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, onFormula
       return;
     }
     setPhoto(chosen.photo);
+    setAttested(false);
     setChanging(false);
     setAttempt(IDLE);
   }
@@ -251,7 +255,7 @@ function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, onFormula
 
   async function launch() {
     // `running` est posé avant toute attente : un second appui ne relance rien.
-    if (running.current || !photo || asksAccess()) return;
+    if (running.current || !photo || !attested || asksAccess()) return;
     // Effacée entre-temps (Réglages, iPhone à court de place) : on en redemande une.
     if (!readOwnPhoto(userId)) return setPhoto(null);
     const controller = new AbortController();
@@ -398,8 +402,8 @@ function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, onFormula
     return (
       <>
         {line}
-        <Button label={tryonText.cabin.tryOn} onPress={() => void launch()} fullWidth testID="essayer-sur-moi" />
-        <Text style={styles.note}>{tryonText.cabin.attest}</Text>
+        <CheckboxRow label={tryonText.photo.attest} checked={attested} onToggle={() => setAttested(!attested)} />
+        <Button label={tryonText.cabin.tryOn} onPress={() => void launch()} disabled={!attested} fullWidth testID="essayer-sur-moi" />
       </>
     );
   }
@@ -450,7 +454,7 @@ function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, onFormula
               </PhotoFrame>
             )}
           </View>
-          <View style={[styles.foot, large ? null : { minHeight: row ? CABIN_FOOT_MIN : FOOT_MIN }]} onLayout={(event) => setFoot(Math.ceil(event.nativeEvent.layout.height))}>
+          <View style={[styles.foot, large ? null : { minHeight: CABIN_FOOT_MIN }]} onLayout={(event) => setFoot(Math.ceil(event.nativeEvent.layout.height))}>
             {renderFoot()}
           </View>
         </ScrollView>

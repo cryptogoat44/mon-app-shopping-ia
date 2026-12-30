@@ -591,7 +591,7 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
 
       const buffers: Buffer[] = [upload.photo];
       try {
-        // « Cette photo est la mienne » : exigé à chaque essai.
+        // La case « Vous êtes la personne sur cette photo… » : exigée à chaque essai.
         if (upload.attestSelf !== "true") return reply.code(400).send(ATTEST_REQUIRED);
         const itemId = ITEM_ID.safeParse(upload.itemId);
         if (!itemId.success) return reply.code(400).send(INVALID_REQUEST);
