@@ -1,22 +1,19 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { join, relative } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { PRODUCTION_SERVICES, contentSecurityPolicy } from "../web-headers";
 
-// Essayage virtuel photo : il n'existe que sur le SITE. Le même code construit
-// l'app iPhone, qui ne doit en contenir aucune trace (règle 2.5.19 d'Apple sur
-// les fonctions cachées ou dormantes) :
-// - tout fichier qui parle de l'essayage est un fichier .web (Metro ne les
-//   prend jamais pour l'iPhone), catalogue de textes compris ;
-// - rien sous src/app/ (les écrans y partent tous dans l'app iPhone, quel que
-//   soit leur suffixe) ;
+// Essayage virtuel photo : dans l'app iPhone et sur le site depuis le
+// 30 décembre 2026 (avant, sur le site seulement). Déclaré à Apple, éteint tant
+// que le serveur ne l'ouvre pas (règle 2.5.19) :
+// - les notes pour Apple portent sa ligne, dans les deux langues ;
+// - « Essayer » ne paraît que si le serveur le dit ouvert et la pièce se porte ;
 // - aucun fichier partagé n'importe un chemin .web écrit en entier (il
 //   contournerait le choix par plateforme) ;
-// - les versions iPhone des points d'entrée (noms neutres) ne contiennent rien
-//   de l'essayage et ne rendent rien ;
-// - ni clé ni adresse de FASHN nulle part dans l'app ; la photo et l'image ne
-//   sont jamais rangées dans le navigateur, ni suivies, ni partagées.
+// - ni clé ni adresse de FASHN nulle part dans l'app ;
+// - la photo et l'image ne sont ni suivies, ni journalisées ; seule la photo
+//   de la personne est gardée, sur l'iPhone, dans le dossier de cache.
 // La preuve sur les vrais paquets (export iPhone et site) : scripts/verifier-essayage-paquets.js.
 
 const MOBILE = join(__dirname, "..");
@@ -28,8 +25,8 @@ const DEPOT = join(MOBILE, "../..");
 const MARKERS: RegExp[] = [/essayage/i, /fashn/i, /\btry-on\b/i, /\btryon/i, /[a-z]Tryon/];
 const hasMarker = (text: string) => MARKERS.some((marker) => marker.test(text));
 
-/** Points d'entrée neutres : version iPhone vide, version site réelle. */
-const NEUTRAL_ENTRIES = ["src/components/piece-extra-actions.tsx", "src/components/extra-data-settings.tsx"];
+/** Chaque entrée a sa version iPhone et sa version site, avec les mêmes noms (Metro choisit par plateforme). */
+const PLATFORM_PAIRS = ["src/components/tryon-window.tsx", "src/components/tryon-settings.tsx", "src/components/extra-data-settings.tsx"];
 
 function walk(dir: string, keep: (name: string) => boolean): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -80,45 +77,50 @@ describe("détecteurs de ce garde-fou", () => {
   });
 });
 
-describe("essayage : seulement dans des fichiers .web", () => {
+describe("essayage : un seul code pour l'app et le site", () => {
   const files = codeFiles(SRC);
 
-  it("il y a bien des fichiers de l'essayage, et tous sont des fichiers .web (catalogue de textes compris)", () => {
-    const withMarkers = files.filter((file) => hasMarker(read(file)));
-    expect(withMarkers.length).toBeGreaterThan(10);
-    expect(withMarkers.filter((file) => !isWebFile(file)).map(rel)).toEqual([]);
-    expect(withMarkers.map(rel)).toEqual(expect.arrayContaining(["src/i18n/tryon-fr.web.ts", "src/i18n/tryon-en.web.ts", "src/lib/tryon-api.web.ts", "src/components/piece-extra-actions.web.tsx"]));
+  it("les étapes, les appels, les lectures et les textes sont partagés ; seuls les écrans changent", () => {
+    for (const shared of ["src/lib/tryon-api.ts", "src/lib/tryon-flow.ts", "src/lib/tryon-read.ts", "src/lib/tryon-status.ts", "src/i18n/tryon-fr.ts", "src/i18n/tryon-en.ts", "src/legal-extra/confidentialite-extra.ts"]) {
+      expect(existsSync(join(MOBILE, shared)), shared).toBe(true);
+      expect(existsSync(join(MOBILE, shared.replace(/\.ts$/, ".web.ts"))), shared).toBe(false);
+    }
   });
 
-  it("rien sous src/app/ : ni mot de l'essayage, ni fichier propre à une plateforme", () => {
-    const appFiles = codeFiles(join(SRC, "app"));
-    expect(appFiles.length).toBeGreaterThan(30);
-    expect(appFiles.filter((file) => hasMarker(read(file))).map(rel)).toEqual([]);
-    expect(appFiles.filter((file) => /\.(web|ios|android|native)\.[jt]sx?$/.test(file)).map(rel)).toEqual([]);
-  });
-
-  it("aucun fichier partagé n'importe un chemin .web écrit en entier ni un module de l'essayage", () => {
-    const leaks = files
-      .filter((file) => !isWebFile(file))
-      .flatMap((file) => importedPaths(read(file)).filter((path) => /\.web$|\.web\.[jt]sx?$/.test(path) || hasMarker(path)).map((path) => `${rel(file)} → ${path}`));
+  it("aucun fichier partagé n'importe un chemin .web écrit en entier ; aucun écran propre à une plateforme sous src/app/", () => {
+    const leaks = files.filter((file) => !isWebFile(file)).flatMap((file) => importedPaths(read(file)).filter((path) => /\.web$|\.web\.[jt]sx?$/.test(path)).map((path) => `${rel(file)} → ${path}`));
     expect(leaks).toEqual([]);
+    expect(codeFiles(join(SRC, "app")).filter((file) => /\.(web|ios|android|native)\.[jt]sx?$/.test(file)).map(rel)).toEqual([]);
   });
 
-  it("fichiers partagés sensibles : catalogues, appels au serveur, suivi d'usage, Réglages, fiches, textes juridiques", () => {
-    const shared = [
-      "src/i18n/fr.ts",
-      "src/i18n/en.ts",
-      "src/i18n/index.ts",
-      "src/lib/api.ts",
-      "src/lib/analytics-events.ts",
-      "src/lib/status-loading.ts",
-      "src/app/(app)/settings.tsx",
-      "src/app/(app)/spot/result.tsx",
-      "src/app/(app)/envie.tsx",
-      "src/app/(app)/vault-item/[id].tsx",
-      ...codeFiles(join(SRC, "legal")).map(rel),
-    ];
-    for (const file of shared) expect(hasMarker(read(join(MOBILE, file))), file).toBe(false);
+  it("chaque écran de l'iPhone a sa version du site, avec les mêmes composants", () => {
+    const exported = (source: string) => [...source.matchAll(/^export function (\w+)/gm)].map((match) => match[1]).sort();
+    for (const entry of PLATFORM_PAIRS) {
+      const web = entry.replace(/\.tsx$/, ".web.tsx");
+      expect(existsSync(join(MOBILE, web)), web).toBe(true);
+      expect(exported(read(join(MOBILE, web))), web).toEqual(exported(read(join(MOBILE, entry))));
+    }
+  });
+
+  it("« Essayer » : une seule règle (serveur ouvert, pièce qui se porte), sur les trois fiches", () => {
+    expect(read(join(SRC, "lib/use-tryon-entry.ts"))).toContain("itemFor: (piece) => entryItemId(status, piece)");
+    for (const screen of ["src/app/(app)/spot/result.tsx", "src/app/(app)/envie.tsx", "src/app/(app)/vault-item/[id].tsx"]) {
+      const source = read(join(MOBILE, screen));
+      expect(source, screen).toContain("useTryonEntry()");
+      expect(source, screen).toMatch(/\{tryonItem \? \(?\s*<TryonCell/);
+      expect(source, screen).toContain("<TryonWindow");
+      expect(source, screen).toContain("...(tryonItem ? [tryonText.entry.button] : [])");
+    }
+  });
+
+  it("déclaré à Apple : les notes (deux langues), le contrôle du build, la fiche de confidentialité, la politique", () => {
+    const notes = read(join(MOBILE, "app-store/NOTES-VALIDATION.md"));
+    expect(notes).toContain("- Essayage virtuel (TRYON_ENABLED) : [ON/OFF].");
+    expect(notes).toContain("- Virtual try-on (TRYON_ENABLED): [ON/OFF].");
+    const english = [...notes.matchAll(/```text\n([\s\S]*?)```/g)][1]![1]!.trimEnd();
+    expect(Buffer.byteLength(english, "utf8")).toBeLessThanOrEqual(4000);
+    expect(read(join(MOBILE, "app-store/CONTROLE-BUILD.md"))).toContain("**L'essayage virtuel est dans l'app, et déclaré**");
+    expect(read(join(MOBILE, "app-store/CONFIDENTIALITE-APPLE.md"))).toContain("l'**essayage virtuel** (`TRYON_ENABLED`");
   });
 
   it("contrat partagé : seulement des types pour l'essayage ; types effacés, plus aucune trace, même dans un objet existant", () => {
@@ -135,7 +137,7 @@ describe("essayage : seulement dans des fichiers .web", () => {
     expect(hasMarker(runtimeOf(contract))).toBe(false);
     const tampered = contract
       .replace(/export type VersionedConsentType = [^;]*/, (declaration) => `${declaration} | "tryon"`)
-      .replace(/export const CONSENT_VERSIONS: [^=]*= \{/, (start) => `${start}\n  tryon: "2026-11-v1",`)
+      .replace(/export const CONSENT_VERSIONS: [^=]*= \{/, (start) => `${start}\n  tryon: "2026-12-v1",`)
       .replace(/export const ACCEPTED_CONSENT_VERSIONS: [^=]*= \{/, (start) => `${start}\n  tryon: [CONSENT_VERSIONS.tryon],`);
     expect(tampered).not.toBe(contract);
     expect(hasMarker(runtimeOf(tampered))).toBe(true);
@@ -144,36 +146,12 @@ describe("essayage : seulement dans des fichiers .web", () => {
   });
 });
 
-describe("points d'entrée neutres", () => {
-  it("version iPhone : aucun mot de l'essayage, aucun import exécuté, ne rend rien", () => {
-    for (const entry of NEUTRAL_ENTRIES) {
-      const source = read(join(MOBILE, entry));
-      expect(hasMarker(source), entry).toBe(false);
-      expect(runtimeImports(source), entry).toEqual([]);
-      expect(source, entry).toMatch(/return null;/);
-      expect(basename(entry)).not.toMatch(/\.web\./);
-    }
-  });
-
-  it("chaque version iPhone a sa version site, avec les mêmes noms exportés", () => {
-    const exported = (source: string) => [...source.matchAll(/^export function (\w+)/gm)].map((match) => match[1]).sort();
-    for (const entry of NEUTRAL_ENTRIES) {
-      const web = entry.replace(/\.tsx$/, ".web.tsx");
-      expect(existsSync(join(MOBILE, web)), web).toBe(true);
-      expect(exported(read(join(MOBILE, web))), web).toEqual(exported(read(join(MOBILE, entry))));
-    }
-  });
-
-  it("les écrans importent les points d'entrée par leur nom neutre (choix par plateforme)", () => {
-    for (const screen of ["src/app/(app)/spot/result.tsx", "src/app/(app)/envie.tsx", "src/app/(app)/vault-item/[id].tsx"]) {
-      expect(read(join(MOBILE, screen)), screen).toContain('from "@/components/piece-extra-actions"');
-    }
-    expect(read(join(MOBILE, "src/app/(app)/settings.tsx"))).toContain('from "@/components/extra-data-settings"');
-  });
-});
-
-describe("photo et image : jamais rangées, suivies, partagées ni envoyées ailleurs qu'au serveur", () => {
-  const tryonFiles = codeFiles(SRC).filter((file) => isWebFile(file) && hasMarker(read(file)));
+describe("photo et image : jamais suivies, journalisées ni envoyées ailleurs qu'au serveur ; rangées à un seul endroit", () => {
+  /** Les fichiers de l'essayage, d'après leur nom (les fiches qui l'ouvrent ont leurs propres règles). */
+  const tryonFiles = codeFiles(SRC).filter((file) => /(^|[/-])tryon/.test(rel(file)));
+  /** Les deux seuls qui touchent à un fichier de l'iPhone : la photo gardée, et l'image le temps d'un partage. */
+  const ON_DEVICE = ["src/lib/tryon-own-photo.ts", "src/lib/tryon-share.ts"];
+  const SHARING = ["src/lib/tryon-share.ts"];
   const forbidden: [string, RegExp][] = [
     ["stockage du navigateur ou de l'appareil", /AsyncStorage|localStorage|sessionStorage|indexedDB|\bcaches\.|expo-file-system|expo-secure-store|expo-media-library/],
     ["suivi d'usage", /lib\/analytics|analytics-events|posthog|\btrack\(/i],
@@ -193,7 +171,17 @@ describe("photo et image : jamais rangées, suivies, partagées ni envoyées ail
   it("aucun fichier de l'essayage n'y touche", () => {
     expect(tryonFiles.length).toBeGreaterThan(10);
     const found = tryonFiles.flatMap((file) => forbidden.filter(([, pattern]) => pattern.test(withoutComments(read(file)))).map(([what]) => `${rel(file)} : ${what}`));
-    expect(found).toEqual([]);
+    expect(found.sort()).toEqual([...ON_DEVICE.map((file) => `${file} : stockage du navigateur ou de l'appareil`), ...SHARING.map((file) => `${file} : partage`)].sort());
+  });
+
+  it("sur l'iPhone, la photo vit dans le dossier de cache (hors sauvegarde), effacée à la déconnexion et au changement de compte", () => {
+    const own = read(join(SRC, "lib/tryon-own-photo.ts"));
+    expect(own).toContain('new Directory(Paths.cache, "essayage")');
+    expect(own).not.toMatch(/Paths\.document|Paths\.appleSharedContainers/);
+    expect(read(join(SRC, "lib/tryon-share.ts"))).toContain("Paths.cache");
+    const auth = read(join(SRC, "lib/auth-context.tsx"));
+    expect(auth).toContain("keepOwnPhotoOf(null);");
+    expect(auth).toContain("keepOwnPhotoOf(current);");
   });
 
   it("le site peut afficher l'image produite (data: et blob: permis pour les images) et n'appelle aucun service d'essayage", () => {
@@ -209,16 +197,11 @@ describe("ni clé ni adresse de FASHN dans l'app ou le site", () => {
     // Seules exceptions : ce fichier (il écrit les motifs cherchés) et le test du
     // contrôle des paquets, dont un faux paquet contient exprès l'adresse pour
     // vérifier que le contrôle la voit.
-    const allowed = [join(MOBILE, "tests", "tryon-web-only.test.ts"), join(MOBILE, "tests", "tryon-bundle-check.test.ts")];
+    const allowed = [join(MOBILE, "tests", "tryon-app.test.ts"), join(MOBILE, "tests", "tryon-bundle-check.test.ts")];
     const files = walk(MOBILE, (name) => /\.(ts|tsx|js|jsx|mjs|cjs|json|md|html|txt|ya?ml)$/.test(name) || name.startsWith(".env")).filter((file) => !allowed.includes(file));
     expect(files.length).toBeGreaterThan(150);
     const secrets: RegExp[] = [/fashn\.ai/i, /FASHN_API_KEY/, /EXPO_PUBLIC_\w*(FASHN|TRYON)/i, /process\.env\.\w*FASHN/i];
     const found = files.flatMap((file) => secrets.filter((pattern) => pattern.test(read(file))).map((pattern) => `${rel(file)} : ${pattern}`));
     expect(found).toEqual([]);
-  });
-
-  it("configuration de l'app iPhone : aucun mot de l'essayage", () => {
-    const config = ["app.json", "app.config.js", "eas.json", "package.json", "metro.config.js", ...walk(join(MOBILE, "plugins"), () => true).map(rel), ...walk(join(MOBILE, "locales"), () => true).map(rel)];
-    for (const file of config) expect(hasMarker(read(join(MOBILE, file))), file).toBe(false);
   });
 });

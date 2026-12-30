@@ -18,6 +18,7 @@ import { contentWidth, overlineMaxScale, sectionTitleMaxScale, smallestCap, word
 import { lienSouligne } from "@/theme/accent";
 import { surtitre } from "@/theme/surtitre";
 import { acceptLanguage, getActiveLocale, t } from "@/i18n";
+import { tryonText } from "@/i18n/tryon";
 import { backOneStep, closeSpotter, returnToVideo, videoStepBelow } from "@/lib/spot-navigation";
 import { addToWishlist, loadSpotResult } from "@/api/client";
 import { clearLastSpotResult, getLastSpotResult, rememberLaunchExtras, withLaunchExtras } from "@/api/spotSession";
@@ -117,6 +118,8 @@ import { KeptNotice } from "@/components/kept-notice";
 import { KeepIcon } from "@/components/living-icons";
 import { WishAlertSheet } from "@/components/wish-alert-sheet";
 import { PriceAlertCard } from "@/components/price-alert-card";
+import { TryonCell } from "@/components/tryon-cell";
+import { TryonWindow } from "@/components/tryon-window";
 import { PurchaseQuestionSheet, type PurchaseQuestionActions } from "@/components/purchase-question-sheet";
 import { StockReportLink, StockReportSheet } from "@/components/stock-report-sheet";
 import { useAuth } from "@/lib/auth-context";
@@ -128,8 +131,9 @@ import { vaultChanged } from "@/lib/vault-changes";
 import { track } from "@/lib/analytics";
 import { openWishlistFromSpotter } from "@/lib/wishlist-link";
 import { isAffiliateLink, linkToShare } from "@/lib/affiliate-link";
+import { pieceToTry } from "@/lib/tryon-cabin";
+import { useTryonEntry } from "@/lib/use-tryon-entry";
 import { AffiliateMention } from "@/components/affiliate-mention";
-import { PieceExtraActions } from "@/components/piece-extra-actions";
 import { usePushOffer } from "@/components/push-offer-sheet";
 import { ZoomTarget } from "@/components/zoom-transition";
 import { Pop } from "@/components/pop";
@@ -413,13 +417,18 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // Zoom à deux doigts sur place de la grande carte (retours du build 3) : la page ne défile pas pendant le pincement.
   const [zoomState, setZoomState] = useState<ZoomState>("idle");
   const { session, profile } = useAuth();
+  // « Essayer » (croquis validé par le fondateur le 30 décembre 2026) : la cabine s'ouvre par-dessus la page
+  // (components/tryon-window.tsx) ; tant qu'elle est là, rien d'autre ne s'ouvre d'ici.
+  const tryon = useTryonEntry();
+  const tryonOpen = useRef(false);
+  tryonOpen.current = tryon.openFor !== null;
   // Parcours 3 : « Vous l'avez achetée ? » au retour de la boutique, pour la
   // grande carte et tous les « Voir chez … » des cartes (lib/use-purchase-question.ts) ;
   // jamais pour une pièce déjà au Vault, ni par-dessus une autre feuille.
   const purchase = usePurchaseQuestion({
     userId: session?.user.id ?? null,
     owned: (target) => bought.has(target.matchId),
-    sheetOpen: correctionsOpen || stockReport !== null || sendTarget !== null || categoryTarget !== null,
+    sheetOpen: correctionsOpen || stockReport !== null || sendTarget !== null || categoryTarget !== null || tryon.openFor !== null,
   });
   // Pays de la recherche, pour l'alerte de baisse de prix de « Garder » (lib/keep-alert.ts).
   const keepAlertCountry = searchCountryFrom(acceptLanguage());
@@ -841,7 +850,10 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     // « Retirée de vos Envies · Annuler », dont le bouton ne ferait plus rien.
     const pendingWish = pendingUnkeep.current.get(piece.id);
     if (pendingWish && removals.cancel("wish", pendingWish)) return void showToast(t.result.kept);
-    if (!(await keepPiece(piece, "save"))) setActionError(t.result.keepError);
+    if (await keepPiece(piece, "save")) return;
+    setActionError(t.result.keepError);
+    // La page est sous la cabine : le message court passe au-dessus.
+    if (tryonOpen.current) showToast(t.result.keepError);
   }
 
   /** Le message de « Garder » vient d'arriver : le signet finit de se remplir, puis la page le fait voir s'il est derrière la
@@ -944,7 +956,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       // Croquis 30 : « Garder » touché (pas la question « Vous l'avez achetée ? », déjà une feuille), alerte allumée : le
       // seuil que le serveur a fixé dit sous quel prix la notification partira.
       // Recette du build 12 : pas pour une pièce dont « Gardée » a déjà été touchée (le retrait attend cette Envie).
-      if (origin === "save" && !asked && alert && !unkeepAfterKeep.current.has(piece.id)) {
+      // Jamais depuis la cabine de l'essayage : une feuille de la page ne peut pas s'ouvrir dessous.
+      if (origin === "save" && !asked && alert && !tryonOpen.current && !unkeepAfterKeep.current.has(piece.id)) {
         const below = alert.targetPrice !== null && alert.targetCurrency ? formatPrice(alert.targetPrice, alert.targetCurrency, getActiveLocale()) : null;
         alertsPushOffer.offer({ title: t.wishAlerts.keepPushOfferTitle, body: t.wishAlerts.keepPushOfferBody(below), hint: null });
       }
@@ -1735,7 +1748,10 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // Les libellés de départ (jamais ceux d'après un toucher : la rangée ne change pas de forme sous le doigt), ceux qui
   // doivent tenir sur une ligne. Croquis 39 « Un seul Envoyer » (validé par le fondateur le 16 décembre 2026) : trois
   // cases, « Garder · Envoyer · Plus » ; « Je l'ai achetée » et « Partager » passent dans « Plus ».
-  const actionLabels = [t.result.keep, t.sendSheet.title, t.result.moreShort];
+  // « Essayer » s'y ajoute quand l'essayage est ouvert et la pièce s'y prête (croquis « fiche » de l'essayage, validé par le
+  // fondateur le 30 décembre 2026).
+  const tryonItem = tryon.itemFor({ matchId: piece.real ? piece.id : null, imageUrls: [piece.imageHdUrl, piece.imageUrl], buyUrl: piece.affiliateUrl ?? piece.merchantUrl, title: piece.name });
+  const actionLabels = [t.result.keep, ...(tryonItem ? [tryonText.entry.button] : []), t.sendSheet.title, t.result.moreShort];
   const screen = (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       {total > 0 ? renderNav(t.result.count(total, null), t.result.count(total, result.query), buyPill) : renderNav(t.result.title, undefined, buyPill)}
@@ -2019,6 +2035,15 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                 selected={kept.has(piece.id)}
                 accessibilityHint={kept.has(piece.id) ? t.result.keptRemoveHint : undefined}
               />
+              {tryonItem ? (
+                <TryonCell
+                  title={piece.name}
+                  onPress={() => {
+                    holdPiece();
+                    tryon.open(tryonItem);
+                  }}
+                />
+              ) : null}
               <ActionCell
                 icon={(tint) => <SendIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />}
                 label={t.sendSheet.title}
@@ -2035,14 +2060,6 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
               />
             </ActionRow>
             </Rise>
-            {/* Actions propres au site, rien sur iPhone (components/piece-extra-actions). */}
-            <PieceExtraActions
-              matchId={piece.real ? piece.id : null}
-              imageUrls={[piece.imageHdUrl, piece.imageUrl]}
-              buyUrl={piece.affiliateUrl ?? piece.merchantUrl}
-              title={piece.name}
-              style={styles.extraActions}
-            />
             {/* Retour du fondateur sur le build 15 (point 10 ; croquis validé le 28 décembre 2026) : l'alerte, sur une ligne qui ne
                 s'ouvre que si on la touche (« il doit pouvoir l'ignorer »). */}
             {alertLine ? <PriceAlertCard key={piece.id} price={alertLine.price} currency={piece.currency} soldOut={alertLine.soldOut} state={alertLine.state} onChoose={(choice) => setAlertFromPage(piece, choice)} onFolded={heroReveal.revealFoldedLine} style={styles.alertCard} /> : null}
@@ -2251,6 +2268,19 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       {/* Croquis 30 : la proposition des notifications d'alertes, après le premier « Garder ». */}
       {alertsPushOffer.sheet}
 
+      {/* L'essayage de la grande carte. « Garder » et « Voir chez … » y sont ceux de la page. */}
+      <TryonWindow
+        openFor={tryon.openFor}
+        piece={pieceToTry({ name: piece.name, imageHdUrl: piece.imageHdUrl, imageUrl: piece.imageUrl, price: heroPrice, shop: piece.merchantName }, piece)}
+        keep={{ kept: kept.has(piece.id), busy: unkeepBusy === piece.id, onPress: () => void handleKeep() }}
+        shop={
+          <View>
+            <Button label={buyLabel} onPress={() => void handleOpenMerchant()} icon={(tint) => <ExternalLinkIcon size={18} tint={tint} />} numberOfLines={2} maxFontSizeMultiplier={VIEW_AT_MAX_SCALE} fullWidth testID="boutique-depuis-essayage" />
+            <AffiliateMention isAffiliate={isAffiliateLink(piece)} centered />
+          </View>
+        }
+        onClose={tryon.close}
+      />
       {/* Parcours 3 : « Vous l'avez achetée ? » au retour de la boutique. */}
       <PurchaseQuestionSheet question={purchase.question} actions={purchase.question ? questionActionsFor(purchase.question.target) : null} onClose={purchase.close} />
     </SafeAreaView>
@@ -2469,7 +2499,6 @@ const styles = themedStyles(() => ({
   actions: { marginTop: space.sm },
   alertCard: { marginTop: space.md },
   actionError: { fontSize: font.caption, marginTop: space.sm },
-  extraActions: { marginTop: space.sm },
   quietLinks: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: space.lg, marginTop: 4 },
   quietLink: { alignSelf: "center", marginTop: 0 },
   luxuryResaleTop: { alignSelf: "flex-start", marginTop: 0 },

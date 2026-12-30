@@ -942,7 +942,7 @@ describe("export lisible : essayage virtuel (migration 0042)", () => {
     expect(section).toContain(EXPORT_SECTIONS.tryon.title.fr);
     expect(section).toContain("Ni vos photos ni les images produites ne sont conservées");
     expect(section).toContain("Statut d'âge Majeur (18 ans ou plus)");
-    expect(section).toContain("Version du texte accepté 2026-11-v1");
+    expect(section).toContain("Version du texte accepté 2026-12-v1");
     expect(section).toContain("Essais (2)");
     expect(section).toContain("Résultat Réussi");
     expect(section).toContain("Décompté sur Essais gratuits du mois");

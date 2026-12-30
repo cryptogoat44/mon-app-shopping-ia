@@ -8,8 +8,7 @@ import { termsOfUseEn } from "../src/legal/conditions.en";
 import { buildPrivacyPolicy, privacyPolicy } from "../src/legal/confidentialite";
 import { buildPrivacyPolicyEn, privacyPolicyEn } from "../src/legal/confidentialite.en";
 import { PLACEHOLDER_PATTERN, type LegalDocument, type PrivacyExtra } from "../src/legal/types";
-import * as iphoneExtra from "../src/legal-extra/confidentialite-extra";
-import * as siteExtra from "../src/legal-extra/confidentialite-extra.web";
+import { NO_PRIVACY_EXTRA, privacyExtraEn, privacyExtraFr } from "../src/legal-extra/confidentialite-extra";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 import { PUBLISHER, PUBLISHER_EN, readPublisher } from "../src/legal/publisher";
@@ -210,11 +209,12 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
   const enText = all(privacyPolicyEn);
   const VIDEOS = "Vidéos de votre téléphone, de TikTok et d'Instagram";
   const VIDEOS_EN = "Videos from your phone, TikTok and Instagram";
-  /** Mots de l'essayage : jamais dans les textes de l'app iPhone (règle 2.5.19 d'Apple). */
+  /** Mots de l'essayage : seulement dans ses ajouts (src/legal-extra), jamais dans le reste du texte. */
   const SITE_ONLY = /essayage|fashn|try-on|tryon/i;
   const FRENCH_MARKS = /[àâçéèêëîïôûùœ«»]|\b(vous|votre|le|la|les|des|une|pour|avec)\b/i;
-  const siteFr = buildPrivacyPolicy(siteExtra.privacyExtraFr);
-  const siteEn = buildPrivacyPolicyEn(siteExtra.privacyExtraEn);
+  // 30 décembre 2026 : l'essayage est dans l'app iPhone aussi ; un seul texte, avec ses ajouts, pour l'app et le site.
+  const baseFr = buildPrivacyPolicy(NO_PRIVACY_EXTRA);
+  const baseEn = buildPrivacyPolicyEn(NO_PRIVACY_EXTRA);
 
   it("ni nouvelle version ni nouvelle acceptation : la politique reste le projet du 2026-11-05", () => {
     expect(LEGAL_DOCUMENT_VERSIONS.privacy_policy).toBe("projet-2026-11-05");
@@ -331,14 +331,13 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
     expect(section(privacyPolicyEn, "Your rights")).toContain("Withdraw your agreement to TikTok's or Instagram's official player (iPhone app): Settings → Your data.");
   });
 
-  it("app iPhone : aucun ajout, aucune trace des fonctions du site, même plan en français et en anglais", () => {
-    for (const extra of [iphoneExtra.privacyExtraFr, iphoneExtra.privacyExtraEn]) expect(extra).toEqual(iphoneExtra.NO_PRIVACY_EXTRA);
-    expect(Object.values(iphoneExtra.NO_PRIVACY_EXTRA).every((list) => list.length === 0)).toBe(true);
-    expect(privacyPolicy).toEqual(buildPrivacyPolicy(iphoneExtra.NO_PRIVACY_EXTRA));
-    expect(privacyPolicyEn).toEqual(buildPrivacyPolicyEn(iphoneExtra.NO_PRIVACY_EXTRA));
-    expect(frText).not.toMatch(SITE_ONLY);
-    expect(enText).not.toMatch(SITE_ONLY);
-    expect(privacyPolicy.sections.map((s) => s.title)).toEqual([
+  it("app et site : la même politique, l'essayage écrit seulement dans ses ajouts, même plan en français et en anglais", () => {
+    expect(Object.values(NO_PRIVACY_EXTRA).every((list) => list.length === 0)).toBe(true);
+    expect(privacyPolicy).toEqual(buildPrivacyPolicy(privacyExtraFr));
+    expect(privacyPolicyEn).toEqual(buildPrivacyPolicyEn(privacyExtraEn));
+    expect(all(baseFr)).not.toMatch(SITE_ONLY);
+    expect(all(baseEn)).not.toMatch(SITE_ONLY);
+    expect(baseFr.sections.map((s) => s.title)).toEqual([
       "En bref",
       "Qui est responsable de vos données",
       "Les données que nous utilisons",
@@ -357,14 +356,14 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
     ]);
   });
 
-  it("site : l'essayage virtuel photo a sa section, juste après les alertes, et chaque section concernée le mentionne", () => {
-    const titles = siteFr.sections.map((s) => s.title);
-    expect(titles.length).toBe(privacyPolicy.sections.length + 1);
+  it("l'essayage virtuel photo a sa section, juste après les alertes, et chaque section concernée le mentionne", () => {
+    const titles = privacyPolicy.sections.map((s) => s.title);
+    expect(titles.length).toBe(baseFr.sections.length + 1);
     expect(titles.indexOf("Essayage virtuel photo")).toBe(titles.indexOf("Alertes prix et stock") + 1);
-    expect(siteEn.sections.map((s) => s.title).indexOf("Virtual photo try-on")).toBe(titles.indexOf("Essayage virtuel photo"));
-    const tryon = section(siteFr, "Essayage virtuel photo");
+    expect(privacyPolicyEn.sections.map((s) => s.title).indexOf("Virtual photo try-on")).toBe(titles.indexOf("Essayage virtuel photo"));
+    const tryon = section(privacyPolicy, "Essayage virtuel photo");
     for (const sentence of [
-      "si vous avez 18 ans ou plus",
+      "Si vous avez 18 ans ou plus",
       "elle ne démarre qu'avec votre consentement",
       "Ni votre photo ni l'image produite ne servent à entraîner une IA",
       "Sur quelle base : votre consentement",
@@ -375,7 +374,7 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
       "Ni votre nom, ni votre adresse e-mail, ni aucun identifiant de votre compte ne lui sont transmis",
       "Les sous-traitants de FASHN, dont certains sont situés aux États-Unis et en Asie",
       "en mémoire seulement",
-      "aucune conservation",
+      "aucune conservation sur nos serveurs",
       "Les informations d'usage et vos signalements : 12 mois",
       "compteurs mensuels anonymes",
       "au plus tard sous un jour",
@@ -387,19 +386,19 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
     ]) {
       expect(tryon).toContain(sentence);
     }
-    const tryonEn = section(siteEn, "Virtual photo try-on");
-    for (const sentence of ["if you are 18 or over", "FASHN, in the United Kingdom", "no retention", "for 60 minutes", "within one day at the latest", "DigitalSourceType = trainedAlgorithmicMedia", "Neither your name, nor your email address, nor any identifier of your account is sent to it"]) {
+    const tryonEn = section(privacyPolicyEn, "Virtual photo try-on");
+    for (const sentence of ["If you are 18 or over", "FASHN, in the United Kingdom", "no retention on our servers", "for 60 minutes", "within one day at the latest", "DigitalSourceType = trainedAlgorithmicMedia", "Neither your name, nor your email address, nor any identifier of your account is sent to it"]) {
       expect(tryonEn).toContain(sentence);
     }
     // Chaque liste reçoit son ajout, au bon endroit.
-    expect(section(siteFr, "En bref")).toContain("votre photo est envoyée à notre prestataire FASHN pour créer l'image");
-    expect(section(siteFr, "Pourquoi, et sur quelle base")).toContain("Créer un essayage virtuel photo, sur le site : votre consentement");
-    expect(section(siteFr, "Nos prestataires et les services tiers")).toContain("FASHN (Royaume-Uni) : création de l'essayage virtuel photo");
-    expect(section(siteFr, "Transferts hors de l'Union européenne")).toContain("si vous utilisez l'essayage virtuel photo : votre photo et l'image de la pièce, envoyées à FASHN, au Royaume-Uni");
-    expect(section(siteFr, "Combien de temps")).toContain("Les données de l'essayage virtuel photo : voir « Essayage virtuel photo »");
-    expect(section(siteFr, "Vos droits")).toContain("Retirer votre consentement à l'essayage virtuel photo : Réglages → Vos données.");
-    expect(section(siteFr, "Âge minimum")).toContain("réservé aux personnes de 18 ans et plus");
-    // Le reste du texte est celui de l'app iPhone, mot pour mot.
+    expect(section(privacyPolicy, "En bref")).toContain("votre photo est envoyée à notre prestataire FASHN pour créer l'image");
+    expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("Créer un essayage virtuel photo : votre consentement");
+    expect(section(privacyPolicy, "Nos prestataires et les services tiers")).toContain("FASHN (Royaume-Uni) : création de l'essayage virtuel photo");
+    expect(section(privacyPolicy, "Transferts hors de l'Union européenne")).toContain("si vous utilisez l'essayage virtuel photo : votre photo et l'image de la pièce, envoyées à FASHN, au Royaume-Uni");
+    expect(section(privacyPolicy, "Combien de temps")).toContain("Les données de l'essayage virtuel photo : voir « Essayage virtuel photo »");
+    expect(section(privacyPolicy, "Vos droits")).toContain("Retirer votre consentement à l'essayage virtuel photo : Réglages, à « Essayage virtuel ».");
+    expect(section(privacyPolicy, "Âge minimum")).toContain("réservé aux personnes de 18 ans et plus");
+    // Le reste du texte ne change pas, mot pour mot.
     const withoutExtra = (doc: LegalDocument, extra: PrivacyExtra) => {
       const added = new Set([...extra.summary, ...extra.bases, ...extra.providers, ...extra.transfers, ...extra.retention, ...extra.rights, ...extra.age]);
       const extraTitles = new Set(extra.sections.map((s) => s.title));
@@ -407,44 +406,42 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
         .filter((s) => !extraTitles.has(s.title))
         .map((s) => ({ ...s, blocks: s.blocks.filter((b) => typeof b !== "string" || !added.has(b)).map((b) => (typeof b === "string" ? b : b.filter((item) => !added.has(item)))) }));
     };
-    expect(withoutExtra(siteFr, siteExtra.privacyExtraFr)).toEqual(privacyPolicy.sections);
-    expect(withoutExtra(siteEn, siteExtra.privacyExtraEn)).toEqual(privacyPolicyEn.sections);
+    expect(withoutExtra(privacyPolicy, privacyExtraFr)).toEqual(baseFr.sections);
+    expect(withoutExtra(privacyPolicyEn, privacyExtraEn)).toEqual(baseEn.sections);
   });
 
-  it("site : même plan en français et en anglais, anglais sans mot français, aucun champ à compléter ni note pour l'avocat", () => {
-    expect(siteEn.sections.length).toBe(siteFr.sections.length);
-    siteEn.sections.forEach((s, index) => {
-      expect(s.blocks.length, s.title).toBe(siteFr.sections[index]!.blocks.length);
+  it("même plan en français et en anglais, anglais sans mot français, aucun champ à compléter ni note pour l'avocat", () => {
+    expect(privacyPolicyEn.sections.length).toBe(privacyPolicy.sections.length);
+    privacyPolicyEn.sections.forEach((s, index) => {
+      expect(s.blocks.length, s.title).toBe(privacyPolicy.sections[index]!.blocks.length);
       s.blocks.forEach((block, b) => {
-        const french = siteFr.sections[index]!.blocks[b]!;
+        const french = privacyPolicy.sections[index]!.blocks[b]!;
         expect(typeof block, `${s.title} ${b}`).toBe(typeof french);
         if (typeof block !== "string") expect(block.length, `${s.title} ${b}`).toBe((french as readonly string[]).length);
       });
     });
-    const englishLines = siteEn.sections.flatMap((s) => [s.title, ...s.blocks.flat()]).map((line) => line.replace(/\[To be[^\]]*\]/g, ""));
+    const englishLines = privacyPolicyEn.sections.flatMap((s) => [s.title, ...s.blocks.flat()]).map((line) => line.replace(/\[To be[^\]]*\]/g, ""));
     expect(englishLines.filter((line) => FRENCH_MARKS.test(line))).toEqual([]);
-    // Les ajouts du site, sans aucun crochet : ni « [À vérifier] », ni les notes des brouillons (« [à confirmer] »…).
+    // Les ajouts de l'essayage, sans aucun crochet : ni « [À vérifier] », ni les notes des brouillons (« [à confirmer] »…).
     // Seule exception : l'adresse de contact de l'éditeur, reprise de publisher.ts (« [À compléter] » si absente).
-    for (const extra of [siteExtra.privacyExtraFr, siteExtra.privacyExtraEn]) {
+    for (const extra of [privacyExtraFr, privacyExtraEn]) {
       const texts = [...extra.summary, ...extra.bases, ...extra.providers, ...extra.transfers, ...extra.retention, ...extra.rights, ...extra.age, ...extra.sections.flatMap((s) => [s.title, ...s.blocks.flat()])].map((text) =>
         text.replaceAll(PUBLISHER.email, "").replaceAll(PUBLISHER_EN.email, "")
       );
       expect(texts.length).toBeGreaterThan(10);
       expect(texts.filter((text) => PLACEHOLDER_PATTERN.test(text) || /\[/.test(text))).toEqual([]);
     }
-    // Autant de mentions « à vérifier » dans les deux langues, sur le site comme dans l'app.
-    expect(all(siteEn).match(/\[To be verified/g)!.length).toBe(all(siteFr).match(/\[À vérifier/g)!.length);
-    expect(all(siteFr).match(/\[À vérifier/g)!.length).toBe(frText.match(/\[À vérifier/g)!.length);
+    // Autant de mentions « à vérifier » dans les deux langues, avec ou sans les ajouts.
+    expect(all(privacyPolicyEn).match(/\[To be verified/g)!.length).toBe(all(privacyPolicy).match(/\[À vérifier/g)!.length);
+    expect(all(privacyPolicy).match(/\[À vérifier/g)!.length).toBe(all(baseFr).match(/\[À vérifier/g)!.length);
   });
 
-  it("le nom neutre des deux versions : mêmes noms exportés, importés par les deux textes sans suffixe de plateforme", () => {
-    expect(Object.keys(siteExtra).sort()).toEqual(Object.keys(iphoneExtra).sort());
-    const dir = join(__dirname, "../src/legal");
-    for (const file of ["confidentialite.ts", "confidentialite.en.ts"]) {
-      const source = readFileSync(join(dir, file), "utf8");
-      expect(source, file).toContain('from "../legal-extra/confidentialite-extra";');
-      expect(source, file).not.toMatch(/confidentialite-extra\.web/);
-    }
+  it("l'essayage sur l'iPhone : la photo gardée dans le dossier temporaire de l'app, hors sauvegarde, et comment elle s'efface", () => {
+    const tryon = section(privacyPolicy, "Essayage virtuel photo");
+    for (const sentence of ["Dans l'app iPhone, cette photo reste aussi sur votre iPhone, dans le dossier temporaire de l'app", "hors de toute sauvegarde", "quand vous vous déconnectez ou supprimez votre compte", "Nos serveurs ne la conservent jamais"]) expect(tryon).toContain(sentence);
+    expect(section(privacyPolicyEn, "Virtual photo try-on")).toContain("In the iPhone app, this photo also stays on your iPhone, in the app's temporary folder");
+    // Un seul fichier d'ajouts, importé sans suffixe de plateforme.
+    for (const file of ["confidentialite.ts", "confidentialite.en.ts"]) expect(readFileSync(join(__dirname, "../src/legal", file), "utf8"), file).toContain('from "../legal-extra/confidentialite-extra";');
   });
 });
 

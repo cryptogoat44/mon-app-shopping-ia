@@ -1,11 +1,11 @@
-// Essayage virtuel photo (site) : les appels au serveur, et eux seuls.
-// Fichier .web : jamais dans l'app iPhone (règle 2.5.19 d'Apple). Toutes les
-// réponses sont relues (lib/tryon-read.web.ts). La photo part dans le corps
+// Essayage virtuel photo : les appels au serveur, et eux seuls, les mêmes
+// pour l'app iPhone et le site (30 décembre 2026). Toutes les réponses sont
+// relues (lib/tryon-read.ts). La photo part dans le corps
 // de la requête, depuis la mémoire : jamais par une adresse, jamais par un
 // fichier écrit quelque part. Aucun suivi d'usage (PostHog) de l'essayage.
 import type { TryonAgeGateRequest, TryonConsentReadResponse, TryonConsentRequest, TryonConsentState, TryonReportRequest, TryonRunResponse, TryonStatus } from "@monapp/shared-types";
 import { authorizedFetch } from "./api";
-import { isGuid, readAgeGateResponse, readConsentReadResponse, readConsentResponse, readRunResponse, readTryonStatus } from "./tryon-read.web";
+import { isGuid, readAgeGateResponse, readConsentReadResponse, readConsentResponse, readRunResponse, readTryonStatus } from "./tryon-read";
 
 const TRYON_PATH = "/api/tryon";
 
@@ -67,7 +67,7 @@ export async function withdrawTryonConsent(): Promise<TryonConsentState> {
 
 export interface TryonRunRequest {
   itemId: string;
-  /** Le JPEG préparé sur l'appareil (lib/tryon-photo.web.ts). */
+  /** Le JPEG préparé sur l'appareil (site : lib/tryon-photo.web.ts ; iPhone : lib/tryon-own-photo.ts). */
   photo: Blob;
   /** « Cette photo est la mienne », cochée : sans elle, rien ne part. */
   attestSelf: true;

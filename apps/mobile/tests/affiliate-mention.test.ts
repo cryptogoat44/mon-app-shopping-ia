@@ -40,7 +40,7 @@ describe("la mention visible : un seul composant, qui ne décide rien", () => {
     // Les trois formes écrivent le même texte, du catalogue. Nouveau look (version 6) : à la suite du nom de la boutique,
     // en minuscules (« Maison Rivière, lien affilié ») ; la virgule vient de la ligne qui la porte (components/post-card.tsx).
     expect(mention.match(/\{t\.result\.affiliateDisclosure\}/g)).toHaveLength(2);
-    expect(mention).toContain('if (form === "inline") return <Text style={styles.inline}>{t.result.affiliateDisclosure.toLocaleLowerCase()}</Text>;');
+    expect(mention).toContain('if (form === "inline") return <Text style={look.inline}>{t.result.affiliateDisclosure.toLocaleLowerCase()}</Text>;');
     // Jamais raccourcie : c'est le nom de la boutique qui cède la place.
     expect(mention).toContain("inline: { flexShrink: 0, ");
   });

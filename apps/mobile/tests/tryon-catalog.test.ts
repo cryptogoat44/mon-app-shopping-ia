@@ -4,9 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import marque from "@monapp/shared-types/marque.json";
 import { APP_NAME_DISPLAY } from "../src/constants/brand";
 import { setActiveLocale } from "../src/i18n";
-import { tryonText } from "../src/i18n/tryon.web";
-import { TRYON_CONSENT_TEXT_VERSION, tryonFr } from "../src/i18n/tryon-fr.web";
-import { tryonEn } from "../src/i18n/tryon-en.web";
+import { tryonText } from "../src/i18n/tryon";
+import { TRYON_CONSENT_TEXT_VERSION, tryonFr } from "../src/i18n/tryon-fr";
+import { tryonEn } from "../src/i18n/tryon-en";
 
 // Essayage virtuel photo : le catalogue de textes réservé au site
 // (src/i18n/tryon-*.web.ts). Hors de fr.ts et en.ts, qui partent aussi dans
@@ -40,7 +40,7 @@ afterEach(() => {
   vi.resetModules();
 });
 
-describe("catalogue de l'essayage (site seulement)", () => {
+describe("catalogue de l'essayage (app et site)", () => {
   it("les deux langues ont exactement les mêmes clés, dans le même ordre", () => {
     expect(keys(tryonEn)).toEqual(keys(tryonFr));
     expect(texts(tryonEn)).toHaveLength(texts(tryonFr).length);
@@ -76,12 +76,13 @@ describe("catalogue de l'essayage (site seulement)", () => {
 
 describe("textes demandés par le lot", () => {
   it("consentement : le texte français à l'identique, le nom du produit tiré de BRAND", () => {
-    expect(tryonFr.consent.body).toBe(
-      `Pour créer votre essayage, votre photo est envoyée à FASHN (Royaume-Uni) et à ses prestataires, dont certains aux États-Unis et en Asie. Elle n'est ni conservée par ${APP_NAME_DISPLAY} ni utilisée pour entraîner une IA. Utilisez uniquement une photo de vous. L'image produite est générée par IA. Vous pouvez retirer votre consentement à tout moment dans Réglages.`
-    );
-    expect(tryonEn.consent.body).toBe(
-      `To create your try-on, your photo is sent to FASHN (United Kingdom) and its service providers, some of them in the United States and Asia. It is neither kept by ${APP_NAME_DISPLAY} nor used to train an AI. Only use a photo of yourself. The image produced is AI-generated. You can withdraw your consent at any time in Settings.`
-    );
+    // 30 décembre 2026 (croquis « accord » validé) : trois courts paragraphes, les mêmes dans l'app et sur le site.
+    expect(tryonFr.consent.body).toBe("Votre photo est envoyée à FASHN, au Royaume-Uni, qui crée l'image. Certains de ses prestataires sont aux États-Unis et en Asie.");
+    expect(tryonFr.consent.promise).toContain(`${APP_NAME_DISPLAY} ne garde ni votre photo ni l'image, et elles n'entraînent aucune IA.`);
+    expect(tryonFr.consent.choice).toBe("Utilisez uniquement une photo de vous. Vous pouvez retirer votre accord à tout moment dans Réglages.");
+    expect(tryonEn.consent.body).toContain("Your photo is sent to FASHN, in the United Kingdom");
+    expect(tryonEn.consent.promise).toContain(APP_NAME_DISPLAY);
+    expect(tryonEn.consent.choice).toContain("Settings");
     expect([tryonFr.consent.accept, tryonFr.consent.cancel, tryonFr.consent.learnMore]).toEqual(["J'accepte", "Annuler", "En savoir plus"]);
     expect([tryonEn.consent.accept, tryonEn.consent.cancel]).toEqual(["I agree", "Cancel"]);
   });
@@ -132,7 +133,7 @@ describe("nom du produit : jamais écrit en dur dans le catalogue", () => {
   it("avec un autre nom dans marque.json, le nouveau nom arrive dans les textes, l'ancien nulle part", async () => {
     vi.resetModules();
     vi.doMock("@monapp/shared-types/marque.json", () => ({ default: { ...marque, nom: "Zorglub" } }));
-    const [{ tryonFr: fr }, { tryonEn: en }] = await Promise.all([import("../src/i18n/tryon-fr.web"), import("../src/i18n/tryon-en.web")]);
+    const [{ tryonFr: fr }, { tryonEn: en }] = await Promise.all([import("../src/i18n/tryon-fr"), import("../src/i18n/tryon-en")]);
     for (const catalog of [fr, en]) {
       const all = texts(catalog);
       expect(all.filter((text) => NOM.test(text))).toEqual([]);

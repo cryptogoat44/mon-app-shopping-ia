@@ -61,7 +61,7 @@ describe("« Garder » et la cloche (components/living-icons.tsx)", () => {
   });
 
   it("avant et après, l'icône de toujours : pleine et bronze une fois gardée", () => {
-    expect(icons).toContain("if (now.run === 0) return <BookmarkIcon size={size} tint={kept ? color.signeMot : tint} strokeWidth={strokeWidth} filled={kept} />;");
+    expect(icons).toContain("if (now.run === 0) return <BookmarkIcon size={size} tint={kept ? paint.signeMot : tint} strokeWidth={strokeWidth} filled={kept} />;");
     expect(icons).toContain("<BellIcon size={size} tint={on ? color.signeMot : tint} strokeWidth={strokeWidth} filled={on} slashed={slashed} />");
   });
 

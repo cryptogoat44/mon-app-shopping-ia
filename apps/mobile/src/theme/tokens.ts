@@ -235,6 +235,18 @@ export function getActiveScheme(): ColorScheme {
   return activeScheme;
 }
 
+/** Lit les couleurs d'un thème choisi, le temps d'un calcul immédiat (la feuille de style d'une scène toujours sombre :
+ * theme/themed-styles.ts, `stylesIn`) ; le thème actif revient aussitôt, même si le calcul échoue. */
+export function readInScheme<T>(scheme: ColorScheme, read: () => T): T {
+  const before = activeScheme;
+  setActiveScheme(scheme);
+  try {
+    return read();
+  } finally {
+    setActiveScheme(before);
+  }
+}
+
 /** Couleurs du thème actif : chaque lecture renvoie la valeur du thème en
  * cours (les usages existants « color.xxx » n'ont pas à changer). */
 export const color: Readonly<Palette> = new Proxy({} as Palette, {

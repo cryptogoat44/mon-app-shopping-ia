@@ -3,6 +3,7 @@ import { Animated, Platform, StyleSheet, View } from "react-native";
 import { BellIcon, BookmarkIcon, PersonIcon } from "@/components/icons";
 import { bellAngle, clapperShift, curve, echoBounce, echoGlow, waterTilt } from "@/lib/gesture-curves";
 import { useKeepEcho } from "@/lib/keep-echo";
+import { usePaint } from "@/lib/on-night";
 import { reduceMotionNow } from "@/lib/use-reduce-motion";
 import { bellSwing, easing, keepEcho, keepFill } from "@/theme/motion";
 import { color } from "@/theme/tokens";
@@ -48,10 +49,11 @@ const linear = (value: number) => value;
 
 /** Le signet de « Garder ». `tint` : sa couleur tant que la pièce n'est pas gardée. */
 export function KeepIcon({ kept, size, tint, strokeWidth }: { kept: boolean; size: number; tint: string; strokeWidth: number }) {
+  const paint = usePaint();
   const [now, setNow] = useState({ kept, run: 0 });
   if (now.kept !== kept) setNow({ kept, run: kept && !reduceMotionNow() ? now.run + 1 : 0 });
   const clock = useClock(now.run, keepFill.fill, () => setNow((current) => ({ ...current, run: 0 })));
-  if (now.run === 0) return <BookmarkIcon size={size} tint={kept ? color.signeMot : tint} strokeWidth={strokeWidth} filled={kept} />;
+  if (now.run === 0) return <BookmarkIcon size={size} tint={kept ? paint.signeMot : tint} strokeWidth={strokeWidth} filled={kept} />;
 
   // L'eau : un grand carré qui coupe ce qui le dépasse, son bord haut à la surface ; il monte et penche, et ce qu'il contient
   // fait l'inverse : le signet plein ne bouge pas, on le découvre.
@@ -79,11 +81,11 @@ export function KeepIcon({ kept, size, tint, strokeWidth }: { kept: boolean; siz
             transform: [{ translateY: -pool / 2 }, { rotate: tilt(opposite(TILT)) }, { translateY: pool / 2 }, { translateY: clock.interpolate({ inputRange: FILL_AT, outputRange: rise(-1) }) }],
           }}
         >
-          <BookmarkIcon size={size} tint={color.signeMot} strokeWidth={0} filled />
+          <BookmarkIcon size={size} tint={paint.signeMot} strokeWidth={0} filled />
         </Animated.View>
       </Animated.View>
       <Layer opacity={outline}>
-        <BookmarkIcon size={size} tint={color.signeMot} strokeWidth={strokeWidth} />
+        <BookmarkIcon size={size} tint={paint.signeMot} strokeWidth={strokeWidth} />
       </Layer>
     </View>
   );

@@ -28,8 +28,8 @@
 //   de l'écran d'accord validé par l'avocat) se fait côté app, branche
 //   lot-video-auto, et part dans la même mise en ligne que ce texte ; la
 //   version de la politique, elle, ne change pas ;
-// - fonctions propres au site : ajoutées par src/legal-extra (version .web),
-//   jamais écrites ici (ce fichier part aussi dans l'app iPhone).
+// - l'essayage virtuel : écrit à part, dans src/legal-extra (site seulement
+//   alors ; dans l'app iPhone aussi depuis le 30 décembre 2026).
 // Lot prix vidéo (2026-11-17, branche lot-prix-video), toujours SANS changer
 // LEGAL_DOCUMENT_VERSIONS : pour une recherche lancée depuis le lien d'une
 // vidéo, quand aucun résultat n'affiche de prix, la description écrite pour
@@ -166,8 +166,8 @@ import type { LegalDocument, PrivacyExtra } from "./types";
 const VIDEOS = "Vidéos de votre téléphone, de TikTok et d'Instagram";
 const ALERTS = "Alertes prix et stock";
 
-/** La politique, avec les ajouts propres à la plateforme (aucun dans l'app
- * iPhone ; ceux du site viennent de src/legal-extra). */
+/** La politique, avec ses ajouts (src/legal-extra : l'essayage virtuel, dans
+ * l'app iPhone et sur le site). */
 export function buildPrivacyPolicy(extra: PrivacyExtra): LegalDocument {
   return {
     type: "privacy_policy",

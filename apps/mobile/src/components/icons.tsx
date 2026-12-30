@@ -413,6 +413,30 @@ export function SendIcon({ size = 19, tint = color.acier, strokeWidth = iconStro
   );
 }
 
+/** « Essayer » (croquis de l'essayage, validé par le fondateur le 30 décembre 2026) : un cintre. */
+export function HangerIcon({ size = 24, tint = color.encre, strokeWidth = iconStroke(size) }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M9.6 7.1A2.4 2.4 0 1 1 12 9.5v1.7M12 11.2l8.3 5.5a1.05 1.05 0 0 1-.6 1.9H4.3a1.05 1.05 0 0 1-.6-1.9z"
+        stroke={tint}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+/** « Enregistrer » une image (mêmes croquis) : une flèche qui descend sur son trait. */
+export function DownloadIcon({ size = 24, tint = color.encre, strokeWidth = iconStroke(size) }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d="M12 4v10.5M8 10.8l4 4 4-4M5 19.5h14" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
 /** Cadenas : compte privé (lot « vie sociale »). */
 export function LockIcon({ size = 24, tint = color.acier, strokeWidth = iconStroke(size) }: IconProps) {
   return (

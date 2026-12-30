@@ -1,14 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  PHOTO_MAX_SIDE,
-  PHOTO_SOURCE_MAX_BYTES,
-  PHOTO_UPLOAD_MAX_BYTES,
-  checkPhotoFile,
-  chooseTryonFile,
-  fittedSize,
-  isHeicFile,
-  preparePhoto,
-} from "../src/lib/tryon-photo.web";
+// 30 décembre 2026 : l'essayage arrive dans l'app iPhone ; les règles communes au site et à l'app ont leur fichier.
+import { PHOTO_MAX_SIDE, PHOTO_SOURCE_MAX_BYTES, PHOTO_UPLOAD_MAX_BYTES, checkPhotoFile, fittedSize, isHeicFile } from "../src/lib/tryon-photo-rules";
+import { chooseTryonFile, preparePhoto } from "../src/lib/tryon-photo.web";
 import { downloadImage, jpegBlobFromDataUri, tryonFileName } from "../src/lib/tryon-image.web";
 
 // Essayage virtuel photo (site) : la photo de la personne (formats acceptés,

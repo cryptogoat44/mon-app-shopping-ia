@@ -60,8 +60,8 @@
 // and the edge colour of small images (EDGE_COLOR_ENABLED); "Suggest my latest
 // video" (gallery read on the device, "Videos" section); what the app keeps on
 // the device (collapsed card, "Pinch to zoom" hint).
-// Website-only features are added by src/legal-extra (.web version), never
-// written here (this file also ships in the iPhone app).
+// The virtual try-on is written apart, in src/legal-extra (website only then;
+// in the iPhone app too since 30 December 2026).
 // Build 5 feedback → build 6 (2026-12-03, "legal texts of build 6" lot),
 // still WITHOUT changing LEGAL_DOCUMENT_VERSIONS: same facts as the French
 // text — shop pages (price, currency, availability, cards without a price,
@@ -126,8 +126,8 @@ import type { LegalDocument, PrivacyExtra } from "./types";
 const VIDEOS = "Videos from your phone, TikTok and Instagram";
 const ALERTS = "Price and stock alerts";
 
-/** The policy, with the platform's own additions (none in the iPhone app;
- * the website's come from src/legal-extra). */
+/** The policy, with its additions (src/legal-extra: the virtual try-on, in
+ * the iPhone app and on the website). */
 export function buildPrivacyPolicyEn(extra: PrivacyExtra): LegalDocument {
   return {
     type: "privacy_policy",

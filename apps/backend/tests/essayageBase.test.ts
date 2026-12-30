@@ -14,7 +14,7 @@ import { buildTestApp, createTestUser, deleteTestUser, type TestUser } from "./h
 
 const BASE_YEAR = 1980 + Math.floor(Math.random() * 26);
 const ITEM = "11111111-1111-4111-8111-111111111111";
-const CONSENT = "2026-11-v1";
+const CONSENT = "2026-12-v1";
 
 const probe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }).rpc("tryon_version");
 const migrated = !probe.error && probe.data === 1;

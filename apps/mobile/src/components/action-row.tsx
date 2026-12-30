@@ -3,8 +3,9 @@ import { ActivityIndicator, Pressable, Text, View, useWindowDimensions, type Sty
 import { ActionMenu } from "@/components/action-menu";
 import { FadeSwap } from "@/components/fade-swap";
 import type { MenuAction } from "@/lib/native-menus";
+import { useLook } from "@/lib/on-night";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
-import { ACTION_CELL_PADDING, ACTION_ICON_SIZE, actionLabelsMaxScale, actionsInTwoRows } from "@/lib/text-fit";
+import { ACTION_CELL_PADDING, ACTION_ICON_SIZE, actionLabelsMaxScale, actionsPerRow } from "@/lib/text-fit";
 import { duration, REDUCED_FADE_MS } from "@/theme/motion";
 import { pressedStyle } from "@/theme/pressed";
 import { color, font, lineHeight, space, weight } from "@/theme/tokens";
@@ -12,11 +13,11 @@ import { themedStyles } from "@/theme/themed-styles";
 
 // La rangée d'actions sous un contenu (charte d'homogénéité, règle R7 ; croquis 10 « Résultats », validé par le
 // fondateur le 14 décembre 2026, rappelé le 16 : « une application homogène, élégante… ») : des pictogrammes nus
-// (24 pt) au-dessus de leur mot (13 pt), sans cadre ni fond, à parts égales, de deux à quatre actions (version 6 : LE
+// (24 pt) au-dessus de leur mot (13 pt), sans cadre ni fond, à parts égales, de deux à cinq actions (version 6 : LE
 // groupe d'actions de l'app : entrées de Spotter, Résultat, fiche d'une envie, achat) ; 58 pt de haut, la case pâlit
 // quand on la touche, et se dit désactivée à VoiceOver.
 // Mêmes mesures que la rangée du Résultat (app/(app)/spot/result.tsx, lib/text-fit.ts) : dès qu'un MOT ne tient plus
-// dans sa case (petit écran, texte agrandi), deux cases par rangée ; « Je l'ai achetée » passe à la ligne dans la sienne.
+// dans sa case (petit écran, texte agrandi), deux cases par rangée (trois, puis deux, quand il y en a cinq) ; « Je l'ai achetée » passe à la ligne dans la sienne.
 // - ActionCell : une case qui agit d'un toucher ;
 // - ActionCellMenu : une case qui ouvre un menu (le menu déroulant d'iOS accroché à la case, la feuille commune
 //   ailleurs : components/action-menu.tsx), pour un choix parmi plusieurs (R2).
@@ -29,19 +30,22 @@ export const ACTION_ROW_ICON_SIZE = ACTION_ICON_SIZE;
 /** 6 + 24 + 4 + 18 + 6 : la hauteur d'une case à la taille normale du texte. */
 const CELL_HEIGHT = 58;
 
-/** La disposition de la rangée, donnée à ses cases : deux par rangée ou non, et le plafond commun de leurs libellés. */
-const Layout = createContext<{ twoPerRow: boolean; labelCap: number | undefined }>({ twoPerRow: false, labelCap: undefined });
+type Share = "cell" | "half" | "third";
+
+/** La disposition de la rangée, donnée à ses cases : la part de chacune, et le plafond commun de leurs libellés. */
+const Layout = createContext<{ share: Share; labelCap: number | undefined }>({ share: "cell", labelCap: undefined });
 
 /** La rangée. `labels` : les libellés de départ des cases (pour savoir s'il faut deux cases par rangée). */
 export function ActionRow({ labels, children, style }: { labels: readonly string[]; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { width, fontScale } = useWindowDimensions();
   const cells = Children.toArray(children).length;
-  const twoPerRow = cells > 1 && actionsInTwoRows(width, fontScale, labels, cells);
+  const perRow = actionsPerRow(width, fontScale, labels, cells);
+  const share: Share = perRow === cells ? "cell" : perRow === 3 ? "third" : "half";
   // Recette du lot 9 : le plafond commun des libellés, chaque mot entier dans sa case (lib/text-fit.ts).
-  const labelCap = actionLabelsMaxScale(width, labels, cells, twoPerRow);
+  const labelCap = actionLabelsMaxScale(width, labels, perRow);
   return (
-    <Layout.Provider value={{ twoPerRow, labelCap }}>
-      <View style={[styles.row, twoPerRow ? styles.rowWrap : null, style]}>{children}</View>
+    <Layout.Provider value={{ share, labelCap }}>
+      <View style={[styles.row, share === "cell" ? null : styles.rowWrap, style]}>{children}</View>
     </Layout.Provider>
   );
 }
@@ -49,16 +53,17 @@ export function ActionRow({ labels, children, style }: { labels: readonly string
 function CellContent({ icon, label, about, disabled, busy }: { icon: ActionIcon; label: string; about?: string; disabled: boolean; busy: boolean }) {
   const { labelCap } = useContext(Layout);
   const reduceMotion = useReduceMotion();
-  const tint = disabled ? color.acier : color.encre;
+  const { look, paint } = useLook(styles);
+  const tint = disabled ? paint.acier : paint.encre;
   return (
     <>
       {/* Occupée : la roue à la place du pictogramme, même place (la rangée ne bouge pas). */}
-      <View style={styles.icon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        {busy ? <ActivityIndicator color={color.encre} /> : icon(tint)}
+      <View style={look.icon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {busy ? <ActivityIndicator color={paint.encre} /> : icon(tint)}
       </View>
       {/* L'action change d'état (« Garder », « Gardée ») : son mot passe en fondu ; autre pièce (`about`) : il change tout de suite. */}
       <FadeSwap key={about} swapKey={label} durationMs={reduceMotion ? REDUCED_FADE_MS : duration.large}>
-        <Text style={[styles.label, disabled ? styles.labelDisabled : null]} maxFontSizeMultiplier={labelCap}>
+        <Text style={[look.label, disabled ? look.labelDisabled : null]} maxFontSizeMultiplier={labelCap}>
           {label}
         </Text>
       </FadeSwap>
@@ -91,7 +96,7 @@ export function ActionCell({
   accessibilityHint?: string;
   testID?: string;
 }) {
-  const { twoPerRow } = useContext(Layout);
+  const { share } = useContext(Layout);
   return (
     <Pressable
       onPress={onPress}
@@ -102,7 +107,7 @@ export function ActionCell({
       accessibilityState={{ disabled: disabled || busy, busy, selected }}
       aria-busy={busy}
       testID={testID}
-      style={({ pressed }) => [twoPerRow ? styles.half : styles.cell, pressed ? pressedStyle : null]}
+      style={({ pressed }) => [styles[share], pressed ? pressedStyle : null]}
     >
       {/* La marge intérieure est sur une vue à part : posée sur la case elle-même, elle fausserait les parts égales. */}
       <View style={styles.inner}>
@@ -131,10 +136,10 @@ export function ActionCellMenu({
   busy?: boolean;
   testID?: string;
 }) {
-  const { twoPerRow } = useContext(Layout);
+  const { share } = useContext(Layout);
   return (
     // La part de la rangée : le menu (sa zone de 44 pt au moins, la taille du contenu) y est centré.
-    <View style={[twoPerRow ? styles.half : styles.cell, styles.slot]}>
+    <View style={[styles[share], styles.slot]}>
       <ActionMenu label={menuLabel} title={title} actions={busy ? [] : actions} testID={testID}>
         <View style={styles.inner}>
           <CellContent icon={icon} label={label} disabled={false} busy={busy} />
@@ -152,12 +157,14 @@ export function ActionCellMenu({
 
 const styles = themedStyles(() => ({
   row: { flexDirection: "row" },
-  rowWrap: { flexWrap: "wrap" },
+  rowWrap: { flexWrap: "wrap", justifyContent: "center" },
   // Parts égales (flex: 1), l'écart du « space-around » du croquis ; minHeight (jamais height) : un libellé long passe
   // à la ligne et la case grandit.
   cell: { flex: 1, minHeight: CELL_HEIGHT },
   // Deux par rangée ; seule sur la dernière rangée, la case prend toute la largeur.
   half: { flexBasis: "50%", flexGrow: 1, minHeight: CELL_HEIGHT },
+  // Trois par rangée ; les deux dernières, centrées, gardent la largeur des autres.
+  third: { width: "33.33%", minHeight: CELL_HEIGHT },
   slot: { alignItems: "center" },
   // Contenu calé en haut : pictogrammes sur une même ligne, libellés alignés même quand l'un passe sur deux lignes.
   inner: { alignItems: "center", justifyContent: "flex-start", gap: space.xs, paddingHorizontal: ACTION_CELL_PADDING, paddingVertical: 6, minHeight: CELL_HEIGHT },

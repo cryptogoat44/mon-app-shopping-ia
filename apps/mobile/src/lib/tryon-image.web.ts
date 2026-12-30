@@ -7,7 +7,7 @@
 // celle-ci contiendrait l'image. Rien n'est écrit dans le navigateur
 // (ni localStorage, ni IndexedDB, ni cache).
 // Fichier .web : jamais dans l'app iPhone. Testé (tests/tryon-photo.test.ts).
-import { base64Of, isJpegDataUri } from "./tryon-read.web";
+import { base64Of, isJpegDataUri } from "./tryon-read";
 
 /** Le JPEG contenu dans l'adresse « data: » reçue ; null si elle est illisible. */
 export function jpegBlobFromDataUri(dataUri: string): Blob | null {

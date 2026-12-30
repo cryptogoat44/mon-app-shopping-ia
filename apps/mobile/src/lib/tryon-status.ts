@@ -1,16 +1,15 @@
-// Essayage virtuel photo (site) : disponibilité lue sur le serveur, gardée en
+// Essayage virtuel photo, app iPhone et site : disponibilité lue sur le serveur, gardée en
 // mémoire et partagée entre le bouton « Essayer » des fiches et la ligne des
 // Réglages. Elle commence à « éteint » ; seule une réponse enabled: true du
 // serveur, lisible en entier, montre quelque chose. Demandée une fois par
 // compte (lib/status-loading.ts) ; changement de compte ou déconnexion :
 // retour à « éteint », rien du compte précédent n'est montré au suivant
-// (revue de sécurité du 12 novembre 2026). Fichier .web : jamais dans l'app
-// iPhone. Logique sans écran, testée (tests/tryon-api.test.ts).
+// (revue de sécurité du 12 novembre 2026). Logique sans écran, testée (tests/tryon-api.test.ts).
 import type { TryonAgeGate, TryonConsentState, TryonRemaining, TryonStatus } from "@monapp/shared-types";
 import { createStatusLoader } from "./status-loading";
 import { isNetworkError } from "./network-error";
-import { fetchTryonStatus } from "./tryon-api.web";
-import { TRYON_OFF } from "./tryon-read.web";
+import { fetchTryonStatus } from "./tryon-api";
+import { TRYON_OFF } from "./tryon-read";
 
 let current: TryonStatus = TRYON_OFF;
 const listeners = new Set<(status: TryonStatus) => void>();
@@ -23,7 +22,8 @@ function sameStatus(a: TryonStatus, b: TryonStatus): boolean {
     a.consent.version === b.consent.version &&
     a.remaining.free === b.remaining.free &&
     a.remaining.bonus === b.remaining.bonus &&
-    a.remaining.nextReset === b.remaining.nextReset
+    a.remaining.nextReset === b.remaining.nextReset &&
+    a.remaining.monthlyLimit === b.remaining.monthlyLimit
   );
 }
 

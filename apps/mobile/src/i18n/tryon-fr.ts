@@ -1,10 +1,10 @@
-// Essayage virtuel photo : textes du SITE seulement (lot « essayage virtuel »,
-// novembre 2026). Catalogue à part, importé uniquement par des fichiers .web :
-// fr.ts et en.ts partent aussi dans l'app iPhone, qui ne doit contenir aucune
-// trace de l'essayage (règle 2.5.19 d'Apple sur les fonctions cachées). Mêmes
-// règles que fr.ts : vouvoiement, phrases courtes, ton sobre ; le nom du
-// produit vient toujours de BRAND. L'anglais (tryon-en.web.ts) a exactement
-// les mêmes clés : tests/tryon-catalog.test.ts le vérifie.
+// Essayage virtuel, mode « Photo » : les textes, communs à l'app iPhone et au
+// site (30 décembre 2026 : l'essayage arrive dans l'app, déclaré à Apple dans
+// app-store/NOTES-VALIDATION.md ; avant, le site seulement). Catalogue à part
+// de fr.ts. Mêmes règles que lui : vouvoiement, phrases courtes, ton sobre ;
+// le nom du produit vient toujours de BRAND. L'anglais (tryon-en.ts) a
+// exactement les mêmes clés : tests/tryon-catalog.test.ts le vérifie.
+// `cabin` et `own` : l'app seulement (croquis validés le 30 décembre 2026).
 import type { TryonErrorCode } from "@monapp/shared-types";
 import { APP_FILE_SLUG, APP_NAME_DISPLAY as BRAND } from "../constants/brand";
 import type { Widen } from "./types";
@@ -12,13 +12,14 @@ import type { Widen } from "./types";
 /** Codes d'erreur qui ont leur message fixe (le quota a le sien, daté). */
 export type TryonServerCode = Exclude<TryonErrorCode, "tryon_quota_exhausted"> | "file_too_large";
 
-/** Version des textes de consentement que CE site affiche (consent.body et
+/** Version des textes de consentement affichés par l'app et par le site (consent.body et
  * ses détails, en français et en anglais) : c'est elle que « J'accepte »
  * envoie, jamais celle que le serveur annonce. Un de ces textes change :
  * cette version change avec lui, en même temps que TRYON_CONSENT_VERSION du
  * serveur (apps/backend/src/lib/tryon/config.ts). Jamais dans le contrat
- * partagé, qui part aussi dans l'app iPhone. */
-export const TRYON_CONSENT_TEXT_VERSION = "2026-11-v1";
+ * partagé. 30 décembre 2026 : texte plus court, le même dans l'app et sur le
+ * site (la fonction n'a jamais été ouverte aux membres). */
+export const TRYON_CONSENT_TEXT_VERSION = "2026-12-v1";
 
 export const tryonFr = {
   entry: {
@@ -56,7 +57,9 @@ export const tryonFr = {
     reloadTitle: "Le texte a été mis à jour",
     reloadBody: "Le texte de consentement de l'essayage a été mis à jour depuis l'ouverture de cette page. Rechargez la page pour lire la nouvelle version avant de l'accepter.",
     reload: "Recharger la page",
-    body: `Pour créer votre essayage, votre photo est envoyée à FASHN (Royaume-Uni) et à ses prestataires, dont certains aux États-Unis et en Asie. Elle n'est ni conservée par ${BRAND} ni utilisée pour entraîner une IA. Utilisez uniquement une photo de vous. L'image produite est générée par IA. Vous pouvez retirer votre consentement à tout moment dans Réglages.`,
+    body: "Votre photo est envoyée à FASHN, au Royaume-Uni, qui crée l'image. Certains de ses prestataires sont aux États-Unis et en Asie.",
+    promise: `${BRAND} ne garde ni votre photo ni l'image, et elles n'entraînent aucune IA. Le rendu donne une idée de la pièce sur vous, pas de la taille à prendre.`,
+    choice: "Utilisez uniquement une photo de vous. Vous pouvez retirer votre accord à tout moment dans Réglages.",
     accept: "J'accepte",
     accepting: "Enregistrement…",
     cancel: "Annuler",
@@ -68,13 +71,69 @@ export const tryonFr = {
     kept: `${BRAND} ne garde ni votre photo ni l'image produite. FASHN supprime sa copie temporaire de votre photo à la fin du traitement, au plus tard sous un jour, et garde l'image produite 60 minutes au plus.`,
     training: "Ni votre photo ni l'image produite ne servent à entraîner une IA.",
     usage: `Pendant 12 mois, ${BRAND} garde seulement des informations d'usage, sans aucune image : la date de chaque essai, la pièce essayée et son résultat.`,
-    withdraw: "Vous pouvez retirer votre consentement à tout moment dans Réglages, rubrique « Vos données ».",
+    withdraw: "Vous pouvez retirer votre accord à tout moment dans Réglages, à « Essayage virtuel ».",
     rulesTitle: "Règles d'usage",
     rules: [
       "Utilisez uniquement une photo de vous : jamais celle d'une autre personne, ni celle d'un mineur.",
       "Ne présentez jamais l'image produite comme une vraie photo.",
       "En cas de manquement, votre compte peut être suspendu, puis fermé.",
     ],
+  },
+  // L'app : la feuille du premier essayage (accord et date de naissance ensemble), la cabine, la photo gardée sur l'iPhone.
+  first: {
+    title: "Avant votre premier essayage",
+    birthPlaceholder: "JJ / MM / AAAA",
+    birthNote: "Réservé aux personnes majeures. Votre date n'est pas conservée.",
+    birthFinal: "Vérifiez-la : elle ne se corrige plus ensuite.",
+    accept: "Accepter et continuer",
+    later: "Pas maintenant",
+    updateTitle: "Une mise à jour est nécessaire",
+    updateBody: `Le texte d'accord de l'essayage a changé. Mettez ${BRAND} à jour pour le lire et l'accepter.`,
+  },
+  cabin: {
+    title: "Essayage",
+    close: "Fermer l'essayage",
+    guidance: "De face, en pied ou à mi-corps, dans une bonne lumière. Une seule personne : vous.",
+    takePhoto: "Prendre la photo",
+    change: "Changer",
+    cancelChange: "Annuler",
+    tryOn: "Essayer sur moi",
+    attest: "Vous confirmez que cette photo est la vôtre.",
+    waiting: "La pièce s'ajuste sur vous. Environ 10 secondes.",
+    left: (count: number) => `${count} restant${count > 1 ? "s" : ""}`,
+    hold: "Maintenir : avant",
+    before: "Avant",
+    seeBefore: "Voir la photo d'avant",
+    seeAfter: "Revenir à l'essayage",
+    opinion: "Avis",
+    opinionLabel: "Demander un avis",
+    opinionMessage: (piece: string, shop: string | null) => `Votre avis ? ${piece}${shop ? `, chez ${shop}` : ""}`,
+    save: "Enregistrer",
+    changePhoto: "Changer de photo",
+    remove: "Supprimer",
+    removeTitle: "Supprimer cette image ?",
+    removeBody: "Elle n'est gardée nulle part.",
+    photoFailedTitle: "Photo difficile à lire",
+    photoFailedBody: "Placez-vous de face, sans personne d'autre sur l'image, dans une bonne lumière.",
+    failedTitle: "L'essai n'a pas abouti",
+    notCounted: "Cet essai n'a pas été compté.",
+    leaveTitle: "Quitter l'essayage ?",
+    leaveBody: "L'image se prépare. Cet essai peut tout de même être compté.",
+    leave: "Quitter",
+    shareError: "Le partage n'a pas pu s'ouvrir. Réessayez.",
+  },
+  own: {
+    switchTitle: "Photo",
+    switchDetail: "Votre photo part chez FASHN",
+    switchLabel: "Essayage virtuel : envoyer ma photo à FASHN",
+    title: "Ma photo d'essayage",
+    detail: "Sur cet iPhone seulement",
+    remove: "Supprimer",
+    confirmTitle: "Supprimer cette photo ?",
+    confirmBody: "Elle quitte cet iPhone. Vous en choisirez une autre à votre prochain essai.",
+    removed: "Photo supprimée",
+    keptTitle: "Sur votre iPhone",
+    kept: "Votre photo reste sur cet iPhone pour vos prochains essais : elle n'entre dans aucune sauvegarde. Vous la supprimez dans Réglages, à « Essayage virtuel » ; elle s'efface aussi quand vous vous déconnectez.",
   },
   photo: {
     title: "Votre photo",
@@ -108,12 +167,9 @@ export const tryonFr = {
     imageError: "L'image n'a pas pu être affichée. Essayez une autre photo.",
   },
   remaining: {
-    count: (free: number, bonus: number) => `Il vous reste ${free} essai${free > 1 ? "s" : ""} ce mois-ci${bonus > 0 ? ` (+${bonus} offert${bonus > 1 ? "s" : ""})` : ""}`,
-    none: (day: string) => `Vous avez utilisé tous vos essais de ce mois-ci. Les prochains seront disponibles le ${day}.`,
-    noneUndated: "Vous avez utilisé tous vos essais de ce mois-ci.",
-    // Lot quotas : la limite du mois et son mois (« de novembre », « d'avril »).
-    noneMonth: (limit: number, month: string, day: string) =>
-      `Vous avez utilisé ${limit === 1 ? "votre essai" : `vos ${limit} essais`} ${/^[aeiouâéè]/i.test(month) ? "d'" : "de "}${month}. ${limit === 1 ? "Il revient" : "Ils reviennent"} le ${day}.`,
+    count: (free: number, bonus: number) => `Il vous reste ${free} essai${free > 1 ? "s" : ""}${bonus > 0 ? ` (+${bonus} offert${bonus > 1 ? "s" : ""})` : ""}`,
+    backOn: (day: string) => `Vos essais reviennent le ${day}`,
+    noneUndated: "Vous avez utilisé tous vos essais.",
   },
   report: {
     title: "Signaler ce résultat",

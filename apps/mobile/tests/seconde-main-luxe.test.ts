@@ -164,9 +164,8 @@ describe("l'écran : l'entrée sous la grande carte, ou sous « Ce n'est pas la 
     expect(component).toContain("if (!resale) return null;");
   });
 
-  it("le même composant sur iPhone et sur le site (pas dans les actions propres au site)", () => {
+  it("le même composant sur iPhone et sur le site", () => {
     expect(() => read("src/components/luxury-resale.web.tsx")).toThrow();
-    expect(read("src/components/piece-extra-actions.web.tsx")).not.toMatch(/luxury/i);
   });
 });
 

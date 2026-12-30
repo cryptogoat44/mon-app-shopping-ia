@@ -165,7 +165,10 @@ describe("1. « Garder » allume l'alerte de baisse de prix", () => {
     // Fin du morceau : la fonction qui suit keepPiece (openCategory n'existe plus).
     const keep = body(screen, "async function handleKeep()", "function startKeep(");
     expect(keep).toContain("await addToWishlist(piece);");
-    expect(keep).toContain('if (!(await keepPiece(piece, "save"))) setActionError(t.result.keepError);');
+    // 30 décembre 2026 : depuis la cabine de l'essayage, l'échec se dit aussi par-dessus elle (la page est cachée).
+    expect(keep).toContain('if (await keepPiece(piece, "save")) return;');
+    expect(keep).toContain("setActionError(t.result.keepError);");
+    expect(keep).toContain("if (tryonOpen.current) showToast(t.result.keepError);");
     expect(keep).toContain("turnOnKeepAlert(wish.id, piece, { country: keepAlertCountry, bought: bought.has(piece.id) }, origin).catch(() => null)");
     expect(keep).toContain("setKeptWishes((prev) => new Map(prev).set(piece.id, saved));");
     // Charte d'homogénéité (16 décembre 2026) : la case commune de la rangée (components/action-row.tsx).

@@ -129,6 +129,11 @@ export const keepEcho = { up: 230, hold: 680, down: 600, bounce: { lift: 2.2, sc
  * - `close` : le temps que la bande se referme ; `settle` : le titre retenu est déjà à sa place, rien ne doit se voir. */
 export const refreshBand = { busy: 700, result: 1000, extend: 620, retract: 480, reach: 62, check: 360, close: 480, settle: 0 } as const;
 
+/** L'attente de l'essayage (croquis « attente », validé par le fondateur le 30 décembre 2026) : la soie du logo passe sur la
+ * photo (`sweep`), encore et encore ; dessous, un trait gagne vite les neuf dixièmes (`line`, la durée la plus fréquente d'un
+ * essai), puis presque plus rien (`rest`) : il n'arrive jamais au bout avant l'image. */
+export const tryonWait = { sweep: 2900, line: 12000, rest: 60000 } as const;
+
 /** « Réduire les animations » (R13, croquis 8 « Transparence et mouvements réduits ») : rien ne glisse, ne grandit ni
  * ne rebondit ; ce qui paraît ou s'en va passe par un fondu `quick`. */
 export const REDUCED_FADE_MS = duration.quick;

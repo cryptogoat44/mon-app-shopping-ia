@@ -59,7 +59,7 @@ describe("la rangée d'actions : chaque libellé entier dans sa case, tous à la
       for (const labels of rows) {
         for (const width of IPHONES) {
           const twoPerRow = actionsInTwoRows(width, LARGEST_TEXT_SCALE, labels, labels.length);
-          const cap = actionLabelsMaxScale(width, labels, labels.length, twoPerRow);
+          const cap = actionLabelsMaxScale(width, labels, twoPerRow ? 2 : labels.length);
           const cell = contentWidth(width) / (twoPerRow ? 2 : labels.length) - 2 * ACTION_CELL_PADDING;
           for (const label of labels) expect(everyWordFits(label, ACTION_LABEL_SIZE, cap, cell), `${name} ${width} « ${label} » (${cap})`).toBe(true);
           expect(cap).toBeGreaterThanOrEqual(SMALLEST_TEXT_CAP);
@@ -74,19 +74,20 @@ describe("la rangée d'actions : chaque libellé entier dans sa case, tous à la
 
   it("un seul plafond pour toute la rangée (le plus petit) ; largeur inconnue : aucun plafond (comme wordSafeMaxScale)", () => {
     const labels = [fr.result.markAsBought, fr.wishlistItem.collectionsCell];
-    const cap = actionLabelsMaxScale(390, labels, 2, true);
+    const cap = actionLabelsMaxScale(390, labels, 2);
     const cell = contentWidth(390) / 2 - 2 * ACTION_CELL_PADDING;
     expect(cap).toBe(Math.min(...labels.map((label) => wordSafeMaxScale(label, ACTION_LABEL_SIZE, cell))));
     expect(cap).toBeLessThan(LARGEST_TEXT_SCALE);
-    expect(actionLabelsMaxScale(0, labels, 2, true)).toBe(LARGEST_TEXT_SCALE);
+    expect(actionLabelsMaxScale(0, labels, 2)).toBe(LARGEST_TEXT_SCALE);
   });
 
   it("le composant commun le donne à chaque libellé, sur la même largeur que la décision « deux par rangée »", () => {
     const row = read("components/action-row.tsx");
-    expect(row).toContain("const twoPerRow = cells > 1 && actionsInTwoRows(width, fontScale, labels, cells);");
-    expect(row).toContain("const labelCap = actionLabelsMaxScale(width, labels, cells, twoPerRow);");
-    expect(row).toContain("<Layout.Provider value={{ twoPerRow, labelCap }}>");
-    expect(row).toContain("<Text style={[styles.label, disabled ? styles.labelDisabled : null]} maxFontSizeMultiplier={labelCap}>");
+    // 30 décembre 2026 : trois cases par rangée quand il y en a cinq (« Essayer », lib/text-fit.ts, actionsPerRow).
+    expect(row).toContain("const perRow = actionsPerRow(width, fontScale, labels, cells);");
+    expect(row).toContain("const labelCap = actionLabelsMaxScale(width, labels, perRow);");
+    expect(row).toContain("<Layout.Provider value={{ share, labelCap }}>");
+    expect(row).toContain("<Text style={[look.label, disabled ? look.labelDisabled : null]} maxFontSizeMultiplier={labelCap}>");
     expect(row).toContain("paddingHorizontal: ACTION_CELL_PADDING,");
     // Les cases n'ont pas d'autre réglage de taille : une seule source.
     expect(row.match(/maxFontSizeMultiplier=/g)).toHaveLength(1);

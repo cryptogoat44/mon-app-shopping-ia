@@ -411,7 +411,7 @@ export function fixture(): ExportData {
     tryonProfile: {
       age_status: "adult",
       age_checked_at: "2026-10-05T09:00:00+00:00",
-      consent_version: "2026-11-v1",
+      consent_version: "2026-12-v1",
       consent_accepted_at: "2026-10-05T09:01:00+00:00",
       consent_withdrawn_at: null,
     },

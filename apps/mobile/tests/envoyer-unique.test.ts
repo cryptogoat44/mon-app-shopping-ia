@@ -197,7 +197,7 @@ describe("la feuille commune (components/send-sheet.tsx)", () => {
 
 describe("partout où une pièce part", () => {
   it("résultat : « Garder · Envoyer · Plus » ; « Je l'ai achetée » et « Partager » dans « Plus » ; la question au retour de la boutique reste", () => {
-    expect(result).toContain("const actionLabels = [t.result.keep, t.sendSheet.title, t.result.moreShort];");
+    expect(result).toContain("const actionLabels = [t.result.keep, ...(tryonItem ? [tryonText.entry.button] : []), t.sendSheet.title, t.result.moreShort];");
     const row = result.slice(result.indexOf("<ActionRow labels={actionLabels}"), result.indexOf("</ActionRow>"));
     expect(row.match(/<ActionCell\b/g)).toHaveLength(2);
     expect(row.match(/<ActionCellMenu\b/g)).toHaveLength(1);
@@ -206,7 +206,8 @@ describe("partout où une pièce part", () => {
     expect(result).toContain("<PurchaseQuestionSheet question={purchase.question}");
     // La question « Vous l'avez achetée ? » ne s'ouvre jamais par-dessus la feuille « Envoyer ».
     // Retours du fondateur sur le build 11 (point 5) : ni par-dessus la feuille des catégories de « Je l'ai achetée ».
-    expect(result).toContain("sheetOpen: correctionsOpen || stockReport !== null || sendTarget !== null || categoryTarget !== null,");
+    // 30 décembre 2026 : ni par-dessus la cabine de l'essayage.
+    expect(result).toContain("sheetOpen: correctionsOpen || stockReport !== null || sendTarget !== null || categoryTarget !== null || tryon.openFor !== null,");
     // L'appui long sur une carte (R4) : « Envoyer » aussi.
     expect(result).toContain('{ key: "send", label: t.sendSheet.title, systemImage: "paperplane"');
   });

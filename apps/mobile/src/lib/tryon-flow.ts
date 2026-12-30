@@ -1,4 +1,4 @@
-// Essayage virtuel photo (site) : les étapes du parcours et leurs messages,
+// Essayage virtuel photo, app iPhone et site : les étapes du parcours et leurs messages,
 // sans écran. Ordre : statut relu à l'ouverture → porte d'âge (statut
 // inconnu) → message neutre (mineur) → consentement (le texte affiché par ce
 // site, dans sa version ; une autre version demandée par le serveur : page à
@@ -7,22 +7,30 @@
 // qui décide de l'étape ; les autres refus restent sur l'étape, avec un
 // message clair.
 // Les messages sont calculés à l'affichage (langue de l'app), jamais gardés.
-// Fichier .web : jamais dans l'app iPhone. Logique pure, testée
+// Logique pure, testée
 // (tests/tryon-flow.test.ts). Imports relatifs : fichier testé par vitest.
 import type { TryonRemaining, TryonStatus } from "@monapp/shared-types";
-import { tryonText } from "../i18n/tryon.web";
-import { TRYON_CONSENT_TEXT_VERSION, type TryonServerCode } from "../i18n/tryon-fr.web";
+import { tryonText } from "../i18n/tryon";
+import { TRYON_CONSENT_TEXT_VERSION, type TryonServerCode } from "../i18n/tryon-fr";
 import { ApiError } from "./api-error";
-import { formatDayMonth, formatMonthName } from "./format";
+import { formatDayMonth } from "./format";
 import { isNetworkError } from "./network-error";
 import type { Locale } from "./preferences";
-import { PHOTO_SOURCE_MAX_BYTES, PHOTO_UPLOAD_MAX_BYTES, type PhotoRefusal } from "./tryon-photo.web";
-import { tryonItemId, type BirthDateIssue, type PieceForTryon } from "./tryon-read.web";
+import { PHOTO_SOURCE_MAX_BYTES, PHOTO_UPLOAD_MAX_BYTES, type PhotoRefusal } from "./tryon-photo-rules";
+import { tryonItemId, type BirthDateIssue, type PieceForTryon } from "./tryon-read";
 
 /** Fuseau des quotas (mois civil) et de la porte d'âge, comme le serveur. */
 const PARIS_TIME_ZONE = "Europe/Paris";
 /** Message du serveur repris tel quel quand le code est inconnu : borné. */
 const MAX_SERVER_MESSAGE_LENGTH = 300;
+
+/** Au-delà, l'essai est abandonné ici (l'app et le site). Le serveur abandonne le sien au
+ * plus tard 100 s après l'avoir réservé (un seul délai pour tout l'appel au
+ * fournisseur, repli compris : routes/tryon.ts) ; les 20 s de plus couvrent
+ * l'envoi de la photo, le bandeau et le décompte. Abandonné quand même : les
+ * essais restants sont relus, et le message dit que l'essai a pu être
+ * décompté. */
+export const CLIENT_TIMEOUT_MS = 120_000;
 
 /** Pourquoi une action n'a pas abouti. `server` : réponse d'erreur du serveur
  * ({ error, message }) ; `no_answer` : pas de réponse dans le délai. */
@@ -82,7 +90,7 @@ export function failureNeedsCounter(failure: TryonFailure): boolean {
   return failure.kind === "no_answer" || failure.kind === "offline" || failure.kind === "unexpected" || (failure.kind === "server" && failure.code === "tryon_quota_exhausted");
 }
 
-/** Lit une erreur levée par un appel (lib/tryon-api.web.ts). Le corps d'une
+/** Lit une erreur levée par un appel (lib/tryon-api.ts). Le corps d'une
  * réponse d'erreur n'est jamais cru sur sa forme. */
 export function failureOf(error: unknown): TryonFailure {
   if (error instanceof ApiError) {
@@ -203,23 +211,12 @@ export function remainingText(remaining: TryonRemaining): string | null {
   return unlimited(remaining) ? null : tryonText.remaining.count(remaining.free, remaining.bonus);
 }
 
-/** Le mois qui finit à la remise à zéro (« novembre ») ; null si illisible. */
-function endingMonth(nextReset: string, locale: Locale): string | null {
-  const at = Date.parse(nextReset);
-  if (Number.isNaN(at)) return null;
-  return formatMonthName(parisDay(new Date(at - 12 * 3_600_000)), locale);
-}
-
-/** Plus aucun essai : « Vous avez utilisé vos 5 essais de novembre. Ils
- * reviennent le 1er décembre. » quand le statut donne la limite ; sinon la
- * date des prochains, quand il la donne. */
+/** Plus aucun essai : la date de retour que donne le serveur (« Vos essais reviennent le 12 janvier »), jamais supposée le
+ * premier du mois : elle est propre à chaque membre (décision du fondateur, 30 décembre 2026). La seule phrase du retour,
+ * dans l'app et sur le site. */
 export function quotaMessage(status: TryonStatus, locale: Locale): string {
-  if (!status.enabled) return tryonText.remaining.noneUndated;
-  const day = resetDay(status.remaining.nextReset, locale);
-  const month = endingMonth(status.remaining.nextReset, locale);
-  const limit = status.remaining.monthlyLimit;
-  if (day && month && typeof limit === "number" && limit > 0) return tryonText.remaining.noneMonth(limit, month, day);
-  return day ? tryonText.remaining.none(day) : tryonText.remaining.noneUndated;
+  const day = status.enabled ? resetDay(status.remaining.nextReset, locale) : null;
+  return day ? tryonText.remaining.backOn(day) : tryonText.remaining.noneUndated;
 }
 
 // ---- Messages ----
@@ -263,7 +260,7 @@ export function withdrawFailureMessage(failure: TryonFailure): string {
   return failure.kind === "offline" ? tryonText.fallback.offline : tryonText.settings.error;
 }
 
-/** Date de naissance refusée avant l'envoi (lib/tryon-read.web.ts, checkBirthDate). */
+/** Date de naissance refusée avant l'envoi (lib/tryon-read.ts, checkBirthDate). */
 export function birthDateIssueMessage(issue: BirthDateIssue): string {
   switch (issue) {
     case "incomplete":

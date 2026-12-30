@@ -4,6 +4,7 @@ import { color, font, lineHeight, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { ChevronIcon } from "@/components/icons";
 import { affiliateMentionForm } from "@/lib/affiliate-link";
+import { useLook } from "@/lib/on-night";
 import { themedStyles } from "@/theme/themed-styles";
 
 // « Lien affilié », la mention VISIBLE (lot « mention Lien affilié ») : le
@@ -38,14 +39,15 @@ export function AffiliateMention({
   tight?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const { look, paint } = useLook(styles);
   const form = affiliateMentionForm(isAffiliate, { explain, inline });
   if (form === "none") return null;
 
-  if (form === "inline") return <Text style={styles.inline}>{t.result.affiliateDisclosure.toLocaleLowerCase()}</Text>;
+  if (form === "inline") return <Text style={look.inline}>{t.result.affiliateDisclosure.toLocaleLowerCase()}</Text>;
 
   if (form === "plain") {
     return (
-      <Text style={centered ? [styles.mention, styles.centeredText] : styles.mention} testID="mention-lien-affilie">
+      <Text style={centered ? [look.mention, look.centeredText] : look.mention} testID="mention-lien-affilie">
         {t.result.affiliateDisclosure}
       </Text>
     );
@@ -57,19 +59,19 @@ export function AffiliateMention({
         onPress={() => setOpen((current) => !current)}
         // 32 points + 12 : la zone tactile minimale (44), sans mordre sur le lien juste au-dessus.
         hitSlop={{ top: 2, bottom: 10, left: 10, right: 10 }}
-        style={centered ? [styles.toggle, styles.centered] : tight ? [styles.toggle, styles.tight] : styles.toggle}
+        style={centered ? [look.toggle, look.centered] : tight ? [look.toggle, look.tight] : look.toggle}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         accessibilityHint={t.result.affiliateHint}
         testID="mention-lien-affilie"
       >
-        <Text style={styles.mention}>{t.result.affiliateDisclosure}</Text>
-        <ChevronIcon size={12} direction={open ? "up" : "down"} tint={color.acier} />
+        <Text style={look.mention}>{t.result.affiliateDisclosure}</Text>
+        <ChevronIcon size={12} direction={open ? "up" : "down"} tint={paint.acier} />
       </Pressable>
       {open ? (
-        <View style={centered ? [styles.explanation, styles.explanationCentered] : styles.explanation}>
-          <Text style={centered ? [styles.explanationTitle, styles.centeredText] : styles.explanationTitle}>{t.settings.howWeEarn}</Text>
-          <Text style={centered ? [styles.explanationText, styles.centeredText] : styles.explanationText}>{t.result.affiliateExplanation}</Text>
+        <View style={centered ? [look.explanation, look.explanationCentered] : look.explanation}>
+          <Text style={centered ? [look.explanationTitle, look.centeredText] : look.explanationTitle}>{t.settings.howWeEarn}</Text>
+          <Text style={centered ? [look.explanationText, look.centeredText] : look.explanationText}>{t.result.affiliateExplanation}</Text>
         </View>
       ) : null}
     </>

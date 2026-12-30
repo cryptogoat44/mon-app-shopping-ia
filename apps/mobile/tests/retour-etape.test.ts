@@ -251,7 +251,7 @@ describe("point 7 : « Gardée » se touche pour retirer la pièce des Envies (c
     expect(keep.indexOf("settle(saved);")).toBeGreaterThan(keep.indexOf("setKeptSaved((prev) => new Set(prev).add(piece.id));"));
     expect(keep.indexOf("settle(null);")).toBeGreaterThan(keep.indexOf("} catch {"));
     // Pas de proposition des notifications pour une pièce qu'on est en train de retirer.
-    expect(keep).toContain('if (origin === "save" && !asked && alert && !unkeepAfterKeep.current.has(piece.id)) {');
+    expect(keep).toContain('if (origin === "save" && !asked && alert && !tryonOpen.current && !unkeepAfterKeep.current.has(piece.id)) {');
     expect(screen).toContain("{kept.has(piece.id) && keptSaved.has(piece.id) ? (");
   });
 
@@ -262,7 +262,9 @@ describe("point 7 : « Gardée » se touche pour retirer la pièce des Envies (c
     const button = screen.slice(screen.indexOf("async function handleKeep()"), screen.indexOf("function onKeptNoticeLayout("));
     expect(button).toContain('if (pendingWish && removals.cancel("wish", pendingWish)) return void showToast(t.result.kept);');
     // Le seul message de « Garder » sur la grande carte : une pièce qui vient d'être gardée a déjà la ligne « Ajoutée à vos Envies ».
-    expect(button.match(/showToast\(/g)).toHaveLength(1);
+    // 30 décembre 2026 : l'autre est l'échec, seulement quand la cabine de l'essayage couvre la page.
+    expect(button.match(/showToast\(/g)).toHaveLength(2);
+    expect(button).toContain("if (tryonOpen.current) showToast(t.result.keepError);");
     // Pas dans keepPiece : l'appui long sur une carte et « Publier sur mon profil » ont déjà leur propre message.
     const keep = screen.slice(screen.indexOf("async function keepPiece("), screen.indexOf("function startKeep("));
     expect(keep).not.toContain("showToast(");

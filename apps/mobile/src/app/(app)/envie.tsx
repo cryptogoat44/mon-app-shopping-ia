@@ -35,7 +35,8 @@ import { useBackGesture } from "@/lib/use-back-gesture";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { ErrorMessage } from "@/components/error-message";
 import { WishBoughtButton } from "@/components/wish-bought-button";
-import { PieceExtraActions } from "@/components/piece-extra-actions";
+import { TryonCell } from "@/components/tryon-cell";
+import { TryonWindow } from "@/components/tryon-window";
 import { AddToCollectionSheet } from "@/components/add-to-collection-sheet";
 import { WishAlertButton, WishAlertSheet } from "@/components/wish-alert-sheet";
 import { PriceAlertCard } from "@/components/price-alert-card";
@@ -52,6 +53,9 @@ import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { Skeleton } from "@/components/skeleton";
 import { useWishSendSheet } from "@/components/send-sheet";
 import { isAffiliateLink } from "@/lib/affiliate-link";
+import { tryonText } from "@/i18n/tryon";
+import { pieceToTry } from "@/lib/tryon-cabin";
+import { useTryonEntry } from "@/lib/use-tryon-entry";
 import { priceRoll } from "@/theme/motion";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -141,6 +145,9 @@ export default function WishlistItemScreen() {
   // La ligne de l'alerte repliée sur le choix enregistré reste en vue (texte très agrandi).
   const { scrollRef, onScroll, revealFoldedLine } = useLineReveal(underHeader.onScroll);
   const scrollProps = { ...underHeader, onScroll, ref: scrollRef };
+  // « Essayer » (croquis validé par le fondateur le 30 décembre 2026) : components/tryon-window.tsx.
+  const tryon = useTryonEntry();
+  const tryonItem = item ? tryon.itemFor({ matchId: item.productMatchId, imageUrls: [item.imageHdUrl, item.imageUrl], buyUrl: item.affiliateUrl ?? item.merchantUrl, title: item.title }) : null;
   // Parcours 3 : « Vous l'avez achetée ? » au retour de la boutique, depuis le
   // bouton principal d'une Envie qui a sa proposition d'origine
   // (lib/use-purchase-question.ts) ; jamais pour une pièce déjà au Vault
@@ -151,7 +158,7 @@ export default function WishlistItemScreen() {
     userId: session?.user.id ?? null,
     screenTarget: item ? targetOfWish(item) : null,
     owned: () => item?.inVault === true || alertState?.bought === true,
-    sheetOpen: alertSheet || collectionSheet || stockReport !== null || send.isOpen,
+    sheetOpen: alertSheet || collectionSheet || stockReport !== null || send.isOpen || tryon.openFor !== null,
   });
 
   const loadAlert = useCallback(async () => {
@@ -378,14 +385,6 @@ export default function WishlistItemScreen() {
                 externalIcon
               />
             ) : null}
-            {/* Actions propres au site, rien sur iPhone (components/piece-extra-actions). */}
-            <PieceExtraActions
-              matchId={item.productMatchId}
-              imageUrls={[item.imageHdUrl, item.imageUrl]}
-              buyUrl={item.affiliateUrl ?? item.merchantUrl}
-              title={item.title}
-              style={styles.extraActions}
-            />
           </View>
 
           {/* Charte (R7, croquis 10) : la rangée d'actions sous la pièce, des pictogrammes nus et leur petit libellé, à parts
@@ -395,6 +394,7 @@ export default function WishlistItemScreen() {
             labels={[
               ...(item.productMatchId && item.inVault !== true ? [t.result.markAsBought] : []),
               ...(bellVisible(alerts, alertState, item.inVault) ? [bellOn(alertState) ? t.wishAlerts.cellOn : t.wishAlerts.cellOff] : []),
+              ...(tryonItem ? [tryonText.entry.button] : []),
               ...(collections.enabled ? [t.wishlistItem.collectionsCell] : []),
               t.sendSheet.title,
             ]}
@@ -402,6 +402,7 @@ export default function WishlistItemScreen() {
           >
             {item.productMatchId && item.inVault !== true ? <WishBoughtButton item={item} onAdded={() => setItem((current) => (current ? { ...current, inVault: true } : current))} /> : null}
             {bellVisible(alerts, alertState, item.inVault) ? <WishAlertButton title={item.title} state={alertState} covered={alertSheet || purchase.question !== null} onPress={() => setAlertSheet(true)} /> : null}
+            {tryonItem ? <TryonCell title={item.title} onPress={() => tryon.open(tryonItem)} /> : null}
             {collections.enabled ? (
               <ActionCell
                 icon={(tint) => <PlusIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />}
@@ -455,6 +456,24 @@ export default function WishlistItemScreen() {
             <ActionLine label={t.wishlistItem.remove} sign="none" destructive busy={removing} onPress={() => askRemove(item)} testID="retirer-envie" />
           </ActionLines>
           {error ? <ErrorMessage style={styles.message}>{error}</ErrorMessage> : null}
+          <TryonWindow
+            openFor={tryon.openFor}
+            piece={pieceToTry({ name: item.title, imageHdUrl: item.imageHdUrl, imageUrl: item.imageUrl, price: displayPrice(item), shop: item.merchantName }, item)}
+            shop={
+              item.merchantUrl ? (
+                <MerchantLinkButton
+                  url={item.affiliateUrl ?? item.merchantUrl}
+                  merchantName={item.merchantName}
+                  matchId={item.productMatchId}
+                  context={from === FROM_ALERT ? "price_alert" : "wishlist"}
+                  isAffiliate={isAffiliateLink(item)}
+                  primary
+                  externalIcon
+                />
+              ) : null
+            }
+            onClose={tryon.close}
+          />
           {collections.enabled ? <AddToCollectionSheet wishId={item.id} visible={collectionSheet} onClose={() => setCollectionSheet(false)} /> : null}
           {alerts.available ? (
             <>
@@ -506,7 +525,6 @@ const styles = themedStyles(() => ({
   // Une baisse de prix : la couleur de Spotto.
   firstDrop: { color: color.signeMot },
   merchant: { marginTop: space.md, marginBottom: 0 },
-  extraActions: { marginTop: space.sm },
   alertCard: { marginTop: space.md },
   actions: { marginTop: space.sm },
   lines: { marginTop: space.sm },

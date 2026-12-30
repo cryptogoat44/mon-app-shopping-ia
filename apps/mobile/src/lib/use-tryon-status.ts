@@ -1,11 +1,10 @@
-// Essayage virtuel photo (site) : l'état partagé, pour un écran. Demande le
+// Essayage virtuel photo, app iPhone et site : l'état partagé, pour un écran. Demande le
 // statut au serveur une fois par compte (rien sans compte connecté) et suit
-// ses changements (lib/tryon-status.web.ts). Fichier .web : jamais dans l'app
-// iPhone.
+// ses changements (lib/tryon-status.ts).
 import { useEffect, useState } from "react";
 import type { TryonStatus } from "@monapp/shared-types";
 import { useAuth } from "./auth-context";
-import { ensureTryonStatus, onTryonStatus, tryonStatus } from "./tryon-status.web";
+import { ensureTryonStatus, onTryonStatus, tryonStatus } from "./tryon-status";
 
 export function useTryonStatus(): TryonStatus {
   const { session } = useAuth();

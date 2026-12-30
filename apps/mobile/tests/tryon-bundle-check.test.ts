@@ -27,49 +27,37 @@ function paquet(plateforme: string, js: string[], html: string[] = []): string {
   return racine;
 }
 
-const SITE_COMPLET = `fetch("/api/tryon/status");const t={a:"Essayage virtuel",b:"votre essayage",c:"FASHN (Royaume-Uni)",d:"Virtual try-on"};const e="tryon_quota_exhausted";form.append("attestSelf","true");function useTryonStatus(){}`;
+const COMPLET = `fetch("/api/tryon/status");const t={a:"Essayage virtuel",b:"votre essayage",c:"FASHN (Royaume-Uni)",d:"Virtual try-on"};const e="tryon_quota_exhausted";form.append("attestSelf","true");function useTryonStatus(){}`;
 
 afterEach(() => {
   for (const dossier of dossiers.splice(0)) rmSync(dossier, { recursive: true, force: true });
 });
 
-describe("contrôle des paquets compilés (iPhone sans trace, site avec)", () => {
-  it("conforme : iPhone sans aucun mot cherché, site avec chacun d'eux, pages HTML muettes", () => {
-    const ios = analyser(paquet("ios", ["var a='useOptimizedViewRegistryOnAndroid';var b='RNSentryOnDrawReporter';"]));
-    const site = analyser(paquet("web", [SITE_COMPLET, "var x=1;"], ["<html><body>Chargement</body></html>"]));
-    expect(Object.values(ios.marqueurs).every((nombre) => nombre === 0)).toBe(true);
-    expect(MARQUEURS.every((marqueur) => site.marqueurs[marqueur]! > 0)).toBe(true);
+describe("contrôle des paquets compilés (l'essayage dans l'app iPhone et dans le site, sans adresse ni clé de FASHN)", () => {
+  it("conforme : les deux paquets portent chacun des mots cherchés, pages HTML muettes", () => {
+    const ios = analyser(paquet("ios", [COMPLET, "var a='useOptimizedViewRegistryOnAndroid';"]));
+    const site = analyser(paquet("web", [COMPLET, "var x=1;"], ["<html><body>Chargement</body></html>"]));
+    for (const resultat of [ios, site]) expect(MARQUEURS.every((marqueur) => resultat.marqueurs[marqueur]! > 0)).toBe(true);
     expect(site.fichiersJs).toBe(2);
     expect(site.pagesHtml).toBe(1);
     expect(ecarts(ios, site)).toEqual([]);
   });
 
-  it("une trace dans le paquet iPhone : non conforme, avec le mot et le nombre", () => {
-    const ios = analyser(paquet("ios", ['var u="/api/tryon/status";']));
-    const site = analyser(paquet("web", [SITE_COMPLET]));
-    expect(ecarts(ios, site)).toEqual(["paquet iPhone : « /api/tryon » trouvé 1 fois", "paquet iPhone : « tryon » trouvé 1 fois"]);
-  });
-
-  it("« tryon » et « Tryon » seuls : une valeur glissée dans un objet partagé, ou un nom, est vue (casse comprise)", () => {
-    expect(MARQUEURS).toEqual(expect.arrayContaining(["tryon", "Tryon"]));
-    const site = analyser(paquet("web", [SITE_COMPLET]));
-    const valeur = analyser(paquet("ios", ['e.CONSENT_VERSIONS={analyse_video_ia:"analyse-video-ia-2026-10-06",tryon:"2026-11-v1"};e.ACCEPTED={tryon:[J.tryon]};']));
-    expect(ecarts(valeur, site)).toEqual(["paquet iPhone : « tryon » trouvé 3 fois"]);
-    const nom = analyser(paquet("ios", ["function TryonSheet(){return null}"]));
-    expect(ecarts(nom, site)).toEqual(["paquet iPhone : « Tryon » trouvé 1 fois"]);
-    // Les noms de bibliothèques où « tryOn » se cache ne comptent pas.
+  it("un mot absent d'un paquet : non conforme (casse comprise ; les noms de bibliothèques ne comptent pas)", () => {
+    const complet = analyser(paquet("web", [COMPLET]));
+    expect(ecarts(analyser(paquet("ios", [COMPLET.replace("attestSelf", "attest")])), complet)).toEqual(["paquet iPhone : « attestSelf » absent"]);
+    expect(ecarts(complet, analyser(paquet("web", [COMPLET.replace("FASHN", "Fashn")])))).toEqual(["site : « FASHN » absent"]);
     const bibliotheques = analyser(paquet("ios", ["var a='useOptimizedViewRegistryOnAndroid';var b='RNSentryOnDrawReporter';var c='tryOnce';"]));
     expect(Object.values(bibliotheques.marqueurs).every((nombre) => nombre === 0)).toBe(true);
   });
 
-  it("contrôle positif : un mot absent du site, une trace dans une page HTML, une adresse de FASHN", () => {
-    const ios = analyser(paquet("ios", ["var a=1;"]));
-    const site = analyser(paquet("web", [SITE_COMPLET.replace("attestSelf", "attest"), 'fetch("https://api.fashn.ai/v1/run")'], ["<p>Essayage virtuel</p>"]));
-    expect(ecarts(ios, site)).toEqual([
-      "site : « attestSelf » absent (contrôle positif en échec)",
-      "site : 1 trace(s) dans les pages HTML rendues à l'avance",
-      "site : adresse de FASHN trouvée",
-    ]);
+  it("une adresse, le nom de la clé ou une clé de FASHN, dans l'un ou l'autre ; une trace dans une page HTML", () => {
+    const complet = analyser(paquet("web", [COMPLET]));
+    for (const fuite of ['fetch("https://api.fashn.ai/v1/run")', "process.env.FASHN_API_KEY", 'var k="fa-Abcd1234EFGH"']) {
+      expect(ecarts(analyser(paquet("ios", [COMPLET, fuite])), complet), fuite).toEqual(["paquet iPhone : adresse ou clé de FASHN trouvée"]);
+      expect(ecarts(complet, analyser(paquet("web", [COMPLET, fuite]))), fuite).toEqual(["site : adresse ou clé de FASHN trouvée"]);
+    }
+    expect(ecarts(complet, analyser(paquet("web", [COMPLET], ["<p>Essayage virtuel</p>"])))).toEqual(["site : 1 trace(s) dans les pages HTML rendues à l'avance"]);
   });
 
   it("aucun fichier produit : non conforme", () => {

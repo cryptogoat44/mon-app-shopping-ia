@@ -18,6 +18,7 @@ import { LatestVideoSetting } from "@/components/latest-video-setting";
 import { LatestScreenshotsSetting } from "@/components/latest-screenshots-setting";
 import { PlayerConsentSetting } from "@/components/player-consent-setting";
 import { ExtraDataSettings, extraDataTitles } from "@/components/extra-data-settings";
+import { TryonSettings } from "@/components/tryon-settings";
 import { NamedPieceSetting } from "@/components/named-piece-setting";
 import { PieceSendsSetting } from "@/components/piece-sends-setting";
 import { PrivateAccountSetting } from "@/components/private-account-setting";
@@ -425,7 +426,7 @@ export default function SettingsScreen() {
               données). Lot 7B : l'accord « préciser la pièce avec l'IA » (rien sans fonction ni accord). */}
           <NamedPieceSetting consents={consents} onChange={setConsents} />
           <PlayerConsentSetting />
-          {/* Lignes propres au site, rien sur iPhone (components/extra-data-settings). */}
+          {/* Site : l'accord de l'essayage, sur sa ligne (iPhone : TryonSettings, plus bas). */}
           <ExtraDataSettings />
         </SettingsGroup>
 
@@ -453,6 +454,9 @@ export default function SettingsScreen() {
           <HistoryEraseSetting />
           <MediaLibrarySetting />
         </SettingsGroup>
+
+        {/* L'essayage virtuel (iPhone) : l'accord d'un geste, et la photo gardée sur l'appareil. */}
+        <TryonSettings />
 
         <SettingsGroup label={t.settings.documents} note={documentsNote}>
           <SettingsRow title={t.settings.terms} footnote={documentsNote ? undefined : termsLine} onPress={() => router.push("/conditions")} />

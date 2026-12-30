@@ -1,4 +1,4 @@
-// Essayage virtuel photo (site) : lecture stricte de ce qui arrive du serveur
+// Essayage virtuel photo, app iPhone et site : lecture stricte de ce qui arrive du serveur
 // et de ce que la personne saisit. Rien n'est cru sur parole : un statut qui
 // n'a pas exactement la forme attendue vaut « fonction indisponible » (rien
 // ne s'affiche), une autre réponse illisible vaut null. Le serveur revérifie
@@ -7,7 +7,7 @@
 // code, la bibliothèque entière (96 à 454 Ko) partirait dans le site de tout
 // le monde, fonction éteinte comprise. Mêmes règles ici, écrites à la main
 // et testées, comme les autres lecteurs de l'app (lib/collections.ts…).
-// Fichier .web : jamais dans l'app iPhone (règle 2.5.19 d'Apple). Logique
+// Logique
 // pure, testée (tests/tryon-flow.test.ts). Imports de types seulement, plus
 // la liste des mots du garde-fou (packages/shared-types/pieces-portees.json,
 // la même que celle du serveur), importée ici seulement.
@@ -30,7 +30,7 @@ export const TRYON_OFF: TryonStatus = { enabled: false };
 const AGE_GATES: readonly TryonAgeGate[] = ["unknown", "adult", "minor"];
 /** Même motif que z.guid() du serveur : 8-4-4-4-12 chiffres hexadécimaux. */
 const GUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
-/** Version du consentement (« 2026-11-v1 ») : renvoyée telle quelle au serveur. */
+/** Version du consentement (« 2026-12-v1 ») : renvoyée telle quelle au serveur. */
 const CONSENT_VERSION = /^[A-Za-z0-9._-]{1,64}$/;
 /** Date ISO 8601 : un jour (« 2026-12-01 ») ou un instant complet (« 2026-12-01T00:00:00+01:00 », « …Z »). */
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2}))?$/;

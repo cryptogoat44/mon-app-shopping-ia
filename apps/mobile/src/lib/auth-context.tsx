@@ -12,6 +12,7 @@ import { pendingVideoLinks } from "./pending-video-link-store";
 import { keepOnlyOwner } from "./media-library";
 import { recentProfiles } from "./recent-profiles-store";
 import { knownProfile } from "./known-profile-store";
+import { keepOwnPhotoOf } from "./tryon-own-photo";
 import { supabase } from "./supabase";
 import { isNetworkError } from "./network-error";
 
@@ -202,6 +203,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void recentProfiles.keepOnly(current).catch(() => {});
     // Le profil gardé pour ouvrir l'app tout de suite (lib/known-profile.ts) : celui du compte connecté seulement.
     void knownProfile.keepOnly(current).catch(() => {});
+    // La photo d'essayage (iPhone, lib/tryon-own-photo.ts) : celle du compte connecté seulement ; effacée si personne.
+    keepOwnPhotoOf(current);
     previousUserRef.current = current;
   }, [userId, sessionResolved]);
 
@@ -261,6 +264,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await recentProfiles.clear().catch(() => {});
     // Le profil gardé pour ouvrir l'app tout de suite (lib/known-profile.ts) quitte aussi le téléphone.
     await knownProfile.clear().catch(() => {});
+    // La photo d'essayage aussi, à chaque déconnexion comme à la suppression du compte.
+    keepOwnPhotoOf(null);
     // Lot « durcissement des alertes » : CET appareil seulement (« local »).
     // Avant, la portée par défaut de la bibliothèque (« global ») fermait
     // aussi les sessions des autres appareils, qui restaient enregistrés.

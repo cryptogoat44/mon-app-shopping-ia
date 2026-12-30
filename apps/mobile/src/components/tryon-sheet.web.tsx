@@ -2,11 +2,11 @@
 // bouton « Essayer » d'une fiche, sans nouvelle adresse (aucun écran sous
 // src/app/ : ceux-là partent dans l'app iPhone). Elle relit le statut à
 // l'ouverture, puis enchaîne porte d'âge, consentement, photo, essai et
-// résultat (étapes : lib/tryon-flow.web.ts). La photo et l'image produite ne
+// résultat (étapes : lib/tryon-flow.ts). La photo et l'image produite ne
 // vivent qu'en mémoire : leurs adresses blob: sont libérées à la fermeture,
 // un essai en cours est abandonné, rien n'est écrit dans le navigateur
 // (ni localStorage, ni IndexedDB). Aucun partage vers le fil ou une
-// publication, aucun suivi d'usage. Fichier .web : jamais dans l'app iPhone.
+// publication, aucun suivi d'usage. Version iPhone : la cabine, components/tryon-cabin.tsx.
 // Charte d'homogénéité (16 décembre 2026 ; croquis 27 « La feuille type », validé par le fondateur le même jour : « Toutes
 // les feuilles : poignée, titre centré (17 pt)… Pas de bouton « Fermer » : on tire vers le bas ou on touche le fond. Le
 // fond sombre apparaît en fondu, seul le panneau glisse. ») : la feuille commune (components/sheet.tsx, R1) à la place
@@ -19,11 +19,12 @@ import { ScrollView, Text } from "react-native";
 import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 import { getActiveLocale } from "@/i18n";
-import { tryonText } from "@/i18n/tryon.web";
+import { tryonText } from "@/i18n/tryon";
 import { abortForTimeout } from "@/lib/app-timeout";
 import { useAuth } from "@/lib/auth-context";
-import { acceptTryonConsent, runTryon, submitBirthDate } from "@/lib/tryon-api.web";
+import { acceptTryonConsent, runTryon, submitBirthDate } from "@/lib/tryon-api";
 import {
+  CLIENT_TIMEOUT_MS,
   LOADING,
   failureNeedsCounter,
   failureNeedsStatus,
@@ -34,23 +35,16 @@ import {
   quotaMessage,
   tryonFlow,
   type TryonFailure,
-} from "@/lib/tryon-flow.web";
+} from "@/lib/tryon-flow";
 import { downloadImage, jpegBlobFromDataUri, tryonFileName } from "@/lib/tryon-image.web";
-import { chooseTryonFile, preparePhoto, type PhotoRefusal, type PreparedPhoto } from "@/lib/tryon-photo.web";
-import { refreshTryonStatus, tryonStatus, updateTryonStatus } from "@/lib/tryon-status.web";
-import { useTryonStatus } from "@/lib/use-tryon-status.web";
+import { chooseTryonFile, preparePhoto, type PreparedPhoto } from "@/lib/tryon-photo.web";
+import type { PhotoRefusal } from "@/lib/tryon-photo-rules";
+import { refreshTryonStatus, tryonStatus, updateTryonStatus } from "@/lib/tryon-status";
+import { useTryonStatus } from "@/lib/use-tryon-status";
 import { AgeStep, ConsentReloadStep, ConsentStep, LoadFailedStep, LoadingStep, MinorStep, UnavailableStep } from "./tryon-steps.web";
 import { PhotoStep, RunningStep } from "./tryon-photo-step.web";
 import { ResultStep } from "./tryon-result.web";
 import { Sheet, type SheetHandle } from "@/components/sheet";
-
-/** Au-delà, l'essai est abandonné côté site. Le serveur abandonne le sien au
- * plus tard 100 s après l'avoir réservé (un seul délai pour tout l'appel au
- * fournisseur, repli compris : routes/tryon.ts) ; les 20 s de plus couvrent
- * l'envoi de la photo, le bandeau et le décompte. Abandonné quand même : les
- * essais restants sont relus, et le message dit que l'essai a pu être
- * décompté. */
-const CLIENT_TIMEOUT_MS = 120_000;
 
 interface ChosenPhoto {
   blob: Blob;

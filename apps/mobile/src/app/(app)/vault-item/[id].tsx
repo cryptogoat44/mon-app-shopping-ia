@@ -26,7 +26,8 @@ import { Button } from "@/components/button";
 import { TextField } from "@/components/text-field";
 import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
-import { PieceExtraActions } from "@/components/piece-extra-actions";
+import { TryonCell } from "@/components/tryon-cell";
+import { TryonWindow } from "@/components/tryon-window";
 import { ACTION_ROW_ICON_SIZE, ActionCell, ActionCellMenu, ActionRow } from "@/components/action-row";
 import { ActionLine, ActionLines } from "@/components/action-line";
 import { VAULT_TITLE_MAX_LENGTH, checkVaultEdit, vaultCategoryChoices, vaultFormIssueMessage, vaultSaveErrorMessage } from "@/lib/vault-form";
@@ -35,6 +36,9 @@ import { piecePhotoPlace, type PiecePhotoPlace } from "@/lib/piece-photo";
 import { useFormAboveKeyboard } from "@/lib/use-form-above-keyboard";
 import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { isAffiliateLink } from "@/lib/affiliate-link";
+import { tryonText } from "@/i18n/tryon";
+import { pieceToTry } from "@/lib/tryon-cabin";
+import { useTryonEntry } from "@/lib/use-tryon-entry";
 import { themedStyles } from "@/theme/themed-styles";
 import { ZoomTarget } from "@/components/zoom-transition";
 
@@ -65,6 +69,8 @@ export default function VaultItemDetailScreen() {
   const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
   const photoPlace = piecePhotoPlace(windowWidth, windowHeight);
   const { scrolled, scrollProps } = useScrolledUnder();
+  // « Essayer » (croquis validé par le fondateur le 30 décembre 2026) : components/tryon-window.tsx.
+  const tryon = useTryonEntry();
 
   // La nouvelle photo remplace l'ancienne (supprimée côté serveur si c'était
   // une photo personnelle) ; les publications « achat » suivent.
@@ -294,6 +300,7 @@ export default function VaultItemDetailScreen() {
     );
   }
 
+  const tryonItem = tryon.itemFor({ matchId: item.productMatchId, imageUrls: [item.imageHdUrl, item.imageUrl], buyUrl: item.affiliateUrl ?? item.merchantUrl, title: item.title, category: item.category });
   return (
     <SafeAreaView style={styles.screen}>
       {header}
@@ -387,20 +394,12 @@ export default function VaultItemDetailScreen() {
                     primary
                     externalIcon
                   />
-                  {/* Actions propres au site, rien sur iPhone (components/piece-extra-actions). */}
-                  <PieceExtraActions
-                    matchId={item.productMatchId}
-                    imageUrls={[item.imageHdUrl, item.imageUrl]}
-                    buyUrl={item.affiliateUrl ?? item.merchantUrl}
-                    title={item.title}
-                    category={item.category}
-                    style={styles.extraActions}
-                  />
                 </View>
               ) : null}
             </View>
 
-            <ActionRow labels={[...(item.sharedPost ? [] : [t.vaultItem.publishCell]), t.vaultItem.edit, t.vaultItem.changePhotoCell]} style={styles.actions}>
+            <ActionRow labels={[...(tryonItem ? [tryonText.entry.button] : []), ...(item.sharedPost ? [] : [t.vaultItem.publishCell]), t.vaultItem.edit, t.vaultItem.changePhotoCell]} style={styles.actions}>
+              {tryonItem ? <TryonCell title={item.title} onPress={() => tryon.open(tryonItem)} /> : null}
               {/* Une pièce ne se publie qu'une fois à la fois ; la visibilité se choisit dans le menu. Aucune coche : rien
                   n'est publié tant qu'une ligne n'est pas touchée. */}
               {item.sharedPost ? null : (
@@ -459,6 +458,24 @@ export default function VaultItemDetailScreen() {
           </>
         )}
       </ScrollView>
+      <TryonWindow
+        openFor={tryon.openFor}
+        piece={pieceToTry({ name: item.title, imageHdUrl: item.imageHdUrl, imageUrl: item.imageUrl, price: null, shop: item.merchantName }, item)}
+        shop={
+          item.merchantUrl ? (
+            <MerchantLinkButton
+              url={item.affiliateUrl ?? item.merchantUrl}
+              merchantName={item.merchantName}
+              matchId={item.productMatchId}
+              context="vault"
+              isAffiliate={isAffiliateLink(item)}
+              primary
+              externalIcon
+            />
+          ) : null
+        }
+        onClose={tryon.close}
+      />
     </SafeAreaView>
   );
 }
@@ -487,7 +504,6 @@ const styles = themedStyles(() => ({
   save: { marginTop: space.page },
   cancel: { alignSelf: "center", marginTop: space.xs },
   merchant: { marginTop: space.md },
-  extraActions: { marginTop: space.sm },
   actions: { marginTop: space.sm },
   lines: { marginTop: space.sm },
   last: { marginTop: space.section },

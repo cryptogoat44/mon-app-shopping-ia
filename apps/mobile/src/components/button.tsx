@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Animated, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import { useInSheet } from "@/lib/in-sheet";
+import { useLook } from "@/lib/on-night";
 import { useOnWater } from "@/lib/on-water";
 import { pressOnce } from "@/lib/press-lock";
 import { EdgeSilk, SILK_KEPT } from "@/components/silk";
@@ -8,7 +9,7 @@ import { usePlayerScreen } from "@/lib/use-player-screen";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { PRESSED_SCALE, PRESS_MS, easing } from "@/theme/motion";
 import { HOVERED_OPACITY, PRESSED_OPACITY } from "@/theme/pressed";
-import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space, weight, type Palette } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
 // LE bouton de l'app (charte d'homogénéité, règle R9 ; décision du 16 décembre 2026 tirée des croquis 9, 13, 16 et 25
@@ -134,7 +135,8 @@ export function Button({
   const { fontScale } = useWindowDimensions();
   const silkKept = fullWidth && fontScale <= SILK_KEPT_MAX_SCALE;
   const textOnly = variant === "tertiary" || variant === "destructive";
-  const tint = labelColor(variant, disabled && !busy);
+  const { look, paint } = useLook(styles);
+  const tint = labelColor(variant, disabled && !busy, paint);
   const reduceMotion = useReduceMotion();
   const inSheet = useInSheet();
   const onWater = useOnWater();
@@ -168,13 +170,13 @@ export function Button({
       aria-expanded={expanded}
       testID={testID}
       style={[
-        styles.base,
-        compact ? styles.compact : textOnly ? styles.textRegular : styles.regular,
-        variant === "primary" ? (disabled && !busy ? (onWater ? styles.grayOnWater : styles.primaryDisabled) : styles.primary) : null,
-        variant === "secondary" ? (inPlayer ? styles.secondaryPlayer : onWater ? styles.grayOnWater : ground === "block" || inSheet ? styles.secondaryOnBlock : styles.secondary) : null,
-        silk ? styles.withSilk : null,
-        fullWidth ? styles.fullWidth : null,
-        quiet ? styles.quiet : null,
+        look.base,
+        compact ? look.compact : textOnly ? look.textRegular : look.regular,
+        variant === "primary" ? (disabled && !busy ? (onWater ? look.grayOnWater : look.primaryDisabled) : look.primary) : null,
+        variant === "secondary" ? (inPlayer ? look.secondaryPlayer : onWater ? look.grayOnWater : ground === "block" || inSheet ? look.secondaryOnBlock : look.secondary) : null,
+        silk ? look.withSilk : null,
+        fullWidth ? look.fullWidth : null,
+        quiet ? look.quiet : null,
         style,
         {
           opacity: press.interpolate({ inputRange: [0, 1], outputRange: [hovered ? HOVERED_OPACITY : 1, pressedOpacity] }),
@@ -182,17 +184,17 @@ export function Button({
         },
       ]}
     >
-      {silk ? <View style={styles.side} /> : null}
+      {silk ? <View style={look.side} /> : null}
       {/* Occupé : le libellé reste là, invisible, et tient la largeur ; la roue se pose par-dessus. */}
-      <View style={[styles.content, compact ? styles.contentCompact : null, busy ? styles.hidden : null]}>
+      <View style={[look.content, compact ? look.contentCompact : null, busy ? look.hidden : null]}>
         {icon ? icon(tint) : null}
-        <Text style={[styles.label, compact ? styles.labelCompact : null, { color: tint }, quiet ? styles.labelQuiet : null]} numberOfLines={numberOfLines} maxFontSizeMultiplier={maxFontSizeMultiplier}>
+        <Text style={[look.label, compact ? look.labelCompact : null, { color: tint }, quiet ? look.labelQuiet : null]} numberOfLines={numberOfLines} maxFontSizeMultiplier={maxFontSizeMultiplier}>
           {label}
         </Text>
-        {trailingIcon ? <View style={styles.trailing}>{trailingIcon(tint)}</View> : null}
+        {trailingIcon ? <View style={look.trailing}>{trailingIcon(tint)}</View> : null}
       </View>
       {silk ? <SideSilk tone={silk} compact={compact} kept={silkKept} glint={glint} /> : null}
-      {busy ? <ActivityIndicator style={StyleSheet.absoluteFill} color={labelColor(variant, false)} /> : null}
+      {busy ? <ActivityIndicator style={StyleSheet.absoluteFill} color={labelColor(variant, false, paint)} /> : null}
     </AnimatedPressable>
   );
 }
@@ -201,9 +203,10 @@ export function Button({
  * la place qui reste à droite de lui. `kept` : 44 pt au moins lui sont gardés, et c'est le libellé qui se décale ; sinon un petit
  * bouton ou un très grand texte la raccourcissent, puis la font disparaître. */
 function SideSilk({ tone, compact, kept, glint }: { tone: "bronze" | "ton"; compact: boolean; kept: boolean; glint?: number }) {
+  const { look } = useLook(styles);
   return (
-    <View style={[styles.side, kept ? (compact ? styles.sideKeptCompact : styles.sideKept) : null]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <View style={[styles.silkRoom, compact ? styles.silkRoomCompact : null]}>
+    <View style={[look.side, kept ? (compact ? look.sideKeptCompact : look.sideKept) : null]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={[look.silkRoom, compact ? look.silkRoomCompact : null]}>
         <EdgeSilk tone={tone} glint={glint} />
       </View>
     </View>
@@ -212,10 +215,10 @@ function SideSilk({ tone, compact, kept, glint }: { tone: "bronze" | "ton"; comp
 
 /** La couleur du libellé (et de l'icône, et de la roue). Désactivé : `surInactif` sur le fond plein, acier ailleurs
  * (AA sur le fond de l'app dans les deux thèmes). */
-function labelColor(variant: ButtonVariant, disabled: boolean): string {
-  if (variant === "primary") return disabled ? color.surInactif : color.surAction;
-  if (disabled) return color.acier;
-  return variant === "destructive" ? color.danger : color.encre;
+function labelColor(variant: ButtonVariant, disabled: boolean, paint: Readonly<Palette>): string {
+  if (variant === "primary") return disabled ? paint.surInactif : paint.surAction;
+  if (disabled) return paint.acier;
+  return variant === "destructive" ? paint.danger : paint.encre;
 }
 
 const styles = themedStyles(() => ({

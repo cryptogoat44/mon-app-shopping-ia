@@ -1,9 +1,9 @@
-// Virtual photo try-on: texts for the WEBSITE only (same rules as
-// tryon-fr.web.ts, which remains the reference: TypeScript refuses a missing
-// or extra key). Written in natural, restrained English rather than word for
-// word; the product name always comes from BRAND.
+// Virtual photo try-on: texts shared by the iPhone app and the website (same
+// rules as tryon-fr.ts, which remains the reference: TypeScript refuses a
+// missing or extra key). Written in natural, restrained English rather than
+// word for word; the product name always comes from BRAND.
 import { APP_FILE_SLUG, APP_NAME_DISPLAY as BRAND } from "../constants/brand";
-import type { TryonCatalog } from "./tryon-fr.web";
+import type { TryonCatalog } from "./tryon-fr";
 
 export const tryonEn: TryonCatalog = {
   entry: {
@@ -41,7 +41,9 @@ export const tryonEn: TryonCatalog = {
     reloadTitle: "The text has been updated",
     reloadBody: "The try-on consent text has been updated since this page was opened. Reload the page to read the new version before accepting it.",
     reload: "Reload the page",
-    body: `To create your try-on, your photo is sent to FASHN (United Kingdom) and its service providers, some of them in the United States and Asia. It is neither kept by ${BRAND} nor used to train an AI. Only use a photo of yourself. The image produced is AI-generated. You can withdraw your consent at any time in Settings.`,
+    body: "Your photo is sent to FASHN, in the United Kingdom, which creates the image. Some of its service providers are in the United States and Asia.",
+    promise: `${BRAND} keeps neither your photo nor the image, and they train no AI. The result gives an idea of the piece on you, not of the size to choose.`,
+    choice: "Only use a photo of yourself. You can withdraw your consent at any time in Settings.",
     accept: "I agree",
     accepting: "Saving…",
     cancel: "Cancel",
@@ -53,13 +55,68 @@ export const tryonEn: TryonCatalog = {
     kept: `${BRAND} keeps neither your photo nor the image produced. FASHN deletes its temporary copy of your photo at the end of processing, within one day at most, and keeps the image produced for 60 minutes at most.`,
     training: "Neither your photo nor the image produced is used to train an AI.",
     usage: `For 12 months, ${BRAND} keeps only usage information, with no image at all: the date of each try-on, the piece tried on and its outcome.`,
-    withdraw: "You can withdraw your consent at any time in Settings, under “Your data”.",
+    withdraw: "You can withdraw your consent at any time in Settings, under “Virtual try-on”.",
     rulesTitle: "Rules of use",
     rules: [
       "Only use a photo of yourself: never one of another person, nor of a minor.",
       "Never present the image produced as a real photo.",
       "If these rules are broken, your account may be suspended, then closed.",
     ],
+  },
+  first: {
+    title: "Before your first try-on",
+    birthPlaceholder: "DD / MM / YYYY",
+    birthNote: "For adults only. Your date is not kept.",
+    birthFinal: "Please check it: it can't be corrected later.",
+    accept: "Accept and continue",
+    later: "Not now",
+    updateTitle: "An update is needed",
+    updateBody: `The try-on consent text has changed. Update ${BRAND} to read and accept it.`,
+  },
+  cabin: {
+    title: "Try-on",
+    close: "Close the try-on",
+    guidance: "Facing the camera, full length or from the waist up, in good light. Just one person: you.",
+    takePhoto: "Take the photo",
+    change: "Change",
+    cancelChange: "Cancel",
+    tryOn: "Try it on me",
+    attest: "You confirm that this photo is of you.",
+    waiting: "The piece is being fitted to you. About 10 seconds.",
+    left: (count: number) => `${count} left`,
+    hold: "Hold: before",
+    before: "Before",
+    seeBefore: "See the photo from before",
+    seeAfter: "Back to the try-on",
+    opinion: "Opinion",
+    opinionLabel: "Ask for an opinion",
+    opinionMessage: (piece: string, shop: string | null) => `What do you think? ${piece}${shop ? `, at ${shop}` : ""}`,
+    save: "Save",
+    changePhoto: "Change photo",
+    remove: "Delete",
+    removeTitle: "Delete this image?",
+    removeBody: "It isn't saved anywhere.",
+    photoFailedTitle: "Photo hard to read",
+    photoFailedBody: "Face the camera, with no one else in the picture, in good light.",
+    failedTitle: "The try-on didn't work",
+    notCounted: "This try-on wasn't counted.",
+    leaveTitle: "Leave the try-on?",
+    leaveBody: "The image is being prepared. This try-on may still be counted.",
+    leave: "Leave",
+    shareError: "Sharing couldn't open. Please try again.",
+  },
+  own: {
+    switchTitle: "Photos",
+    switchDetail: "Your photo goes to FASHN",
+    switchLabel: "Virtual try-on: send my photo to FASHN",
+    title: "My try-on photo",
+    detail: "On this iPhone only",
+    remove: "Delete",
+    confirmTitle: "Delete this photo?",
+    confirmBody: "It leaves this iPhone. You'll choose another one for your next try-on.",
+    removed: "Photo deleted",
+    keptTitle: "On your iPhone",
+    kept: "Your photo stays on this iPhone for your next try-ons: it isn't part of any backup. You can delete it in Settings, under “Virtual try-on”; it is also erased when you sign out.",
   },
   photo: {
     title: "Your photo",
@@ -93,11 +150,9 @@ export const tryonEn: TryonCatalog = {
     imageError: "The image couldn't be displayed. Try another photo.",
   },
   remaining: {
-    count: (free: number, bonus: number) => `You have ${free} try-on${free === 1 ? "" : "s"} left this month${bonus > 0 ? ` (+${bonus} bonus)` : ""}`,
-    none: (day: string) => `You've used all your try-ons for this month. New ones will be available on ${day}.`,
-    noneUndated: "You've used all your try-ons for this month.",
-    noneMonth: (limit: number, month: string, day: string) =>
-      `You've used ${limit === 1 ? "your try-on" : `your ${limit} try-ons`} for ${month}. ${limit === 1 ? "It'll be" : "They'll be"} back on ${day}.`,
+    count: (free: number, bonus: number) => `You have ${free} try-on${free === 1 ? "" : "s"} left${bonus > 0 ? ` (+${bonus} bonus)` : ""}`,
+    backOn: (day: string) => `Your try-ons are back on ${day}`,
+    noneUndated: "You've used all your try-ons.",
   },
   report: {
     title: "Report this result",

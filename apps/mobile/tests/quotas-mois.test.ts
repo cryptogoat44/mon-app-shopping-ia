@@ -12,7 +12,7 @@ import { termsOfUse } from "../src/legal/conditions";
 import { termsOfUseEn } from "../src/legal/conditions.en";
 import { privacyPolicy } from "../src/legal/confidentialite";
 import { privacyPolicyEn } from "../src/legal/confidentialite.en";
-import * as siteExtra from "../src/legal-extra/confidentialite-extra.web";
+import { privacyExtraEn, privacyExtraFr } from "../src/legal-extra/confidentialite-extra";
 
 // Lot quotas (migration 0053) : la part du mois d'un compte gratuit, dite
 // AVANT l'effort (« Il vous reste 12 recherches ce mois-ci » à 20 ou moins,
@@ -211,9 +211,11 @@ describe("textes juridiques (sans nouvelle version)", () => {
     expect(text(privacyPolicyEn)).toContain("If you have a subscription, Spotto keeps its type, its end date, where the information came from and the date it was last updated");
   });
 
-  it("site seulement : 5 essais par mois pour un compte gratuit (jamais dans les textes de l'app iPhone)", () => {
-    expect(JSON.stringify(siteExtra.privacyExtraFr.sections)).toContain("un compte gratuit a 5 essais par mois civil, remis à zéro le 1er de chaque mois à 0 h (heure de Paris)");
-    expect(JSON.stringify(siteExtra.privacyExtraEn.sections)).toContain("a free account has 5 try-ons per calendar month, reset on the 1st of each month at 12 am (Paris time)");
-    for (const document of [termsOfUse, termsOfUseEn, privacyPolicy, privacyPolicyEn]) expect(text(document)).not.toMatch(/essayage|5 essais|try-on/i);
+  // 30 décembre 2026 : l'essayage est dans l'app aussi, et la date de retour est propre à chaque membre : jamais « le 1er du mois ».
+  it("essayage : 5 essais par mois pour un compte gratuit, leur retour écrit dans l'essayage ; rien dans les conditions", () => {
+    expect(JSON.stringify(privacyExtraFr.sections)).toContain("un compte gratuit a 5 essais par mois ; la date à laquelle ils reviennent est écrite dans l'essayage");
+    expect(JSON.stringify(privacyExtraEn.sections)).toContain("a free account has 5 try-ons per month; the date they come back is shown in the try-on");
+    for (const extra of [privacyExtraFr, privacyExtraEn]) expect(JSON.stringify(extra)).not.toMatch(/mois civil|calendar month|1er de chaque mois/);
+    for (const document of [termsOfUse, termsOfUseEn]) expect(text(document)).not.toMatch(/essayage|5 essais|try-on/i);
   });
 });

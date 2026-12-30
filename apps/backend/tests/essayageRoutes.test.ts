@@ -533,8 +533,8 @@ describe("un seul délai par essai, dès la réservation (100 s, sous les 120 s 
   });
 
   it("le délai commun reste sous celui du site (envoi de la photo, bandeau et décompte en plus) et loin de la libération par la base", () => {
-    const sheet = readFileSync(join(__dirname, "../../mobile/src/components/tryon-sheet.web.tsx"), "utf8");
-    const clientTimeout = Number(/const CLIENT_TIMEOUT_MS = ([\d_]+);/.exec(sheet)?.[1]?.replaceAll("_", ""));
+    const flow = readFileSync(join(__dirname, "../../mobile/src/lib/tryon-flow.ts"), "utf8");
+    const clientTimeout = Number(/const CLIENT_TIMEOUT_MS = ([\d_]+);/.exec(flow)?.[1]?.replaceAll("_", ""));
     expect(clientTimeout).toBe(120_000);
     expect(clientTimeout - TRYON_TRY_DEADLINE_MS).toBeGreaterThanOrEqual(20_000);
     const migration = readFileSync(join(__dirname, "../supabase/migrations/0042_essayage_virtuel.sql"), "utf8");

@@ -14,9 +14,8 @@ export interface LegalDocument {
   sections: readonly LegalSection[];
 }
 
-/** Ajouts à la politique de confidentialité propres à une plateforme : les
- * fonctions qui n'existent que sur le site y sont décrites, et nulle part
- * ailleurs (src/legal-extra/confidentialite-extra, version site en .web.ts).
+/** Ajouts à la politique de confidentialité : l'essayage virtuel, décrit dans
+ * son propre fichier (src/legal-extra/confidentialite-extra.ts).
  * Chaque liste est ajoutée à la section correspondante ; vide, rien ne change. */
 export interface PrivacyExtra {
   /** Puces ajoutées à « En bref ». */

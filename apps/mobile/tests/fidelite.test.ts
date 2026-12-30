@@ -369,7 +369,7 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     // Croquis 39 « Un seul Envoyer » (validé par le fondateur le 16 décembre 2026) : « Je l'ai achetée » et « Partager »
     // passent dans « Plus », avant le signalement (components/result-feedback-sheet.tsx) ; « Envoyer » ouvre la feuille
     // commune, qui remplace le lien « Envoyer à un ami ».
-    const actions = screen.slice(screen.indexOf("<ActionRow labels={actionLabels}"), screen.indexOf("<PieceExtraActions"));
+    const actions = screen.slice(screen.indexOf("<ActionRow labels={actionLabels}"), screen.indexOf("</ActionRow>", screen.indexOf("<ActionRow labels={actionLabels}")));
     expect(actions).toContain("actions={moreActions(piece, true)}");
     expect(actions).toContain("onPress={handleSend}");
     expect(actions).not.toContain("StockReportLink");
@@ -406,9 +406,9 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     expect(styleOf(row, "cell")).toContain("flex: 1, minHeight: CELL_HEIGHT");
     expect(styleOf(row, "half")).toContain('flexBasis: "50%", flexGrow: 1, minHeight: CELL_HEIGHT');
     expect(styleOf(row, "inner")).toContain("minHeight: CELL_HEIGHT");
-    for (const cell of ["cell", "half", "inner"]) expect(styleOf(row, cell), cell).not.toMatch(/border|backgroundColor/);
-    for (const cell of ["cell", "half", "inner"]) expect(styleOf(row, cell), cell).not.toMatch(/[{ ,]height: /);
-    expect(row).toContain("const twoPerRow = cells > 1 && actionsInTwoRows(width, fontScale, labels, cells);");
+    for (const cell of ["cell", "half", "third", "inner"]) expect(styleOf(row, cell), cell).not.toMatch(/border|backgroundColor/);
+    for (const cell of ["cell", "half", "third", "inner"]) expect(styleOf(row, cell), cell).not.toMatch(/[{ ,]height: /);
+    expect(row).toContain("const perRow = actionsPerRow(width, fontScale, labels, cells);");
     // Pictogrammes de la rangée commune (24 points, version 6 ; 26 sur le croquis), le mot en 13 dessous.
     expect(ACTION_ICON_SIZE).toBe(24);
     expect(row).toContain("export const ACTION_ROW_ICON_SIZE = ACTION_ICON_SIZE;");
@@ -596,7 +596,7 @@ describe("Fiche d'une envie (maquette 6)", () => {
     expect(row).toContain("<WishBoughtButton");
     expect(row).toContain("<WishAlertButton");
     // Lot « finitions de l'œil » : deux par rangée dès qu'un libellé ne tient plus sur une ligne (largeur ET taille du texte).
-    expect(code("components/action-row.tsx")).toContain("const twoPerRow = cells > 1 && actionsInTwoRows(width, fontScale, labels, cells);");
+    expect(code("components/action-row.tsx")).toContain("const perRow = actionsPerRow(width, fontScale, labels, cells);");
     expect(envie).toMatch(/<ActionLines style=\{styles\.lines\}>\s*\{canReportWish\(alerts, alertState\) \? \(\s*<StockReportLink /);
     expect(code("components/stock-report-sheet.tsx")).toContain('testID="plus-disponible"');
     expect(envie).toContain("externalIcon");
