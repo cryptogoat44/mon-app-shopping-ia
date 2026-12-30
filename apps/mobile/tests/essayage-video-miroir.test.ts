@@ -119,4 +119,26 @@ describe("la cabine d'aujourd'hui ne change pas", () => {
   it("accord de la vidéo et du miroir : posé par-dessus la cabine, sur le fond des feuilles de l'app", () => {
     expect(code("components/tryon-live-access-sheet.tsx")).toContain("<OnNight.Provider value={false}>");
   });
+
+  // Avocat, 30 décembre 2026 : « Decart peut utiliser ces images pour entraîner son IA. » à chaque séance, sous le bouton.
+  it("le rappel suit chaque bouton qui envoie des images à Decart", () => {
+    for (const [file, buttons] of [
+      ["components/tryon-mirror.tsx", ["allumer-le-miroir"]],
+      ["components/tryon-video.tsx", ["filmer", "essayer-sur-cette-video", "me-filmer"]],
+    ] as const)
+      for (const button of buttons) expect(code(file), button).toMatch(new RegExp(`testID="${button}" />\\s*<DecartReminder />`));
+    expect(code("components/tryon-video-result.tsx")).toContain("<DecartReminder />");
+  });
+
+  // Avocat, 30 décembre 2026 : case décochée, deux boutons de la même taille, refuser ouvre la photo et ne ferme rien d'autre.
+  it("l'accord : case décochée à chaque ouverture, rien ne s'accepte sans elle, deux réponses du même poids, refuser mène à la photo", () => {
+    const sheet = code("components/tryon-live-access-sheet.tsx");
+    expect(sheet).toContain("const [agreed, setAgreed] = useState(false);");
+    expect(sheet).toContain("setAgreed(false);");
+    expect(sheet).toContain("if (acting.current || !agreed) return;");
+    expect(sheet).toContain("disabled={!agreed}");
+    expect(sheet.match(/<Button variant="secondary" plain /g)).toHaveLength(2);
+    expect(sheet.match(/maxFontSizeMultiplier=\{labelCap\} fullWidth /g)).toHaveLength(2);
+    expect(code("components/tryon-cabin-modes.tsx")).toContain('onPhoto={() => settle(false, () => choose("photo"))}');
+  });
 });

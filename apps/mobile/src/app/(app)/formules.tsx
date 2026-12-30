@@ -15,7 +15,7 @@ import { HEADER_HEIGHT, HEADER_ICON_SIZE, HeaderButton, HeaderHairline, LARGE_TI
 import { getActiveLocale } from "@/i18n";
 import { formulesText } from "@/i18n/formules";
 import { formatDayMonth } from "@/lib/format";
-import { firstChoice, hasSubscription, isRunning, offerLines, outcomeNotice, type OutcomeNotice } from "@/lib/formulas";
+import { firstChoice, hasSubscription, isRunning, mirrorRules, offerLines, outcomeNotice, type OutcomeNotice } from "@/lib/formulas";
 import { refreshMembership } from "@/lib/membership";
 import type { PurchaseOutcome, StorePrices } from "@/lib/purchase-flow";
 import { buyFormula, loadPrices, manageSubscription, restorePurchases } from "@/lib/store-purchase";
@@ -69,6 +69,7 @@ export default function FormulasScreen() {
   // vaut aussi pour qui ne les a pas encore activées.
   const gain = rewardGain(sold);
   const more = gain && gain.searches > 0 ? text.searchesMore(gain.searches) : null;
+  const rules = sold ? mirrorRules(sold, formulesText) : null;
   const freeNow = sold?.formula === "gratuit" && sold.searches && sold.photos ? text.freeNow(sold.searches.limit, sold.photos.limit, resetDay) : null;
 
   function close() {
@@ -203,6 +204,11 @@ export default function FormulasScreen() {
                     />
                   ))}
                 </View>
+                {rules ? (
+                  <Text style={styles.note} maxFontSizeMultiplier={cap(rules)} testID="regles-du-miroir">
+                    {rules}
+                  </Text>
+                ) : null}
                 {freeNow ? (
                   <Text style={styles.note} maxFontSizeMultiplier={cap(freeNow)}>
                     {freeNow}

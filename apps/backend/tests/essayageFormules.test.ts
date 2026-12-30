@@ -230,6 +230,16 @@ describe("âge minimum", () => {
     expect((await resultRefusal(app!, USER, 15))?.error).toBe("tryon_consent_required");
   });
 
+  it("photo à 15 ans : la vidéo et le miroir ne se montrent et ne s'acceptent que si le membre est connu majeur", async () => {
+    const both = { live: { state: "ready", config: LIVE_CONFIG } } as const;
+    await bench({ ...both, minimumAge: 15, profile: { ...BOTH_CONSENTS, age_status: null, age_checked_at: null } });
+    expect(await status()).not.toHaveProperty("live");
+    expect((await call("POST", "consent", { version: TRYON_LIVE_CONSENT_VERSION, mode: "live" })).json().error).toBe("tryon_age_required");
+    await app!.close();
+    await bench({ ...both, minimumAge: 15 });
+    expect(await status()).toHaveProperty("live");
+  });
+
   it("18 ans (par défaut) : la porte d'âge reste, avec ou sans 0063", async () => {
     await bench({ profile: NO_AGE });
     expect(await status()).toMatchObject({ ageGate: "unknown" });
@@ -256,14 +266,20 @@ describe("vidéo et direct dans le statut, et leur consentement à part", () => 
     expect(await status()).toMatchObject({ video: { available: false, limit: 0, remaining: 0 }, live: { available: false, limit: 0 } });
   });
 
+  // Adapté le 30 décembre 2026 : la vidéo et le miroir ont chacun leur accord (textes de l'avocat différents) ; la lecture les
+  // donne séparément, et la base garde ce que chacun couvre.
   it("donner l'un ne donne pas l'autre ; retirer l'un laisse l'autre", async () => {
     const fake = await bench({ ...live(true, true), profile: { ...BOTH_CONSENTS, live_consent_version: null, live_consent_accepted_at: null } });
-    expect((await call("GET", "consent")).json()).toEqual({ consent: { given: true, version: TRYON_CONSENT_VERSION }, live: { given: false, version: TRYON_LIVE_CONSENT_VERSION } });
+    const none = { given: false, version: TRYON_LIVE_CONSENT_VERSION };
+    expect((await call("GET", "consent")).json()).toEqual({ consent: { given: true, version: TRYON_CONSENT_VERSION }, video: none, live: none });
     expect((await call("POST", "consent", { version: "2020-01-v1", mode: "live" })).json().error).toBe("tryon_consent_outdated");
     expect((await call("POST", "consent", { version: TRYON_LIVE_CONSENT_VERSION, mode: "live" })).json()).toEqual({ consent });
     // `imagesLeft` : l'accord photo seul (tests/effacerEssais.test.ts).
     expect((await call("DELETE", "consent")).json()).toEqual({ consent: { required: true, version: TRYON_CONSENT_VERSION }, imagesLeft: false });
-    expect(fake.table("tryon_profiles")[0]).toMatchObject({ age_status: "adult", consent_withdrawn_at: NOW.toISOString(), live_consent_withdrawn_at: null, live_consent_version: TRYON_LIVE_CONSENT_VERSION });
+    expect(fake.table("tryon_profiles")[0]).toMatchObject({ age_status: "adult", consent_withdrawn_at: NOW.toISOString(), live_consent_withdrawn_at: null, live_consent_version: `${TRYON_LIVE_CONSENT_VERSION}+live` });
+    // Le miroir accepté n'ouvre pas la vidéo.
+    expect((await call("GET", "consent")).json()).toMatchObject({ video: { given: false }, live: { given: true } });
+    expect(await status()).toMatchObject({ video: { consent: { required: true } }, live: { consent } });
     expect((await call("DELETE", "consent?mode=live")).json()).toEqual({ consent: { required: true, version: TRYON_LIVE_CONSENT_VERSION } });
     expect(fake.table("tryon_profiles")[0]!.live_consent_withdrawn_at).toBe(NOW.toISOString());
     expect((await call("DELETE", "consent?mode=autre")).statusCode).toBe(400);
@@ -275,8 +291,31 @@ describe("vidéo et direct dans le statut, et leur consentement à part", () => 
     expect((await call("POST", "consent", { version: TRYON_LIVE_CONSENT_VERSION, mode: "live" })).statusCode).toBe(503);
     expect((await call("GET", "consent")).json().live).toEqual({ given: true, version: TRYON_LIVE_CONSENT_VERSION });
     expect((await call("DELETE", "consent", { mode: "live" })).statusCode).toBe(200);
+    // Le retrait du miroir laisse la vidéo, et l'inverse ; le dernier retiré date le retrait.
+    expect(fake.table("tryon_profiles")[0]).toMatchObject({ live_consent_version: `${TRYON_LIVE_CONSENT_VERSION}+video`, live_consent_withdrawn_at: null });
+    expect((await call("GET", "consent")).json()).toMatchObject({ video: { given: true } });
+    expect((await call("DELETE", "consent?mode=video")).statusCode).toBe(200);
     expect(fake.table("tryon_profiles")[0]).toMatchObject({ live_consent_withdrawn_at: NOW.toISOString(), consent_withdrawn_at: null });
-    expect((await call("GET", "consent")).json()).not.toHaveProperty("live");
+    expect((await call("GET", "consent")).json()).toEqual({ consent: { given: true, version: TRYON_CONSENT_VERSION } });
+  });
+
+  it("les deux acceptés l'un après l'autre se cumulent ; un accord d'un ancien texte ne vaut plus et ne se cumule pas", async () => {
+    const fake = await bench({ ...live(true, true), profile: { ...BOTH_CONSENTS, live_consent_version: null, live_consent_accepted_at: null } });
+    for (const mode of ["video", "live"]) expect((await call("POST", "consent", { version: TRYON_LIVE_CONSENT_VERSION, mode })).json()).toEqual({ consent });
+    expect(fake.table("tryon_profiles")[0]).toMatchObject({ live_consent_version: `${TRYON_LIVE_CONSENT_VERSION}+video+live` });
+    expect(await status()).toMatchObject({ video: { consent }, live: { consent } });
+    // L'ancien texte (« 2026-12-v1 ») valait pour les deux modes : il se lit comme donné, mais tout est à redemander.
+    fake.table("tryon_profiles")[0]!.live_consent_version = "2026-12-v1";
+    expect((await call("GET", "consent")).json()).toMatchObject({ video: { given: true }, live: { given: true } });
+    expect(await status()).toMatchObject({ video: { consent: { required: true } }, live: { consent: { required: true } } });
+    await call("POST", "consent", { version: TRYON_LIVE_CONSENT_VERSION, mode: "live" });
+    expect(fake.table("tryon_profiles")[0]).toMatchObject({ live_consent_version: `${TRYON_LIVE_CONSENT_VERSION}+live` });
+  });
+
+  it("un mode éteint ne s'accepte pas, même si l'autre est allumé", async () => {
+    await bench({ ...live(true, false), profile: { ...BOTH_CONSENTS, live_consent_version: null, live_consent_accepted_at: null } });
+    expect((await call("POST", "consent", { version: TRYON_LIVE_CONSENT_VERSION, mode: "live" })).statusCode).toBe(503);
+    expect((await call("POST", "consent", { version: TRYON_LIVE_CONSENT_VERSION, mode: "video" })).statusCode).toBe(200);
   });
 
   it("base sans les colonnes de 0063 : le retrait répond sans erreur", async () => {

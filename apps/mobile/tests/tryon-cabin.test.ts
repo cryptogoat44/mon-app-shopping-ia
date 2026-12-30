@@ -1,9 +1,11 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { TryonStatus } from "@monapp/shared-types";
 import { setActiveLocale } from "../src/i18n";
 import { isoBirthDate, typeBirthDate } from "../src/lib/birth-date-field";
 import { actionLabelsMaxScale, actionsPerRow } from "../src/lib/text-fit";
-import { cabinFailure, fitFrame, isQuotaFailure, opinionMessage, outOfTries, ownPhotoFileName, pieceToTry, readOwnPhotoFileName, triesLeftText } from "../src/lib/tryon-cabin";
+import { attestedFor, cabinFailure, fitFrame, isQuotaFailure, opinionMessage, outOfTries, ownPhotoFileName, pieceToTry, readOwnPhotoFileName, triesLeftText } from "../src/lib/tryon-cabin";
 import type { TryonFailure } from "../src/lib/tryon-flow";
 
 // La cabine de l'essayage dans l'app (croquis validés par le fondateur le 30 décembre 2026) : la logique, sans écran.
@@ -135,5 +137,68 @@ describe("la rangée d'actions avec « Essayer »", () => {
   it("chaque mot tient dans sa case, à la taille permise", () => {
     expect(actionLabelsMaxScale(390, FIVE, 3)).toBeGreaterThanOrEqual(1.4);
     expect(actionLabelsMaxScale(390, FIVE, 2)).toBeGreaterThanOrEqual(actionLabelsMaxScale(390, FIVE, 3));
+  });
+});
+
+// Relecture du 30 décembre 2026 : « Vous êtes la personne sur cette photo et vous avez 18 ans ou plus. » ne vaut que pour
+// l'image devant laquelle on l'a cochée.
+describe("la case obligatoire suit l'image, pas l'écran", () => {
+  const component = (name: string) => readFileSync(join(__dirname, "../src/components", name), "utf8");
+  const file = (at: number) => `file:///essayage/${ownPhotoFileName("a0000000-0000-4000-8000-000000000001", { width: 900, height: 1200 }, at)}`;
+  const first = file(1_000);
+  const cabin = component("tryon-cabin.tsx");
+
+  it("cochée devant une photo : elle vaut pour celle-là", () => {
+    expect(attestedFor(null, first)).toBe(false);
+    expect(attestedFor(first, first)).toBe(true);
+    expect(cabin).toContain("const attested = attestedFor(ticked, photo?.uri ?? null);");
+    expect(cabin).toContain("onToggle={() => setTicked(attested ? null : photo.uri)}");
+  });
+
+  it("nouvelle photo, même de la même taille : décochée", () => {
+    expect(attestedFor(first, file(1_001))).toBe(false);
+  });
+
+  it("photo reprise de l'iPhone à l'ouverture de la cabine : décochée", () => {
+    expect(cabin).toContain("useState<OwnPhoto | null>(() => readOwnPhoto(userId))");
+    expect(cabin).toContain("const [ticked, setTicked] = useState<string | null>(null);");
+  });
+
+  it("photo effacée : décochée, et la suivante aussi", () => {
+    expect(attestedFor(first, null)).toBe(false);
+    expect(attestedFor(null, null)).toBe(false);
+    expect(attestedFor(first, file(2_000))).toBe(false);
+  });
+
+  it("seule la pièce change : elle reste cochée", () => {
+    // Un seul endroit la coche ou la décoche : le toucher. Rien n'y dépend de la pièce.
+    expect(cabin.match(/setTicked\(/g)).toHaveLength(1);
+    expect(cabin).not.toMatch(/key=\{(?:scene\.)?itemId\}/);
+  });
+
+  it("sur le site : toute photo nouvelle, refusée ou retirée la décoche", () => {
+    const site = component("tryon-sheet.web.tsx");
+    expect(site.match(/setPhoto\(/g)).toHaveLength(1);
+    expect(site).toMatch(/setPhoto\(chosen\);\s*setAttested\(false\);/);
+  });
+
+  it("vidéo : chaque prise a la sienne, et rien ne part sans elle", () => {
+    const video = component("tryon-video.tsx");
+    expect(attestedFor("file:///filme-1000.mov", "file:///filme-2000.mov")).toBe(false);
+    expect(video).toContain("const attested = attestedFor(ticked, state.clip);");
+    expect(video).toContain("if (!clip || !attested || !(await cabin.askConsent(video.acceptAndSend)) || !mounted.current) return;");
+    expect(video).toContain("disabled={elsewhere !== null || !attested}");
+    expect(video.match(/setTicked\(/g)).toHaveLength(1);
+  });
+
+  it("miroir : chaque séance a la sienne ; changer de pièce ne la décoche pas", () => {
+    const mirror = component("tryon-mirror.tsx");
+    expect(mirror).toContain("if (!attested || !(await cabin.askConsent(text.acceptAndTurnOn))) return;");
+    expect(mirror).toContain("disabled={!attested}");
+    // Le miroir qui s'allume la décoche : la séance suivante la redemande.
+    expect(mirror).toMatch(/if \(running\) setAttested\(false\);\s*\}, \[running\]\);/);
+    expect(mirror.match(/setAttested\(/g)).toHaveLength(2);
+    // Un seul chemin allume le miroir.
+    expect(mirror.match(/mirror\.turnOn\(/g)).toHaveLength(1);
   });
 });

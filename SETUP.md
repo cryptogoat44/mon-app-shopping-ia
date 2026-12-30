@@ -194,6 +194,23 @@ Aux prix réglés par défaut (`TRYON_VIDEO_PRICE_PER_SECOND_USD` 0,04 $, `TRYON
 - **Le direct peut coûter plus que 36 $** : chaque direct ouvert est compté en entier dans ce budget (3 minutes, soit 3,60 $), même arrêté au bout de 20 secondes, parce que Decart peut le facturer ainsi. Le membre, lui, ne perd que les secondes utilisées. Avec beaucoup de directs courts, prévoyez jusqu'à 100 $ environ par abonné Miroir, ou baissez `TRYON_LIVE_SESSION_MAX_SECONDS`.
 - **`TRYON_MONTHLY_BUDGET_USD`** (100 $ par défaut) est le budget des photos, comptes gratuits compris : 1 333 photos en tout.
 
+### Contrôle des images de l'essayage photo (`TRYON_PICTURE_CHECK_ENABLED`, éteint)
+
+**Déjà en place, sans lui** : la case « Vous êtes la personne sur cette photo et vous avez 18 ans ou plus », le refus des maillots et de la lingerie d'après leur nom, la modération de FASHN réglée au plus strict (elle porte d'abord sur l'image de la pièce), et le signalement d'un résultat.
+
+**Ce qui manque** : rien ne regarde qui est sur la photo envoyée, ni ce que montre l'image créée. Allumé, le contrôle montre à l'IA d'Anthropic la photo avant FASHN, puis l'image créée avant l'affichage. Une seule personne, clairement adulte, habillée : sinon, et au moindre doute, l'essai s'arrête. Il n'est jamais pris sur le compte du membre ; si FASHN a déjà créé l'image, son crédit reste payé.
+
+- **Coût : environ 0,01 $ de plus par essai** (deux images, avec `claude-sonnet-5-5`, le modèle déjà utilisé par le serveur), à ajouter aux 0,075 $ de FASHN. Calcul : une photo de 972 × 1 296 pixels fait 1 645 jetons, l'image créée 1 457, plus environ 600 jetons de consigne par appel (estimés), à 2 $ le million lu et 10 $ le million écrit. Sources, lues le 30 décembre 2026 : platform.claude.com, pages « Pricing » et « Vision ». Cette dépense n'entre pas dans `TRYON_MONTHLY_BUDGET_USD` : elle se plafonne dans la console d'Anthropic.
+- **Avant d'allumer** : la photo du membre part aussi à Anthropic, aux États-Unis. Le texte d'accord, la politique et la fiche de confidentialité d'Apple doivent d'abord le dire, relus par l'avocat ; puis changer la version des deux côtés et passer `TRYON_CONSENT_NAMES_PICTURE_CHECK` à `true` (`apps/backend/src/lib/tryon/config.ts`).
+- Il faut aussi `ANTHROPIC_PHOTO_ENABLED=true` et `ANTHROPIC_API_KEY`. S'il manque quoi que ce soit, tout l'essayage reste fermé, et le journal du serveur dit pourquoi : jamais d'essai sans le contrôle demandé.
+- La vidéo et le miroir n'ont pas ce contrôle.
+
+### Vidéo et miroir : pour qui, et ce que Decart garde
+
+- **France seulement, 18 ans et plus**, quel que soit `TRYON_MINIMUM_AGE` : la liste des pays est dans `apps/backend/src/listes/paysReglementes.ts` (`PAYS_VIDEO_ET_MIROIR`). Un pays inconnu est fermé, et les formules n'y sont pas en vente. Les départements d'outre-mer n'y sont pas : à ajouter avec l'avocat.
+- **Decart peut garder les images et entraîner son IA avec**, sans limite de durée. L'accord du membre le dit, un par mode, et un rappel le répète sous le bouton. Changer ce texte, c'est changer `TRYON_LIVE_CONSENT_VERSION` des deux côtés : l'ancien accord ne vaut plus.
+- L'écran des formules dit la durée d'une séance (`TRYON_LIVE_SESSION_MAX_SECONDS`) et la façon de compter. Les trois premières fins non signalées du mois sont comptées jusqu'au dernier signe de vie ; à partir de la quatrième, en entier (`tryon_unreported_seconds`, migration 0063).
+
 ### Avant d'allumer `TRYON_LIVE_ENABLED`
 
 Le jeton que Decart remet au téléphone pour un direct n'est lié ni à la pièce ni à la consigne. Notre app n'envoie que des pièces acceptées ; une app modifiée pourrait envoyer une autre image (de la lingerie, par exemple) sans que notre serveur le voie. À demander à Decart, par écrit, avant d'allumer le direct : un jeton lié à une image et à une consigne, une coupure à la fin de la durée accordée, la liste des directs vraiment facturés, et un plafond de dépense de leur côté. La vidéo de 10 secondes n'est pas concernée : c'est notre serveur qui l'envoie.

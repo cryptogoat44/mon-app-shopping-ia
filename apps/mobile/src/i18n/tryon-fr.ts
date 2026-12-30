@@ -20,8 +20,9 @@ export type TryonServerCode = Exclude<TryonErrorCode, "tryon_quota_exhausted"> |
  * partagé. 30 décembre 2026 : texte plus court, le même dans l'app et sur le
  * site (la fonction n'a jamais été ouverte aux membres). Le même jour, « v2 » :
  * une image envoyée à un ami est gardée 30 jours ; puis « v3 » : une image
- * publiée dans son Fil est gardée tant que la publication existe. */
-export const TRYON_CONSENT_TEXT_VERSION = "2026-12-v3";
+ * publiée dans son Fil est gardée tant que la publication existe ; puis « v4 »
+ * (avocat) : ce que nous n'autorisons pas à FASHN, et ce que chacun garde. */
+export const TRYON_CONSENT_TEXT_VERSION = "2026-12-v4";
 
 export const tryonFr = {
   entry: {
@@ -60,8 +61,10 @@ export const tryonFr = {
     reloadBody: "Le texte de consentement de l'essayage a été mis à jour depuis l'ouverture de cette page. Rechargez la page pour lire la nouvelle version avant de l'accepter.",
     reload: "Recharger la page",
     body: "Votre photo est envoyée à FASHN, au Royaume-Uni, qui crée l'image. Certains de ses prestataires sont aux États-Unis et en Asie.",
-    promise: `${BRAND} ne garde pas votre photo. L'image non plus, sauf si vous l'envoyez à un ami (30 jours au plus) ou la publiez dans votre Fil (tant que la publication existe). Ni l'une ni l'autre n'entraîne une IA. Le rendu donne une idée de la pièce sur vous, pas de la taille à prendre.`,
-    choice: "Utilisez uniquement une photo de vous. Vous pouvez retirer votre accord à tout moment dans Réglages.",
+    promise: `${BRAND} ne garde pas votre photo. L'image non plus, sauf si vous l'envoyez à un ami (30 jours au plus) ou la publiez dans votre Fil (tant que la publication existe). Nous n'autorisons pas FASHN à s'en servir pour entraîner une IA.`,
+    /** Ce que gardent FASHN et nos serveurs (texte de l'avocat, 30 décembre 2026) : dit d'emblée, plus dans « En savoir plus ». */
+    times: "FASHN efface votre photo à la fin de la demande, au plus tard sous un jour. L'image créée y reste disponible 60 minutes. Une trace technique, sans image, est conservée. Nous gardons 12 mois la date, la pièce, la réussite ou l'échec, la durée et le coût de l'essai, sans image.",
+    choice: "Le rendu donne une idée de la pièce sur vous, pas de la taille à prendre. Utilisez uniquement une photo de vous. Vous pouvez retirer votre accord à tout moment dans Réglages.",
     accept: "J'accepte",
     accepting: "Enregistrement…",
     cancel: "Annuler",
@@ -70,9 +73,8 @@ export const tryonFr = {
     sentTitle: "Ce qui est envoyé",
     sent: "Seules votre photo et l'image de la pièce sont envoyées à FASHN : ni votre nom, ni votre adresse e-mail. Avant l'envoi, votre photo est convertie en JPEG sur votre appareil, sans ses métadonnées (dont la localisation).",
     keptTitle: "Combien de temps",
-    kept: `${BRAND} ne garde pas votre photo. L'image produite non plus, sauf dans deux cas. Envoyée à un ami dans vos Messages : elle est gardée 30 jours au plus, et s'efface dès que vous supprimez le message, sauf s'il a été signalé. Publiée dans votre Fil : elle est gardée, avec les réponses reçues, tant que la publication existe, et vous choisissez qui peut voir cette publication. FASHN supprime sa copie temporaire de votre photo à la fin du traitement, au plus tard sous un jour, et garde l'image produite 60 minutes au plus.`,
-    training: "Ni votre photo ni l'image produite ne servent à entraîner une IA.",
-    usage: `Pendant 12 mois, ${BRAND} garde seulement des informations d'usage, sans aucune image : la date de chaque essai, la pièce essayée et son résultat. Pendant 24 heures s'y ajoute une empreinte de l'image, un simple code : elle permet de vérifier que l'image envoyée à un ami ou publiée vient bien d'un de vos essais. Votre nombre d'essais de chaque mois est gardé 13 mois.`,
+    kept: "L'image produite est gardée par nos serveurs dans deux cas seulement. Envoyée à un ami dans vos Messages : elle est gardée 30 jours au plus, et s'efface dès que vous supprimez le message, sauf s'il a été signalé. Publiée dans votre Fil : elle est gardée, avec les réponses reçues, tant que la publication existe, et vous choisissez qui peut voir cette publication.",
+    usage: "Pendant 24 heures, nous gardons aussi une empreinte de l'image, un simple code : elle permet de vérifier que l'image envoyée à un ami ou publiée vient bien d'un de vos essais. Votre nombre d'essais de chaque mois est gardé 13 mois.",
     withdraw: "Vous pouvez retirer votre accord à tout moment dans Réglages, à « Essayage virtuel ».",
     rulesTitle: "Règles d'usage",
     rules: [
@@ -100,7 +102,6 @@ export const tryonFr = {
     change: "Changer",
     cancelChange: "Annuler",
     tryOn: "Essayer sur moi",
-    attest: "Vous confirmez que cette photo est la vôtre.",
     waiting: "La pièce s'ajuste sur vous. Environ 10 secondes.",
     left: (count: number) => `${count} restant${count > 1 ? "s" : ""}`,
     hold: "Maintenir : avant",
@@ -114,8 +115,8 @@ export const tryonFr = {
     changePhoto: "Changer de photo",
     remove: "Supprimer",
     removeTitle: "Supprimer cette image ?",
-    removeBody: "Elle n'est gardée nulle part.",
-    removeBodySent: "Elle n'est gardée nulle part, sauf si vous l'avez envoyée à un ami ou publiée.",
+    removeBody: "Vous ne pourrez pas la retrouver ici.",
+    removeBodySent: "Vous ne pourrez pas la retrouver ici, sauf si vous l'avez envoyée à un ami ou publiée.",
     photoFailedTitle: "Photo difficile à lire",
     photoFailedBody: "Placez-vous de face, sans personne d'autre sur l'image, dans une bonne lumière.",
     failedTitle: "L'essai n'a pas abouti",
@@ -204,7 +205,8 @@ export const tryonFr = {
     chooseAnother: "Choisir une autre photo",
     preparing: "Préparation de la photo…",
     previewLabel: "La photo choisie",
-    attest: "Cette photo est la mienne",
+    /** La case obligatoire, dans l'app et sur le site (texte de l'avocat, 30 décembre 2026). */
+    attest: "Vous êtes la personne sur cette photo et vous avez 18 ans ou plus.",
     launch: "Lancer l'essai",
     refusedFormat: "Format non accepté : choisissez une photo JPEG, PNG, WebP ou HEIC.",
     refusedTooLarge: (megabytes: number) => `Cette photo est trop lourde (${megabytes} Mo maximum). Choisissez-en une autre.`,
@@ -261,7 +263,7 @@ export const tryonFr = {
     tryon_birth_date_invalid: "Cette date n'est pas valide. Vérifiez-la, puis réessayez.",
     tryon_consent_required: "Acceptez d'abord le texte de consentement.",
     tryon_consent_outdated: "Le texte de consentement a changé : relisez-le et acceptez-le pour continuer.",
-    tryon_attest_required: "Cochez « Cette photo est la mienne » pour continuer.",
+    tryon_attest_required: "Cochez la case sous votre photo pour continuer.",
     tryon_item_not_found: "Cette pièce est introuvable.",
     tryon_item_not_eligible: "Cette pièce ne peut pas être essayée : il lui faut une image et un lien d'achat.",
     tryon_photo_invalid: "Cette photo n'a pas pu être lue. Choisissez une photo JPEG, PNG ou WebP.",

@@ -66,6 +66,14 @@ begin
   assert (select array_agg(choice || ' ' || document_version order by created_at) from consents where user_id = a and type::text = 'tryon_photo')
     = array['granted photo-1', 'withdrawn photo-1', 'granted photo-2'], 'chaque accord et chaque retrait de la photo';
   assert (select array_agg(choice || ' ' || document_version order by created_at) from consents where user_id = a and type::text = 'tryon_live') = array['granted direct-1'], 'la vidéo et le miroir, à part';
+  -- L'accord de la vidéo, puis celui du miroir ; la vidéo retirée seule (le miroir garde sa date), puis le miroir.
+  update tryon_profiles set live_consent_version = 'direct-2+video', live_consent_accepted_at = t0 + interval '4 days' where user_id = a;
+  update tryon_profiles set live_consent_version = 'direct-2+video+live', live_consent_accepted_at = t0 + interval '5 days' where user_id = a;
+  update tryon_profiles set live_consent_version = 'direct-2+live' where user_id = a;
+  assert (select live_consent_accepted_at = t0 + interval '5 days' from tryon_profiles where user_id = a), 'le miroir reste accepté';
+  update tryon_profiles set live_consent_withdrawn_at = t0 + interval '6 days' where user_id = a;
+  assert (select array_agg(choice || ' ' || document_version order by document_version, choice) from consents where user_id = a and type::text = 'tryon_live')
+    = array['granted direct-1', 'withdrawn direct-2+live', 'granted direct-2+video', 'withdrawn direct-2+video', 'granted direct-2+video+live'], 'chaque accord et chaque retrait, vidéo et miroir séparés';
   assert (select bool_and(coalesce(granted_at, revoked_at) = created_at) from consents where user_id = a and type::text like 'tryon_%'), 'à leur date';
   -- Une preuve ne se récrit pas.
   begin

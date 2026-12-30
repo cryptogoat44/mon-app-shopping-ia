@@ -97,7 +97,8 @@ alter table consents add column if not exists choice text check (choice in ('gra
 
 -- Un « non » après un accord est un retrait ; sinon, un refus. La précision par
 -- écrit et l'analyse des vidéos partagent un type, mais sont deux choix
--- (lib/consents.ts) : chacun se compare aux siens.
+-- (lib/consents.ts) : chacun se compare aux siens. À l'essayage, un « non » n'est
+-- noté qu'au retrait d'un accord.
 create or replace function consent_choice()
 returns trigger
 language plpgsql
@@ -106,6 +107,7 @@ as $$
 begin
   new.choice := case
     when new.granted_at is not null then 'granted'
+    when new.type::text in ('tryon_photo', 'tryon_live') then 'withdrawn'
     when (
       select c.granted_at is not null from consents c
         where c.user_id = new.user_id and c.type = new.type and c.created_at <= new.created_at
@@ -159,6 +161,16 @@ begin
   end if;
   perform tryon_consent_note(new.user_id, 'tryon_photo', new.consent_version, new.consent_accepted_at, new.consent_withdrawn_at);
   perform tryon_consent_note(new.user_id, 'tryon_live', new.live_consent_version, new.live_consent_accepted_at, new.live_consent_withdrawn_at);
+  -- La vidéo et le miroir sont deux accords dans une colonne (« texte+video+live »,
+  -- lib/tryon/liveConsent.ts) : l'un retiré, l'autre garde sa date. Le retrait
+  -- s'écrit donc ici, avec ce qu'il retire (« texte+video »).
+  if tg_op = 'UPDATE' and new.live_consent_withdrawn_at is null and new.live_consent_accepted_at = old.live_consent_accepted_at then
+    insert into consents (user_id, type, revoked_at, document_version, created_at)
+    select new.user_id, 'tryon_live'::consent_type, now(), split_part(old.live_consent_version, '+', 1) || '+' || string_agg(gone.feature, '+' order by gone.n), now()
+      from unnest(string_to_array(old.live_consent_version, '+')) with ordinality gone(feature, n)
+      where gone.n > 1 and gone.feature <> all (string_to_array(new.live_consent_version, '+'))
+      having count(*) > 0;
+  end if;
   return null;
 end;
 $$;

@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import { env } from "../src/env.js";
 import { resetFormulasProbe } from "../src/lib/formulas/formula.js";
+import { resetMemberCountries } from "../src/lib/memberCountry.js";
 import { resetMemberQuotasProbe } from "../src/lib/memberQuotas.js";
 import { scrubLogLine, withoutErrorDetails } from "../src/lib/logPrivacy.js";
 import type { TryonConfigState } from "../src/lib/tryon/config.js";
@@ -60,9 +61,12 @@ export interface MembershipSetup {
   /** Ce que member_quota_change (0074) répond ; absent : base sans 0074. */
   quotaChange?: Row[];
   db?: FakeDbOptions;
+  /** Le pays gardé avec les comptes ; par défaut, la France. */
+  country?: string;
 }
 
 export async function membershipApp(setup: MembershipSetup = {}) {
+  resetMemberCountries();
   resetFormulasProbe();
   resetMemberQuotasProbe();
   const down = setup.down ?? new Set<string>();
@@ -200,6 +204,8 @@ export async function membershipApp(setup: MembershipSetup = {}) {
   };
   const fake = fakeSupabase({ failRead: (table) => (down.has(table) ? failure : null), failWrite: (table) => (down.has(table) ? failure : null), ...setup.db, rpc });
   fake.table("profiles").push({ id: ALICE }, { id: BOB });
+  // Leur pays : la France, seule où la vidéo et le miroir (donc les formules qui les promettent) sont ouverts.
+  fake.table("member_country").push(...[ALICE, BOB].map((user_id) => ({ user_id, country: setup.country ?? "FR" })));
   fake.table("formula_settings").push(
     ...(["video", "miroir", "gratuit"] as const).map((formula) => ({ formula, ...QUOTAS[formula], live_minutes: QUOTAS[formula].live_seconds / 60 }))
   );

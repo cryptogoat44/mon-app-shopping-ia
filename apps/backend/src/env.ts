@@ -575,6 +575,18 @@ const envSchema = z.object({
   TRYON_PRICE_PER_CREDIT_USD: z.string().optional(),
   TRYON_MIN_FASHN_CREDITS: z.string().optional(),
   TRYON_TIMEZONE: z.string().optional(),
+  // Contrôle des images de l'essayage photo par l'IA d'Anthropic (avant
+  // l'envoi à FASHN, puis avant l'affichage ; lib/tryon/pictureCheck.ts),
+  // ÉTEINT par défaut : seule la valeur exacte "true" l'allume. Deux appels
+  // payants de plus par essai, et la photo du membre part à Anthropic :
+  // l'accord du membre doit d'abord le dire. Demande aussi
+  // ANTHROPIC_PHOTO_ENABLED et ANTHROPIC_API_KEY ; il en manque un : l'essayage
+  // photo reste fermé. Hors de la liste des variables modifiables par les
+  // outils (render-guard).
+  TRYON_PICTURE_CHECK_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // Quotas par membre (lot quotas, migration 0053). Lus et vérifiés par
   // lib/memberQuotas.ts ; une valeur invalide est ignorée avec un
   // avertissement dans le journal, jamais un arrêt du serveur.

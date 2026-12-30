@@ -3103,9 +3103,10 @@ export interface TryonAgeGateResponse {
   ageGate: Exclude<TryonAgeGate, "unknown">;
 }
 
-/** Les deux consentements : « photo » (par défaut), et « live », propre à la
- * vidéo et au direct (un autre prestataire, un autre texte). */
-export type TryonConsentMode = "photo" | "live";
+/** Un consentement par façon d'essayer : « photo » (par défaut), « video » et
+ * « live » (le direct). Ces deux-là vont à un autre prestataire, et leur texte
+ * n'est pas le même : l'un ne vaut jamais pour l'autre. */
+export type TryonConsentMode = "photo" | "video" | "live";
 
 /** POST /api/tryon/consent : la version lue par le membre. DELETE : le mode
  * dans l'adresse (« ?mode=live »). */
@@ -3131,7 +3132,8 @@ export interface TryonConsentReadResponse {
     /** Version du texte de consentement en vigueur sur le serveur. */
     version: string;
   };
-  /** Celui de la vidéo et du direct : absent s'il n'y a rien à accepter ni à retirer. */
+  /** Ceux de la vidéo et du direct : chacun absent s'il n'y a rien à y accepter ni à y retirer. */
+  video?: { given: boolean; version: string };
   live?: { given: boolean; version: string };
 }
 
@@ -4542,6 +4544,9 @@ export interface MembershipOffer {
   liveMinutes: number;
   /** Les recherches de chaque mois, dites avant l'achat. */
   fairUseSearches: number;
+  /** Ce que dure au plus UNE séance de miroir, dit avant l'achat. Absent : pas de miroir dans cette formule, miroir éteint, ou
+   * serveur plus ancien. */
+  liveSessionSeconds?: number;
 }
 
 /** 422 : l'achat n'est pas un de nos abonnements, ou sa signature n'est pas celle d'Apple. */

@@ -69,7 +69,9 @@ describe("« Essayer » : la cabine, ou la feuille du premier essayage d'abord",
   it("la photo le demande alors à son premier geste, et la vidéo ni le miroir n'en ont besoin", () => {
     const cabin = readFileSync(join(__dirname, "../src/components/tryon-cabin.tsx"), "utf8");
     expect(cabin).toContain("if (choosing.current || !userId || asksAccess()) return;");
-    expect(cabin).toContain("if (running.current || !photo || asksAccess()) return;");
+    // Adapté le 30 décembre 2026 (avocat) : la case obligatoire passe avant l'accord, dans l'app comme sur le site.
+    expect(cabin).toContain("if (running.current || !photo || !attested || asksAccess()) return;");
+    expect(cabin).toContain("disabled={!attested}");
     // La photo seule : rien de plus qu'avant, le serveur garde le dernier mot.
     expect(cabin).toContain('if (row === null || stepForStatus(status).step === "photo") return false;');
   });
@@ -113,15 +115,19 @@ describe("les modes proposés", () => {
 });
 
 describe("l'état suit une réponse du serveur", () => {
-  it("un seul accord pour les deux modes ; rien sans eux", () => {
+  // Adapté le 30 décembre 2026 : les textes de l'avocat ne sont pas les mêmes pour la vidéo et pour le miroir ; l'accord de l'un
+  // n'ouvre donc jamais l'autre.
+  it("un accord par mode : l'un ne vaut pas pour l'autre ; rien sans eux", () => {
     status.setTryonStatus({ ...TODAY, video, live });
-    expect(modes.liveConsent(status.tryonStatus())).toEqual(consent);
-    modes.applyLiveConsent({ ...consent, required: false });
-    expect(status.tryonStatus()).toMatchObject({ video: { consent: { required: false } }, live: { consent: { required: false } }, consent: { version: "2026-12-v2" } });
+    expect(modes.liveConsent(status.tryonStatus(), "miroir")).toEqual(consent);
+    modes.applyLiveConsent("miroir", { ...consent, required: false });
+    expect(status.tryonStatus()).toMatchObject({ video: { consent: { required: true } }, live: { consent: { required: false } }, consent: { version: "2026-12-v2" } });
+    modes.applyLiveConsent("video", { ...consent, required: false });
+    expect(status.tryonStatus()).toMatchObject({ video: { consent: { required: false } }, live: { consent: { required: false } } });
     status.setTryonStatus(TODAY);
-    modes.applyLiveConsent({ ...consent, required: false });
+    modes.applyLiveConsent("video", { ...consent, required: false });
     expect(status.tryonStatus()).toEqual(TODAY);
-    expect(modes.liveConsent(TODAY)).toBeNull();
+    expect(modes.liveConsent(TODAY, "video")).toBeNull();
   });
 
   it("ce qui reste, dans la bonne unité, jamais sous zéro", () => {

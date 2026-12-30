@@ -70,7 +70,7 @@ describe("catalogue de l'essayage (app et site)", () => {
     setActiveLocale("en");
     expect(tryonText.entry.button).toBe("Try on");
     expect(tryonText.consent.accept).toBe("I agree");
-    expect(tryonText.photo.attest).toBe("This photo is of me");
+    expect(tryonText.photo.attest).toBe("You are the person in this photo and you are 18 or over.");
   });
 });
 
@@ -80,10 +80,15 @@ describe("textes demandés par le lot", () => {
     expect(tryonFr.consent.body).toBe("Votre photo est envoyée à FASHN, au Royaume-Uni, qui crée l'image. Certains de ses prestataires sont aux États-Unis et en Asie.");
     // Le même jour, « Avis » : l'image envoyée à un ami est gardée 30 jours (migration 0064) ; publiée dans le Fil, tant que la
     // publication existe (0067).
-    expect(tryonFr.consent.promise).toContain(`${APP_NAME_DISPLAY} ne garde pas votre photo. L'image non plus, sauf si vous l'envoyez à un ami (30 jours au plus) ou la publiez dans votre Fil (tant que la publication existe). Ni l'une ni l'autre n'entraîne une IA.`);
+    expect(tryonFr.consent.promise).toContain(`${APP_NAME_DISPLAY} ne garde pas votre photo. L'image non plus, sauf si vous l'envoyez à un ami (30 jours au plus) ou la publiez dans votre Fil (tant que la publication existe). Nous n'autorisons pas FASHN à s'en servir pour entraîner une IA.`);
+    // Avocat, 30 décembre 2026 (« v4 ») : ce que chacun garde, dit d'emblée.
+    expect(tryonFr.consent.times).toBe(
+      "FASHN efface votre photo à la fin de la demande, au plus tard sous un jour. L'image créée y reste disponible 60 minutes. Une trace technique, sans image, est conservée. Nous gardons 12 mois la date, la pièce, la réussite ou l'échec, la durée et le coût de l'essai, sans image."
+    );
+    expect(tryonEn.consent.times).toMatch(/within one day at the latest.*60 minutes.*12 months/);
     expect(tryonFr.consent.kept).toContain("s'efface dès que vous supprimez le message");
     expect(tryonFr.consent.usage).toContain("Pendant 24 heures");
-    expect(tryonFr.consent.choice).toBe("Utilisez uniquement une photo de vous. Vous pouvez retirer votre accord à tout moment dans Réglages.");
+    expect(tryonFr.consent.choice).toBe("Le rendu donne une idée de la pièce sur vous, pas de la taille à prendre. Utilisez uniquement une photo de vous. Vous pouvez retirer votre accord à tout moment dans Réglages.");
     expect(tryonEn.consent.body).toContain("Your photo is sent to FASHN, in the United Kingdom");
     expect(tryonEn.consent.promise).toContain(APP_NAME_DISPLAY);
     expect(tryonEn.consent.choice).toContain("Settings");
@@ -91,21 +96,20 @@ describe("textes demandés par le lot", () => {
     expect([tryonEn.consent.accept, tryonEn.consent.cancel]).toEqual(["I agree", "Cancel"]);
   });
 
-  it("« En savoir plus » : ce qui part, combien de temps, pas d'entraînement, 12 mois d'usage, retrait ; règles d'usage", () => {
-    expect(tryonFr.consent.kept).toContain("au plus tard sous un jour");
-    expect(tryonFr.consent.kept).toContain("60 minutes au plus");
-    expect(tryonFr.consent.training).toContain("entraîner une IA");
-    expect(tryonFr.consent.usage).toContain("12 mois");
+  it("« En savoir plus » : ce qui part, les deux images gardées, l'empreinte, retrait ; règles d'usage", () => {
+    // Les durées de FASHN et les 12 mois sont passés dans le texte lu d'emblée (`times`).
+    expect(tryonFr.consent.kept).toContain("30 jours au plus");
+    expect(tryonFr.consent.usage).toContain("13 mois");
     expect(tryonFr.consent.withdraw).toContain("Réglages");
     expect(tryonFr.consent.rules.join(" ")).toMatch(/photo de vous.*autre personne.*mineur/);
     expect(tryonFr.consent.rules.join(" ")).toContain("comme une vraie photo");
-    expect(tryonEn.consent.kept).toContain("60 minutes at most");
+    expect(tryonEn.consent.kept).toContain("30 days at most");
   });
 
-  it("photo : conseils, case « Cette photo est la mienne », « Lancer l'essai », durée annoncée", () => {
+  it("photo : conseils, case obligatoire (texte de l'avocat, 30 décembre 2026 ; avant : « Cette photo est la mienne »), « Lancer l'essai », durée annoncée", () => {
     // Glossaire (16 décembre 2026) : ni « (e) » ni « · ».
     expect(tryonFr.photo.tips).toEqual(["Personne d'autre sur la photo", "En pied ou à mi-corps", "Une bonne lumière", "Des vêtements ajustés"]);
-    expect(tryonFr.photo.attest).toBe("Cette photo est la mienne");
+    expect(tryonFr.photo.attest).toBe("Vous êtes la personne sur cette photo et vous avez 18 ans ou plus.");
     expect(tryonFr.photo.launch).toBe("Lancer l'essai");
     expect(tryonFr.running.duration).toBe("Environ 10 secondes.");
     expect([tryonFr.result.save, tryonFr.result.report]).toEqual(["Enregistrer l'image", "Signaler"]);

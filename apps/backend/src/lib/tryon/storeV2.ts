@@ -12,6 +12,7 @@ import type { AgeStatus } from "./ageGate.js";
 import type { TryonLiveAlertKind } from "./alerts.js";
 import { LIVE_PROFILE_ROW, type TryonProfileRow } from "./consent.js";
 import type { TryonFailureCode } from "./failures.js";
+import { standingLiveConsent, storedLiveConsent, type LiveFeature } from "./liveConsent.js";
 import { MISSING_TABLE_CODES, storedDuration, TryonStoreError } from "./store.js";
 
 type Db = FastifyInstance["supabaseAdmin"];
@@ -294,29 +295,63 @@ export async function recordAgeAtFifteen(db: Db, userId: string, status: AgeStat
   if (error) throw new TryonStoreError("enregistrement du statut d'âge", error.code);
 }
 
-/** Enregistre un consentement, même sans profil : à 15 ans, aucune porte
- * d'âge ne l'a créé (age_status reste vide, 0063 le permet). */
-export async function acceptConsentV2(db: Db, userId: string, mode: "photo" | "live", version: string, at: Date): Promise<void> {
-  const accepted = at.toISOString();
-  const values =
-    mode === "photo"
-      ? { consent_version: version, consent_accepted_at: accepted, consent_withdrawn_at: null }
-      : { live_consent_version: version, live_consent_accepted_at: accepted, live_consent_withdrawn_at: null };
+/** Enregistre le consentement de la photo, même sans profil : à 15 ans, aucune
+ * porte d'âge ne l'a créé (age_status reste vide, 0063 le permet). */
+export async function acceptConsentV2(db: Db, userId: string, version: string, at: Date): Promise<void> {
+  const values = { consent_version: version, consent_accepted_at: at.toISOString(), consent_withdrawn_at: null };
   const { error } = await db.from("tryon_profiles").upsert({ user_id: userId, ...values }, { onConflict: "user_id" });
   if (error) throw new TryonStoreError("enregistrement du consentement", error.code);
 }
 
-/** Retire le consentement de la vidéo et du direct ; base sans 0063 (ni table,
+/** Remplace les accords de la vidéo et du direct par ceux-ci, seulement s'ils
+ * n'ont pas changé depuis leur lecture (`before`) : deux gestes au même moment
+ * ne rendent jamais un accord que le membre vient de retirer. */
+async function replaceLiveConsent(db: Db, userId: string, before: string, values: Record<string, string>): Promise<boolean> {
+  const { data, error } = await db
+    .from("tryon_profiles")
+    .update(values)
+    .eq("user_id", userId)
+    .eq("live_consent_version", before)
+    .is("live_consent_withdrawn_at", null)
+    .select("user_id");
+  if (error) throw new TryonStoreError("enregistrement du consentement", error.code);
+  return (data ?? []).length > 0;
+}
+
+/** Enregistre l'accord d'UN mode ; celui de l'autre reste, s'il est donné avec
+ * le même texte. */
+export async function acceptLiveConsent(db: Db, userId: string, feature: LiveFeature, version: string, at: Date): Promise<void> {
+  const accepted = at.toISOString();
+  const standing = standingLiveConsent(await readLiveProfile(db, userId));
+  if (standing?.version === version) {
+    const both = storedLiveConsent(version, [...standing.features, feature]);
+    if (await replaceLiveConsent(db, userId, standing.stored, { live_consent_version: both, live_consent_accepted_at: accepted })) return;
+  }
+  const values = { live_consent_version: storedLiveConsent(version, [feature]), live_consent_accepted_at: accepted, live_consent_withdrawn_at: null };
+  const { error } = await db.from("tryon_profiles").upsert({ user_id: userId, ...values }, { onConflict: "user_id" });
+  if (error) throw new TryonStoreError("enregistrement du consentement", error.code);
+}
+
+/** Retire l'accord d'UN mode ; celui de l'autre reste. Base sans 0063 (ni table,
  * ni colonnes) : rien n'a pu être accepté. */
-export async function withdrawLiveConsent(db: Db, userId: string, at: Date): Promise<void> {
+export async function withdrawLiveConsent(db: Db, userId: string, feature: LiveFeature, at: Date): Promise<void> {
+  let standing;
+  try {
+    standing = standingLiveConsent(await readLiveProfile(db, userId));
+  } catch (error) {
+    if (error instanceof TryonStoreError && (MISSING_TABLE_CODES.has(error.code ?? "") || MISSING_COLUMN_CODES.has(error.code ?? ""))) return;
+    throw error;
+  }
+  if (!standing?.features.includes(feature)) return;
+  const others = standing.features.filter((kept) => kept !== feature);
+  if (others.length > 0 && (await replaceLiveConsent(db, userId, standing.stored, { live_consent_version: storedLiveConsent(standing.version, others) }))) return;
   const { error } = await db
     .from("tryon_profiles")
     .update({ live_consent_withdrawn_at: at.toISOString() })
     .eq("user_id", userId)
     .is("live_consent_withdrawn_at", null)
     .not("live_consent_accepted_at", "is", null);
-  const absent = MISSING_TABLE_CODES.has(error?.code ?? "") || MISSING_COLUMN_CODES.has(error?.code ?? "");
-  if (error && !absent) throw new TryonStoreError("retrait du consentement", error.code);
+  if (error) throw new TryonStoreError("retrait du consentement", error.code);
 }
 
 /** Note une alerte du budget de la vidéo et du direct : vrai si elle est

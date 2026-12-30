@@ -22,7 +22,12 @@ export const DEFAULT_FASHN_API_BASE_URL = "https://api.fashn.ai/v1";
 
 /** Version du texte de consentement en vigueur : la changer fait redemander
  * le consentement à tous les membres. */
-export const TRYON_CONSENT_VERSION = "2026-12-v3";
+export const TRYON_CONSENT_VERSION = "2026-12-v4";
+/** Le texte de cette version dit-il que la photo passe aussi par l'IA
+ * d'Anthropic (contrôle des images, lib/tryon/pictureCheck.ts) ? Non : à passer
+ * à true avec le texte réécrit, dans l'app, le site et la politique, et une
+ * nouvelle version. Tant que c'est non, ce contrôle ne peut pas s'allumer. */
+export const TRYON_CONSENT_NAMES_PICTURE_CHECK: boolean = false;
 
 export interface TryonConfig {
   provider: TryonProviderName;

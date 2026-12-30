@@ -14,9 +14,10 @@ function isText(value: unknown, max: number): value is string {
   return typeof value === "string" && value.trim().length > 0 && value.length <= max;
 }
 
-/** GET /api/tryon/consent : l'accord propre à la vidéo et au miroir ; absent tant qu'il n'y a rien à accepter ni à retirer. */
-export function readLiveConsent(body: unknown): TryonConsentReadResponse["consent"] | null {
-  return isRecord(body) ? readConsentReadResponse({ consent: body.live }) : null;
+/** GET /api/tryon/consent : l'accord propre à la vidéo, ou au miroir (« live ») ; absent tant qu'il n'y a rien à y accepter ni à
+ * y retirer. */
+export function readLiveConsent(body: unknown, mode: "video" | "live"): TryonConsentReadResponse["consent"] | null {
+  return isRecord(body) ? readConsentReadResponse({ consent: body[mode] }) : null;
 }
 
 export function readVideoStart(body: unknown): string | null {

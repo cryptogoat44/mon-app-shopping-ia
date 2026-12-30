@@ -35,7 +35,7 @@
 // réservation (lib/tryon/intimateWear.ts), et TRYON_MINIMUM_AGE=15 ne demande
 // plus la date de naissance (sauf à un membre déjà refusé). Sans elle, rien de tout cela : exactement comme avant.
 // Vidéo et direct : routes/tryonLive.ts ; ici, seulement leur état dans le
-// statut et leur consentement, à part (mode « live »).
+// statut et leurs consentements, un par mode (« video », « live »).
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type {
   TryonAgeGateResponse,
@@ -59,7 +59,7 @@ import { ageStatusFor } from "../lib/tryon/ageGate.js";
 import { notifyTryonAlert, type TryonAlertKind } from "../lib/tryon/alerts.js";
 import { addAiBand } from "../lib/tryon/band.js";
 import { dayIn, dayKeyAt, monthKeyAt } from "../lib/tryon/calendar.js";
-import { isProductionServer, logTryonConfigState, readTryonConfig, TRYON_CONSENT_VERSION, type TryonConfig, type TryonConfigState } from "../lib/tryon/config.js";
+import { isProductionServer, logTryonConfigState, readTryonConfig, TRYON_CONSENT_NAMES_PICTURE_CHECK, TRYON_CONSENT_VERSION, type TryonConfig, type TryonConfigState } from "../lib/tryon/config.js";
 import { ACCESS_REFUSALS, accessRefusal, ageGateOf, consentStateOf, hasStandingConsent, type TryonAccessRefusal } from "../lib/tryon/consent.js";
 import { tryonGarmentUrls } from "../lib/tryon/eligibility.js";
 import type { TryonFailureCode } from "../lib/tryon/failures.js";
@@ -67,7 +67,9 @@ import { featureFlagReader } from "../lib/tryon/featureFlag.js";
 import { jpegDataUri, prepareGarmentImage, prepareTryonPhoto, TRYON_PHOTO_MAX_BYTES } from "../lib/tryon/images.js";
 import { isIntimatePiece } from "../lib/tryon/intimateWear.js";
 import { readLiveConfig, TRYON_LIVE_CONSENT_VERSION, type LiveConfigState } from "../lib/tryon/liveConfig.js";
+import { LIVE_FEATURES, profileFor, type LiveFeature } from "../lib/tryon/liveConsent.js";
 import { formulaLedger, monthlyLedger, type PhotoCompletion, type PhotoLedger, type PhotoReservation } from "../lib/tryon/photoLedger.js";
+import { PICTURE_CHECK_TIMEOUT_MS, readPictureCheck, type PictureCheckState } from "../lib/tryon/pictureCheck.js";
 import { releaseProviderJobs, rememberProviderJob } from "../lib/tryon/providerJobs.js";
 import { TryonProviderError, type TryOnProvider, type TryonRunOutput } from "../lib/tryon/provider.js";
 import { createTryonProvider } from "../lib/tryon/providers/index.js";
@@ -101,8 +103,8 @@ import {
   type TryonErrorBody,
 } from "../lib/tryon/replies.js";
 import { acceptConsent, hasTriedItem, insertReport, readConsentGiven, readTryonProfile, recordAgeStatus, recordAlertOnce, withdrawConsent } from "../lib/tryon/store.js";
-import { acceptConsentV2, readFormulaRemaining, readLiveProfile, recordAgeAtFifteen, withdrawLiveConsent } from "../lib/tryon/storeV2.js";
-import { tryonClosedFor } from "../lib/memberCountry.js";
+import { acceptConsentV2, acceptLiveConsent, readFormulaRemaining, readLiveProfile, recordAgeAtFifteen, withdrawLiveConsent } from "../lib/tryon/storeV2.js";
+import { tryonClosedFor, videoAndMirrorClosedFor } from "../lib/memberCountry.js";
 import { tryonCountryGuard } from "../lib/tryon/country.js";
 import { activeTryonConfig } from "../lib/tryon/switch.js";
 import { isWornPiece } from "../lib/tryon/wornPiece.js";
@@ -139,8 +141,8 @@ export type TryonReportReasonsComplete = MustBeTrue<Exclude<TryonReportReason, (
 export const TRYON_REPORT_COMMENT_MAX_LENGTH = 500;
 
 const AGE_GATE_BODY = z.object({ birthDate: z.string().max(10) }).strict();
-// « live » : le consentement propre à la vidéo et au direct (migration 0063).
-const CONSENT_MODE = z.enum(["photo", "live"]);
+// « video », « live » : les consentements propres à la vidéo et au direct (migration 0063).
+const CONSENT_MODE = z.enum(["photo", ...LIVE_FEATURES]);
 const CONSENT_BODY = z.object({ version: z.string().min(1).max(40), mode: CONSENT_MODE.default("photo") }).strict();
 const REPORT_BODY = z
   .object({
@@ -216,6 +218,8 @@ export interface TryonRoutesOptions {
   provider?: TryOnProvider;
   /** Réglages de la vidéo et du direct (tests) ; sinon lus de src/env.ts. */
   liveState?: LiveConfigState;
+  /** Contrôle des images (tests) ; sinon lu de src/env.ts. */
+  pictureCheck?: PictureCheckState;
   /** Âge minimum (tests) ; sinon TRYON_MINIMUM_AGE. */
   minimumAge?: 15 | 18;
   /** Horloge (tests). */
@@ -235,8 +239,11 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
   const now = options.now ?? (() => new Date());
   const db = fastify.supabaseAdmin;
 
-  /** Les réglages si les deux interrupteurs sont allumés, sinon null. */
-  const active = () => activeTryonConfig(configState, flag);
+  const pictureCheck = options.pictureCheck ?? readPictureCheck(env, TRYON_CONSENT_NAMES_PICTURE_CHECK, fastify.log);
+
+  /** Les réglages si les deux interrupteurs sont allumés, sinon null. Le
+   * contrôle des images demandé sans tout ce qu'il lui faut : fermé aussi. */
+  const active = async () => (pictureCheck.state === "incomplete" ? null : activeTryonConfig(configState, flag));
   const countryOpen = tryonCountryGuard(fastify);
 
   /** Faut-il être majeur ? Toujours sans 0063 : les fonctions de 0042 l'exigent. */
@@ -252,13 +259,19 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
     return monthlyLedger(db, userId, quota.config, quota.monthlyLimit, now);
   }
 
-  /** Vidéo et direct dans le statut : seulement ceux qui sont allumés. */
-  async function liveStatus(userId: string): Promise<Pick<Extract<TryonStatus, { enabled: true }>, "video" | "live">> {
-    if (liveState.state !== "ready") return {};
+  /** Vidéo et direct dans le statut : seulement ceux qui sont allumés, là où ils sont ouverts. */
+  async function liveStatus(request: FastifyRequest, userId: string): Promise<Pick<Extract<TryonStatus, { enabled: true }>, "video" | "live">> {
+    if (liveState.state !== "ready" || (await videoAndMirrorClosedFor(fastify, request, userId))) return {};
     const [profile, left] = await Promise.all([readLiveProfile(db, userId), readFormulaRemaining(db, userId, quotaSettings().subscriptionsEnabled)]);
-    const consent = consentStateOf(profile, TRYON_LIVE_CONSENT_VERSION);
-    const shown = (quota: { limit: number; left: number }) => ({ available: quota.limit > 0, limit: quota.limit, remaining: quota.left, consent });
-    return { ...(liveState.config.video ? { video: shown(left.videos) } : {}), ...(liveState.config.live ? { live: shown(left.live) } : {}) };
+    // Majeurs seulement : si la photo ouvre à 15 ans, l'âge n'est plus demandé, et seul un membre connu majeur les voit.
+    if (minimumAge !== 18 && ageGateOf(profile) !== "adult") return {};
+    const shown = (feature: LiveFeature, quota: { limit: number; left: number }) => ({
+      available: quota.limit > 0,
+      limit: quota.limit,
+      remaining: quota.left,
+      consent: consentStateOf(profileFor(profile, feature), TRYON_LIVE_CONSENT_VERSION),
+    });
+    return { ...(liveState.config.video ? { video: shown("video", left.videos) } : {}), ...(liveState.config.live ? { live: shown("live", left.live) } : {}) };
   }
 
   /** Une alerte nouvelle (une seule par période) part au point d'accroche. */
@@ -338,6 +351,16 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
     } finally {
       garment.fill(0);
     }
+  }
+
+  /** Contrôle d'une image (lib/tryon/pictureCheck.ts), s'il est allumé : tout ce qui n'est pas un oui net arrête l'essai. */
+  async function checkPicture(log: FastifyBaseLogger, step: "photo" | "result", jpeg: Buffer): Promise<void> {
+    if (pictureCheck.state !== "ready") return;
+    const verdict = await pictureCheck.check(jpeg);
+    if (verdict === "ok") return;
+    log.warn({ step, verdict }, "Essayage : image arrêtée par le contrôle");
+    const kind = verdict === "refused" ? "moderation_blocked" : "unavailable";
+    throw new TryonStepFailure(kind, PROVIDER_FAILURES[kind].status, PROVIDER_FAILURES[kind].body);
   }
 
   /** L'image produite, avec son bandeau « Image générée par IA » et sa métadonnée IPTC. */
@@ -420,7 +443,7 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
         const [profile, remaining, live, sharing, publishing] = await Promise.all([
           profileOf(userId, formulas),
           ledger.remaining(),
-          formulas ? liveStatus(userId) : {},
+          formulas ? liveStatus(request, userId) : {},
           sharesReady(fastify),
           publishingReady(fastify),
         ]);
@@ -482,16 +505,17 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
       if (!body.success) return reply.code(400).send(INVALID_REQUEST);
       const userId = request.user!.id;
       const { mode, version } = body.data;
-      const current = mode === "live" ? TRYON_LIVE_CONSENT_VERSION : TRYON_CONSENT_VERSION;
+      const current = mode === "photo" ? TRYON_CONSENT_VERSION : TRYON_LIVE_CONSENT_VERSION;
       try {
         const formulas = await formulasReady(fastify);
-        if (mode === "live" && (!formulas || liveState.state !== "ready")) return reply.code(503).send(FEATURE_DISABLED);
-        const requireAdult = adultsOnly(formulas);
+        if (mode !== "photo" && (!formulas || liveState.state !== "ready" || !liveState.config[mode] || (await videoAndMirrorClosedFor(fastify, request, userId)))) return reply.code(503).send(FEATURE_DISABLED);
+        const requireAdult = mode !== "photo" || adultsOnly(formulas);
         const age = ageGateOf(await profileOf(userId, formulas), requireAdult);
         if (age === "unknown") return reply.code(403).send(ACCESS_REFUSALS.tryon_age_required);
         if (age === "minor") return reply.code(403).send(accessRefusalBody("tryon_minor", requireAdult));
         if (version !== current) return reply.code(409).send(ACCESS_REFUSALS.tryon_consent_outdated);
-        if (mode === "live" || !requireAdult) await acceptConsentV2(db, userId, mode, version, now());
+        if (mode !== "photo") await acceptLiveConsent(db, userId, mode, version, now());
+        else if (!requireAdult) await acceptConsentV2(db, userId, version, now());
         else await acceptConsent(db, userId, version, now());
       } catch (error) {
         request.log.error({ error }, "Essayage : consentement non enregistré");
@@ -505,8 +529,8 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
   // ---- Consentement : le lire, toujours possible (même éteint, même suspendu) ----
   // Les Réglages du site montrent la ligne de retrait tant qu'un consentement
   // est donné, fonction allumée ou non : ni les interrupteurs, ni les réglages,
-  // ni la clé du fournisseur ne comptent. Celui de la vidéo et du direct (avec
-  // 0063) n'est ajouté que s'il y a quelque chose à accepter (allumés) ou à
+  // ni la clé du fournisseur ne comptent. Ceux de la vidéo et du direct (avec
+  // 0063) ne sont ajoutés que s'il y a quelque chose à accepter (allumé) ou à
   // retirer (déjà donné).
   fastify.get(
     "/api/tryon/consent",
@@ -515,17 +539,19 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
       reply.header("Cache-Control", "no-store");
       const userId = request.user!.id;
       const formulas = await formulasReady(fastify);
-      let given: boolean;
-      let liveGiven: boolean;
+      let response: TryonConsentReadResponse;
       try {
-        given = await readConsentGiven(db, userId);
-        liveGiven = formulas && hasStandingConsent(await readLiveProfile(db, userId));
+        response = { consent: { given: await readConsentGiven(db, userId), version: TRYON_CONSENT_VERSION } };
+        const profile = formulas ? await readLiveProfile(db, userId) : null;
+        for (const feature of LIVE_FEATURES) {
+          const accepted = hasStandingConsent(profileFor(profile, feature));
+          const open = formulas && liveState.state === "ready" && liveState.config[feature];
+          if (accepted || open) response[feature] = { given: accepted, version: TRYON_LIVE_CONSENT_VERSION };
+        }
       } catch (error) {
         request.log.error({ error }, "Essayage : consentement illisible");
         return reply.code(500).send(INTERNAL_ERROR);
       }
-      const live = liveGiven || (formulas && liveState.state === "ready") ? { live: { given: liveGiven, version: TRYON_LIVE_CONSENT_VERSION } } : {};
-      const response: TryonConsentReadResponse = { consent: { given, version: TRYON_CONSENT_VERSION }, ...live };
       return reply.send(response);
     }
   );
@@ -541,17 +567,16 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
       if (!asked.success) return reply.code(400).send(INVALID_REQUEST);
       const mode = asked.data;
       try {
-        if (mode === "live") await withdrawLiveConsent(db, request.user!.id, now());
-        else {
+        if (mode === "photo") {
           await withdrawConsent(db, request.user!.id, now());
           await releaseProviderJobs(db, request.log, "fashn", request.user!.id);
-        }
+        } else await withdrawLiveConsent(db, request.user!.id, mode, now());
       } catch (error) {
         request.log.error({ error }, "Essayage : retrait du consentement impossible");
         return reply.code(500).send(INTERNAL_ERROR);
       }
       const response: TryonConsentResponse = {
-        consent: { required: true, version: mode === "live" ? TRYON_LIVE_CONSENT_VERSION : TRYON_CONSENT_VERSION },
+        consent: { required: true, version: mode === "photo" ? TRYON_CONSENT_VERSION : TRYON_LIVE_CONSENT_VERSION },
         // L'app demande alors « Effacer aussi vos images publiées ou envoyées ? » (lib/tryon/ownImages.ts).
         ...(mode === "photo" ? { imagesLeft: await hasOwnImages(fastify, request.log, request.user!.id) } : {}),
       };
@@ -604,7 +629,7 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
 
       const buffers: Buffer[] = [upload.photo];
       try {
-        // « Cette photo est la mienne » : exigé à chaque essai.
+        // La case « Vous êtes la personne sur cette photo… » : exigée à chaque essai.
         if (upload.attestSelf !== "true") return reply.code(400).send(ATTEST_REQUIRED);
         const itemId = ITEM_ID.safeParse(upload.itemId);
         if (!itemId.success) return reply.code(400).send(INVALID_REQUEST);
@@ -628,20 +653,25 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
         if (reservation.status !== "reserved") return await refusedReservation(request, reply, reservation.status, config);
         // Un seul délai pour tout l'appel au fournisseur, à partir d'ici.
         const deadline = now().getTime() + TRYON_TRY_DEADLINE_MS;
-        const timeLeft = () => deadline - now().getTime();
+        // Le contrôle de l'image créée, s'il est allumé, garde son temps.
+        const kept = pictureCheck.state === "ready" ? PICTURE_CHECK_TIMEOUT_MS : 0;
+        const timeLeft = () => deadline - kept - now().getTime();
         // Crédits du résultat déjà payé chez le fournisseur (un échec du bandeau ensuite les a coûtés).
         let paidCredits = 0;
 
         try {
-          // 4. Solde de crédits ; 5. photo ; 6-7. pièce et fournisseur ; 8. bandeau.
+          // 4. Solde de crédits ; 5. photo, et son contrôle ; 6-7. pièce et
+          // fournisseur ; 8. bandeau, et contrôle de l'image telle qu'elle s'affichera.
           await ensureProviderCredits(request.log, config, provider);
           const personImage = await preparePhoto(upload.photo);
           buffers.push(personImage);
+          await checkPicture(request.log, "photo", personImage);
           const { output, garment } = await runWithGarmentFallback(provider, personImage, garmentUrls, locale, timeLeft, (job) => void rememberProviderJob(db, request.log, provider.name, userId, job));
           buffers.push(output.image);
           paidCredits = output.creditsUsed;
           const banded = await bandResult(output.image, locale);
           buffers.push(banded);
+          await checkPicture(request.log, "result", banded);
 
           const durationMs = Date.now() - startedAt;
           const completion = await recordSuccess(request.log, ledger, reservation, output.creditsUsed, durationMs);

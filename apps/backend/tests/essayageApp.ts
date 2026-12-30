@@ -9,9 +9,11 @@ import { requestLocale } from "../src/lib/locale.js";
 import { LOG_REDACT_PATHS, MASKED_DATA, requestLogFields, scrubLogLine, withoutErrorDetails } from "../src/lib/logPrivacy.js";
 import { DEFAULT_FASHN_API_BASE_URL, TRYON_CONSENT_VERSION, type TryonConfig, type TryonConfigState } from "../src/lib/tryon/config.js";
 import { TRYON_LIVE_CONSENT_VERSION, type LiveConfig, type LiveConfigState } from "../src/lib/tryon/liveConfig.js";
+import { storedLiveConsent } from "../src/lib/tryon/liveConsent.js";
 import type { LiveTryonProvider } from "../src/lib/tryon/live.js";
 import { FakeProvider } from "../src/lib/tryon/providers/fake.js";
 import { MockLiveProvider } from "../src/lib/tryon/providers/liveMock.js";
+import type { PictureCheckState } from "../src/lib/tryon/pictureCheck.js";
 import type { TryOnProvider } from "../src/lib/tryon/provider.js";
 import { fakeSupabase, type FakeDbOptions, type Row } from "./fakeSupabase.js";
 import { formulasRpc, type FakeFormula, type FakeFormulasOptions } from "./fakeTryonFormules.js";
@@ -82,6 +84,8 @@ export interface BenchSetup {
   flag?: boolean;
   /** Profil du membre ; null : aucun. Par défaut : majeur, les deux consentements donnés. */
   profile?: Row | null;
+  /** Le pays gardé avec le compte (0073) ; null : aucun. Par défaut la France, seule ouverte à la vidéo et au miroir. */
+  country?: string | null;
 }
 
 export const BOTH_CONSENTS: Row = {
@@ -90,7 +94,8 @@ export const BOTH_CONSENTS: Row = {
   consent_version: TRYON_CONSENT_VERSION,
   consent_accepted_at: NOW.toISOString(),
   consent_withdrawn_at: null,
-  live_consent_version: TRYON_LIVE_CONSENT_VERSION,
+  // Un accord par mode, gardés ensemble (30 décembre 2026) : ici, la vidéo et le direct.
+  live_consent_version: storedLiveConsent(TRYON_LIVE_CONSENT_VERSION, ["video", "live"]),
   live_consent_accepted_at: NOW.toISOString(),
   live_consent_withdrawn_at: null,
 };
@@ -106,6 +111,7 @@ export function database(setup: BenchSetup = {}) {
   };
   fake = fakeSupabase({ ...setup.db, failWrite, rpc });
   fake.table("feature_flags").push({ key: "tryon", enabled: setup.flag ?? true, updated_at: NOW.toISOString() });
+  if (setup.country !== null) for (const user_id of [USER, OTHER]) fake.table("member_country").push({ user_id, country: setup.country ?? "FR" });
   fake.table("product_searches").push({ id: SEARCH, user_id: USER }, { id: OTHER_SEARCH, user_id: OTHER });
   const piece = (id: string, product_name: string, fields: Row = {}) => ({
     id,
@@ -138,6 +144,8 @@ export interface AppSetup {
   live?: LiveConfigState;
   provider?: LiveTryonProvider;
   photoProvider?: TryOnProvider;
+  /** Contrôle des images : éteint par défaut. */
+  pictureCheck?: PictureCheckState;
   minimumAge?: 15 | 18;
   now?: () => Date;
   userId?: string;
@@ -173,7 +181,7 @@ export async function tryonBench(fake: Fake, setup: AppSetup = {}): Promise<Fast
     minimumAge: setup.minimumAge ?? (18 as const),
     now: setup.now ?? (() => NOW),
   };
-  await app.register(tryonRoutes, { ...common, provider: setup.photoProvider ?? new FakeProvider() });
+  await app.register(tryonRoutes, { ...common, provider: setup.photoProvider ?? new FakeProvider(), pictureCheck: setup.pictureCheck ?? { state: "off" } });
   await app.register(tryonLiveRoutes, { ...common, provider: setup.provider ?? new MockLiveProvider() });
   await app.ready();
   return app;

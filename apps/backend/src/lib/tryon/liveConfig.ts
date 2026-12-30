@@ -16,9 +16,12 @@ import { API_KEY, DECIMAL, INTEGER } from "./config.js";
 export const LIVE_PROVIDER_NAMES = ["mock", "decart"] as const;
 export type LiveProviderName = (typeof LIVE_PROVIDER_NAMES)[number];
 
-/** Version du texte de consentement propre à Decart (vidéo et direct) : la
- * changer fait redemander ce consentement-là à tous les membres. */
-export const TRYON_LIVE_CONSENT_VERSION = "2026-12-v1";
+/** Version des textes de consentement propres à Decart (vidéo et direct, un
+ * accord chacun : lib/tryon/liveConsent.ts) : la changer les fait redemander à
+ * tous les membres. « v2 » : le texte de l'avocat du 30 décembre 2026, qui dit
+ * que Decart peut garder les images et entraîner son IA avec ; un accord donné
+ * avant ne vaut plus. */
+export const TRYON_LIVE_CONSENT_VERSION = "2026-12-v2";
 
 export interface LiveConfig {
   provider: LiveProviderName;

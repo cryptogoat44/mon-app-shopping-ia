@@ -11,8 +11,9 @@ import { tryonVideoFr } from "./tryon-video-fr";
 
 /** Version des textes d'accord affichés ici (`consent`, dans les deux langues) : c'est elle qui part avec « Accepter ».
  * Un de ces textes change : elle change avec lui, en même temps que TRYON_LIVE_CONSENT_VERSION du serveur
- * (apps/backend/src/lib/tryon/liveConfig.ts). */
-export const TRYON_LIVE_CONSENT_TEXT_VERSION = "2026-12-v1";
+ * (apps/backend/src/lib/tryon/liveConfig.ts). « v2 » (30 décembre 2026) : le texte de l'avocat, qui dit ce que Decart fait des
+ * images ; un accord donné avant ne vaut plus. */
+export const TRYON_LIVE_CONSENT_TEXT_VERSION = "2026-12-v2";
 
 /** Refus propres à ces modes, ou qui se disent autrement qu'avec une photo. Les autres : tryonText.errors. */
 export type LiveOwnCode = TryonLiveErrorCode | "tryon_moderation_blocked" | "tryon_provider_unavailable";
@@ -34,26 +35,51 @@ export const tryonLiveFr = {
       title: "Votre iPhone devient un miroir",
       body: "Préparez jusqu'à 5 pièces, puis passez de l'une à l'autre. Éteignez quand vous voulez.",
     },
-    /** Écrit dans le cadre tant que l'accord n'est pas donné. */
-    sentTo: `Votre image est envoyée à Decart, aux États-Unis, le temps de l'essai. ${BRAND} n'enregistre rien.`,
   },
+  /** La case à cocher pour chaque prise envoyée et chaque séance de miroir (la phrase de l'avocat pour la photo, à relire). */
+  attest: {
+    video: "Vous êtes la personne sur cette vidéo et vous avez 18 ans ou plus.",
+    miroir: "Vous êtes la personne devant la caméra et vous avez 18 ans ou plus.",
+  },
+  /** Sous le bouton qui filme, envoie ou allume, à chaque séance, accord donné ou non (avocat, 30 décembre 2026). */
+  reminder: "Decart peut utiliser ces images pour entraîner son IA.",
+  /** L'accord : le texte de l'avocat (30 décembre 2026), un par mode, parce que ce qui part n'est pas la même chose. Jamais
+   * écrire ici, ni ailleurs, que Decart efface les images ou n'entraîne pas son IA. */
   consent: {
-    title: "Avant de vous filmer",
-    body: "Votre image est envoyée à Decart, aux États-Unis, qui pose la pièce sur vous le temps de l'essai : la vidéo que vous filmez, ou l'image de la caméra pendant le miroir.",
-    promise: `${BRAND} ne garde aucune image, et ne prend aucun son. Le rendu donne une idée de la pièce sur vous, pas de la taille à prendre.`,
-    choice: "Filmez uniquement vous-même : en acceptant, vous confirmez que cette personne, c'est vous. Vous pouvez retirer votre accord à tout moment dans Réglages.",
-    sentTitle: "Ce qui est envoyé",
-    sentVideo: "Pour la vidéo : votre clip de 10 secondes et l'image de la pièce. Notre serveur retire du clip le lieu, la date, l'appareil et le son, l'envoie à Decart, puis l'efface aussitôt.",
-    sentMirror: "Pour le miroir : l'image de la caméra va directement de votre iPhone à Decart, avec l'image de la pièce. Decart voit alors votre adresse IP, comme tout service auquel votre iPhone se connecte.",
-    sentNever: "Ni votre nom ni votre adresse e-mail ne sont envoyés.",
+    video: {
+      title: "Avant d'utiliser la Vidéo",
+      sent: "La vidéo que vous filmez, avec votre visage et votre corps, est envoyée à Decart, une société américaine.",
+      stop: "Vous pouvez arrêter la Vidéo à tout moment dans Réglages. Cela n'efface pas ce que Decart a déjà reçu.",
+      /** « En savoir plus ». */
+      what: "Votre clip de 10 secondes et l'image de la pièce. Notre serveur retire du clip le lieu, la date et l'appareil, l'envoie à Decart, et ne le garde pas.",
+      kept: `Les serveurs de ${BRAND} ne gardent ni ce que vous filmez, ni la vidéo créée. La vidéo filmée s'efface de votre iPhone quand vous quittez le résultat, ou que vous abandonnez. Seul ce que vous enregistrez vous-même va dans vos Photos.`,
+    },
+    miroir: {
+      title: "Avant d'utiliser le Miroir",
+      sent: "L'image de votre caméra, avec votre visage et votre corps, est envoyée en direct à Decart, une société américaine. Decart voit aussi votre adresse IP.",
+      stop: "Vous pouvez arrêter le Miroir à tout moment dans Réglages. Cela n'efface pas ce que Decart a déjà reçu.",
+      what: "L'image de la caméra, tant que le miroir est allumé, et l'image de la pièce. Elle va directement de votre iPhone à Decart, sans passer par nos serveurs.",
+      kept: `Les serveurs de ${BRAND} ne reçoivent ni ne gardent l'image du miroir. Seules les photos que vous enregistrez vous-même vont dans vos Photos.`,
+    },
+    training: `Decart peut garder ces images et s'en servir pour entraîner son intelligence artificielle, sans limite de durée. Ni vous ni ${BRAND} ne pourrez annuler cette utilisation.`,
+    avoid: "Vous préférez éviter ? L'essayage photo ne passe pas par Decart.",
+    agree: "J'ai 18 ans ou plus, il n'y a que moi à l'image, et j'accepte que Decart utilise mes images pour entraîner son IA.",
+    /** Refuser : la photo s'ouvre, rien d'autre ne se ferme. */
+    photo: "Essayer en photo",
+    /** La case pas encore cochée, lu par VoiceOver sur le bouton. */
+    tickFirst: "Cochez d'abord la case.",
+    whatTitle: "Ce qui est envoyé",
+    /** Vrai des deux modes : l'iPhone filme sans micro (tests/essayage-video-miroir.test.ts). */
+    never: "Aucun son : l'app n'utilise pas votre micro. Ni votre nom ni votre adresse e-mail ne sont envoyés.",
     keptTitle: "Combien de temps",
-    kept: `${BRAND} ne garde ni ce que vous filmez, ni la vidéo créée, ni l'image du miroir. La vidéo filmée s'efface de votre iPhone quand vous quittez le résultat, ou que vous abandonnez. Seul ce que vous enregistrez vous-même va dans vos Photos.`,
-    usage: `Pendant 12 mois, ${BRAND} garde seulement des informations d'usage, sans aucune image : la date de chaque essai, la pièce essayée, sa durée et son résultat.`,
+    keptByDecart: "Decart peut garder vos images sans limite de durée, même si vous retirez votre accord ou supprimez votre compte.",
+    usage: `Pendant 12 mois, ${BRAND} garde la date de chaque essai, la pièce essayée, la réussite ou l'échec, la durée et le coût, sans aucune image.`,
     withdraw: "Vous pouvez retirer votre accord à tout moment dans Réglages, à « Essayage virtuel ».",
     rulesTitle: "Règles d'usage",
     rules: [
       "Filmez uniquement vous-même : jamais une autre personne, ni un mineur.",
       "Les maillots de bain et la lingerie ne peuvent pas être essayés.",
+      "Le rendu donne une idée de la pièce sur vous, pas de la taille à prendre.",
       "Ne présentez jamais le résultat comme une vraie vidéo ou une vraie photo.",
       "En cas de manquement, votre compte peut être suspendu, puis fermé.",
     ],
@@ -125,10 +151,11 @@ export const tryonLiveFr = {
     retry: "Réessayer",
     restart: "Recommencer",
   },
+  /** Réglages, à la suite de « Photo » : une ligne par accord. */
   settings: {
-    title: "Vidéo et miroir",
-    detail: "Votre image part chez Decart",
-    switchLabel: "Vidéo et miroir : envoyer mon image à Decart",
+    detail: "Decart peut utiliser vos images pour entraîner son IA",
+    video: "Vidéo : envoyer mes images à Decart",
+    miroir: "Miroir : envoyer mes images à Decart",
   },
   video: tryonVideoFr,
   mirror: tryonMirrorFr,

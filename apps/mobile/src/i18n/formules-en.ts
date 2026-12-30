@@ -28,6 +28,8 @@ export const formulesEn: FormulesCatalog = {
     videosAndPhotos: (videoCount: number, photoCount: number) => `${videos(videoCount)}, ${photos(photoCount)}`,
     searches: (n: number) => `${searches(n)} per month`,
     searchesMore: (n: number) => `If you turn on rewards, a purchase reported by a partner shop adds ${count(n)} more, valid until your plan renews.`,
+    mirrorSession: (time: string) => `Mirror: a session lasts ${time} at most.`,
+    mirrorCount: "Mirror time is counted by the second, even if the session stops because of a failure. If the end of a session isn't reported to us, from the fourth time in the month, it is counted as if it had run to the end.",
     current: "Your plan",
     freeNow: (searchCount: number, photoCount: number, day: string) => `Your free plan: ${searches(searchCount)} and ${photos(photoCount)}, until ${day}.`,
     subscribe: (price: string) => `Subscribe · ${price}`,

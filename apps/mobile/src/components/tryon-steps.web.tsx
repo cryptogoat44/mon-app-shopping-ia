@@ -154,6 +154,7 @@ export function ConsentStep({
       {renewed ? <Paragraph>{tryonText.consent.renewedIntro}</Paragraph> : null}
       <Paragraph strong>{tryonText.consent.body}</Paragraph>
       <Paragraph>{tryonText.consent.promise}</Paragraph>
+      <Paragraph>{tryonText.consent.times}</Paragraph>
       <Paragraph>{tryonText.consent.choice}</Paragraph>
       <TextButton label={details ? tryonText.consent.learnLess : tryonText.consent.learnMore} onPress={() => setDetails(!details)} expanded={details} />
       {details ? (
@@ -162,7 +163,6 @@ export function ConsentStep({
           <Paragraph>{tryonText.consent.sent}</Paragraph>
           <SubTitle>{tryonText.consent.keptTitle}</SubTitle>
           <Paragraph>{tryonText.consent.kept}</Paragraph>
-          <Paragraph>{tryonText.consent.training}</Paragraph>
           <Paragraph>{tryonText.consent.usage}</Paragraph>
           <Paragraph>{tryonText.consent.withdraw}</Paragraph>
         </View>

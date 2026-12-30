@@ -34,6 +34,10 @@ export const formulesFr = {
     /** Le nombre vient du serveur. Dessous, si les récompenses sont ouvertes : ce qu'un achat ajoute (phrase du fondateur, citée dans le document de l'avocat). */
     searches: (n: number) => `${searches(n)} par mois`,
     searchesMore: (n: number) => `Si vous activez les récompenses, un achat signalé par une boutique partenaire en ajoute ${count(n)}, valables jusqu'au renouvellement.`,
+    /** Dites avant l'achat (avocat, 30 décembre 2026) ; `time` vient du serveur. « quatrième » et non « deuxième » : le serveur est
+     * indulgent trois fois, puis compte la durée entière (tryon_unreported_seconds, migration 0063). */
+    mirrorSession: (time: string) => `Miroir : une séance dure ${time} au plus.`,
+    mirrorCount: "Le temps de miroir est compté à la seconde, même si la séance s'arrête sur une panne. Si la fin d'une séance ne nous est pas signalée, à partir de la quatrième fois du mois, elle est comptée comme si elle avait duré jusqu'au bout.",
     current: "Votre formule",
     /** `day` : « 14 janvier ». Les compteurs repartent à la date du membre, pas le 1er. */
     freeNow: (searchCount: number, photoCount: number, day: string) => `Votre formule gratuite : ${searches(searchCount)} et ${photos(photoCount)}, jusqu'au ${day}.`,

@@ -97,6 +97,14 @@ export function offerLines(offer: MembershipOffer, text: FormulesCatalog["offers
   return [...lines, offer.fairUseSearches > 0 ? text.searches(offer.fairUseSearches) : null].filter((line): line is string => line !== null);
 }
 
+/** Les règles du miroir, dites avant l'achat dès qu'une formule en vente en contient ; null : aucune. */
+export function mirrorRules(status: MembershipStatus, { offers, mine }: Pick<FormulesCatalog, "offers" | "mine">): string | null {
+  const offer = status.offers.find((one) => one.liveMinutes > 0);
+  if (!offer) return null;
+  const { liveSessionSeconds: seconds } = offer;
+  return [seconds ? offers.mirrorSession(mine.liveSpoken(Math.floor(seconds / 60), seconds % 60)) : null, offers.mirrorCount].filter(Boolean).join(" ");
+}
+
 /** Rien à acheter : la formule en cours, qui se renouvelle déjà (résiliée, elle peut se reprendre) ; ou, une formule offerte en
  * cours, elle-même et celles qu'elle contient : les payer n'ouvrirait rien de plus. */
 export function isRunning(status: MembershipStatus, formula: MemberFormulaName): boolean {

@@ -398,7 +398,8 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
     for (const sentence of [
       "Si vous avez 18 ans ou plus",
       "elle ne démarre qu'avec votre consentement",
-      "Ni votre photo ni l'image produite ne servent à entraîner une IA",
+      // Adapté le 30 décembre 2026 (avocat) : nous disons ce que nous n'autorisons pas, sans promettre à la place de FASHN.
+      "Nous n'autorisons pas FASHN à se servir de votre photo ni de l'image produite pour entraîner une IA",
       "Sur quelle base : votre consentement",
       "le retrait vaut pour l'avenir",
       "1 296 pixels au plus sur le grand côté",
@@ -463,8 +464,18 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
       "Ni votre nom, ni votre adresse e-mail, ni aucun identifiant de votre compte ne lui sont transmis",
     ])
       expect(live).toContain(sentence);
-    // Ce que Decart garde n'est pas établi : le texte n'en promet rien.
-    expect(live).not.toMatch(/Decart (ne )?(garde|conserve|supprime|entraîne)|n'entraîn/);
+    // Adapté le 30 décembre 2026 (avocat) : ce que Decart peut faire des images est établi, donc dit ; jamais le contraire.
+    for (const sentence of [
+      "Decart, de son côté, peut les garder et s'en servir pour entraîner son intelligence artificielle, sans limite de durée",
+      "il n'efface pas ce que Decart a déjà reçu",
+      "Combien de temps, chez Decart : sans limite de durée",
+      "réservés aux personnes de 18 ans et plus et ouverts en France seulement",
+      "accepter pour la vidéo ne vaut ni pour le miroir, ni pour l'essayage photo",
+    ])
+      expect(live).toContain(sentence);
+    expect(live).not.toMatch(/Decart (ne |n'|efface|supprime)|n'entraîn|le temps de l'essai/);
+    expect(section(privacyPolicyEn, "Video try-on and mirror")).toMatch(/may keep them and use them to train its artificial intelligence, with no time limit/);
+    expect(section(privacyPolicyEn, "Video try-on and mirror")).not.toMatch(/Decart (does not|doesn't|erases|deletes)|not train/);
     expect(section(privacyPolicy, "En bref")).toContain("votre image est envoyée à notre prestataire Decart, aux États-Unis");
     expect(section(privacyPolicy, "Nos prestataires et les services tiers")).toContain("Decart (États-Unis) : création de la vidéo et de l'image du miroir");
     expect(section(privacyPolicy, "Transferts hors de l'Union européenne")).toContain("envoyées à Decart, aux États-Unis");

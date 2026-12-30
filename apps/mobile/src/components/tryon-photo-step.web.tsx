@@ -1,5 +1,5 @@
 // Essayage virtuel photo (site) : le choix de la photo (conseils, aperçu,
-// case « Cette photo est la mienne », essais restants, « Lancer l'essai »)
+// case obligatoire (la même que dans l'app), essais restants, « Lancer l'essai »)
 // puis l'attente du résultat. L'aperçu est affiché depuis la mémoire (adresse
 // blob:, libérée par la fenêtre), jamais copié ailleurs. Fichier .web :
 // jamais dans l'app iPhone.

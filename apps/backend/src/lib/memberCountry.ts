@@ -17,7 +17,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { STORE_COUNTRY_HEADER } from "@monapp/shared-types";
-import { PAYS_SANS_ESSAYAGE, PAYS_SANS_STATISTIQUES } from "../listes/paysReglementes.js";
+import { PAYS_SANS_ESSAYAGE, PAYS_SANS_STATISTIQUES, PAYS_VIDEO_ET_MIROIR } from "../listes/paysReglementes.js";
 import { rulingCountry } from "./countryCodes.js";
 import { deviceCountry, headerCountry, requestLocale, searchLocaleFor } from "./locale.js";
 import { schemaAbsent, type SchemaState } from "./schemaState.js";
@@ -79,6 +79,20 @@ export async function tryonClosedFor(fastify: CountryDatabase, request: Headers,
   if (closed(PAYS_SANS_ESSAYAGE, requestCountries(request))) return true;
   try {
     return closed(PAYS_SANS_ESSAYAGE, await memberCountries(fastify, request, userId));
+  } catch (error) {
+    fastify.log.error({ error }, "Essayage : pays du membre illisible");
+    return true;
+  }
+}
+
+/** La vidéo et le miroir (Decart) sont-ils fermés pour ce membre ? Ouverts
+ * seulement si l'essayage l'est, qu'un pays est connu, et que tous les signes
+ * disent un pays de la liste. Aucun signe, ou pays illisible : fermés. */
+export async function videoAndMirrorClosedFor(fastify: CountryDatabase, request: Headers, userId: string): Promise<boolean> {
+  if (await tryonClosedFor(fastify, request, userId)) return true;
+  try {
+    const countries = await memberCountries(fastify, request, userId);
+    return countries.length === 0 || countries.some((country) => !PAYS_VIDEO_ET_MIROIR.includes(country));
   } catch (error) {
     fastify.log.error({ error }, "Essayage : pays du membre illisible");
     return true;

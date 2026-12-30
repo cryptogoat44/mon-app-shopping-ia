@@ -8,6 +8,7 @@ import { authorizedFetch } from "./api";
 import { abortForTimeout, wasTimedOut } from "./app-timeout";
 import { TryonResponseError } from "./tryon-api";
 import { isMp4, readLiveBeat, readLiveEnd, readLivePiece, readLiveStart, readVideoJob, readVideoStart, type VideoJob } from "./tryon-live-read";
+import type { NewCabinMode } from "./tryon-modes";
 import { isGuid, readConsentResponse } from "./tryon-read";
 
 const TRYON_PATH = "/api/tryon";
@@ -74,16 +75,19 @@ function eventPath(kind: "video" | "live", eventId: string, end = ""): string {
   return `/${kind}/${eventId}${end}`;
 }
 
-// ---- L'accord propre à Decart, le même pour la vidéo et le miroir (lu avec celui de la photo : fetchTryonConsents) ----
+// ---- L'accord propre à Decart, un par mode (lus avec celui de la photo : fetchTryonConsents) ----
+
+/** Le miroir s'appelle « live » dans le contrat du serveur. */
+const consentMode = (mode: NewCabinMode) => (mode === "video" ? "video" : "live");
 
 /** `version` : celle du texte affiché (TRYON_LIVE_CONSENT_TEXT_VERSION), jamais celle que le serveur annonce. */
-export async function acceptLiveConsent(version: string): Promise<TryonConsentState> {
-  const body: TryonConsentRequest = { version, mode: "live" };
+export async function acceptLiveConsent(mode: NewCabinMode, version: string): Promise<TryonConsentState> {
+  const body: TryonConsentRequest = { version, mode: consentMode(mode) };
   return readJson(SHORT_TIMEOUT_MS, undefined, "/consent", { method: "POST", body: JSON.stringify(body) }, readConsentResponse);
 }
 
-export async function withdrawLiveConsent(): Promise<TryonConsentState> {
-  return readJson(SHORT_TIMEOUT_MS, undefined, "/consent?mode=live", { method: "DELETE" }, readConsentResponse);
+export async function withdrawLiveConsent(mode: NewCabinMode): Promise<TryonConsentState> {
+  return readJson(SHORT_TIMEOUT_MS, undefined, `/consent?mode=${consentMode(mode)}`, { method: "DELETE" }, readConsentResponse);
 }
 
 // ---- La vidéo ----

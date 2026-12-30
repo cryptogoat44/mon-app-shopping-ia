@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import type { MembershipStatus, TryonStatus } from "@monapp/shared-types";
 import { Button } from "@/components/button";
+import { CheckboxRow } from "@/components/checkbox-row";
 import { CabinPill } from "@/components/tryon-cabin-frame";
 import type { TryonModeProps } from "@/components/tryon-cabin-modes";
 import { MirrorChooseSheet } from "@/components/tryon-mirror-choose-sheet";
 import { MirrorDone } from "@/components/tryon-mirror-done";
 import { LiveMirror } from "@/components/tryon-mirror-live";
 import { ReadyTray } from "@/components/tryon-mirror-tray";
-import { ModeIntro, ModeInvitation, ModeScreen } from "@/components/tryon-mode-screen";
+import { DecartReminder, ModeIntro, ModeInvitation, ModeScreen } from "@/components/tryon-mode-screen";
 import { getActiveLocale } from "@/i18n";
 import { tryonLiveText } from "@/i18n/tryon-live";
 import { useAnnounce } from "@/lib/accessibility";
@@ -48,6 +49,7 @@ export function TryonMirror(props: TryonModeProps) {
   const { tray, seen, refuse } = trayed;
   const { mirror, state } = useTryonMirror(userId, refuse);
   const [choosing, setChoosing] = useState(false);
+  const [attested, setAttested] = useState(false);
   /** Les photos dont le sort est réglé. */
   const [settled, setSettled] = useState<ReadonlySet<string>>(() => new Set());
   const status = useTryonStatus();
@@ -55,6 +57,10 @@ export function TryonMirror(props: TryonModeProps) {
   const dark = darkWords(state, status, member);
   const { phase, pictures, end, counted, maxSeconds } = state;
   const running = RUNNING.has(phase);
+  // La case obligatoire : à cocher pour chaque séance. Le miroir en marche l'a utilisée.
+  useEffect(() => {
+    if (running) setAttested(false);
+  }, [running]);
   useAnnounce(dark && !running ? `${dark.title}. ${dark.body}` : null);
   // Le direct a duré, ou n'a pas pris mais le serveur l'a compté : dit sur la glace éteinte comme au-dessus des photos. Au bout
   // du temps, la phrase dit déjà combien.
@@ -96,7 +102,7 @@ export function TryonMirror(props: TryonModeProps) {
 
   /** Rien ne part, et la caméra ne s'allume pas, avant l'accord. La pièce portée la dernière fois revient d'abord. */
   async function start() {
-    if (!(await cabin.askConsent(text.acceptAndTurnOn))) return;
+    if (!attested || !(await cabin.askConsent(text.acceptAndTurnOn))) return;
     const first = tray.find((other) => other.itemId === state.itemId) ?? tray[0]!;
     await mirror.turnOn(first.itemId);
   }
@@ -106,14 +112,22 @@ export function TryonMirror(props: TryonModeProps) {
       cabin={cabin}
       frame={(room) => (
         <View>
-          <ModeIntro room={room} title={dark?.title ?? intro.miroir.title} body={dark?.body ?? intro.miroir.body} note={spent ?? (access === "ready" ? undefined : intro.sentTo)} />
+          <ModeIntro room={room} title={dark?.title ?? intro.miroir.title} body={dark?.body ?? intro.miroir.body} note={spent ?? undefined} />
           {pictures.length > 0 ? <CabinPill label={text.done.see} onPress={() => mirror.back("photos")} style={styles.see} testID="revoir-mes-photos" /> : null}
         </View>
       )}
       foot={
         <>
           <ReadyTray tray={tray} left={leftText(mode, allowance)} onChoose={() => setChoosing(true)} />
-          {dark?.blocked ? shop : <Button label={end ? text.turnOnAgain : text.turnOn} onPress={() => void start()} loading={phase === "opening"} fullWidth testID="allumer-le-miroir" />}
+          {dark?.blocked ? (
+            shop
+          ) : (
+            <>
+              <CheckboxRow label={tryonLiveText.attest.miroir} checked={attested} onToggle={() => setAttested(!attested)} />
+              <Button label={end ? text.turnOnAgain : text.turnOn} onPress={() => void start()} disabled={!attested} loading={phase === "opening"} fullWidth testID="allumer-le-miroir" />
+              <DecartReminder />
+            </>
+          )}
         </>
       }
     >

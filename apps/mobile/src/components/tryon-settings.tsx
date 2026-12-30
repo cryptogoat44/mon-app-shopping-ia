@@ -16,11 +16,12 @@ import { useTryonStatus } from "@/lib/use-tryon-status";
 // Réglages, « Essayage virtuel » (croquis « réglages » validé par le fondateur le 30 décembre 2026 : « Chaque accord se retire
 // d'un geste »). « Photo » : l'accord d'envoyer sa photo à FASHN, donné ou retiré ; visible dès que l'essayage est ouvert, ou
 // qu'un accord est donné même s'il est fermé (le droit de retrait prime). « Ma photo d'essayage » : seulement s'il y en a une
-// sur cet iPhone. « Vidéo et miroir » : l'accord propre à Decart (components/tryon-live-settings.tsx). Rien de tout cela :
-// aucun groupe.
+// sur cet iPhone. « Vidéo » et « Miroir » : leur accord, propre à Decart, chacun sa ligne (components/tryon-live-settings.tsx).
+// Rien de tout cela : aucun groupe.
 export function TryonSettings() {
   const status = useTryonStatus();
-  const { photo: given, live } = useTryonConsentsGiven();
+  const consents = useTryonConsentsGiven();
+  const given = consents.photo;
   const { showToast } = useToast();
   const userId = useAuth().session?.user.id ?? null;
   // Ce que ce geste vient de changer, jusqu'à la prochaine lecture du serveur.
@@ -41,7 +42,7 @@ export function TryonSettings() {
 
   const accepted = chosen ?? canWithdrawConsent(given, status);
   const offered = accepted || (status.enabled && status.ageGate !== "minor");
-  if (!offered && !photo && !asking && !liveSettingsShown(status, live)) return null;
+  if (!offered && !photo && !asking && !liveSettingsShown(status, consents)) return null;
 
   async function toggle(next: boolean) {
     setError(null);
@@ -65,7 +66,7 @@ export function TryonSettings() {
     <SettingsGroup label={tryonText.settings.title}>
       {offered ? <SettingsRow title={own.switchTitle} footnote={own.switchDetail} switchLabel={own.switchLabel} switchValue={accepted} onSwitchChange={(next) => void toggle(next)} switchDisabled={saving} testID="accord-essayage" /> : null}
       {error ? <SettingsError>{error}</SettingsError> : null}
-      <TryonLiveSettings status={status} given={live} />
+      <TryonLiveSettings status={status} given={consents} />
       {photo ? (
         <SettingsRow
           title={own.title}

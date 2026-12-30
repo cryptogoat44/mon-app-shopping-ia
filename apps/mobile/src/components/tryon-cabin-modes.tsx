@@ -41,8 +41,9 @@ export interface CabinHandle {
   askLeave: () => void;
   /** null (le départ) : la cabine se ferme sans question. À remettre à null dès que plus rien n'est en cours. */
   setLeave: (rule: LeaveRule | null) => void;
-  /** L'accord de Decart, au premier vrai départ : true tout de suite s'il est donné, sinon la feuille s'ouvre et la promesse
-   * répond une fois la feuille partie. `acceptLabel` : « Accepter et filmer », « Accepter et allumer ». */
+  /** L'accord de Decart propre à ce mode, au premier vrai départ : true tout de suite s'il est donné, sinon la feuille s'ouvre
+   * et la promesse répond une fois la feuille partie. `acceptLabel` : « Accepter et filmer », « Accepter et allumer ». Refusé :
+   * false, et la photo s'ouvre. */
   askConsent: (acceptLabel: string) => Promise<boolean>;
   /** Ferme la cabine puis ouvre les formules ; à montrer seulement si l'écran existe (`ModeInvitation` s'en charge). */
   openFormulas: () => void;
@@ -165,12 +166,17 @@ export function CabinModes({ asked, onClose, onFormulas, leave, photo, ...scene 
     leave.current = askLeave;
   });
 
-  function settle(granted: boolean) {
+  /** `then` : la suite d'un refus (la photo). */
+  function settle(granted: boolean, then?: () => void) {
     setAsking(null);
     const reply = answer.current;
     answer.current = null;
     // Une fenêtre (l'autorisation de la caméra) ne s'ouvre pas pendant que celle-ci se ferme (lib/after-sheet-close.ts).
-    if (reply) next.schedule(() => reply(granted));
+    if (reply)
+      next.schedule(() => {
+        reply(granted);
+        then?.();
+      });
   }
 
   const row = offered.length > 1 || chosen !== "photo" ? <TryonModesRow modes={offered.includes(chosen) ? offered : [...offered, chosen]} value={chosen} onChange={choose} /> : null;
@@ -181,7 +187,7 @@ export function CabinModes({ asked, onClose, onFormulas, leave, photo, ...scene 
       rule.current = to;
     },
     askConsent: (acceptLabel) => {
-      const consent = liveConsent(tryonStatus());
+      const consent = chosen === "photo" ? null : liveConsent(tryonStatus(), chosen);
       if (consent && !consent.required) return Promise.resolve(true);
       answer.current?.(false);
       return new Promise((resolve) => {
@@ -210,7 +216,17 @@ export function CabinModes({ asked, onClose, onFormulas, leave, photo, ...scene 
           <Mode {...scene} mode={shown} allowance={allowance} cabin={cabin} />
         </View>
       ) : null}
-      {acceptLabel ? <TryonLiveAccessSheet visible={asking !== null} acceptLabel={acceptLabel} onClose={() => settle(false)} onDismiss={next.flush} onGranted={() => settle(true)} /> : null}
+      {acceptLabel && chosen !== "photo" ? (
+        <TryonLiveAccessSheet
+          mode={chosen}
+          visible={asking !== null}
+          acceptLabel={acceptLabel}
+          onClose={() => settle(false)}
+          onPhoto={() => settle(false, () => choose("photo"))}
+          onDismiss={next.flush}
+          onGranted={() => settle(true)}
+        />
+      ) : null}
     </View>
   );
 }
