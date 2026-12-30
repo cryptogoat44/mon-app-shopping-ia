@@ -17,6 +17,7 @@ import { CONSENT_VERSIONS } from "@monapp/shared-types";
 import { awinDomains, readAwinProgramme, readAwinProgrammes, refreshAwin, resetAwin, startAwin, usableAwinProgrammes } from "../src/lib/affiliation/awin.js";
 import { AWIN_CALL_GAP_MS, AwinError } from "../src/lib/affiliation/awinApi.js";
 import { affiliateChoice, forgetAffiliateChoice } from "../src/lib/affiliation/consent.js";
+import { resetPurchasesProbe } from "../src/lib/affiliation/purchases.js";
 import { PROGRAMMES_FRESH_MS, affiliateLinkFor, affiliateSites, clickReference, programmeDomain, resetProgrammes, setReadProgrammes, type Programme } from "../src/lib/affiliation/programmes.js";
 import { addAffiliateLinksToReplies, withAffiliateLinks } from "../src/lib/affiliation/replyLinks.js";
 import { PROGRAMMES_AFFILIATION, REPOSER_LA_QUESTION_APRES_MOIS, RESEAUX, type ProgrammeAffilie } from "../src/listes/programmesAffiliation.js";
@@ -103,7 +104,7 @@ describe("quel lien peut être affilié", () => {
       undefined,
     ])
       expect(affiliateLinkFor(url), String(url)).toBeNull();
-    expect(affiliateSites()).not.toContain("vestiairecollective.com");
+    expect(affiliateSites().map(({ site }) => site)).not.toContain("vestiairecollective.com");
   });
 
   it("la publicité d'un autre (utm_…, gclid) est ôtée ; la couleur et la taille restent", () => {
@@ -271,8 +272,11 @@ describe("le lien affilié posé dans la réponse", () => {
 });
 
 describe("pour qui : les membres qui ont accepté, personne d'autre", () => {
-  async function appWith(options: { choice?: "granted" | "refused"; version?: string; user?: string | null; broken?: boolean } = {}) {
-    const db = fakeSupabase(options.broken ? { failRead: (table) => (table === "consents" ? { code: "22P02", message: "valeur inconnue" } : null) } : {});
+  async function appWith(options: { choice?: "granted" | "refused"; version?: string; user?: string | null; broken?: boolean; noPurchases?: boolean } = {}) {
+    // 0068 et 0071 : présentes, sauf dans l'essai de la question.
+    resetPurchasesProbe();
+    const rpc = async (fn: string) => (fn === "reported_purchases_version" && !options.noPurchases ? { data: 2, error: null } : { data: null, error: { code: "PGRST202", message: "absente" } });
+    const db = fakeSupabase(options.broken ? { rpc, failRead: (table) => (table === "consents" ? { code: "22P02", message: "valeur inconnue" } : null) } : { rpc });
     if (options.choice) {
       // Un choix tout récent : un refus ancien repose la question (test suivant).
       const at = new Date().toISOString();
@@ -324,15 +328,19 @@ describe("pour qui : les membres qui ont accepté, personne d'autre", () => {
       forgetAffiliateChoice(ALICE);
       return open(await appWith(options), "/api/affiliation/status");
     };
-    expect(await status({})).toEqual({ askFor: ["maison-riviere.example"], granted: false });
-    expect(await status({ choice: "granted" })).toEqual({ askFor: [], granted: true });
-    expect(await status({ choice: "refused" })).toEqual({ askFor: [], granted: false });
-    expect(await status({ broken: true })).toEqual({ askFor: [], granted: false });
+    // La question nomme le réseau (texte de l'avocat, 30 décembre 2026) : celui que prendra vraiment le lien.
+    const networks = ["Partnerize"];
+    expect(await status({})).toEqual({ askFor: [{ site: "maison-riviere.example", network: "Partnerize" }], networks, granted: false });
+    expect(await status({ choice: "granted" })).toEqual({ askFor: [], networks, granted: true });
+    expect(await status({ choice: "refused" })).toEqual({ askFor: [], networks, granted: false });
+    expect(await status({ broken: true })).toEqual({ askFor: [], networks, granted: false });
+    // Elle dit aussi que la pièce s'ajoute à Mes achats : sans la migration qui le fait, elle ne se pose pas.
+    expect(await status({ noPurchases: true })).toEqual({ askFor: [], networks: [], granted: false });
     switches.on = false;
-    expect(await status({})).toEqual({ askFor: [], granted: false });
+    expect(await status({})).toEqual({ askFor: [], networks: [], granted: false });
     switches.on = true;
     resetProgrammes([]);
-    expect(await status({})).toEqual({ askFor: [], granted: false });
+    expect(await status({})).toEqual({ askFor: [], networks: [], granted: false });
   });
 
   it("un refus : la question revient au bout d'un mois, jamais avant ; d'ici là et après, le lien reste direct", async () => {
@@ -381,8 +389,9 @@ describe("ce qui ne doit jamais arriver", () => {
   const readersOf = (pattern: RegExp) => files.filter((file) => !file.startsWith("lib/affiliation/") && pattern.test(readFileSync(join(SRC, file), "utf8"))).sort();
 
   it("aucun classement, aucune recherche et aucune écriture ne connaît les programmes d'affiliation", () => {
-    // Les trois derniers venus (30 décembre 2026) ne lisent que les achats signalés (purchases.ts) : l'export, le ménage, la route de l'app.
-    expect(readersOf(/from "[^"]*affiliation\//)).toEqual(["app.ts", "lib/exportData.ts", "lib/formulas/purge.ts", "routes/account.ts", "routes/affiliation.ts", "routes/reportedPurchases.ts", "server.ts"]);
+    // Les derniers venus (30 décembre 2026) ne lisent que les achats signalés (purchases.ts) : l'export, le ménage, la route de l'app ;
+    // et routes/awinNotifications.ts, qu'Awin appelle, les fait seulement relire.
+    expect(readersOf(/from "[^"]*affiliation\//)).toEqual(["app.ts", "lib/exportData.ts", "lib/formulas/purge.ts", "routes/account.ts", "routes/affiliation.ts", "routes/awinNotifications.ts", "routes/reportedPurchases.ts", "server.ts"]);
     expect(readersOf(/from "[^"]*affiliation\/purchases/)).toEqual(["lib/exportData.ts", "lib/formulas/purge.ts", "routes/affiliation.ts", "routes/reportedPurchases.ts"]);
     expect(readersOf(/from "[^"]*programmesAffiliation/)).toEqual([]);
   });

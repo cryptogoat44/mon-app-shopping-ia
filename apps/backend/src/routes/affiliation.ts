@@ -15,12 +15,18 @@ const linkSchema = z.object({ url: webUrlSchema, matchId: z.guid().optional() })
 export default async function affiliationRoutes(fastify: FastifyInstance) {
   // Devant quelles boutiques demander l'accord ? Éteinte, sans programme
   // actif, sans la migration 0062, une fois l'accord donné ou dans le mois qui
-  // suit un refus : aucune.
+  // suit un refus : aucune. Sans 0063, 0068 et 0071 non plus : la question dit
+  // que la pièce achetée s'ajoute à Mes achats, et ce serait faux.
   fastify.get("/api/affiliation/status", { preHandler: fastify.requireAuth }, async (request, reply) => {
     reply.header("Cache-Control", "no-store");
     const sites = env.AFFILIATE_ENABLED ? affiliateSites() : [];
     const choice = sites.length > 0 ? await affiliateChoice(fastify, request.user!.id) : null;
-    return reply.send({ askFor: choice === "none" ? sites : [], granted: choice === "granted" } satisfies AffiliationStatus);
+    const partners = sites.length > 0 && (await purchasesReady(fastify)) ? sites : [];
+    return reply.send({
+      askFor: choice === "none" ? partners : [],
+      networks: [...new Set(partners.map(({ network }) => network))],
+      granted: choice === "granted",
+    } satisfies AffiliationStatus);
   });
 
   // Le lien d'UNE boutique, juste après l'accord : la pièce est déjà à l'écran

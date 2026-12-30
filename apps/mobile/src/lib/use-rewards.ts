@@ -1,4 +1,4 @@
-// Les récompenses d'achat, pour un écran : l'état partagé (lib/rewards.ts),
+// Les liens affiliés, pour un écran : l'état partagé (lib/rewards.ts),
 // demandé une fois par compte. null : inconnu, ou serveur sans affiliation.
 import { useEffect, useSyncExternalStore } from "react";
 import type { AffiliationStatus } from "@monapp/shared-types";

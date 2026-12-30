@@ -136,7 +136,7 @@ export function TryonCabin({ visible, onClose, onDismiss, onFormulas, mode, onAc
         <OnNight.Provider value>
           <CabinModes {...scene} asked={mode} onClose={onClose} onFormulas={onFormulas} leave={leave} photo={(place) => <Scene {...scene} {...place} onClose={onClose} onAccess={onAccess} onFormulas={onFormulas} />} />
         </OnNight.Provider>
-        {/* « Voir chez … » peut poser la question des récompenses : aux couleurs de l'app, par-dessus la cabine. */}
+        {/* « Voir chez … » peut poser la question du lien affilié : aux couleurs de l'app, par-dessus la cabine. */}
         <RewardQuestionHost />
       </WindowBelow.Provider>
     </Modal>

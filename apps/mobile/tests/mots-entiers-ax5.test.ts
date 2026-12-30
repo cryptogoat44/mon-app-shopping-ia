@@ -283,7 +283,7 @@ describe("C · « Confidentialité » et les autres titres de groupe des Réglag
     catalog.settings.preferences,
     catalog.settings.galleryTitle,
     catalog.settings.dataSection,
-    // « Vos achats » (30 décembre 2026) : les récompenses et la formule.
+    // « Vos achats » (30 décembre 2026) : les liens affiliés et la formule.
     catalog.rewards.settingsGroup,
     catalog.settings.documents,
     catalog.contact.settingsSection,

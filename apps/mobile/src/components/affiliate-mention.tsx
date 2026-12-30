@@ -14,18 +14,17 @@ import { themedStyles } from "@/theme/themed-styles";
 // façon par le serveur quand il ne renvoie que le lien à ouvrir).
 // Tant que l'affiliation est éteinte : rien ne s'affiche nulle part.
 //
-// Trois formes :
+// La phrase entière à chaque fois (« Lien affilié : Spotto peut toucher une
+// commission », texte de l'avocat du 30 décembre 2026), aussi après l'accord,
+// sur deux lignes là où une case est étroite. Deux formes :
 // - seule (par défaut) : le texte, là où la place manque (carte d'une
-//   proposition, vignette d'une envie) ;
+//   proposition, vignette d'une envie, ligne d'une pièce taguée) ;
 // - `explain` : touchée, elle déplie « Comment Spotto se rémunère » et ce
-//   que signifie « lien affilié » ;
-// - `inline` : à la suite du nom de la boutique (« Maison Rivière, lien
-//   affilié »), dans la ligne d'une pièce taguée.
+//   que signifie « lien affilié ».
 export function AffiliateMention({
   isAffiliate,
   explain = false,
   centered = false,
-  inline = false,
   tight = false,
   onTint = false,
 }: {
@@ -34,7 +33,6 @@ export function AffiliateMention({
   explain?: boolean;
   /** Sous un bouton pleine largeur (grande carte, fiche d'une envie ou d'une pièce). */
   centered?: boolean;
-  inline?: boolean;
   /** Version 6 : au pas des lignes d'une légende (le mot juste sous le lien) ; la zone à toucher, 32 points, ne change
    * pas : elle dépasse sous le mot. */
   tight?: boolean;
@@ -43,10 +41,8 @@ export function AffiliateMention({
 }) {
   const [open, setOpen] = useState(false);
   const { look, paint } = useLook(styles);
-  const form = affiliateMentionForm(isAffiliate, { explain, inline });
+  const form = affiliateMentionForm(isAffiliate, { explain });
   if (form === "none") return null;
-
-  if (form === "inline") return <Text style={look.inline}>{t.result.affiliateDisclosure.toLocaleLowerCase()}</Text>;
 
   if (form === "plain") {
     return (
@@ -68,7 +64,7 @@ export function AffiliateMention({
         accessibilityHint={t.result.affiliateHint}
         testID="mention-lien-affilie"
       >
-        <Text style={look.mention}>{t.result.affiliateDisclosure}</Text>
+        <Text style={[look.mention, centered ? look.centeredText : null, look.toggleText]}>{t.result.affiliateDisclosure}</Text>
         <ChevronIcon size={12} direction={open ? "up" : "down"} tint={paint.acier} />
       </Pressable>
       {open ? (
@@ -83,11 +79,11 @@ export function AffiliateMention({
 
 const styles = themedStyles(() => ({
   // Charte (R21) : le jeton des petits libellés de 12 pt (croquis validés), plus une taille écrite à la main.
-  mention: { fontSize: font.label, color: color.acier },
+  mention: { fontSize: font.label, lineHeight: lineHeight.label, color: color.acier },
   onTint: { color: color.acierSurPlinthe },
-  // À la suite de la boutique, dans la même taille ; jamais raccourcie.
-  inline: { flexShrink: 0, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   toggle: { minHeight: 32, flexDirection: "row", alignItems: "center", gap: space.xs, alignSelf: "flex-start" },
+  // La phrase passe à la ligne avant le « ⌄ », jamais raccourcie.
+  toggleText: { flexShrink: 1 },
   centered: { alignSelf: "center" },
   tight: { alignItems: "flex-start", marginBottom: -14 },
   centeredText: { textAlign: "center" },

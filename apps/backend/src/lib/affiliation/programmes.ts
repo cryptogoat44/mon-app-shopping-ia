@@ -20,14 +20,14 @@
 //
 // INTERRUPTEUR : AFFILIATE_ENABLED (src/env.ts), éteint par défaut.
 import { createHash } from "node:crypto";
-import { PROGRAMMES_AFFILIATION, type ProgrammeAffilie } from "../../listes/programmesAffiliation.js";
+import { NOMS_DES_RESEAUX, PROGRAMMES_AFFILIATION, type ProgrammeAffilie, type Reseau } from "../../listes/programmesAffiliation.js";
 import { SITES_DE_REVENTE } from "../../listes/secondeMainDeLuxe.js";
 import { isGoogleLink, isTrackingParam, siteOf } from "../../services/matchFilters.js";
 import { WEB_URL_MAX_LENGTH } from "../validation.js";
 
 /** Un programme qui a accepté Spotto. */
 export interface Programme {
-  network: string;
+  network: Reseau;
   name: string;
   /** Sites acceptés par la boutique (sans « www. ») ; leurs sous-domaines sont compris. */
   domains: readonly string[];
@@ -96,9 +96,13 @@ export function programmeOf(host: string, now: number = Date.now()): Programme |
   return best?.programme ?? null;
 }
 
-/** Tous les sites dont le lien peut être affilié maintenant. */
-export function affiliateSites(now: number = Date.now()): string[] {
-  return [...new Set(activeProgrammes(now).flatMap((programme) => programme.domains))].filter((domain) => !RESALE_DOMAINS.has(siteOf(domain).domain));
+/** Tous les sites dont le lien peut être affilié maintenant, avec le nom du réseau que leur lien prendrait. */
+export function affiliateSites(now: number = Date.now()): { site: string; network: string }[] {
+  const domains = new Set(activeProgrammes(now).flatMap((programme) => programme.domains));
+  return [...domains].flatMap((site) => {
+    const programme = RESALE_DOMAINS.has(siteOf(site).domain) ? null : programmeOf(site, now);
+    return programme ? [{ site, network: NOMS_DES_RESEAUX[programme.network] }] : [];
+  });
 }
 
 /** La référence du clic quand il n'y en a pas d'autre : une empreinte courte de la page, sans rien du membre. */

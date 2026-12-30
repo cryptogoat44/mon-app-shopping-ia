@@ -53,6 +53,18 @@ export const RESEAUX = {
 
 export type Reseau = keyof typeof RESEAUX;
 
+/** Leur nom, écrit dans la question « Ouvrir avec un lien affilié » : le membre sait qui reçoit son clic. */
+export const NOMS_DES_RESEAUX: Record<Reseau, string> = {
+  rakuten: "Rakuten Advertising",
+  cj: "CJ",
+  partnerize: "Partnerize",
+  impact: "impact.com",
+  tradedoubler: "Tradedoubler",
+  kwanko: "Kwanko",
+  effinity: "Effinity",
+  awin: "Awin",
+};
+
 export interface ProgrammeAffilie {
   boutique: string;
   adresses: readonly string[];
@@ -63,9 +75,8 @@ export interface ProgrammeAffilie {
 /** Aucun programme rejoint pour l'instant (30 décembre 2026). */
 export const PROGRAMMES_AFFILIATION: readonly ProgrammeAffilie[] = [];
 
-/** Après un refus, au bout de combien de mois la question « Vos achats vous
- * rapportent » peut se reposer (une seule fois à chaque fois). Décision du
- * fondateur, 30 décembre 2026 : 1 mois.
- * ⚠️ La CNIL recommande de garder un refus 6 mois : à trancher avec l'avocat
- * avant d'allumer AFFILIATE_ENABLED. C'est le seul endroit à changer. */
+/** Après un refus, au bout de combien de mois la question « Ouvrir avec un lien
+ * affilié » peut se reposer (une seule fois à chaque fois). Décision du
+ * fondateur, 30 décembre 2026, après l'avis de l'avocat : 1 mois (la CNIL
+ * recommande 6 mois). C'est le seul endroit à changer. */
 export const REPOSER_LA_QUESTION_APRES_MOIS = 1;

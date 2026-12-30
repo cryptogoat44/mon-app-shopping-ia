@@ -9,11 +9,10 @@ import { useMembership } from "@/lib/use-membership";
 import { useRewards } from "@/lib/use-rewards";
 import { useTryonStatus } from "@/lib/use-tryon-status";
 
-/** Réglages, « Récompenses » (croquis « reglages » validé par le fondateur le 30 décembre 2026 : « Chaque accord se retire
+/** Réglages, « Liens affiliés » (croquis « reglages » validé par le fondateur le 30 décembre 2026 : « Chaque accord se retire
  * d'un geste ») : l'accord donné devant une boutique partenaire (components/reward-question.tsx), dans les deux sens.
- * Montré quand l'accord est donné (le droit de retrait prime, même si plus rien n'est annoncé), ou quand une récompense
- * existe et que le serveur a des boutiques partenaires. Un refus compte aussi : le serveur ne nomme plus ses boutiques
- * après lui, et « Votre choix se change à tout moment dans Réglages » doit rester vrai. */
+ * Montré quand l'accord est donné (le droit de retrait prime, même si plus aucune boutique n'est partenaire), ou quand le
+ * serveur a des boutiques partenaires, après un refus aussi. */
 export function RewardsSetting({ consents, onChange }: { consents: ConsentStatus[] | null; onChange: (statuses: ConsentStatus[]) => void }) {
   const status = useRewards();
   const gain = rewardGain(memberSees(useMembership(), useTryonStatus()));
@@ -42,15 +41,15 @@ export function RewardsSetting({ consents, onChange }: { consents: ConsentStatus
     }
   }
 
-  const offered = gain !== null && ((status?.askFor.length ?? 0) > 0 || Boolean(consent?.decidedAt));
-  if (!on && !offered) return null;
+  const networks = status?.networks ?? [];
+  if (!on && networks.length === 0) return null;
   const text = t.rewards;
   return (
     <>
       <SettingsRow
         title={text.settingTitle}
-        detail={gain ? [text.body(rewardText(gain, text.gain)), text.whenOff] : text.whenOff}
-        footnote={gain ? rewardText(gain, text.perPurchase) : text.reported}
+        detail={[...(networks.length > 0 ? [text.link(networks.reduce(text.eitherNetwork)), text.commission, text.purchase] : []), ...(gain ? [rewardText(gain, text.perPurchase)] : []), text.withdrawing]}
+        footnote={on ? undefined : text.whenOff}
         switchValue={on}
         onSwitchChange={(next) => void toggle(next)}
         switchDisabled={saving}

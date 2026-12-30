@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AffiliationStatus, MembershipStatus } from "@monapp/shared-types";
 
-// Les récompenses d'achat : la question devant une boutique partenaire ne retient jamais l'ouverture, ne se pose qu'une fois
+// Les liens affiliés : la question devant une boutique partenaire ne retient jamais l'ouverture, ne se pose qu'une fois
 // par session, et rien ne change sans serveur, sans récompense ou sans boutique partenaire.
 const { authorizedFetch, platform, openBrowserAsync, track, native } = vi.hoisted(() => ({
   authorizedFetch: vi.fn(),
@@ -34,7 +34,7 @@ const MEMBER: MembershipStatus = {
   purchaseBonus: { searches: 100, photos: 5 },
   offers: [],
 };
-const ASK: AffiliationStatus = { askFor: ["boutique-exemple.fr", "autre.exemple"], granted: false };
+const ASK: AffiliationStatus = { askFor: [{ site: "boutique-exemple.fr", network: "Awin" }, { site: "autre.exemple", network: "Partnerize" }], networks: ["Awin", "Partnerize"], granted: false };
 const json = (body: unknown, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status });
 
 interface Server {
@@ -80,10 +80,13 @@ afterEach(() => {
 });
 
 describe("la boutique partenaire", () => {
-  it("« www. » et les sous-domaines comptent ; un nom qui finit pareil, non", async () => {
-    const { isPartnerShop } = (await start()).rewards;
-    for (const url of ["https://boutique-exemple.fr/a", "http://WWW.Boutique-Exemple.fr", "https://m.fr.boutique-exemple.fr:8443/x", "https://boutique-exemple.fr./a"]) expect(isPartnerShop(url, ASK.askFor)).toBe(true);
-    for (const url of ["https://fausse-boutique-exemple.fr/", "https://boutique-exemple.fr.pirate.exemple/", "https://exemple/?u=boutique-exemple.fr", "pas une adresse"]) expect(isPartnerShop(url, ASK.askFor)).toBe(false);
+  it("« www. » et les sous-domaines comptent ; un nom qui finit pareil, non ; le site le plus précis dit le réseau", async () => {
+    const { partnerNetwork } = (await start()).rewards;
+    const both = [{ site: "exemple.fr", network: "Awin" }, { site: "mode.exemple.fr", network: "Tradedoubler" }];
+    expect(partnerNetwork("https://www.mode.exemple.fr/a", both)).toBe("Tradedoubler");
+    expect(partnerNetwork("https://maison.exemple.fr/a", both)).toBe("Awin");
+    for (const url of ["https://boutique-exemple.fr/a", "http://WWW.Boutique-Exemple.fr", "https://m.fr.boutique-exemple.fr:8443/x", "https://boutique-exemple.fr./a"]) expect(partnerNetwork(url, ASK.askFor)).toBe("Awin");
+    for (const url of ["https://fausse-boutique-exemple.fr/", "https://boutique-exemple.fr.pirate.exemple/", "https://exemple/?u=boutique-exemple.fr", "pas une adresse"]) expect(partnerNetwork(url, ASK.askFor)).toBeNull();
   });
 });
 
@@ -92,13 +95,12 @@ describe("rien ne change", () => {
     ["le serveur n'a pas l'affiliation", { status: new Error("404") }],
     ["la réponse est illisible", { status: { statusCode: 200 } }],
     ["le serveur se tait", { status: new TypeError("Network request failed") }],
-    ["aucune boutique à demander", { status: { askFor: [], granted: false } }],
-    ["l'accord est déjà donné", { status: { askFor: ["boutique-exemple.fr"], granted: true } }],
-    ["une réponse à moitié lisible", { status: { askFor: ["boutique-exemple.fr", 3], granted: false } }],
-    ["le serveur n'a pas les formules", { membership: { statusCode: 404 } }],
-    ["aucune récompense annoncée", { membership: { ...MEMBER, purchaseBonus: null } }],
-    ["une récompense de zéro", { membership: { ...MEMBER, purchaseBonus: { searches: 0, photos: 0 } } }],
-    ["seulement des essais photo, essayage éteint", { membership: { ...MEMBER, photos: null, purchaseBonus: { searches: 0, photos: 5 } } }],
+    ["aucune boutique à demander", { status: { askFor: [], networks: [], granted: false } }],
+    ["l'accord est déjà donné", { status: { ...ASK, granted: true } }],
+    ["une réponse à moitié lisible", { status: { ...ASK, askFor: [ASK.askFor[0], 3] } }],
+    // L'avocat, 30 décembre 2026 : la question nomme le réseau ; sans lui, elle ne s'ouvre pas.
+    ["une boutique sans le nom de son réseau", { status: { ...ASK, askFor: [{ site: "boutique-exemple.fr", network: " " }] } }],
+    ["l'ancienne forme, sans réseau", { status: { ...ASK, askFor: ["boutique-exemple.fr"] } }],
   ];
   it.each(cases)("%s : la boutique s'ouvre tout de suite, par son lien direct", async (_name, server) => {
     const { rewards, open } = await start(server);
@@ -124,12 +126,26 @@ describe("rien ne change", () => {
   });
 });
 
+// La récompense a son interrupteur à part, éteint : la question se pose quand même, sans un mot d'elle.
+describe("la question, sans récompense", () => {
+  it.each<[string, unknown]>([
+    ["le serveur n'a pas les formules", { statusCode: 404 }],
+    ["aucune récompense annoncée", { ...MEMBER, purchaseBonus: null }],
+    ["une récompense de zéro", { ...MEMBER, purchaseBonus: { searches: 0, photos: 0 } }],
+    ["seulement des essais photo, essayage éteint", { ...MEMBER, photos: null, purchaseBonus: { searches: 0, photos: 5 } }],
+  ])("%s : le réseau, et aucune récompense", async (_name, membership) => {
+    const { rewards, open } = await start({ membership });
+    void open();
+    expect(rewards.rewardQuestion()).toMatchObject({ network: "Awin", gain: null });
+  });
+});
+
 describe("la question (iPhone)", () => {
   it("la boutique attend la réponse, puis s'ouvre ; une seule question par session, le clic compté une fois", async () => {
     const { rewards, open } = await start();
     const opened = open(SHOP, "proposition-1");
     const question = rewards.rewardQuestion()!;
-    expect(question).toMatchObject({ url: SHOP, gain: { searches: 100, photos: 5, unlimited: false } });
+    expect(question).toMatchObject({ url: SHOP, network: "Awin", gain: { searches: 100, photos: 5, unlimited: false } });
     expect(openBrowserAsync).not.toHaveBeenCalled();
     // Le doigt retouche le bouton pendant que la feuille arrive : une seule ouverture.
     expect(await open(SHOP, "proposition-2")).toEqual({ blocked: false });
@@ -172,7 +188,7 @@ describe("la question (iPhone)", () => {
     expect(rewards.rewardQuestion()).toBeNull();
   });
 
-  it("« Activer » : l'accord d'abord, puis le lien du membre", async () => {
+  it("« Accepter et ouvrir » : l'accord d'abord, puis le lien du membre", async () => {
     const { rewards } = await start();
     expect(await rewards.rewardedLink(SHOP, null)).toBe(REWARDED);
     expect(authorizedFetch.mock.calls.map(([path]) => path)).toEqual(["/api/consents", "/api/affiliation/link"]);
@@ -191,7 +207,7 @@ describe("la question (iPhone)", () => {
     expect(readFileSync(join(__dirname, "../src/components/reward-question.tsx"), "utf8")).toContain("rewardedLink(question.url, question.matchId)");
   });
 
-  it("le retour sait si la boutique ouverte est partenaire : « Activer » oui, « Non merci » non", async () => {
+  it("le retour sait si la boutique ouverte est partenaire : « Accepter et ouvrir » oui, « Refuser et ouvrir » non", async () => {
     const { rewards, open } = await start();
     const activated = open();
     const first = rewards.rewardQuestion()!;
@@ -206,7 +222,7 @@ describe("la question (iPhone)", () => {
     expect(await refused).not.toHaveProperty("partner");
   });
 
-  it("« Activer » devant une annonce retirée : elle est retenue sous le lien touché, jamais sous le lien affilié", async () => {
+  it("« Accepter et ouvrir » devant une annonce retirée : elle est retenue sous le lien touché, jamais sous le lien affilié", async () => {
     native.shopBrowser = { open: vi.fn(async () => ({ type: "cancel", loaded: true, redirectedTo: "https://www.boutique-exemple.fr/robes" })) };
     const { rewards, open } = await start();
     const opened = open("https://www.boutique-exemple.fr/items/99887766-robe-lin");
@@ -230,7 +246,7 @@ describe("la question (iPhone)", () => {
     for (const server of failures) expect(await (await start(server)).rewards.rewardedLink(SHOP, null)).toBe(SHOP);
   });
 
-  it("accord non enregistré : les récompenses restent éteintes, et aucun lien n'est demandé", async () => {
+  it("accord non enregistré : les liens restent directs, et aucun lien n'est demandé", async () => {
     const { rewards } = await start({ consent: async () => Promise.reject(new Error("500")) });
     await rewards.rewardedLink(SHOP, null);
     expect(rewards.rewards()).toEqual(ASK);
@@ -256,7 +272,7 @@ describe("la question (iPhone)", () => {
     expect(rewards.rewardPromise(MEMBER, rewards.rewards())).not.toBeNull();
     await rewards.chooseRewards(false);
     // Comme le dirait le serveur, sans attendre la prochaine ouverture de l'app.
-    expect(rewards.rewards()).toEqual({ askFor: [], granted: false });
+    expect(rewards.rewards()).toEqual({ askFor: [], networks: ["Awin", "Partnerize"], granted: false });
     expect(rewards.rewardPromise(MEMBER, rewards.rewards())).toBeNull();
     await open();
     expect(rewards.rewardQuestion()).toBeNull();
@@ -282,7 +298,7 @@ describe("la question (site)", () => {
     platform.OS = "web";
     const windowOpen = vi.fn(() => ({ opener: {} }));
     vi.stubGlobal("window", { open: windowOpen });
-    const { open } = await start({ status: { askFor: [], granted: false } });
+    const { open } = await start({ status: { askFor: [], networks: [], granted: false } });
     void open();
     expect(windowOpen).toHaveBeenCalledOnce();
   });
@@ -293,8 +309,8 @@ describe("ce qu'on promet ailleurs (la limite, « Ma formule », la cabine)", ()
     const { rewardPromise } = (await start()).rewards;
     const gain = { searches: 100, photos: 5, unlimited: false };
     expect(rewardPromise(MEMBER, ASK)).toEqual(gain);
-    expect(rewardPromise(MEMBER, { askFor: [], granted: true })).toEqual(gain);
-    for (const affiliation of [null, { askFor: [], granted: false }]) expect(rewardPromise(MEMBER, affiliation)).toBeNull();
+    expect(rewardPromise(MEMBER, { askFor: [], networks: [], granted: true })).toEqual(gain);
+    for (const affiliation of [null, { askFor: [], networks: [], granted: false }]) expect(rewardPromise(MEMBER, affiliation)).toBeNull();
     expect(rewardPromise({ ...MEMBER, purchaseBonus: null }, ASK)).toBeNull();
   });
 });
@@ -309,17 +325,23 @@ describe("les nombres du serveur", () => {
     expect(say(MEMBER)).toBe("100 recherches et 5 essais photo de plus");
     expect(say({ ...MEMBER, photos: null })).toBe("100 recherches de plus");
     expect(say({ ...MEMBER, purchaseBonus: { searches: 0, photos: 1 } })).toBe("1 essai photo de plus");
-    expect(say({ ...MEMBER, formula: "video", searches: null, purchaseBonus: { searches: 100, photos: 0 } })).toBe("100 recherches de plus avant une pause possible");
+    expect(say({ ...MEMBER, formula: "video", searches: null, purchaseBonus: { searches: 100, photos: 0 } })).toBe("100 recherches de plus");
     expect(rewardGain(null)).toBeNull();
   });
 
+  // Texte et boutons de l'avocat (30 décembre 2026), à la place de « Vos achats vous rapportent ».
   it("le texte validé, mot pour mot", async () => {
     const { fr } = await import("../src/i18n/fr");
-    expect(fr.rewards.title).toBe("Vos achats vous rapportent");
-    expect(fr.rewards.body(fr.rewards.gain.both(100, 5)).replace(/\u00a0/g, " ")).toBe(
-      "À chaque achat dans une boutique partenaire : 100 recherches et 5 essais photo de plus. La boutique nous signale votre achat et peut nous verser une commission. Vous payez le même prix."
+    const plain = (text: string) => text.replace(/\u00a0/g, " ");
+    const { rewards } = fr;
+    expect(rewards.title).toBe("Ouvrir avec un lien affilié");
+    expect(plain([rewards.link("Awin"), rewards.commission, rewards.purchase].join(" "))).toBe(
+      "Avec votre accord, le lien passe par Awin. Il reçoit votre adresse IP, des informations sur votre navigateur, la page ouverte et une référence propre à votre compte, renouvelée chaque mois. Il dépose un cookie. Spotto peut toucher une commission. Vous payez le même prix. Si la boutique nous signale votre achat, la pièce s'ajoute à « Mes achats ». Vous seul la voyez, sauf si vous choisissez de la montrer. Ces informations sont gardées 13 mois."
     );
-    expect([fr.rewards.without, fr.rewards.activate, fr.rewards.reversible]).toEqual(["Ouvrir sans", "Activer", "Votre choix se change à tout moment dans Réglages."]);
+    expect([rewards.without, rewards.activate]).toEqual(["Refuser et ouvrir", "Accepter et ouvrir"]);
+    expect(rewards.reversible).toBe("Vous pouvez retirer votre accord à tout moment dans Réglages. La référence est alors effacée et les achats signalés ensuite sont ignorés.");
+    // Seulement si le serveur annonce une récompense.
+    expect(plain(rewards.reward(rewards.gain.both(100, 5)))).toBe("Quand une boutique partenaire nous signale votre achat : 100 recherches et 5 essais photo de plus.");
   });
 });
 
@@ -328,9 +350,20 @@ describe("l'écran", () => {
   const read = (file: string) => readFileSync(join(src, file), "utf8");
   const question = read("components/reward-question.tsx");
 
+  it("Réglages : la ligne existe dès qu'une boutique est partenaire, ou pour retirer l'accord ; tout y est écrit, récompense comprise si elle existe", () => {
+    const row = read("components/rewards-setting.tsx");
+    expect(row).toContain("if (!on && networks.length === 0) return null;");
+    expect(row).toContain("...(networks.length > 0 ? [text.link(networks.reduce(text.eitherNetwork)), text.commission, text.purchase] : [])");
+    expect(row).toContain("...(gain ? [rewardText(gain, text.perPurchase)] : [])");
+    expect(row).toContain("footnote={on ? undefined : text.whenOff}");
+  });
+
   it("deux réponses de même poids ; tirer la feuille ouvre la boutique et vaut un refus", () => {
     expect(question.match(/<Button variant="secondary" plain/g)).toHaveLength(2);
     expect(question.match(/style=\{each\}/g)).toHaveLength(2);
+    // Réseau, référence et cookie sont écrits d'emblée ; la récompense, seulement si le serveur en annonce une.
+    expect(question).toContain("[text.link(question.network), text.commission, text.purchase, ...(question.gain ? [");
+    expect(question).not.toMatch(/setOpen|expanded/);
     expect(question).toMatch(/onClose=\{openWithout\}[\s\S]*?closeViaVisible/);
     expect(question).toMatch(/function openWithout\(\) \{\s*if \(!first\(\)\) return;\s*leaveFor\(question\.url\);[\s\S]*?chooseRewards\(false\)/);
   });

@@ -19,7 +19,7 @@
 //   secours n'est pas guetté ;
 // - ailleurs (Android, où la fenêtre rend la main tout de suite) : rien
 //   n'est guetté.
-// - la question des récompenses passe parfois avant (lib/rewards.ts) : le temps
+// - la question du lien affilié passe parfois avant (lib/rewards.ts) : le temps
 //   se compte alors depuis l'ouverture de la boutique, pas depuis le toucher,
 //   et une boutique jamais ouverte n'est pas un retour.
 // Tout reste en mémoire de l'écran : rien si l'app a été fermée, l'onglet
@@ -181,7 +181,7 @@ export function watchPlatformOf(os: string): WatchPlatform {
   return os === "ios" ? "ios" : os === "web" ? "web" : "other";
 }
 
-/** Un retour de la boutique repéré : la pièce ouverte (`partner` à jour, récompenses activées en chemin comprises), d'où, et
+/** Un retour de la boutique repéré : la pièce ouverte (`partner` à jour, accord donné en chemin compris), d'où, et
  * le temps passé. */
 export interface ShopReturn {
   target: QuestionTarget;

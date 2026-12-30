@@ -460,7 +460,7 @@ export default function SettingsScreen() {
         {/* L'essayage virtuel (iPhone) : l'accord d'un geste, et la photo gardée sur l'appareil. */}
         <TryonSettings />
 
-        {/* « Vos achats » : les récompenses, d'un geste ; rien du tout tant qu'aucune ligne ne se montre. */}
+        {/* « Vos achats » : les liens affiliés, d'un geste ; rien du tout tant qu'aucune ligne ne se montre. */}
         <SettingsGroup optional label={t.rewards.settingsGroup} more={{ order: [t.rewards.settingTitle] }}>
           <RewardsSetting consents={consents} onChange={setConsents} />
           <MyFormulaRow />

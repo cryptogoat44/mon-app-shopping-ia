@@ -1418,9 +1418,10 @@ export const CONSENT_VERSIONS: Record<VersionedConsentType, string> = {
   // récupérée par le service vidéo de Spotto sans être gardée, 16 images au
   // plus). Texte à faire valider par le juriste avant d'allumer l'analyse des liens.
   analyse_video_ia: "analyse-video-ia-2026-11-15",
-  // Texte de la question « Compter vos achats pour Spotto » (affiliation,
-  // 30 décembre 2026). À faire valider par le juriste avant d'allumer AFFILIATE_ENABLED.
-  affiliate_links: "liens-affilies-2026-12-30",
+  // Texte de la question « Ouvrir avec un lien affilié » (30 décembre 2026, demandé
+  // par l'avocat). Il remplace « Vos achats vous rapportent » (version sans « -b »),
+  // jamais mis en ligne : aucun accord n'avait été donné sur l'ancien texte.
+  affiliate_links: "liens-affilies-2026-12-30-b",
 };
 
 /** Versions dont l'acceptation reste valable. Une mise à jour qui demande
@@ -4261,10 +4262,14 @@ export function isLensCategory(value: unknown): value is LensCategory {
 }
 
 /** GET /api/affiliation/status : devant quelles boutiques demander l'accord, une seule fois ?
- * Affiliation éteinte, sans programme actif, sans la migration 0062, ou choix déjà fait : `askFor` vide, l'app ne demande rien. */
+ * Affiliation éteinte, sans programme actif, sans les migrations 0062, 0063, 0068 et 0071 (la question dit que la pièce s'ajoute
+ * à Mes achats), ou choix déjà fait : `askFor` vide, l'app ne demande rien. */
 export interface AffiliationStatus {
-  /** Sites (sans « www. », sous-domaines compris) dont le lien affilié attend l'accord du membre. */
-  askFor: string[];
+  /** Sites (sans « www. », sous-domaines compris) dont le lien affilié attend l'accord du membre, avec le nom du réseau qui
+   * reçoit le clic : la question le dit. */
+  askFor: { site: string; network: string }[];
+  /** Les réseaux des boutiques partenaires en ce moment, pour Réglages ; vide dans les mêmes cas (sauf le choix déjà fait). */
+  networks: string[];
   /** L'accord est donné : ses liens vers ces boutiques sont affiliés. */
   granted: boolean;
 }

@@ -865,7 +865,8 @@ export const fr = {
     viewAt: (merchant: string) => (merchant ? `Voir chez ${merchant}` : "Voir la pièce"),
     // La pastille du haut des résultats, quand le nom de la boutique n'y tient pas.
     viewShort: "Voir",
-    affiliateDisclosure: "Lien affilié",
+    // Sur chaque lien affilié, aussi après l'accord (texte de l'avocat, 30 décembre 2026).
+    affiliateDisclosure: `Lien affilié : ${BRAND} peut toucher une commission`,
     // Aligné sur les conditions d'utilisation (projet, bloc 5 du Lot Q) —
     // vrai que l'affiliation soit allumée ou non (30 décembre 2026).
     affiliateExplanation:
@@ -2352,34 +2353,37 @@ export const fr = {
       understood: "OK",
     },
   },
-  // Récompenses d'achat (croquis « question » et « reglages » validés par le fondateur le 30 décembre 2026). Tous les nombres
-  // viennent du serveur ; sans récompense annoncée, rien de tout cela n'est montré.
+  // « Ouvrir avec un lien affilié » (texte de l'avocat, 30 décembre 2026 ; il remplace « Vos achats vous rapportent »). Le nom du
+  // réseau vient du serveur. La récompense a son interrupteur à part, éteint : `reward`, `gain` et `perPurchase` ne se
+  // montrent que si le serveur en annonce une, avec ses nombres à lui.
   rewards: {
-    title: "Vos achats vous rapportent",
-    body: (gain: string) => `À chaque achat dans une boutique partenaire : ${gain}. La boutique nous signale votre achat et peut nous verser une commission. Vous payez le même prix.`,
+    title: "Ouvrir avec un lien affilié",
+    link: (network: string) =>
+      `Avec votre accord, le lien passe par ${network}. Il reçoit votre adresse IP, des informations sur votre navigateur, la page ouverte et une référence propre à votre compte, renouvelée chaque mois. Il dépose un cookie.`,
+    commission: `${BRAND} peut toucher une commission. Vous payez le même prix.`,
+    purchase: "Si la boutique nous signale votre achat, la pièce s'ajoute à « Mes achats ». Vous seul la voyez, sauf si vous choisissez de la montrer. Ces informations sont gardées 13 mois.",
+    reward: (gain: string) => `Quand une boutique partenaire nous signale votre achat : ${gain}.`,
     gain: {
       both: (searches: number, photos: number) => `${searches} recherches et ${photos} essais photo de plus`,
       searches: (n: number) => (n === 1 ? "1 recherche de plus" : `${n} recherches de plus`),
       photos: (n: number) => (n === 1 ? "1 essai photo de plus" : `${n} essais photo de plus`),
-      // Un abonné a déjà les recherches illimitées : l'achat repousse seulement la limite contre les abus.
-      unlimited: (n: number) => `${n} recherches de plus avant une pause possible`,
+      // Un abonné a déjà les recherches illimitées : l'achat repousse seulement la limite contre les abus.
+      unlimited: (n: number) => `${n} recherches de plus`,
     },
-    without: "Ouvrir sans",
-    withoutLabel: "Ouvrir sans récompense",
-    activate: "Activer",
-    activateLabel: "Activer les récompenses",
-    reversible: "Votre choix se change à tout moment dans Réglages.",
+    without: "Refuser et ouvrir",
+    activate: "Accepter et ouvrir",
+    reversible: "Vous pouvez retirer votre accord à tout moment dans Réglages. La référence est alors effacée et les achats signalés ensuite sont ignorés.",
     settingsGroup: "Vos achats",
-    settingTitle: "Récompenses",
+    settingTitle: "Liens affiliés",
+    eitherNetwork: (before: string, last: string) => `${before} ou ${last}`,
     perPurchase: {
-      both: (searches: number, photos: number) => `+ ${searches} recherches et + ${photos} essais par achat`,
-      searches: (n: number) => `+ ${n} ${n === 1 ? "recherche" : "recherches"} par achat`,
-      photos: (n: number) => `+ ${n} ${n === 1 ? "essai photo" : "essais photo"} par achat`,
-      unlimited: (n: number) => `+ ${n} recherches par achat, avant une pause possible`,
+      both: (searches: number, photos: number) => `+ ${searches} recherches et + ${photos} essais par achat signalé`,
+      searches: (n: number) => `+ ${n} ${n === 1 ? "recherche" : "recherches"} par achat signalé`,
+      photos: (n: number) => `+ ${n} ${n === 1 ? "essai photo" : "essais photo"} par achat signalé`,
+      unlimited: (n: number) => `+ ${n} recherches par achat signalé`,
     },
-    // L'accord est donné, mais plus aucune récompense n'est annoncée : il se retire quand même.
-    reported: "Les boutiques partenaires nous signalent vos achats.",
-    whenOff: "Désactivé, vos liens ouvrent la boutique sans récompense.",
+    withdrawing: "Retirer votre accord efface la référence. Les achats signalés ensuite sont ignorés.",
+    whenOff: "Vos liens ouvrent la boutique directement.",
   },
   // L'achat confirmé (croquis B « la soie se retire », choisi par le fondateur le 30 décembre 2026) : la fête d'une pièce entrée
   // dans Mes achats, et la question quand la boutique signale un achat sans dire lequel. Jamais « Achat vérifié » ni une

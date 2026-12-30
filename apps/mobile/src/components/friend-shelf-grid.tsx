@@ -225,7 +225,7 @@ export function FriendShelfSheet({ entry: opened, onClose }: { entry: ShelfItem 
   // Charte d'homogénéité (croquis 27 « La feuille type », validé par le fondateur le 16 décembre 2026) : le nom de la
   // pièce en titre de la feuille (centré, 17 pt), et plus de bouton « Fermer » : on tire vers le bas ou on touche le fond.
   return (
-    // `nested` : « Voir chez … » peut poser la question des récompenses, par-dessus cette feuille.
+    // `nested` : « Voir chez … » peut poser la question du lien affilié, par-dessus cette feuille.
     <Sheet visible={opened !== null} onClose={onClose} onDismiss={() => after.flush()} closeLabel={t.friendShelves.close} testID="feuille-etagere" style={styles.sheet} title={entry.item.title} nested={<RewardQuestionHost />}>
       <ScrollView contentContainerStyle={styles.sheetContent} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {small === null || large === null ? (

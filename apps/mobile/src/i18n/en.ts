@@ -775,10 +775,10 @@ export const en: Catalog = {
     priceOnSite: "Check the price on the shop's site",
     viewAt: (merchant: string) => (merchant ? `View at ${merchant}` : "View the piece"),
     viewShort: "View",
-    affiliateDisclosure: "Affiliate link",
+    affiliateDisclosure: "We may earn a commission if you buy",
     affiliateExplanation:
       `If you buy through this link, the shop may pay ${BRAND} a commission, at no extra cost to you. It changes neither the pieces suggested nor their order.`,
-    affiliateHint: "Explains what “affiliate link” means.",
+    affiliateHint: "Explains what this means.",
     keep: "Save",
     kept: "Saved",
     keepError: "Couldn't save it to your Wishlist. Try again.",
@@ -929,7 +929,7 @@ export const en: Catalog = {
       lookalikes: "No exact piece found: here are the closest ones.",
     },
     // Pre-owned luxury (components/luxury-resale.tsx). If a link in this list ever becomes an affiliate link,
-    // `leave` becomes false: change it, add the "Affiliate link" mention and the terms sentence.
+    // `leave` becomes false: change it, add the affiliate mention and the terms sentence.
     luxuryResale: {
       entry: "Pre-owned luxury",
       entryLabel: (house: string) => `Pre-owned luxury: search for this ${house} piece on resale sites`,
@@ -970,7 +970,7 @@ export const en: Catalog = {
       readPrice: (when: string) =>
         `“Price read on the site”: the price ${BRAND} read on the shop's page, ${when} at the earliest. It may depend on the size, color or delivery country.`,
       affiliateTitle: "Affiliate links",
-      affiliate: `If you buy through a link marked “Affiliate link”, the shop may pay ${BRAND} a commission, at no extra cost to you. It changes neither the pieces suggested nor their order.`,
+      affiliate: `If you buy through a link marked “We may earn a commission if you buy”, the shop may pay ${BRAND} a commission, at no extra cost to you. It changes neither the pieces suggested nor their order.`,
       resaleTitle: "Pre-owned",
       resale: `“Pre-owned luxury” opens resale sites chosen by ${BRAND}, listed in alphabetical order; none of them pays ${BRAND}. ${BRAND} doesn't see their pieces, prices or condition: the resale site answers for them.`,
     },
@@ -2038,31 +2038,35 @@ export const en: Catalog = {
       understood: "Got it",
     },
   },
-  // Purchase rewards (sketches approved by the founder on 30 December 2026). Every number comes from the server.
+  // "Open with an affiliate link" (the lawyer's text, 30 December 2026). The network's name comes from the server. The reward has
+  // its own switch, off: `reward`, `gain` and `perPurchase` only show if the server announces one, with its own numbers.
   rewards: {
-    title: "Your purchases pay you back",
-    body: (gain: string) => `For each purchase at a partner shop: ${gain}. The shop tells us about your purchase and may pay us a commission. You pay the same price.`,
+    title: "Open with an affiliate link",
+    link: (network: string) =>
+      `With your consent, the link goes through ${network}. It receives your IP address, information about your browser, the page you open and a reference specific to your account, renewed every month. It sets a cookie.`,
+    commission: `${BRAND} may earn a commission. You pay the same price.`,
+    purchase: "If the shop reports your purchase to us, the piece is added to “My purchases”. Only you can see it, unless you choose to show it. This information is kept for 13 months.",
+    reward: (gain: string) => `When a partner shop reports your purchase to us: ${gain}.`,
     gain: {
       both: (searches: number, photos: number) => `${searches} more searches and ${photos} more photo try-ons`,
       searches: (n: number) => (n === 1 ? "1 more search" : `${n} more searches`),
       photos: (n: number) => (n === 1 ? "1 more photo try-on" : `${n} more photo try-ons`),
-      unlimited: (n: number) => `${n} more searches before a possible break`,
+      unlimited: (n: number) => `${n} more searches`,
     },
-    without: "Just open",
-    withoutLabel: "Just open the shop, without rewards",
-    activate: "Turn on",
-    activateLabel: "Turn on rewards",
-    reversible: "You can change your choice at any time in Settings.",
+    without: "Decline and open",
+    activate: "Accept and open",
+    reversible: "You can withdraw your consent at any time in Settings. The reference is then erased, and purchases reported afterwards are ignored.",
     settingsGroup: "Your purchases",
-    settingTitle: "Rewards",
+    settingTitle: "Affiliate links",
+    eitherNetwork: (before: string, last: string) => `${before} or ${last}`,
     perPurchase: {
-      both: (searches: number, photos: number) => `+ ${searches} searches and + ${photos} try-ons per purchase`,
-      searches: (n: number) => `+ ${n} ${n === 1 ? "search" : "searches"} per purchase`,
-      photos: (n: number) => `+ ${n} ${n === 1 ? "photo try-on" : "photo try-ons"} per purchase`,
-      unlimited: (n: number) => `+ ${n} searches per purchase, before a possible break`,
+      both: (searches: number, photos: number) => `+ ${searches} searches and + ${photos} try-ons per reported purchase`,
+      searches: (n: number) => `+ ${n} ${n === 1 ? "search" : "searches"} per reported purchase`,
+      photos: (n: number) => `+ ${n} ${n === 1 ? "photo try-on" : "photo try-ons"} per reported purchase`,
+      unlimited: (n: number) => `+ ${n} searches per reported purchase`,
     },
-    reported: "Partner shops tell us about your purchases.",
-    whenOff: "When it's off, your links open the shop without rewards.",
+    withdrawing: "Withdrawing your consent erases the reference. Purchases reported afterwards are ignored.",
+    whenOff: "Your links open the shop directly.",
   },
   purchaseParty: {
     title: "It's yours.",

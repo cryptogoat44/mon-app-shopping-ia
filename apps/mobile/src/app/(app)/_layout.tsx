@@ -41,7 +41,7 @@ export default function AppLayout() {
   useStatusesLoaded();
   // Les achats de l'App Store encore à enregistrer (app fermée trop tôt, achat accepté plus tard).
   useStorePurchases();
-  // Les récompenses d'achat : lues en arrière-plan, pour qu'une boutique n'attende jamais le serveur.
+  // Les boutiques partenaires : lues en arrière-plan, pour qu'une boutique n'attende jamais le serveur.
   useMembership();
   useRewards();
   // Charte d'homogénéité (R10, 16 décembre 2026) : les bandeaux discrets (politique, statistiques) seulement à la

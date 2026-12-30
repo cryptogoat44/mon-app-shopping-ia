@@ -520,17 +520,14 @@ export function PostCard({
             <Text style={styles.wishMeta}>{[t.post.wishLabel, post.wish.merchantUrl ? null : post.wish.merchantName].filter(Boolean).join(", ")}</Text>
           </View>
           {post.wish.merchantUrl ? (
-            // « Lien affilié » à côté du lien, sur la même ligne ; dessous au grand texte, ou quand la place manque.
-            <View style={fontScale > 1.3 ? null : styles.wishShop}>
-              <MerchantLinkButton
-                url={post.wish.merchantUrl}
-                merchantName={post.wish.merchantName}
-                matchId={post.wish.productMatchId}
-                context="post"
-                isAffiliate={post.wish.isAffiliate}
-                compact
-              />
-            </View>
+            <MerchantLinkButton
+              url={post.wish.merchantUrl}
+              merchantName={post.wish.merchantName}
+              matchId={post.wish.productMatchId}
+              context="post"
+              isAffiliate={post.wish.isAffiliate}
+              compact
+            />
           ) : null}
         </View>
       ) : null}
@@ -558,24 +555,18 @@ export function PostCard({
                   .join(", ")}
               >
                 {/* Pièce taguée (version 6) : une ligne posée sur la page, sans fond ; le carré fléché dit qu'elle ouvre la
-                    boutique. Un nom long se raccourcit (« … ») ; la mention « Lien affilié » reste entière. */}
+                    boutique. Un nom long se raccourcit (« … ») ; la mention « Lien affilié », dessous, reste entière. */}
                 {piece.imageUrl ? <FadeInImage source={{ uri: piece.imageUrl }} corner="vignette" style={styles.tagThumb} /> : null}
                 <View style={styles.tagText}>
                   <Text style={styles.tagName} numberOfLines={nameLines} maxFontSizeMultiplier={wordSafeMaxScale(piece.productName, font.secondary, pieceWidth)}>
                     {piece.productName}
                   </Text>
-                  <View style={[styles.tagFacts, fontScale > 1.3 ? styles.tagFactsLarge : null]}>
-                    {piece.merchantName ? (
-                      <>
-                        <Text style={styles.tagShop} numberOfLines={nameLines} maxFontSizeMultiplier={wordSafeMaxScale(piece.merchantName, font.caption, pieceWidth)}>
-                          {piece.isAffiliate ? `${piece.merchantName},` : piece.merchantName}
-                        </Text>
-                        <AffiliateMention isAffiliate={piece.isAffiliate} inline />
-                      </>
-                    ) : (
-                      <AffiliateMention isAffiliate={piece.isAffiliate} />
-                    )}
-                  </View>
+                  {piece.merchantName ? (
+                    <Text style={styles.tagShop} numberOfLines={nameLines} maxFontSizeMultiplier={wordSafeMaxScale(piece.merchantName, font.caption, pieceWidth)}>
+                      {piece.merchantName}
+                    </Text>
+                  ) : null}
+                  <AffiliateMention isAffiliate={piece.isAffiliate} />
                 </View>
                 <LeaveSign />
               </Pressable>
@@ -670,14 +661,11 @@ const styles = themedStyles(() => ({
   tagThumb: { width: 40, height: 40 },
   tagText: { flex: 1, minWidth: 0 },
   tagName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
-  tagFacts: { flexDirection: "row", alignItems: "center", columnGap: space.xs },
-  tagFactsLarge: { flexDirection: "column", alignItems: "flex-start" },
   tagShop: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   wishBox: { marginTop: space.sm },
   wishTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   wishFacts: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: space.sm },
   wishPrice: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  wishShop: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.cell },
   wishMeta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // La rangée du croquis 24 : chaque icône dans sa cible de 44 pt ; la rangée déborde de 9 pt dans les marges pour
   // que la première icône et le signet rejoignent le bord du contenu. Le signet va tout à droite.
