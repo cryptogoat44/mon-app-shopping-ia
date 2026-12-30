@@ -175,6 +175,7 @@ describe("les routes", () => {
     ]);
     expect(routes.filter(({ guarded }) => !guarded).map(({ route }) => route)).toEqual([
       "delete /api/tryon/consent",
+      "delete /api/tryon/images",
       "post /api/tryon/report",
       "post /api/tryon/live/:eventId/beat",
       "post /api/tryon/live/:eventId/end",
