@@ -36,6 +36,8 @@ const VAULT_CATEGORIES: VaultCategory[] = [
 // n'est montré avant qu'il ait vu l'information dans l'app. Ses amis le
 // voient alors en lecture seule par GET /api/users/:userId/vault
 // (routes/users.ts, lib/friendShelves.ts).
+// Une pièce ajoutée toute seule (achat signalé, migration 0071) n'est vue que
+// de lui tant qu'il ne l'a pas montrée, quel que soit ce réglage (`friendsSee`).
 const vaultOptionalFieldsSchema = z.object({
   productMatchId: z.guid().optional(),
 });
@@ -43,6 +45,7 @@ const vaultOptionalFieldsSchema = z.object({
 const updateVaultItemSchema = z.object({
   title: z.string().trim().min(1).max(120).optional(),
   category: z.enum(VAULT_CATEGORIES as [VaultCategory, ...VaultCategory[]]).optional(),
+  friendsSee: z.boolean().optional(),
 })
   // Un corps vide passait jusqu'à la base et revenait en 404 trompeur.
   .refine((body) => Object.keys(body).length > 0);
@@ -53,8 +56,9 @@ interface VaultItemRow {
   image_url: string;
   category: VaultCategory;
   verified: boolean;
-  /** Absent sans la migration 0071. */
+  /** Absents sans la migration 0071 ; `friends_see` vide pour une pièce ajoutée à la main. */
   reported?: boolean;
+  friends_see?: boolean | null;
   product_match_id: string | null;
   created_at: string;
 }
@@ -68,6 +72,7 @@ function toVaultItem(row: VaultItemRow, imageHdUrl: string | null = null): Vault
     category: row.category,
     verified: row.verified,
     ...(row.reported ? { reported: true } : {}),
+    ...(typeof row.friends_see === "boolean" ? { friendsSee: row.friends_see } : {}),
     productMatchId: row.product_match_id,
     createdAt: row.created_at,
   };
@@ -391,17 +396,16 @@ export default async function vaultRoutes(fastify: FastifyInstance) {
       return reply.code(400).send({ error: "invalid_body", message: "Requête invalide." });
     }
 
-    const updates: Record<string, string> = {};
-    if (parsed.data.title !== undefined) updates.title = parsed.data.title;
-    if (parsed.data.category !== undefined) updates.category = parsed.data.category;
+    const { title, category, friendsSee } = parsed.data;
+    const updates: Record<string, string | boolean> = {};
+    if (title !== undefined) updates.title = title;
+    if (category !== undefined) updates.category = category;
+    if (friendsSee !== undefined) updates.friends_see = friendsSee;
 
-    const { data: updated, error } = await fastify.supabaseAdmin
-      .from("vault_items")
-      .update(updates)
-      .eq("id", id)
-      .eq("user_id", userId)
-      .select("*")
-      .single();
+    let update = fastify.supabaseAdmin.from("vault_items").update(updates).eq("id", id).eq("user_id", userId);
+    // Pièce par pièce, seulement pour celles ajoutées toutes seules : les autres suivent le réglage du compte.
+    if (friendsSee !== undefined) update = update.not("friends_see", "is", null);
+    const { data: updated, error } = await update.select("*").single();
 
     if (error || !updated) {
       return reply.code(404).send({ error: "vault_item_not_found", message: "Pièce introuvable." });

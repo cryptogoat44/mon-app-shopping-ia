@@ -16,6 +16,9 @@ export interface PurchaseParty {
   verified: boolean;
   reported: boolean;
   gain: RewardGain | null;
+  /** Qui la voit. « self » : ajoutée toute seule, le membre seul, et il peut la montrer. « setting » : ajoutée par son « Oui »,
+   * elle suit son réglage. null : elle était déjà là avant cet achat signalé, rien n'a changé. */
+  audience: "self" | "setting" | null;
   /** Ses derniers achats, un ou deux ; aucun : c'est le premier (ou ils n'ont pas répondu à temps). */
   neighbours: Neighbour[];
 }
@@ -32,6 +35,7 @@ export function neighboursOf(matchId: string, fetchVault: () => Promise<VaultPag
 }
 
 export function partyOf(added: Extract<YesOutcome, { kind: "added" }>, neighbours: Neighbour[]): PurchaseParty {
-  const { vaultItemId, alreadyInVault, verified = false, reported = false, gain = null } = added;
-  return { vaultItemId, alreadyInVault, verified, reported, gain, neighbours };
+  const { vaultItemId, alreadyInVault, verified = false, reported = false, gain = null, signalled = false } = added;
+  const audience = !signalled ? "setting" : alreadyInVault ? null : "self";
+  return { vaultItemId, alreadyInVault, verified, reported, gain, audience, neighbours };
 }

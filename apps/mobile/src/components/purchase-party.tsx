@@ -7,6 +7,7 @@ import { Rise } from "@/components/rise";
 import { SpotImage } from "@/components/spot-image";
 import { t } from "@/i18n";
 import { announce } from "@/lib/accessibility";
+import { updateVaultItem } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { vaultShownNow } from "@/lib/friend-shelves";
 import type { PurchaseParty as Party } from "@/lib/purchase-party";
@@ -14,6 +15,7 @@ import type { QuestionTarget } from "@/lib/purchase-question";
 import { rewardText } from "@/lib/rewards";
 import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { reduceMotionNow } from "@/lib/use-reduce-motion";
+import { vaultChanged } from "@/lib/vault-changes";
 import { duration, easing, purchaseParty, type EasingCurve } from "@/theme/motion";
 import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
@@ -25,6 +27,7 @@ import { themedStyles } from "@/theme/themed-styles";
 //   pas pendant ce temps : sur l'iPhone, une vue animée redessinée ou dont la taille change repart de sa place d'avant.
 // - « Réduire les animations » : tout est en place, sans mouvement ni soie.
 // - « Achat signalé », « Achat vérifié » et la récompense : seulement quand le serveur les a dits ; « Vos amis la verront » : seulement si c'est vrai.
+// - Ajoutée toute seule, le membre seul la voit (consigne du fondateur, même jour) : la montrer est un geste, jamais une question.
 
 const useNativeDriver = Platform.OS !== "web";
 /** La grande photo, au centre, et la vignette de la question, son tiers exact (components/purchase-question-sheet.tsx). */
@@ -45,13 +48,13 @@ export function PurchaseParty({ target, party, from, onUndo, onPublish, onLater 
   const { width } = useWindowDimensions();
   const text = t.purchaseParty;
   const added = party.alreadyInVault ? t.retrouverPieces.alreadyInVault : party.verified ? text.verified : party.reported ? text.reported : t.result.boughtToast;
-  const lines = [party.gain ? rewardText(party.gain, text.gain) : null, vaultShownNow(profile) ? text.friends : null].filter((line): line is string => line !== null);
+  const lines = [party.gain ? rewardText(party.gain, text.gain) : null, party.audience === "setting" && vaultShownNow(profile) ? text.friends : null].filter((line): line is string => line !== null);
   const start = from === null ? purchaseParty.sheet : 0;
   const row = contentWidth(width);
 
   // Dit une fois, d'un trait (VoiceOver) : les lignes qui montent ne sont pas des zones annoncées.
   useEffect(() => {
-    announce([text.title, added, ...lines].join(" "));
+    announce([text.title, added, ...lines, party.audience === "self" ? text.onlyYou : null].filter(Boolean).join(" "));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -76,12 +79,52 @@ export function PurchaseParty({ target, party, from, onUndo, onPublish, onLater 
           </Text>
         </Rise>
       ))}
+      {party.audience === "self" ? (
+        <Rise delay={start + purchaseParty.words} order={lines.length + 2} style={styles.added}>
+          <PartyAudience vaultItemId={party.vaultItemId} canShow={vaultShownNow(profile)} room={row} />
+        </Rise>
+      ) : null}
       <Text style={styles.share} accessibilityRole="header">
         {t.result.purchaseQuestion.shareTitle}
       </Text>
       <Button label={t.result.purchaseQuestion.publish} onPress={onPublish} fullWidth style={styles.button} />
       <Button variant="secondary" label={t.result.purchaseQuestion.later} onPress={onLater} fullWidth style={styles.button} />
     </View>
+  );
+}
+
+/** « Vous seul la voyez. », et de quoi la montrer à ses amis si son réglage le permet ; dans les deux sens, sans rien retenir. */
+function PartyAudience({ vaultItemId, canShow, room }: { vaultItemId: string; canShow: boolean; room: number }) {
+  const text = t.purchaseParty;
+  const [shown, setShown] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const line = failed ? t.vaultItem.updateError : shown ? text.friendsSee : text.onlyYou;
+
+  async function change() {
+    const next = !shown;
+    setBusy(true);
+    setFailed(false);
+    setShown(next);
+    try {
+      await updateVaultItem(vaultItemId, { friendsSee: next });
+      vaultChanged();
+      announce(next ? text.friendsSee : text.onlyYou);
+    } catch {
+      setShown(!next);
+      setFailed(true);
+      announce(t.vaultItem.updateError);
+    }
+    setBusy(false);
+  }
+
+  return (
+    <>
+      <Text style={styles.line} maxFontSizeMultiplier={wordSafeMaxScale(line, font.caption, room)}>
+        {line}
+      </Text>
+      {canShow ? <Button variant="tertiary" size="compact" label={shown ? text.keepToMyself : text.showFriends} onPress={() => void change()} disabled={busy} style={styles.undo} testID="montrer-a-mes-amis" /> : null}
+    </>
   );
 }
 

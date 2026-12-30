@@ -473,6 +473,7 @@ export function fakeSupabase(options: FakeDbOptions = {}) {
           const excluded = listOf(String(value));
           filters.push((row) => !excluded.includes(String(row[column])));
         } else {
+          named.push(column);
           filters.push((row) => (row[column] ?? null) !== value);
         }
         return chain;

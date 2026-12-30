@@ -15,7 +15,7 @@ import { PRIVACY_LEVELS } from "@/lib/vault-labels";
 import { CameraIcon, EditIcon, NewPostIcon, VerifiedIcon } from "@/components/icons";
 import { useToast, useToastKeepClear } from "@/lib/toast-context";
 import { useAuth } from "@/lib/auth-context";
-import { vaultItemNote } from "@/lib/friend-shelves";
+import { vaultItemNote, vaultShownNow } from "@/lib/friend-shelves";
 import { confirmDestructive } from "@/lib/confirm";
 import { useBackGesture } from "@/lib/use-back-gesture";
 import { loadErrorMessage } from "@/lib/load-error";
@@ -222,6 +222,21 @@ export default function VaultItemDetailScreen() {
     } finally {
       savingRef.current = false;
       setSaving(false);
+    }
+  }
+
+  async function showToFriends(friendsSee: boolean) {
+    if (!item || busy || friendsSee === item.friendsSee) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await updateVaultItem(item.id, { friendsSee });
+      setItem((current) => (current ? { ...current, ...updated } : current));
+      showToast(t.vaultItem.saved);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : t.vaultItem.updateError);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -443,12 +458,29 @@ export default function VaultItemDetailScreen() {
                   accessibilityRole="link"
                 />
               ) : null}
+              {/* Ajoutée toute seule : le membre seul la voit, tant qu'il n'en décide pas autrement ici ou dans la fête. */}
+              {item.friendsSee !== undefined && vaultShownNow(profile) ? (
+                <ActionLine
+                  label={t.friendShelves.whoSees}
+                  value={item.friendsSee ? t.friendShelves.yourFriends : t.friendShelves.onlyYou}
+                  menu={{
+                    actions: [false, true].map((friendsSee) => ({
+                      key: friendsSee ? "friends" : "self",
+                      label: friendsSee ? t.friendShelves.yourFriends : t.friendShelves.onlyYou,
+                      checked: friendsSee === item.friendsSee,
+                      onPress: () => void showToFriends(friendsSee),
+                    })),
+                  }}
+                  disabled={busy}
+                  testID="qui-voit-la-piece"
+                />
+              ) : null}
             </ActionLines>
 
             {/* Décision 5 du Lot Q : le Vault est privé, sauf « Montrer mon Vault à mes amis » (migration 0058), choisi par
                 le membre ; la phrase le dit alors. */}
             <View style={styles.foot}>
-              <Text style={styles.privateNote}>{vaultItemNote(profile)}</Text>
+              <Text style={styles.privateNote}>{vaultItemNote(profile, item)}</Text>
               {item.sharedPost ? <Text style={styles.privateNote}>{t.vaultItem.shareAgainHint}</Text> : null}
               {/* Compte privé : « Public » ne veut alors dire que « mes abonnés ». */}
               {item.sharedPost ? null : <PrivateAccountNote />}

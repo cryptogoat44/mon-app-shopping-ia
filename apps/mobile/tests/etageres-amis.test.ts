@@ -385,6 +385,10 @@ describe("les phrases « privé » : exactes dans chaque état", () => {
   it("allumé et information vue : la phrase dit que les amis voient", () => {
     const on = { showWishesToFriends: true, showVaultToFriends: true, friendShelvesInformed: true };
     expect(vaultItemNote(on)).toBe(fr.friendShelves.vaultItemNote);
+    // Ajoutée toute seule (30 décembre 2026) : « Vous seul » tant qu'elle n'est pas montrée, quel que soit le réglage.
+    expect(vaultItemNote(on, { friendsSee: false })).toBe(fr.friendShelves.vaultItemOnlyYou);
+    expect(vaultItemNote(on, { friendsSee: true })).toBe(fr.friendShelves.vaultItemNote);
+    expect(vaultItemNote(null, { friendsSee: false })).toBe(fr.friendShelves.vaultItemOnlyYou);
     expect(vaultFormNote(on)).toBe(fr.friendShelves.vaultFormNote);
     expect(wishShareHint(on)).toBe(fr.friendShelves.wishShareHint);
     for (const text of [vaultItemNote(on), vaultFormNote(on), wishShareHint(on)]) expect(text).toMatch(/amis/);
@@ -467,11 +471,11 @@ describe("les phrases « privé » : exactes dans chaque état", () => {
     expect(users).toContain(".filter((id) => !shelfCollections.offShelf.has(id))");
     expect(collections).toContain('const shown = collection.visibility === "friends" && collection.hidden_at === null;');
     expect(users).toContain("vaultPiecesInHiddenPosts(fastify, ownerId)");
-    expect(users).toContain('vaultQuery.not("id", "in", hiddenPieces)');
+    expect(users).toContain('query.not("id", "in", hiddenPieces)');
   });
 
   it("chaque écran passe par ces phrases", () => {
-    expect(source("app/(app)/vault-item/[id].tsx")).toContain("{vaultItemNote(profile)}");
+    expect(source("app/(app)/vault-item/[id].tsx")).toContain("{vaultItemNote(profile, item)}");
     expect(source("app/(app)/vault-item/new.tsx")).toContain("{vaultFormNote(profile)}");
     expect(source("app/(app)/envie.tsx")).toContain("{wishShareHint(profile)}");
     // Nouveau look (version 6) : la feuille de texte commune (components/text-sheet.tsx), derrière le cadenas.

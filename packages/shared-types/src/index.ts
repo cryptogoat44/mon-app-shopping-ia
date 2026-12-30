@@ -978,6 +978,9 @@ export interface VaultItem {
   verified: boolean;
   /** « Achat signalé par la boutique » : elle peut encore refuser la vente (migration 0071). Jamais avec `verified`. */
   reported?: boolean;
+  /** Une pièce ajoutée toute seule (migration 0071) : false, le membre seul la voit ; true, il l'a montrée, elle suit alors
+   * « Montrer mes achats à mes amis ». Absent : ajoutée à la main, elle suit ce réglage. */
+  friendsSee?: boolean;
   productMatchId: string | null;
   createdAt: string;
 }
@@ -997,12 +1000,11 @@ export interface VaultItemDetail extends VaultItem {
   sharedPost: { id: string; privacy: PrivacyLevel; createdAt: string } | null;
 }
 
-// Le Vault est toujours entièrement privé (décision 5 du Lot Q) : aucune
-// confidentialité par pièce. Pour montrer une pièce, on la partage en
-// publication « achat », avec la confidentialité de son choix.
+// `friendsSee` : seulement pour une pièce ajoutée toute seule (404 sinon).
 export interface UpdateVaultItemRequest {
   title?: string;
   category?: VaultCategory;
+  friendsSee?: boolean;
 }
 
 /** Réponse de POST /api/vault. `alreadyInVault` : la même proposition du

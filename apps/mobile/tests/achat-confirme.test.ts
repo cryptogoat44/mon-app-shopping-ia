@@ -335,7 +335,7 @@ describe("la fête", () => {
 
   it("« Achat signalé » tant que la boutique peut refuser, « Achat vérifié » ensuite ; rien après un simple « Oui »", () => {
     expect(partyOf(added as Extract<YesOutcome, { kind: "added" }>, []).verified).toBe(true);
-    expect(partyOf({ kind: "added", vaultItemId: "v-1", alreadyInVault: false }, [])).toEqual({ vaultItemId: "v-1", alreadyInVault: false, verified: false, reported: false, gain: null, neighbours: [] });
+    expect(partyOf({ kind: "added", vaultItemId: "v-1", alreadyInVault: false }, [])).toEqual({ vaultItemId: "v-1", alreadyInVault: false, verified: false, reported: false, gain: null, audience: "setting", neighbours: [] });
     const uses = files(SRC).filter((file) => /purchaseParty[\s\S]*\bverified\b|text\.verified/.test(read(file)) && !file.startsWith("i18n/"));
     expect(uses).toContain("components/purchase-party.tsx");
     expect(code("components/purchase-party.tsx").match(/text\.verified/g)).toHaveLength(1);
@@ -344,6 +344,25 @@ describe("la fête", () => {
     for (const catalogue of [fr, en])
       for (const words of [catalogue.purchaseParty.reported, catalogue.profile.reported, catalogue.profile.reportedShort]) expect(words).not.toMatch(/vérifi|confirm|verif/i);
     expect([fr.profile.reported, fr.profile.reportedShort]).toEqual(["Achat signalé par la boutique", "Achat signalé"]);
+  });
+
+  it("ajoutée toute seule : « Vous seul la voyez. », et la montrer est un geste ; ajoutée par « Oui » : son réglage, comme avant", () => {
+    const own = { kind: "added", vaultItemId: "v-1", alreadyInVault: false } as const;
+    expect(partyOf(own, []).audience).toBe("setting");
+    expect(partyOf({ ...own, reported: true, signalled: true }, []).audience).toBe("self");
+    // Déjà dans Mes achats avant le signalement : rien n'a changé pour elle, rien n'est dit.
+    expect(partyOf({ ...own, alreadyInVault: true, signalled: true }, []).audience).toBeNull();
+    expect(code("components/purchase-arrivals.tsx")).toContain("signalled: true };");
+    const party = code("components/purchase-party.tsx");
+    expect(party).toContain('party.audience === "setting" && vaultShownNow(profile) ? text.friends : null');
+    expect(party).toContain('{party.audience === "self" ? (');
+    // Le bouton seulement si son réglage montre ses achats : sinon, personne ne la verrait.
+    expect(party).toContain("canShow={vaultShownNow(profile)}");
+    expect(party).toContain("await updateVaultItem(vaultItemId, { friendsSee: next });");
+    expect([fr.purchaseParty.onlyYou, fr.purchaseParty.showFriends, fr.purchaseParty.keepToMyself]).toEqual(["Vous seul la voyez.", "Montrer à mes amis", "Garder pour moi"]);
+    const detail = code("app/(app)/vault-item/[id].tsx");
+    expect(detail).toContain("{item.friendsSee !== undefined && vaultShownNow(profile) ? (");
+    expect(detail).toContain("vaultItemNote(profile, item)");
   });
 
   it("ses deux derniers achats, sans la pièce ; trop lents ou en panne, elle se passe d'eux", async () => {

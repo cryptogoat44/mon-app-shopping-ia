@@ -299,8 +299,8 @@ export function noStepFor(facts: { kept: boolean; wishKnown: boolean; alertPossi
 
 /** L'issue de « Oui » : la pièce entrée au Vault (ou déjà là), ou un échec. Un achat signalé par la boutique dit aussi ce que
  * le serveur en sait : sa mention (« Achat signalé », puis « Achat vérifié » une fois la vente acceptée), et la récompense
- * vraiment donnée. */
-export type YesOutcome = { kind: "added"; vaultItemId: string; alreadyInVault: boolean; verified?: boolean; reported?: boolean; gain?: RewardGain | null } | { kind: "failed" };
+ * vraiment donnée ; `signalled` : elle n'est alors vue que du membre, tant qu'il ne l'a pas montrée. */
+export type YesOutcome = { kind: "added"; vaultItemId: string; alreadyInVault: boolean; verified?: boolean; reported?: boolean; gain?: RewardGain | null; signalled?: boolean } | { kind: "failed" };
 
 /** « Oui » : la pièce au Vault depuis sa proposition
  * d'origine (le même POST /api/vault que « Je l'ai achetée »), puis le Vault

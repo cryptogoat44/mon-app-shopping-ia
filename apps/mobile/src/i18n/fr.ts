@@ -2394,7 +2394,13 @@ export const fr = {
       photos: (n: number) => `+ ${n} ${n === 1 ? "essai photo" : "essais photo"}`,
       unlimited: (n: number) => `+ ${n} recherches avant une pause possible`,
     },
+    // Une pièce que le membre a dite lui-même : elle suit son réglage, comme avant.
     friends: "Vos amis la verront dans vos achats (Réglages).",
+    // Une pièce ajoutée toute seule : lui seul la voit, tant qu'il ne l'a pas montrée.
+    onlyYou: "Vous seul la voyez.",
+    showFriends: "Montrer à mes amis",
+    friendsSee: "Vos amis la voient.",
+    keepToMyself: "Garder pour moi",
     undone: "Retirée de Mes achats",
     doubtTitle: "C'est bien cette pièce ?",
     doubtAnnouncement: (name: string) => `C'est bien cette pièce ? ${name}`,
@@ -3069,6 +3075,13 @@ export const fr = {
     open: "Ouvrir",
     // Notes « privé » quand le réglage est allumé (fiche d'une pièce du Vault, ajout d'une pièce, fiche d'une envie).
     vaultItemNote: "Vos amis voient vos achats, avec la date d'ajout et la mention « Achat vérifié » (Réglages) ; personne d'autre ne les voit. Pour montrer cette pièce à d'autres, publiez-la sur votre profil.",
+    // Une pièce ajoutée toute seule (achat signalé par la boutique), pas encore montrée.
+    vaultItemOnlyYou: "Vous seul voyez cette pièce dans vos achats. Pour la montrer à d'autres, publiez-la sur votre profil.",
+    // Dans Réglages, seulement quand des boutiques peuvent signaler les achats.
+    vaultAddedAlone: "Une pièce ajoutée toute seule reste pour vous, tant que vous ne la montrez pas.",
+    whoSees: "Qui la voit",
+    onlyYou: "Vous seul",
+    yourFriends: "Vos amis",
     vaultFormNote: "Vos amis verront cette pièce dans vos achats (Réglages, puis « Montrer mes achats à mes amis »).",
     wishShareHint: "Vos amis voient vos Envies, sauf celles rangées seulement dans des collections « Privée ». Vous pouvez désactiver ce partage dans Réglages.",
     // Refonte (réglages allumés par défaut) : l'information montrée avant que rien ne soit vu, sur votre profil et dans Réglages.
