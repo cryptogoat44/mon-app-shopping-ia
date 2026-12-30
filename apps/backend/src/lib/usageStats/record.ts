@@ -27,10 +27,13 @@ import { resetUsageStatsProbe, usageStatsSchemaState, type UsageDatabase } from 
 
 export type UsageKind = "recherche" | "clic_boutique" | "envie_ajoutee" | "envie_retiree" | "essayage" | "achat";
 
-/** Conservation du détail par membre, en mois. ⚠️ La politique de
- * confidentialité laisse encore cette durée « [À vérifier] » : à confirmer par
- * l'avocat, puis à écrire dans la politique. Seul endroit à changer. */
-export const USAGE_RETENTION_MONTHS = 12;
+/** Conservation du détail par membre, en mois : 3, et non plus 12 (avis de
+ * l'avocat, 30 décembre 2026, point 15). La même durée est écrite dans l'accord
+ * montré au membre, la politique de confidentialité et l'export de ses données :
+ * la changer ici demande de les changer tous. Les tendances d'un mois sont
+ * calculées à partir du 4 du mois suivant (night.ts), donc bien avant que son
+ * premier jour ne s'efface : près de deux mois de marge pour un serveur endormi. */
+export const USAGE_RETENTION_MONTHS = 3;
 /** Écritures en même temps, au plus. */
 export const USAGE_PENDING_MAX = 20;
 /** Une écriture qui dure plus longtemps rend sa place. */

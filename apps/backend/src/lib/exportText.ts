@@ -1655,8 +1655,8 @@ export const EXPORT_TEXT = {
   // Statistiques sur les pièces (migration 0066).
   usageEventsTitle: { fr: "Statistiques sur les pièces ({count})", en: "Piece statistics ({count})" },
   usageEventsIntro: {
-    fr: "Notées parce que vous l'avez accepté, avec le jour, jamais l'heure. Effacées après 12 mois, ou dès que vous retirez votre accord.",
-    en: "Recorded because you agreed to it, with the day, never the time. Deleted after 12 months, or as soon as you withdraw your agreement.",
+    fr: "Notées parce que vous l'avez accepté, avec le jour, jamais l'heure. Effacées après 3 mois, ou dès que vous retirez votre accord.",
+    en: "Recorded because you agreed to it, with the day, never the time. Deleted after 3 months, or as soon as you withdraw your agreement.",
   },
   // Signalements.
   followUp: { fr: "Suivi", en: "Follow-up" },

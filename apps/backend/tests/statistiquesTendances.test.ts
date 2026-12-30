@@ -114,7 +114,7 @@ describe("le calcul de la nuit", () => {
     expect(calls).toEqual([]);
     await trendsTick(target, at("2027-01-04T02:00:00Z"));
     await trendsTick(target, at("2027-01-04T14:00:00Z"));
-    expect(calls).toEqual([{ fn: "usage_trends_compute", args: { p_versions: [...USAGE_TRENDS_CONSENT_VERSIONS], p_months: 12 } }]);
+    expect(calls).toEqual([{ fn: "usage_trends_compute", args: { p_versions: [...USAGE_TRENDS_CONSENT_VERSIONS], p_months: 3 } }]);
     expect(log.info).toHaveBeenCalledWith({ mois: 1 }, "Statistiques d'usage : tendances calculées");
     await trendsTick(target, at("2027-01-05T14:00:00Z"));
     expect(calls).toHaveLength(2);
@@ -177,7 +177,8 @@ describe("0066 : ce que le fichier garantit", () => {
   });
 
   it("la durée et les textes acceptés viennent du serveur ; seul le serveur lit, écrit et appelle", () => {
-    expect(USAGE_RETENTION_MONTHS).toBe(12);
+    // 3 mois et non plus 12 : avis de l'avocat du 30 décembre 2026, point 15.
+    expect(USAGE_RETENTION_MONTHS).toBe(3);
     expect(STATEMENTS).not.toMatch(/statistiques-pieces|interval '12/);
     for (const table of ["usage_events", "usage_trend_months", "usage_trends"]) expect(STATEMENTS).toContain(`alter table ${table} enable row level security;`);
     expect(STATEMENTS).toContain("revoke all on table usage_events, usage_trend_months, usage_trends from public, anon, authenticated, service_role;");
