@@ -329,6 +329,23 @@ describe("ce qui est noté, et rien d'autre", () => {
     expect(JSON.stringify(events())).not.toMatch(/secret|https?:|images|tiktok|Zalando|iPhone|203\.0|Note privée|Mon jean|result/i);
   });
 
+  it("une pièce de grossesse, de religion, de santé ou de lingerie, ou un doute : aucune ligne, pas même une ligne sans pièce", async () => {
+    for (const [name, url] of [["Jean de grossesse Levi's 501", LEVIS.url], ["Abaya noire", LEVIS.url], ["Chaussures orthopédiques", LEVIS.url], ["Soutien-gorge Levi's", LEVIS.url], ["Levi's 501 Jean droit bleu", "https://www.zalando.fr/maternite/levis-501.html"], ["Modèle Alba", LEVIS.url]] as const) {
+      const target = await buildApp({ choices: [accepted] });
+      Object.assign(fake.table("product_matches")[0]!, { product_name: name, merchant_url: url });
+      expect((await click(target)).statusCode, name).toBe(200);
+      expect((await keep(target)).statusCode, name).toBe(200);
+      expect((await buy(target)).statusCode, name).toBeLessThan(300);
+      await waitForUsageStats();
+      expect(calls, name).not.toContain("usage_event_record");
+    }
+    // Une proposition qu'on ne peut pas relire : on ne sait pas ce que c'était, donc rien.
+    const target = await buildApp({ choices: [accepted] });
+    recordUsage(target, { userId: ALICE, kind: "clic_boutique", country: "FR", piece: { matchId: randomUUID() } });
+    await waitForUsageStats();
+    expect(events()).toEqual([]);
+  });
+
   it("la même action sur la même pièce, le même jour : une seule ligne", async () => {
     const target = await buildApp({ choices: [accepted] });
     for (let i = 0; i < 3; i += 1) expect((await click(target)).statusCode).toBe(200);

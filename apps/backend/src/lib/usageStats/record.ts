@@ -23,6 +23,7 @@ import { env } from "../../env.js";
 import { storedCountry, usageStatsClosedIn } from "../memberCountry.js";
 import { parisDay } from "../wishAlerts.js";
 import { resetUsageStatsChoices, forgetUsageStatsChoice, usageStatsAgreed } from "./consent.js";
+import { neverRecorded } from "./neverRecorded.js";
 import { pieceFacts, type UsagePiece } from "./pieceFacts.js";
 import { resetUsageStatsProbe, usageStatsSchemaState, type UsageDatabase } from "./schema.js";
 
@@ -101,7 +102,11 @@ async function write(fastify: UsageDatabase, action: UsageAction, day: string): 
   // Le pays du compte aussi (site compris). Un achat signalé par un réseau arrive sans pays : inconnu, il n'est pas noté.
   const account = await storedCountry(fastify, action.userId);
   if (account === null ? action.source === "reseau" : usageStatsClosedIn([account])) return;
-  const facts = pieceFacts(await readPiece(fastify, action.piece), country);
+  const piece = await readPiece(fastify, action.piece);
+  const facts = pieceFacts(piece, country);
+  // Une pièce trop intime, ou dont on doute, ne laisse aucune ligne (neverRecorded.ts). Une action sans pièce, elle,
+  // ne dit rien d'autre que son jour (achat d'un réseau, envie sans boutique).
+  if (action.piece !== null && (piece === null || neverRecorded(piece, facts))) return;
   const { error } = await fastify.supabaseAdmin.rpc("usage_event_record", {
     p_user_id: action.userId,
     p_versions: [...USAGE_TRENDS_CONSENT_VERSIONS],
