@@ -2,8 +2,9 @@
 // l'observation des résultats. Après la réponse d'une recherche (jamais
 // avant, jamais en la ralentissant), les propositions FRAÎCHES que la
 // personne vient de recevoir sont comparées aux envies des membres, dans la
-// base, en un seul appel atomique (wish_observe). Aucune surveillance en
-// tâche de fond, aucun appel payé.
+// base, en un seul appel atomique (wish_observe). Aucun appel payé. La page
+// d'une boutique relue la nuit (lib/nightPrices.ts, éteint par défaut) passe
+// par le même chemin (observeShopPage, à la fin de ce fichier).
 //
 // Règles :
 // - seulement les réponses fraîches : Lens appelé (jamais le cache de 24 h,
@@ -200,6 +201,22 @@ export async function flushObservations(): Promise<void> {
   await Promise.allSettled([...inFlight]);
 }
 
+/** Envoie des observations à la base (wish_observe) ; null si elle les a refusées. */
+async function sendObservations(
+  fastify: FastifyInstance,
+  source: ObservationSource | "night",
+  observations: readonly Observation[],
+  observerId: string
+): Promise<{ matched: number; events: number } | null> {
+  const { data, error } = await fastify.supabaseAdmin.rpc("wish_observe", { p_batch: observations, p_observer: observerId });
+  const parsed = OBSERVE_ROWS.safeParse(data);
+  if (error || !parsed.success) {
+    fastify.log.warn({ source, code: error?.code ?? null }, "Alertes prix : observation refusée par la base");
+    return null;
+  }
+  return parsed.data[0]!;
+}
+
 async function runObservation(fastify: FastifyInstance, input: ObserveInput): Promise<void> {
   const { observations, counts } = buildObservations(input.rows, input.country);
   let outcome: "counted" | "observed" | "failed" = "counted";
@@ -207,20 +224,29 @@ async function runObservation(fastify: FastifyInstance, input: ObserveInput): Pr
   let events = 0;
   const ready = observations.length > 0 && (await wishAlertsReady(fastify));
   if (ready) {
-    const { data, error } = await fastify.supabaseAdmin.rpc("wish_observe", { p_batch: observations, p_observer: input.observerId });
-    const parsed = OBSERVE_ROWS.safeParse(data);
-    if (error || !parsed.success) {
-      outcome = "failed";
-      fastify.log.warn({ source: input.source, code: error?.code ?? null }, "Alertes prix : observation refusée par la base");
-    } else {
-      outcome = "observed";
-      matched = parsed.data[0]!.matched;
-      events = parsed.data[0]!.events;
-    }
+    const answer = await sendObservations(fastify, input.source, observations, input.observerId);
+    outcome = answer ? "observed" : "failed";
+    matched = answer?.matched ?? 0;
+    events = answer?.events ?? 0;
   }
   // Journal racine : des nombres et des valeurs d'une liste fermée (jamais le
   // membre qui a cherché, ni une envie, ni un membre prévenu).
   fastify.log.info({ source: input.source, ...counts, matched, events, outcome }, OBSERVATION_LOG_MESSAGE);
   // Des alertes viennent de naître : envoyées tout de suite (« à la seconde près »).
   if (events > 0) sendWishAlertsNow(fastify);
+}
+
+/** Ce que la page d'une boutique, relue la nuit (lib/nightPrices.ts), dit
+ * d'UNE envie : mêmes règles que pour une recherche (buildObservations), au
+ * nom du membre qui la garde (`ownerId`, le seul moyen pour la base de
+ * toucher son envie). Aucune notification ne part d'ici : elles attendent le
+ * matin. Null : rien d'utile à dire, ou la base a refusé. */
+export async function observeShopPage(
+  fastify: FastifyInstance,
+  input: { row: ObservedRow; country: string; ownerId: string }
+): Promise<{ matched: number; events: number } | null> {
+  const { observations } = buildObservations([input.row], input.country);
+  const useful = observations.filter((observation) => observation.p !== null || observation.s !== null);
+  if (useful.length === 0) return null;
+  return sendObservations(fastify, "night", useful, input.ownerId);
 }

@@ -1298,7 +1298,7 @@ export const en: Catalog = {
     cellCut: "Alert off",
     sheetTitle: "Alert for this piece",
     sheetIntro:
-      `${BRAND} tells you right away when a search made in ${BRAND} shows this piece at the same shop, below your price or back in stock. Nobody knows who searched for it, or who follows it.`,
+      `${BRAND} tells you when this piece is seen at the same shop, below your price or back in stock. Nobody knows who searched for it, or who follows it.`,
     sheetPrivacy: "Nobody knows who searched for it, or who follows it.",
     targetLabel: "Notify me if the price drops below",
     targetFieldLabel: (currency: string) => `Price threshold, in ${currency}`,
@@ -1361,7 +1361,7 @@ export const en: Catalog = {
     // gives the price seen, its day and its shop; the gap is with your
     // threshold (never "sale" or a crossed-out price).
     newsTitle: (count: number) => (count === 1 ? "1 update" : `${count} updates`),
-    newsSource: `Spotted in searches made in ${BRAND}.`,
+    newsSource: `Spotted by ${BRAND}.`,
     newsPriceDrop: (title: string, price: string, gap: string, day: string, shop: string | null) =>
       shop ? `${title}: ${price}, ${gap} below your threshold, price seen on ${day} at ${shop}` : `${title}: ${price}, ${gap} below your threshold, price seen on ${day}`,
     newsRestock: (title: string, day: string, shop: string | null) =>

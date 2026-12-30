@@ -389,6 +389,22 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value === "true"),
+  // Vérification des prix la nuit (décision du fondateur, 30 décembre 2026,
+  // lib/nightPrices.ts) : chaque nuit, entre 3 h et 7 h (Paris), le serveur
+  // relit une fois la page publique de la boutique des Envies dont la cloche
+  // est allumée, pour y lire le prix et le stock ; gratuit, lentement, en
+  // respectant le robots.txt de la boutique, sans jamais dire à la boutique
+  // qui garde la pièce. Allumée, aucune notification d'alerte de prix ne part
+  // entre 22 h et 9 h : elles attendent le matin. ÉTEINTE par défaut : seule la
+  // valeur exacte "true" l'allume ; éteinte, rien n'est lu et les alertes
+  // partent comme avant. À allumer seulement une fois la politique de
+  // confidentialité mise à jour, sur un serveur qui ne s'endort pas. Hors de la
+  // liste des variables modifiables par les outils (render-guard) : le
+  // fondateur seul la règle, à la main, dans Render.
+  NIGHT_PRICE_CHECK_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // Couleur des bords de la vignette des propositions (retours du build 3,
   // lot « couleur des bords », lib/edgeColor.ts) : le serveur télécharge la
   // petite image d'une proposition affichée, mesure la couleur unie de ses

@@ -817,6 +817,15 @@ describe("politique de confidentialité et App Privacy (brouillons « à vérifi
   // Lot politique du 2026-11-15 : la nouvelle version des alertes (0040,
   // 0041) a sa section, d'après docs/alertes-v2/changements-confidentialite.md.
   // Les phrases de l'ancienne version devenues fausses ont disparu.
+  // Prix la nuit (30 décembre 2026, NIGHT_PRICE_CHECK_ENABLED) : dit au conditionnel, en français et en anglais.
+  it("permis : la page de la boutique relue la nuit, ce que la boutique voit, robots, devise, silence de 22 h à 9 h ; refusé : un texte de l'app qui ne parle que des recherches des membres", () => {
+    const frSection = section(privacyPolicy, "Alertes prix et stock");
+    for (const sentence of ["Selon un réglage de notre serveur, il peut aussi relire lui-même, une fois par nuit au plus, la page publique de la boutique d'une Envie dont la cloche est allumée", "rien sur vous, ni sur qui suit la pièce", "Les pages qu'une boutique ferme aux robots ne sont pas lues", "que s'il est dans la devise du pays de votre Envie", "aucune notification d'alerte ne part entre 22 h et 9 h (heure de Paris)"]) expect(frSection).toContain(sentence);
+    const enSection = section(privacyPolicyEn, "Price and stock alerts");
+    for (const sentence of ["Depending on a setting on our server, it may also re-read by itself, once a night at most", "nothing about you, nor about who follows the piece", "Pages that a shop closes to robots are not read", "no alert notification goes out between 10 pm and 9 am (Paris time)"]) expect(enSection).toContain(sentence);
+    for (const text of [fr.wishAlerts.sheetIntro, fr.wishAlerts.newsSource, en.wishAlerts.sheetIntro, en.wishAlerts.newsSource]) expect(text).not.toMatch(/recherches? faites? dans|searche?s? made in/);
+  });
+
   it("section « Alertes prix et stock » : réglage, seuils, signalements par pays, 3 d'affilée, notification générique, jours seulement, 3e jour, 30 jours", () => {
     const frSection = section(privacyPolicy, "Alertes prix et stock");
     for (const sentence of [

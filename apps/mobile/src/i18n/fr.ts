@@ -1509,7 +1509,7 @@ export const fr = {
     cellCut: "Alerte coupée",
     sheetTitle: "Alerte pour cette pièce",
     sheetIntro:
-      `${BRAND} vous prévient tout de suite quand une recherche faite dans ${BRAND} montre cette pièce dans la même boutique, sous votre prix ou de nouveau en stock. Personne ne sait qui l'a cherchée, ni qui la suit.`,
+      `${BRAND} vous prévient quand cette pièce est vue dans la même boutique, sous votre prix ou de nouveau en stock. Personne ne sait qui l'a cherchée, ni qui la suit.`,
     // Version 6 : la phrase qui protège, seule à l'écran ; le texte entier derrière « En savoir plus ».
     sheetPrivacy: "Personne ne sait qui l'a cherchée, ni qui la suit.",
     // Nouvelle version (0041) : « Prévenez-moi si le prix passe sous [ ] € ».
@@ -1585,7 +1585,7 @@ export const fr = {
     // ligne dit le prix vu, son jour et sa boutique ; l'écart est celui avec
     // votre seuil (jamais « promotion » ni prix barré).
     newsTitle: (count: number) => (count === 1 ? "1 nouveauté" : `${count} nouveautés`),
-    newsSource: `Repérées dans les recherches faites dans ${BRAND}.`,
+    newsSource: `Repérées par ${BRAND}.`,
     newsPriceDrop: (title: string, price: string, gap: string, day: string, shop: string | null) =>
       shop ? `${title} : ${price}, ${gap} sous votre seuil, prix vu le ${day} chez ${shop}` : `${title} : ${price}, ${gap} sous votre seuil, prix vu le ${day}`,
     newsRestock: (title: string, day: string, shop: string | null) =>

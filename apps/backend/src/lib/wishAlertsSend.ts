@@ -1,5 +1,6 @@
 // Alertes prix et stock (lot 2, migration 0036 ; nouvelle version, 0041) :
-// l'envoi, sans tâche de fond. Une alerte est due dès sa création par une
+// l'envoi, sans tâche de fond (sauf la vérification de nuit, si elle est
+// allumée : voir « Heures calmes »). Une alerte est due dès sa création par une
 // observation (lib/wishObserve.ts) : décision du fondateur, le membre doit le
 // savoir « à la seconde près ». Le passage d'envoi part donc JUSTE APRÈS
 // l'observation qui l'a créée (sendWishAlertsNow), en arrière-plan après la
@@ -42,10 +43,15 @@
 //    après (scheduleLeaseCleanup), et un autre 16 minutes après le démarrage
 //    du serveur ; la base efface alors l'heure exacte de toute réservation
 //    échue, que l'alerte soit reprise ou non (point 6 : 15 minutes au plus).
+// Heures calmes : quand le serveur vérifie les prix la nuit
+// (NIGHT_PRICE_CHECK_ENABLED, lib/nightPrices.ts), aucune alerte ne part entre
+// 22 h et 9 h (Paris), quelle que soit son origine : elle attend le matin, dans
+// ses 3 jours. Éteint : les alertes partent à toute heure, comme avant.
 // Journal racine : des nombres seulement, jamais un compte, une envie, un titre ni un prix.
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { WISH_ALERT_KINDS, type WishAlertKind } from "@monapp/shared-types";
+import { env } from "../env.js";
 import { pushAvailable, sendPush } from "./push.js";
 import { wishAlertsReady } from "./wishAlertsSchema.js";
 
@@ -53,6 +59,21 @@ import { wishAlertsReady } from "./wishAlertsSchema.js";
 export const FLUSH_INTERVAL_MS = 60_000;
 /** Alertes réservées au plus par passage. */
 export const FLUSH_BATCH = 50;
+/** Heures calmes, heure de Paris : de 22 h à 9 h. */
+export const QUIET_FROM_HOUR = 22;
+export const QUIET_UNTIL_HOUR = 9;
+
+/** L'heure qu'il est à Paris (0 à 23). */
+export function parisHour(now: Date): number {
+  return Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", hour: "2-digit", hourCycle: "h23" }).format(now));
+}
+
+/** Les alertes attendent-elles le matin ? Seulement quand le serveur vérifie les prix la nuit. */
+export function alertsWaitForMorning(now: Date = new Date()): boolean {
+  if (!env.NIGHT_PRICE_CHECK_ENABLED) return false;
+  const hour = parisHour(now);
+  return hour >= QUIET_FROM_HOUR || hour < QUIET_UNTIL_HOUR;
+}
 /** Alertes et signalements effacés au plus par purge (chaque table). */
 export const PURGE_BATCH = 500;
 /** Essais pour noter un envoi (une panne passagère ne fait jamais renvoyer). */
@@ -156,7 +177,8 @@ async function markSent(fastify: FastifyInstance, log: FastifyBaseLogger, ids: s
 /** Un passage d'envoi. Ne lève jamais d'erreur vers l'appelant (scheduleWishAlertsFlush) ; testée à part. */
 export async function flushWishAlerts(fastify: FastifyInstance, log: FastifyBaseLogger = fastify.log): Promise<FlushSummary> {
   if (!(await wishAlertsReady(fastify))) return EMPTY;
-  const push = await pushAvailable(fastify);
+  // La nuit : seulement l'étape d'entretien, comme quand les notifications sont coupées.
+  const push = !alertsWaitForMorning() && (await pushAvailable(fastify));
   const db = fastify.supabaseAdmin;
   const { data, error } = await db.rpc("wish_alerts_claim", { p_limit: push ? FLUSH_BATCH : 0 });
   if (error) {

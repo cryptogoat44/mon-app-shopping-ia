@@ -62,7 +62,9 @@ describe("chaque chemin qui crée une envie vérifie le plafond d'envies", () =>
 describe("jamais qui a cherché, acheté ou signalé avec une observation", () => {
   it("wish_observe reçoit le lot d'observations et le membre qui cherche (rien d'autre) ; aucun achat n'est observé", () => {
     const text = readFileSync(join(SRC, "lib/wishObserve.ts"), "utf8");
-    expect(text.match(/rpc\("wish_observe", \{([^}]*)\}\)/)?.[1]?.trim()).toBe("p_batch: observations, p_observer: input.observerId");
+    // 30 décembre 2026 : le même envoi sert à la vérification de nuit (observeShopPage), au nom de celui qui garde la pièce.
+    expect(text.match(/rpc\("wish_observe", \{([^}]*)\}\)/)?.[1]?.trim()).toBe("p_batch: observations, p_observer: observerId");
+    expect(text).toContain("input.observerId");
     expect(text).not.toMatch(/observePurchase|"purchase"/);
     // Une observation : empreinte, boutique, prix, devise, pays, stock. Rien d'autre.
     const shape = text.match(/export interface Observation \{([\s\S]*?)\n\}/)?.[1] ?? "";

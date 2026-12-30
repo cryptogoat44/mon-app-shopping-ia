@@ -2,6 +2,7 @@
 import "./instrument.js";
 import { env } from "./env.js";
 import { buildApp } from "./app.js";
+import { startNightPrices } from "./lib/nightPrices.js";
 import { scheduleLeaseCleanup } from "./lib/wishAlertsSend.js";
 
 const fastify = await buildApp();
@@ -13,6 +14,8 @@ fastify
     // Alertes prix et stock (0041) : un arrêt brutal a pu laisser des
     // réservations ; un passage de ménage 16 minutes après le démarrage.
     scheduleLeaseCleanup(fastify);
+    // Vérification des prix la nuit (NIGHT_PRICE_CHECK_ENABLED, éteinte par défaut).
+    startNightPrices(fastify);
   })
   .catch((error) => {
     fastify.log.error(error);

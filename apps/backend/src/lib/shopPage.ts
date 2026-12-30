@@ -660,10 +660,20 @@ function metaPrice(html: string): { entry: PriceEntry | null; stock: ShopPageSto
   return { entry: null, stock: stockValue };
 }
 
+/** Vrai si la page ne porte qu'une offre en microdonnées, sans dire le type du
+ * produit (certaines boutiques n'écrivent que celle de la pièce) ; jamais une
+ * offre groupée ni une liste. */
+function microdataLoneOffer(html: string): boolean {
+  const types = html.match(/itemtype\s*=\s*["']?[^"'\s<>]*schema\.org\/(?:Offer|AggregateOffer|OfferCatalog|ItemList)(?![A-Za-z])/gi) ?? [];
+  return types.length === 1 && /\/Offer$/i.test(types[0]!);
+}
+
 /** Microdonnées : seulement s'il y a exactement un itemtype Product dans la
- * page, une seule valeur de price et une de priceCurrency. */
+ * page (ou aucun, et une seule offre), une seule valeur de price et une de
+ * priceCurrency. */
 function microdataPrice(html: string): { entry: PriceEntry | null; stock: ShopPageStock | null } {
-  if (microdataProducts(html) !== 1) return { entry: null, stock: null };
+  const products = microdataProducts(html);
+  if (products > 1 || (products === 0 && !microdataLoneOffer(html))) return { entry: null, stock: null };
   const prices: string[] = [];
   const currencies: string[] = [];
   const stocks: string[] = [];

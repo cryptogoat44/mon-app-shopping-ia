@@ -2169,8 +2169,8 @@ export interface KeepSharedItemResponse {
 // ---- Alertes prix et stock (lot 2, migration 0036 ; nouvelle version, 0041) ----
 // Une envie surveillée (la cloche) prévient son membre quand une recherche
 // faite dans Spotto montre la même pièce (même lien de boutique) sous le prix
-// qu'il a choisi, ou de retour en stock. Aucune surveillance en tâche de
-// fond : seulement les recherches que les membres font déjà. Un achat ne
+// qu'il a choisi, ou de retour en stock. Avec NIGHT_PRICE_CHECK_ENABLED (serveur,
+// éteint par défaut), la page de la boutique est aussi relue la nuit. Un achat ne
 // sert jamais aux alertes des autres. Une alerte ne dit jamais quelle
 // recherche, quel signalement ni quel membre est à son origine.
 

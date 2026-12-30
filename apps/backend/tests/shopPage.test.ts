@@ -207,6 +207,13 @@ describe("balises et microdonnées : seulement sans doute possible", () => {
     expect(extractShopPage(one, "https://b.example/x").offer).toMatchObject({ price: 20 });
     expect(extractShopPage(one + one.replace('"20"', '"30"'), "https://b.example/x").offer).toBeNull();
   });
+
+  // 30 décembre 2026 (vérification des prix la nuit) : des boutiques n'écrivent que l'offre, sans itemtype Product.
+  it("une seule offre dans la page, sans itemtype Product : lue ; deux offres, une offre groupée ou une liste : rien", () => {
+    const offer = `<div itemprop="offers" itemscope itemtype="http://schema.org/Offer"><meta itemprop="priceCurrency" content="EUR" /><meta itemprop="price" content="116" /><meta itemprop="availability" content="in_stock" /></div>`;
+    expect(extractShopPage(offer, "https://b.example/x")).toMatchObject({ offer: { price: 116, currency: "EUR", from: false, inStock: true }, source: "microdata", chosen: false });
+    for (const html of [offer + offer, offer.replace("/Offer", "/AggregateOffer"), `<ul itemscope itemtype="https://schema.org/ItemList">${offer}</ul>`, offer.replace(/ itemscope itemtype="[^"]*"/, "")]) expect(extractShopPage(html, "https://b.example/x").offer, html).toBeNull();
+  });
 });
 
 describe("le bon produit et les formats", () => {
