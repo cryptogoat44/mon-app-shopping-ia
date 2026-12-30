@@ -33,6 +33,16 @@ function readBonus(value: unknown): MembershipStatus["purchaseBonus"] | undefine
   return isRecord(value) && isCount(value.searches) && isCount(value.photos) ? { searches: value.searches, photos: value.photos } : undefined;
 }
 
+/** Les champs qu'un serveur plus ancien n'envoie pas. Absents ou illisibles, ils manquent à la réponse, sans la rendre illisible :
+ * chaque écran a une règle sans eux. */
+function readExtras({ nextFormula, paidWithApple, fairUseSearches }: Record<string, unknown>): Pick<MembershipStatus, "nextFormula" | "paidWithApple" | "fairUseSearches"> {
+  return {
+    ...(nextFormula === null || nextFormula === "video" || nextFormula === "miroir" ? { nextFormula } : {}),
+    ...(typeof paidWithApple === "boolean" ? { paidWithApple } : {}),
+    ...(fairUseSearches === null || isCount(fairUseSearches) ? { fairUseSearches } : {}),
+  };
+}
+
 export function readMembership(value: unknown): MembershipStatus | null {
   if (!isRecord(value) || !isFormula(value.formula)) return null;
   const { formula, periodEnd, resetsOn, willRenew, offers } = value;
@@ -48,7 +58,7 @@ export function readMembership(value: unknown): MembershipStatus | null {
   if (!Array.isArray(offers)) return null;
   const read = offers.map(readOffer);
   if (read.some((offer) => offer === null)) return null;
-  return { formula, periodEnd, resetsOn, willRenew, searches, photos, videos, live, purchaseBonus, offers: read as MembershipOffer[] };
+  return { formula, periodEnd, resetsOn, willRenew, ...readExtras(value), searches, photos, videos, live, purchaseBonus, offers: read as MembershipOffer[] };
 }
 
 export function readAppleTransaction(value: unknown): AppleTransactionResponse | null {

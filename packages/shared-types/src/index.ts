@@ -4245,8 +4245,15 @@ export interface MembershipStatus {
   periodEnd: string;
   /** Le même jour, à Paris (« AAAA-MM-JJ »), à afficher. */
   resetsOn: string;
-  /** L'abonnement se renouvelle-t-il à cette date ? null : inconnu, ou compte gratuit. */
+  /** L'abonnement se renouvelle-t-il à cette date ? null : inconnu, compte gratuit, ou formule offerte (voir `paidWithApple`). */
   willRenew: boolean | null;
+  /** L'autre formule qui commence à cette date (baisse déjà choisie) ; null : la même, ou rien.
+   * Absent, comme les deux champs suivants : serveur plus ancien. */
+  nextFormula?: Exclude<MemberFormulaName, "gratuit"> | null;
+  /** Vrai : formule payée chez Apple (`willRenew` null : renouvellement pas encore connu). Faux : gratuite, ou offerte. */
+  paidWithApple?: boolean;
+  /** Le vrai plafond de recherches de la période, bonus reçus compris, quand aucun compteur n'est montré ; null sinon. */
+  fairUseSearches?: number | null;
   /** null : aucun compteur de recherches à montrer (abonné). */
   searches: FormulaCounter | null;
   /** null : essayage éteint, ou pas dans cette formule. `live` : des secondes. */

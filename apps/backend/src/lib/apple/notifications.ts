@@ -10,7 +10,7 @@
 //   un message sur une période n'en touche jamais une autre.
 import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { z } from "zod";
-import { APPLE_BUNDLE_ID, APPLE_ENVIRONMENT, applyPurchase, readPurchase, type ApplePurchase } from "./purchases.js";
+import { APPLE_BUNDLE_ID, APPLE_ENVIRONMENT, applyPurchase, formulaOfProduct, readPurchase, type ApplePurchase, type AppleRenewal } from "./purchases.js";
 import { APPLE_DATE, AppleDataError, readSignedData } from "./signedData.js";
 
 /** Les messages qui changent un abonnement. Tous se lisent de la même façon :
@@ -53,11 +53,13 @@ const RENEWAL = z.object({
   originalTransactionId: z.string(),
   // 1 : se renouvellera ; 0 : résilié, l'abonnement court jusqu'à sa fin.
   autoRenewStatus: z.union([z.literal(0), z.literal(1)]).nullish(),
+  // Le produit du prochain renouvellement : un autre après une baisse de formule.
+  autoRenewProductId: z.string().nullish(),
   gracePeriodExpiresDate: APPLE_DATE.nullish(),
 });
 
 /** L'achat du message, avec ce que le message ajoute : délai de grâce, remboursement. */
-function purchaseOf(event: Notification, signedTransaction: string, trustedRoot?: string): { purchase: ApplePurchase; willRenew: boolean | null } {
+function purchaseOf(event: Notification, signedTransaction: string, trustedRoot?: string): { purchase: ApplePurchase; renewal: AppleRenewal | null } {
   const type = event.notificationType;
   const purchase = readPurchase(signedTransaction, trustedRoot);
   let renewal: z.infer<typeof RENEWAL> | null = null;
@@ -74,7 +76,8 @@ function purchaseOf(event: Notification, signedTransaction: string, trustedRoot?
   // message suffit. Remboursement annulé : une date restée là ne compte plus.
   if (WITHDRAWN.has(type)) purchase.revokedAt ??= event.signedDate;
   if (type === "REFUND_REVERSED") purchase.revokedAt = null;
-  return { purchase, willRenew: renewal?.autoRenewStatus == null ? null : renewal.autoRenewStatus === 1 };
+  if (renewal?.autoRenewStatus == null) return { purchase, renewal: null };
+  return { purchase, renewal: { willRenew: renewal.autoRenewStatus === 1, formula: formulaOfProduct(renewal.autoRenewProductId) } };
 }
 
 export interface NotificationOptions {
@@ -121,15 +124,17 @@ export async function handleAppleNotification(
     log.warn({ kind: type }, "Message de l'App Store sur un produit inconnu (listes/abonnements.ts)");
     return "ignored";
   }
-  const { purchase, willRenew } = read;
+  const { purchase, renewal } = read;
   if (purchase.environment !== environment.data) throw new AppleDataError("environment");
   if (purchase.upgraded) return ignored("upgraded");
 
   // D'abord le compte écrit dans l'achat : il est servi même si l'app n'a
   // jamais pu présenter l'achat. L'abonnement déjà présenté par un autre
-  // compte reste à ce compte, sauf repris après une vraie interruption.
-  let result = await applyPurchase(fastify, purchase.ownerId, purchase, willRenew);
-  if (result === "other_member") result = await applyPurchase(fastify, null, purchase, willRenew);
+  // compte reste à ce compte, sauf repris après une vraie interruption. Compte
+  // supprimé depuis : la base le voit, et le message va à qui a repris
+  // l'abonnement ; personne : ignoré, le nouveau compte présentera l'achat.
+  let result = await applyPurchase(fastify, purchase.ownerId, purchase, renewal);
+  if (result === "other_member") result = await applyPurchase(fastify, null, purchase, renewal);
   if (result === "unknown") return ignored("unknown_subscription");
 
   const kind = [type, event.subtype].filter(Boolean).join(".").slice(0, 80);

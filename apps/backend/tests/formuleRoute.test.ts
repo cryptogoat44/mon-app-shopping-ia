@@ -101,6 +101,9 @@ describe("GET /api/membership", () => {
       periodEnd: "2031-04-30T22:00:00.000Z",
       resetsOn: "2031-05-01",
       willRenew: null,
+      nextFormula: null,
+      paidWithApple: false,
+      fairUseSearches: null,
       searches: { limit: 250, remaining: 247 },
       photos: null,
       videos: null,
@@ -141,6 +144,23 @@ describe("GET /api/membership", () => {
       switches();
       expect((await read(world)).json()).toMatchObject({ formula: "gratuit", searches: { limit: 250 }, videos: null, live: null, offers: [] });
     }
+  });
+
+  it("abonnée : payée chez Apple, renouvellement pas encore connu ; le vrai plafond de recherches, bonus reçus compris", async () => {
+    switches({ SUBSCRIPTIONS_ENABLED: true });
+    const world = await membershipApp();
+    await present(world, { productId: "spotto.miroir.mensuel" });
+    expect((await read(world)).json()).toMatchObject({ willRenew: null, paidWithApple: true, nextFormula: null, searches: null, fairUseSearches: 500 });
+    world.fake.table("purchase_bonuses").push({ user_id: ALICE, searches: 100 });
+    expect((await read(world)).json()).toMatchObject({ searches: null, fairUseSearches: 600 });
+    // Compte gratuit : son compteur le dit déjà.
+    switches();
+    expect((await read(world)).json()).toMatchObject({ searches: { limit: 350 }, fairUseSearches: null, paidWithApple: false });
+  });
+
+  it("les champs ajoutés sont facultatifs : la réponse d'un serveur plus ancien reste valable", () => {
+    const older: MembershipStatus = { formula: "video", periodEnd: "", resetsOn: "", willRenew: true, searches: null, photos: null, videos: null, live: null, purchaseBonus: null, offers: [] };
+    expect(older).not.toHaveProperty("nextFormula");
   });
 
   it("bonus d'achat : montré seulement quand l'affiliation est allumée", async () => {
@@ -193,6 +213,7 @@ describe("POST /api/membership/apple", () => {
       p_expires_at: expect.stringMatching(/Z$/),
       p_revoked_at: null,
       p_will_renew: null,
+      p_renews_as: null,
       p_environment: "Production",
       p_signed_at: expect.stringMatching(/Z$/),
     });
@@ -234,6 +255,29 @@ describe("POST /api/membership/apple", () => {
     expect(second.json().error).toBe(APPLE_PURCHASE_OTHER_MEMBER_ERROR);
     expect(localizeMessage(second.json().message, 409, "en")).toBe("This subscription is already linked to another account. Sign in with that account to use it.");
     expect(world.subscription()).toMatchObject({ user_id: ALICE });
+  });
+
+  it("compte de l'achat supprimé depuis : le nouveau compte reprend l'abonnement ; jamais tant que l'ancien existe", async () => {
+    const world = await membershipApp({ userId: BOB });
+    expect((await present(world, { appAccountToken: ALICE })).statusCode).toBe(409);
+    world.deleteAccount(ALICE);
+    expect((await present(world, { appAccountToken: ALICE })).json()).toEqual({ result: "applied", formula: "video" });
+    expect(world.subscription()).toMatchObject({ user_id: BOB });
+    // Repris par un compte vivant : un troisième ne l'aura pas, même si l'achat nomme toujours le compte supprimé.
+    const third = "c0000000-0000-4000-8000-000000000003";
+    world.fake.table("profiles").push({ id: third });
+    world.fake.table("apple_transactions")[0]!.user_id = third;
+    expect((await present(world, { appAccountToken: ALICE })).statusCode).toBe(409);
+    expect(world.subscription()).toMatchObject({ user_id: third });
+  });
+
+  it("base en panne au moment de chercher ce compte : 503, jamais « il n'existe plus »", async () => {
+    const world = await membershipApp({ userId: BOB, down: new Set(["profiles"]) });
+    expect((await present(world, { appAccountToken: ALICE })).statusCode).toBe(503);
+    expect(world.applied()).toEqual([]);
+    world.down.clear();
+    expect((await present(world, { appAccountToken: ALICE })).statusCode).toBe(409);
+    expect(world.lines.join("\n")).not.toMatch(/a0000000|b0000000/);
   });
 
   it("achat d'essai (TestFlight, examen d'Apple) : refusé, sauf si son interrupteur est allumé", async () => {

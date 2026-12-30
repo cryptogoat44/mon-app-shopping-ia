@@ -24,7 +24,8 @@ import { themedStyles } from "@/theme/themed-styles";
  *   l'avertissement, le champ commun (R8 : plein, arrondi, son libellé lu par VoiceOver ; ni
  *   remplissage automatique, ni correction), l'erreur sous le champ (R28), puis les boutons communs (R9) : « Supprimer
  *   définitivement » en rouge, grisé tant que le mot n'est pas le bon, occupé pendant la suppression ; « Annuler ».
- * Un abonné (30 décembre 2026) : Apple continuerait de le faire payer. C'est dit, avec « Gérer ou résilier ». */
+ * Un abonné (30 décembre 2026) : Apple continuerait de le faire payer. C'est dit, avec « Gérer ou résilier ». Une formule
+ * offerte n'est prélevée nulle part : rien n'en est dit. */
 export function DeleteAccountSection({ onDeleted }: { onDeleted: () => Promise<void> }) {
   const [confirming, setConfirming] = useState(false);
   const [typed, setTyped] = useState("");
@@ -35,7 +36,7 @@ export function DeleteAccountSection({ onDeleted }: { onDeleted: () => Promise<v
   const word = ACCOUNT_DELETION_WORDS[locale];
   const ready = isAccountDeletionWord(typed, locale) && !deleting;
   const member = useMembership();
-  const pays = member !== null && member.formula !== "gratuit" && member.willRenew !== false;
+  const pays = member !== null && member.formula !== "gratuit" && member.willRenew !== false && member.paidWithApple !== false;
 
   async function handleDelete() {
     if (!ready) return;

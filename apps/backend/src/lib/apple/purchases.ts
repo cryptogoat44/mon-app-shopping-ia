@@ -56,7 +56,7 @@ export function readPurchase(signed: string, trustedRoot?: string): ApplePurchas
   if (transaction.bundleId !== APPLE_BUNDLE_ID) throw new AppleDataError("other_app");
   const environment = APPLE_ENVIRONMENT.safeParse(transaction.environment);
   if (!environment.success) throw new AppleDataError("environment");
-  const formula = ABONNEMENTS.find((product) => product.produit === transaction.productId)?.formule;
+  const formula = formulaOfProduct(transaction.productId);
   if (!formula || transaction.type !== SUBSCRIPTION_TYPE) throw new AppleDataError("product");
   if (!transaction.expiresDate || transaction.expiresDate <= transaction.purchaseDate) throw new AppleDataError("content");
   return {
@@ -74,17 +74,29 @@ export function readPurchase(signed: string, trustedRoot?: string): ApplePurchas
   };
 }
 
+/** La formule d'un produit en vente (ou qui l'a été) ; null : pas à nous. */
+export function formulaOfProduct(productId: string | null | undefined): "video" | "miroir" | null {
+  return ABONNEMENTS.find((product) => product.produit === productId)?.formule ?? null;
+}
+
+/** Ce qu'Apple dit du renouvellement, signé à part de l'achat. */
+export interface AppleRenewal {
+  willRenew: boolean;
+  /** La formule qu'il ouvrira : une autre quand le membre en a choisi une plus basse ; null : produit inconnu. */
+  formula: "video" | "miroir" | null;
+}
+
 const APPLY_RESULT = z.enum(["applied", "stale", "other_member", "unknown"]);
 export type ApplyResult = z.infer<typeof APPLY_RESULT>;
 
 /** Inscrit l'achat. `userId` null : au membre qui a déjà cet abonnement.
- * `willRenew` null : l'achat seul ne le dit pas. Lève une erreur si la base
+ * `renewal` null : l'achat seul ne le dit pas. Lève une erreur si la base
  * ne répond pas : rien n'est alors tenu pour fait. */
 export async function applyPurchase(
   fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">,
   userId: string | null,
   purchase: ApplePurchase,
-  willRenew: boolean | null
+  renewal: AppleRenewal | null
 ): Promise<ApplyResult> {
   const { data, error } = await fastify.supabaseAdmin.rpc("subscription_apply", {
     p_user_id: userId,
@@ -95,7 +107,8 @@ export async function applyPurchase(
     p_period_started_at: purchase.purchasedAt.toISOString(),
     p_expires_at: purchase.expiresAt.toISOString(),
     p_revoked_at: purchase.revokedAt?.toISOString() ?? null,
-    p_will_renew: willRenew,
+    p_will_renew: renewal?.willRenew ?? null,
+    p_renews_as: renewal?.formula ?? null,
     p_environment: purchase.environment,
     p_signed_at: purchase.signedAt.toISOString(),
   });

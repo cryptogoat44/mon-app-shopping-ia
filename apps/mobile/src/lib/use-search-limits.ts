@@ -90,8 +90,9 @@ export function useSearchLimits() {
     /** Formules : « 212 recherches restantes », toujours là pour un compte gratuit ; null : sans formules, ou abonné. */
     counter: month ? counterNotice(month) : null,
     /** Formules : la part du mois utilisée (`reached`), une recherche demandée ouvre la feuille (components/limit-sheet.tsx) ;
-     * null : sans formules, le refus garde ses messages d'avant. */
-    month: month ? { reached: monthReached(month) } : null,
+     * null : sans formules, le refus garde ses messages d'avant. Le compteur gardé de la dernière ouverture n'arrête rien : une
+     * formule a pu s'ouvrir depuis, et le serveur n'a pas encore répondu. */
+    month: month ? { reached: !reading && monthReached(month) } : null,
     refresh: () => Promise.all([store.refresh(owner, true), membership() ? refreshMembership().catch(() => null) : null]).then(() => undefined),
     reread,
     wordsShop: status?.wordsShop === true,

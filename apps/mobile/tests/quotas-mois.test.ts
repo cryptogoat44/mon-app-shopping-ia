@@ -215,10 +215,14 @@ describe("textes juridiques (sans nouvelle version)", () => {
 
   // 30 décembre 2026 (formules) : « 100 par mois civil » et « 8 par jour » se règlent sur le serveur et changent avec les formules ;
   // le mois devient celui de chaque compte. Le texte dit qu'il y a des limites et que l'app les annonce, sans nombre à démentir.
+  // Même jour : la part du jour ne vaut plus que pour un compte gratuit ; une formule payante n'a que son plafond du mois.
   it("conditions d'utilisation : des recherches limitées par mois et par jour, sans nombre ni 1er du mois, en français et en anglais", () => {
-    expect(text(termsOfUse)).toContain("un compte gratuit peut lancer un nombre limité de recherches par mois, et chaque compte un nombre limité par jour");
+    expect(text(termsOfUse)).toContain("un compte gratuit peut lancer un nombre limité de recherches par mois et par jour");
+    // La phrase qui reste vraie pour tous, abonnés compris.
+    expect(text(termsOfUse)).toContain("Quand le service entier est très sollicité, les recherches peuvent aussi être suspendues pour un temps");
     expect(text(termsOfUse)).toContain("quand elles sont utilisées, elle vous dit quand elles reviennent");
-    expect(text(termsOfUseEn)).toContain("a free account can run a limited number of searches per month, and every account a limited number per day");
+    expect(text(termsOfUseEn)).toContain("a free account can run a limited number of searches per month and per day");
+    expect(text(termsOfUseEn)).toContain("When the whole service is under heavy demand, searches may also be paused for a while");
     expect(text(termsOfUseEn)).toContain("when they are used up, it tells you when they come back");
     for (const document of [termsOfUse, termsOfUseEn]) {
       expect(text(document)).not.toMatch(/\b\d+ (?:recherches|searches)\b|mois civil|calendar month/);
@@ -232,6 +236,9 @@ describe("textes juridiques (sans nouvelle version)", () => {
     const french = section(termsOfUse, "Formules payantes");
     const english = section(termsOfUseEn, "Paid plans");
     for (const part of ["peut proposer des formules payantes", "avec votre compte Apple", "Il se renouvelle chaque mois, sauf si vous le résiliez", "Supprimer l'app ou votre compte Spotto ne le résilie pas", "Cette limite vise les robots", "Un remboursement se demande à Apple"]) expect(french).toContain(part);
+    // Un abonné ne rencontre aucune limite du jour : la phrase validée ne parle que du mois.
+    expect(french).toContain("au-delà du nombre écrit dans l'app pour un mois, les recherches peuvent être mises en pause");
+    expect(english).toContain("beyond the number written in the app for a month, searches may be paused");
     for (const part of ["may offer paid plans", "with your Apple account", "It renews every month, unless you cancel it", "Deleting the app or your Spotto account does not cancel it", "This limit targets bots", "Refunds are requested from Apple"]) expect(english).toContain(part);
     for (const one of [french, english]) expect(one).not.toMatch(/€|\$|\b(?:250|500|100|200)\b/);
     // « Spotto ne vend rien » serait faux avec un abonnement : il ne vend aucune pièce.

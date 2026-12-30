@@ -44,12 +44,12 @@ export default function MyFormulaScreen() {
   const lines = status ? counterLines(status, mine, (n) => n.toLocaleString(locale)) : [];
   // « 14 janvier » ne se coupe pas en fin de ligne.
   const day = status ? asOneWord(formatDayMonth(status.resetsOn, locale)) : "";
-  const period = status ? periodSentence(status, day, mine) : "";
+  const period = status ? periodSentence(status, day, mine, names) : "";
   const fairUse = status ? fairUseSearches(status) : null;
   const gain = rewardPromise(status, useRewards());
   // Des recherches en plus ne disent rien à un abonné : elles sont déjà illimitées.
   const gained = gain ? { searches: gain.unlimited ? 0 : gain.searches, photos: gain.photos } : null;
-  const notes = [fairUse === null ? null : offers.fairUse(fairUse), gained && gained.searches + gained.photos > 0 ? mine.bonus(gained.searches, gained.photos) : null].filter((note): note is string => note !== null);
+  const notes = [fairUse === null ? null : offers.fairUse(fairUse, day), gained && gained.searches + gained.photos > 0 ? mine.bonus(gained.searches, gained.photos) : null].filter((note): note is string => note !== null);
 
   async function manage() {
     await manageSubscription();

@@ -38,10 +38,11 @@ const ABSENT = { data: null, error: { code: "PGRST202", message: "absente" } };
 const TIMEOUT = { data: null, error: { code: "57014", message: "délai dépassé" } };
 
 /** Les réglages de formula_settings (0063). */
-const FORMULA_SETTINGS: Record<FormulaName, { searches: number; perDay: number; shown: boolean }> = {
+const FORMULA_SETTINGS: Record<FormulaName, { searches: number; perDay: number | null; shown: boolean }> = {
   gratuit: { searches: 250, perDay: 50, shown: true },
-  video: { searches: 500, perDay: 50, shown: false },
-  miroir: { searches: 500, perDay: 50, shown: false },
+  // Aucune part du jour pour une formule payante (50 avant).
+  video: { searches: 500, perDay: null, shown: false },
+  miroir: { searches: 500, perDay: null, shown: false },
 };
 
 interface Member {
@@ -67,7 +68,7 @@ function database(state: Base = "0063") {
   const rpcCalls: [string, Record<string, unknown>][] = [];
   const extra: { v3?: { data: unknown; error: { message: string } | null } } = {};
 
-  function quota(p: Record<string, unknown>, caps: { percent: number; month: number | null; day: number }) {
+  function quota(p: Record<string, unknown>, caps: { percent: number; month: number | null; day: number | null; dayPercent?: number }) {
     const member = members[String(p.p_user_id)]!;
     const base = { day_count: service.day, month_count: service.month, user_day_count: member.today, next_renewal: "2027-01-01", user_month_count: member.period };
     const refused =
@@ -75,9 +76,9 @@ function database(state: Base = "0063") {
         ? "month"
         : caps.month !== null && member.period >= caps.month
           ? "user_month"
-          : member.today >= caps.day
+          : caps.day !== null && member.today >= caps.day
             ? "user"
-            : service.day >= reducedCap(Number(p.p_daily_cap), caps.percent)
+            : service.day >= reducedCap(Number(p.p_daily_cap), caps.dayPercent ?? caps.percent)
               ? "day"
               : null;
     if (refused) return { allowed: false, refused_by: refused, reservation_id: null, ...base };
@@ -100,12 +101,14 @@ function database(state: Base = "0063") {
     const member = members[String(p.p_user_id)]!;
     const formula = p.p_subscriptions ? member.formula : "gratuit";
     const { searches, shown } = settings[formula];
-    // Comme le SQL : jamais plus d'un tiers du plafond du jour de tout le service.
-    const perDay = Math.min(settings[formula].perDay, Math.ceil(Number(p.p_daily_cap) / 3));
+    // Comme le SQL : une part du jour ne dépasse jamais le tiers du plafond du jour du
+    // service ; sans part du jour, qui a pris ce tiers laisse la réserve aux autres abonnés.
+    const third = Math.ceil(Number(p.p_daily_cap) / 3);
+    const perDay = settings[formula].perDay === null ? null : Math.min(settings[formula].perDay, third);
     const cap = searches + member.bonus;
     const percent = p.p_subscriptions && formula === "gratuit" ? Number(p.p_reserve_percent) : 0;
     return {
-      ...quota(p, { percent, month: cap, day: perDay }),
+      ...quota(p, { percent, month: cap, day: perDay, dayPercent: perDay === null && member.today >= third ? Number(p.p_reserve_percent) : percent }),
       month_resets_on: new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" }).format(new Date(member.end)),
       formula,
       user_month_cap: cap,
@@ -227,8 +230,11 @@ describe("quelle fonction de la base compte les recherches", () => {
     const good = { allowed: true, refused_by: null, day_count: 1, month_count: 1, user_day_count: 1, next_renewal: "2027-01-01", reservation_id: 1 };
     const more = { user_month_count: 1, month_resets_on: "2027-01-15", formula: "gratuit", user_month_cap: 250, user_day_cap: 50, user_month_shown: true, period_end: "2027-01-14T23:00:00+00:00" };
     const base = database();
-    base.extra.v3 = { data: [{ ...good, ...more }], error: null };
-    expect(await reserve(base, ALICE)).toMatchObject({ allowed: true });
+    // Sans part du jour (null) aussi : une formule payante.
+    for (const right of [more, { ...more, formula: "video", user_day_cap: null }]) {
+      base.extra.v3 = { data: [{ ...good, ...right }], error: null };
+      expect(await reserve(base, ALICE)).toMatchObject({ allowed: true });
+    }
     for (const wrong of [good, { ...good, ...more, formula: "or" }, { ...good, ...more, period_end: "bientôt" }, { ...good, ...more, user_day_cap: 0 }, { ...good, ...more, user_month_cap: null }]) {
       base.extra.v3 = { data: [wrong], error: null };
       await expect(reserve(base, ALICE), JSON.stringify(wrong)).rejects.toBeInstanceOf(SearchCapacityError);
@@ -311,11 +317,11 @@ describe("compte gratuit : la part de sa période, bonus d'achat compris", () =>
 describe("abonné : aucun compteur montré, un plafond d'usage appliqué quand même", () => {
   beforeEach(() => void settings({ SUBSCRIPTIONS_ENABLED: true }));
 
-  it("monthlyQuota null, rien de son abonnement dans la réponse ; ce qui reste aujourd'hui tient compte du plafond caché", async () => {
+  it("monthlyQuota null, rien de son abonnement dans la réponse ; ce qui reste aujourd'hui est ce que le plafond caché lui laisse", async () => {
     const base = database();
     Object.assign(base.members[BRUNO]!, { period: 300, today: 10 });
     const response = await capacity(base, BRUNO);
-    expect(response.json()).toMatchObject({ monthlyQuota: null, remainingToday: 40, user: { used: 10, limit: 50 } });
+    expect(response.json()).toMatchObject({ monthlyQuota: null, remainingToday: 200, user: { used: 10, limit: 210, remaining: 200 } });
     expect(Object.keys(response.json()).sort()).toEqual(["monthlyQuota", "remainingToday", "service", "user"]);
     expect(response.body).not.toMatch(/miroir|formula|shown|500|2027-01-09/);
     expect(await counter(base, BRUNO)).toBeNull();
@@ -331,6 +337,46 @@ describe("abonné : aucun compteur montré, un plafond d'usage appliqué quand m
     expect(await reserve(base, BRUNO)).toEqual({ allowed: false, limit: "user_month", resumesOn: "2027-01-09" });
   });
 
+  it("aucune limite du jour : la 61e recherche de la journée passe, et aucune app n'y lit une limite", async () => {
+    const base = database();
+    Object.assign(base.members[BRUNO]!, { period: 60, today: 60 });
+    expect(await reserve(base, BRUNO)).toMatchObject({ allowed: true });
+    const status = (await capacity(base, BRUNO, true)).json();
+    expect(status).toMatchObject({ user: { used: 60, remaining: 440 }, service: { status: "open" }, remainingToday: 440 });
+    // La forme que les apps installées savent lire : des nombres entiers, jamais null.
+    expect(parseSearchCapacity(status)?.user).toEqual(status.user);
+    // Le plafond du mois atteint ne se lit jamais comme une limite du jour épuisée.
+    base.members[BRUNO]!.period = 500;
+    expect((await capacity(base, BRUNO)).json()).toMatchObject({ user: { remaining: 1 }, remainingToday: 0, service: { status: "open" } });
+  });
+
+  it("qui a pris le tiers du jour à lui seul laisse la réserve aux autres abonnés, un jour presque plein seulement", async () => {
+    const other = "c0000000-0000-4000-8000-000000000003";
+    const base = database();
+    base.members[other] = { ...base.members[BRUNO]!, formula: "video" };
+    Object.assign(base.members[BRUNO]!, { period: 334, today: 334 });
+    base.service.day = 690;
+    // Le service a encore de la place : aucun refus, et l'app annonce ce qui peut vraiment passer.
+    expect((await capacity(base, BRUNO)).json()).toMatchObject({ service: { status: "open" }, remainingToday: 10 });
+    expect(await reserve(base, BRUNO)).toMatchObject({ allowed: true });
+    base.service.day = 700;
+    expect(await reserve(base, BRUNO)).toEqual({ allowed: false, limit: "day", resumesOn: null });
+    expect((await capacity(base, BRUNO)).json()).toMatchObject({ service: { status: "paused", reason: "day" }, remainingToday: 0, user: { remaining: 166 } });
+    expect(await reserve(base, other)).toMatchObject({ allowed: true });
+    // L'alerte dit vrai : Spotter n'est pas fermé à tous.
+    const alerts = base.log.warn.mock.calls.filter(([, message]) => message === "Alerte").map(([fields]) => fields);
+    expect(alerts).toEqual([{ alerte: "plafond_recherches", plafond: "tiers_day" }]);
+    expect(JSON.stringify(base.log)).not.toContain(BRUNO);
+  });
+
+  it("une limite du jour réglée à la main pour une formule payante est appliquée", async () => {
+    const base = database();
+    base.settings.miroir.perDay = 40;
+    Object.assign(base.members[BRUNO]!, { period: 40, today: 40 });
+    expect(await reserve(base, BRUNO)).toEqual({ allowed: false, limit: "user", resumesOn: null });
+    expect((await capacity(base, BRUNO)).json()).toMatchObject({ user: { used: 40, limit: 40, remaining: 0 }, remainingToday: 0 });
+  });
+
   it("abonnements coupés : le même membre est un compte gratuit, avec son compteur", async () => {
     settings({ SUBSCRIPTIONS_ENABLED: false });
     const base = database();
@@ -344,7 +390,7 @@ describe("abonné : aucun compteur montré, un plafond d'usage appliqué quand m
     expect(await reserve(base, ALICE)).toEqual({ allowed: false, limit: "day", resumesOn: null });
     expect((await capacity(base, ALICE)).json()).toMatchObject({ service: { status: "paused", reason: "day" }, remainingToday: 0 });
     expect(await reserve(base, BRUNO)).toMatchObject({ allowed: true });
-    expect((await capacity(base, BRUNO)).json()).toMatchObject({ service: { status: "open" }, remainingToday: 50 });
+    expect((await capacity(base, BRUNO)).json()).toMatchObject({ service: { status: "open" }, remainingToday: 299 });
     const alerts = base.log.warn.mock.calls.filter(([, message]) => message === "Alerte").map(([fields]) => fields);
     expect(alerts).toEqual([{ alerte: "plafond_recherches", plafond: "reserve_day" }]);
   });
@@ -457,6 +503,7 @@ describe("export des données : l'abonnement, les bonus, la consommation et les 
         ends_at: "2027-01-09T17:30:00+00:00",
         revoked_at: null,
         will_renew: true,
+        renews_as: "video",
         transaction_id: SECRETS.transaction,
         original_transaction_id: SECRETS.transaction,
         product_id: "miroir.mois",
@@ -498,6 +545,7 @@ describe("export des données : l'abonnement, les bonus, la consommation et les 
         ends_at: "2027-01-09T17:30:00+00:00",
         revoked_at: null,
         will_renew: true,
+        renews_as: "video",
         product_id: "miroir.mois",
         environment: "Production",
         signed_at: "2026-12-09T17:30:30+00:00",
@@ -532,11 +580,11 @@ describe("export des données : l'abonnement, les bonus, la consommation et les 
     const text = (locale: "fr" | "en", data = fixture()) =>
       visibleText(sectionHtml(renderExportHtml(data, lookups(), { locale, timeZone: "Europe/Paris", storageOrigin: STORAGE }), "account")).replace(/\s+/g, " ");
     const french = text("fr");
-    for (const part of ["Vos périodes d'abonnement (1)", "Se renouvelle automatiquement Oui", "Votre consommation, période par période (2)", "Compte gratuit", "Miroir en direct (secondes) 754", "Vos bonus d'achat (1)", "CMD-2026-118", "Recherches ajoutées 100", "Vos liens avec récompense (2)"]) {
+    for (const part of ["Vos périodes d'abonnement (1)", "Formule du prochain renouvellement Spotto Vidéo", "Se renouvelle automatiquement Oui", "Votre consommation, période par période (2)", "Compte gratuit", "Miroir en direct (secondes) 754", "Vos bonus d'achat (1)", "CMD-2026-118", "Recherches ajoutées 100", "Vos liens avec récompense (2)"]) {
       expect(french).toContain(part);
     }
     const english = text("en");
-    for (const part of ["Your subscription periods (1)", "Your usage, period by period (2)", "Free account", "Your purchase bonuses (1)", "Your links with a reward (2)"]) expect(english).toContain(part);
+    for (const part of ["Your subscription periods (1)", "Plan at the next renewal Spotto Video", "Your usage, period by period (2)", "Free account", "Your purchase bonuses (1)", "Your links with a reward (2)"]) expect(english).toContain(part);
     // Coût et appels au fournisseur : dans la version technique seulement.
     expect(french).not.toMatch(/9,4312|Coût estimé|fournisseur/);
     // Rien de 0063 : aucun titre vide.

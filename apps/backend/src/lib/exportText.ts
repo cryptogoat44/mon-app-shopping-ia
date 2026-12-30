@@ -712,6 +712,7 @@ export const EXPORT_COLUMNS = {
     ends_at: shown("Jusqu'au", "Until"),
     revoked_at: shown("Remboursée ou retirée le", "Refunded or withdrawn on"),
     will_renew: shown("Se renouvelle automatiquement", "Renews automatically"),
+    renews_as: shown("Formule du prochain renouvellement", "Plan at the next renewal"),
     product_id: technical("Produit de l'App Store", "App Store product"),
     environment: technical("Environnement de l'App Store", "App Store environment"),
     signed_at: technical("Confirmé par Apple le", "Confirmed by Apple on"),

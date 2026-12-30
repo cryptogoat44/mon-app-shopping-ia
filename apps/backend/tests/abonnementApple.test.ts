@@ -1,4 +1,6 @@
 import { generateKeyPairSync } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 // Abonnement Apple (migration 0063), sans base, sans réseau et sans aucune
@@ -219,7 +221,36 @@ describe("messages de l'App Store (POST /api/apple/notifications)", () => {
     await send(world, notification("DID_CHANGE_RENEWAL_STATUS", { transaction: { isUpgraded: true, signedDate: NOW + HOUR } }));
     expect(world.applied()).toHaveLength(calls);
     await send(world, notification("DID_CHANGE_RENEWAL_PREF", { transaction: { transactionId: "3002", productId: "spotto.miroir.mensuel", purchaseDate: NOW }, renewal: { autoRenewProductId: "spotto.video.mensuel" }, event: { subtype: "DOWNGRADE" } }));
-    expect(world.subscription()).toMatchObject({ entitlement: "miroir", will_renew: true });
+    // Le message dit aussi la formule qui suivra : l'app la nomme encore, une fois rouverte.
+    expect(world.subscription()).toMatchObject({ entitlement: "miroir", will_renew: true, renews_as: "video" });
+    const next = async () => (await world.app.inject({ method: "GET", url: "/api/membership" })).json().nextFormula;
+    expect(await next()).toBe("video");
+    // L'achat seul, présenté par l'app, ne l'efface pas ; un changement d'avis dit par Apple, si.
+    const again = { transactionId: "3002", productId: "spotto.miroir.mensuel", purchaseDate: NOW };
+    await world.app.inject({ method: "POST", url: "/api/membership/apple", payload: { transaction: signed(transaction(again)) } });
+    expect(await next()).toBe("video");
+    await send(world, notification("DID_CHANGE_RENEWAL_PREF", { transaction: again, renewal: { autoRenewProductId: "spotto.miroir.mensuel" } }));
+    expect(await next()).toBeNull();
+    // Produit inconnu : rien d'annoncé, et le renouvellement compte quand même.
+    await send(world, notification("DID_CHANGE_RENEWAL_PREF", { transaction: again, renewal: { autoRenewProductId: "spotto.autre" } }));
+    expect(world.applied().at(-1)).toMatchObject({ p_will_renew: true, p_renews_as: null });
+    expect(await next()).toBeNull();
+  });
+
+  it("compte supprimé : les messages qui suivent ne vont à personne ; l'abonnement repris, ils vont au nouveau compte", async () => {
+    const world = await subscribed();
+    world.deleteAccount(ALICE);
+    const renewed = { transactionId: "3002", appAccountToken: ALICE };
+    expect((await send(world, notification("DID_RENEW", { transaction: renewed }))).statusCode).toBe(200);
+    expect(world.fake.table("apple_transactions")).toHaveLength(0);
+    expect(noted(world)).toHaveLength(0);
+    world.fake.table("apple_transactions").push({ transaction_id: "3002", original_transaction_id: "3000", user_id: BOB, entitlement: "video", started_at: new Date(NOW - DAY).toISOString(), ends_at: new Date(NOW + 29 * DAY).toISOString(), revoked_at: null, will_renew: null, signed_at: new Date(NOW - HOUR).toISOString() });
+    await send(world, notification("DID_CHANGE_RENEWAL_STATUS", { transaction: renewed }));
+    expect(world.subscription()).toMatchObject({ user_id: BOB, will_renew: true });
+    expect(noted(world)).toHaveLength(1);
+    // Même après une interruption : le compte écrit dans l'achat n'existe plus, le dernier membre connu garde l'abonnement.
+    await send(world, notification("DID_RENEW", { transaction: { ...renewed, transactionId: "3003", purchaseDate: NOW + 40 * DAY, expiresDate: NOW + 70 * DAY } }));
+    expect(world.fake.table("apple_transactions").map(({ user_id }) => user_id)).toEqual([BOB, BOB]);
   });
 
   it("paiement refusé : l'accès court jusqu'à la fin du délai de grâce ; « c'est fini » ne regarde plus ce délai", async () => {
@@ -310,6 +341,14 @@ describe("messages de l'App Store (POST /api/apple/notifications)", () => {
     switches({ SUBSCRIPTIONS_ENABLED: true, SUBSCRIPTIONS_SANDBOX_ENABLED: true });
     await send(world, notification("DID_RENEW", sandbox));
     expect(world.applied().at(-1)).toMatchObject({ p_environment: "Sandbox" });
+  });
+
+  // TestFlight et l'examen de CHAQUE mise à jour ne font que des achats d'essai : le couper les ferait échouer.
+  it("SETUP.md : l'interrupteur des achats d'essai reste allumé, avec ce qu'il ouvre et ce qui le limite", () => {
+    const setup = readFileSync(join(__dirname, "../../../SETUP.md"), "utf8");
+    const step = setup.slice(setup.indexOf("7. **Les achats d'essai**"), setup.indexOf("8. **En dernier**"));
+    for (const words of ["**laissez-le allumé**", "CHAQUE mise à jour", "les vrais quotas", "TestFlight", "30 jours"]) expect(step, words).toContain(words);
+    expect(step).not.toMatch(/`false` une fois/);
   });
 
   it("message faux, d'une autre app, ou qui se contredit : 400 ; rien n'est lu ni écrit", async () => {

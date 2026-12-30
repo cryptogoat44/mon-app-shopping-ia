@@ -181,6 +181,20 @@ describe("ce que 0063 exécute", () => {
     expect(apply).toContain("on conflict (transaction_id) do update");
   });
 
+  it("horloge d'Apple en avance : cinq minutes admises pour une période déjà commencée quand Apple l'a signée, et son début ne bouge plus", () => {
+    const apply = flat(body(SQL, "subscription_apply"));
+    expect(apply).toContain("if p_signed_at >= p_period_started_at and p_period_started_at <= clock_timestamp() + interval '5 minutes' then v_started := least(p_period_started_at, clock_timestamp()); end if;");
+    expect(apply).toContain("started_at = least(m.started_at, excluded.started_at),");
+  });
+
+  it("un compte supprimé vaut « sans compte », avant de chercher à qui est l'abonnement ; jamais de passage entre deux comptes vivants", () => {
+    const apply = flat(body(SQL, "subscription_apply"));
+    const gone = apply.indexOf("if not exists (select 1 from profiles p where p.id = v_user) then v_user := null; end if;");
+    expect(gone).toBeGreaterThan(0);
+    expect(gone).toBeLessThan(apply.indexOf("v_owner := v_row.user_id;"));
+    expect(apply).toContain("if v_owner <> v_user then return 'other_member'; end if;");
+  });
+
   it("les fonctions des versions plus anciennes restent telles quelles : un serveur d'avant marche sur une base qui a 0063", () => {
     for (const name of ["serpapi_quota", "serpapi_quota_v2", "serpapi_release", "member_quotas_version", "tryon_version", "tryon_reserve", "tryon_purge"]) {
       expect(STATEMENTS, name).not.toMatch(new RegExp(`(create or replace|drop) function (if exists )?${name}\\(`));
@@ -190,7 +204,9 @@ describe("ce que 0063 exécute", () => {
   it("les quotas de départ : ceux du fondateur (30 décembre 2026)", () => {
     expect(FORMULAS).toEqual(["gratuit", "video", "miroir"]);
     expect(flat(STATEMENTS)).toContain("(formula, searches, searches_per_day, searches_shown, photos, videos, live_minutes, bonus_searches, bonus_photos)");
-    expect(flat(STATEMENTS)).toContain("('gratuit', 250, 50, true, 5, 0, 0, 100, 5), ('video', 500, 50, false, 100, 30, 0, 100, 0), ('miroir', 500, 50, false, 200, 50, 30, 100, 0)");
+    // Vidéo et Miroir sans limite du jour (50 avant) : le fondateur n'a demandé qu'un plafond du mois.
+    expect(flat(STATEMENTS)).toContain("('gratuit', 250, 50, true, 5, 0, 0, 100, 5), ('video', 500, null, false, 100, 30, 0, 100, 0), ('miroir', 500, null, false, 200, 50, 30, 100, 0)");
+    expect(STATEMENTS).toContain("searches_per_day integer check (searches_per_day between 1 and 10000),");
   });
 });
 
@@ -220,8 +236,11 @@ describe("serpapi_quota_v3 : le corps de 0053, avec la période du membre", () =
     expect(V3).toContain("v_resets := (v_formula.period_end at time zone 'Europe/Paris')::date;");
     // Les recherches comptent depuis counts_from (le début de la période, ou 30 jours pour un achat d'essai d'Apple).
     expect(V3).toContain("count(*) filter (where s.created_at >= v_formula.counts_from)");
-    // Un membre ne prend jamais plus du tiers du plafond du jour du service.
-    expect(V3).toContain("v_user_daily_cap := least(v_formula.searches_per_day, ceil(p_daily_cap / 3.0)::integer);");
+    // Une part du jour ne dépasse jamais le tiers du plafond du jour du service. Une formule payante
+    // n'en a plus (avant : la même borne pour tous) : passé ce tiers, elle laisse la réserve aux autres.
+    expect(V3).toContain("v_third := ceil(p_daily_cap / 3.0)::integer;");
+    expect(V3).toContain("v_user_daily_cap := case when v_formula.formula = 'gratuit' or v_formula.searches_per_day is not null then least(v_formula.searches_per_day, v_third) end;");
+    expect(flat(V3)).toContain("if v_user_daily_cap is null and v_user >= v_third then v_daily_cap := ((p_daily_cap::bigint * (100 - p_reserve_percent)) / 100)::integer; end if;");
     // Les « Voir les boutiques » ne comptent que dans la part du jour.
     expect(V3).not.toMatch(/v_user_period := v_user_period \+ v_stores/);
   });

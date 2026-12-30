@@ -409,7 +409,12 @@ function quotaParts(ctx: Ctx): Html[] {
   const bonuses = newestFirst(ctx.data.purchaseBonuses ?? [], "granted_at").map((row) => new Card(ctx, "purchaseBonuses", row).field("granted_at").field("order_ref").render());
   const refs = newestFirst(ctx.data.rewardRefs ?? [], "month").map((row) => new Card(ctx, "rewardRefs", row).field("month").render());
   const paid = newestFirst(ctx.data.applePeriods ?? [], "started_at").map((row) =>
-    new Card(ctx, "applePeriods", row).use("entitlement").field("started_at").field("ends_at").render(enumLabel(ctx, ENTITLEMENT_LABELS, row.entitlement))
+    new Card(ctx, "applePeriods", row)
+      .use("entitlement")
+      .field("started_at")
+      .field("ends_at")
+      .field("renews_as", enumLabel(ctx, ENTITLEMENT_LABELS, row.renews_as))
+      .render(enumLabel(ctx, ENTITLEMENT_LABELS, row.entitlement))
   );
   const formulaParts: [Bilingual, Bilingual, Html[]][] = [
     [EXPORT_TEXT.applePeriodsTitle, EXPORT_TEXT.applePeriodsIntro, paid],

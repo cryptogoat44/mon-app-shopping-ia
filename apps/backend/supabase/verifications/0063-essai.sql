@@ -12,6 +12,9 @@ declare
   e uuid := gen_random_uuid();  -- paie depuis un autre compte
   g uuid := gen_random_uuid();
   h uuid := gen_random_uuid();
+  m uuid := gen_random_uuid();  -- supprime son compte
+  m2 uuid := gen_random_uuid();  -- son nouveau compte
+  k uuid := gen_random_uuid();  -- achète à l'instant
   piece uuid := gen_random_uuid();
   f record;
   r record;
@@ -24,9 +27,10 @@ declare
   i integer;
 begin
   insert into auth.users (id, email) values (a, 'essai63a@exemple.invalid'), (b, 'essai63b@exemple.invalid'), (c, 'essai63c@exemple.invalid'),
-    (d, 'essai63d@exemple.invalid'), (e, 'essai63e@exemple.invalid'), (g, 'essai63g@exemple.invalid'), (h, 'essai63h@exemple.invalid');
+    (d, 'essai63d@exemple.invalid'), (e, 'essai63e@exemple.invalid'), (g, 'essai63g@exemple.invalid'), (h, 'essai63h@exemple.invalid'),
+    (m, 'essai63m@exemple.invalid'), (m2, 'essai63n@exemple.invalid'), (k, 'essai63k@exemple.invalid');
   update profiles set created_at = '2031-01-31 18:00:00+01' where id = a;
-  update profiles set created_at = '2031-02-20 09:00:00+01' where id in (b, c, d, e, g, h);
+  update profiles set created_at = '2031-02-20 09:00:00+01' where id in (b, c, d, e, g, h, m, m2);
 
   -- 1. Mois glissant, à 0 h heure de Paris, sans dérive en fin de mois.
   select * into f from member_formula(a, true, '2031-02-27 12:00+01');
@@ -59,15 +63,15 @@ begin
   update formula_settings set bonus_orders_max = null where formula = 'gratuit';
 
   -- 3. Abonnement : liaison à un seul membre, ancien message ignoré, changement de formule.
-  assert subscription_apply(b, '1001', '1', 'p.video', 'video', t0, t1, null, true, 'Production', t0) = 'applied', 'achat';
-  assert subscription_apply(c, '1001', '1', 'p.video', 'video', t0, t1, null, true, 'Production', t0) = 'other_member', 'autre compte';
-  assert subscription_apply(null, '9999', '9', 'p.video', 'video', t0, t1, null, true, 'Production', t0) = 'unknown', 'inconnu';
-  assert subscription_apply(null, '1001', '1', 'p.video', 'video', t0, t1, null, false, 'Production', t0 - interval '1 day') = 'stale', 'message ancien';
+  assert subscription_apply(b, '1001', '1', 'p.video', 'video', t0, t1, null, true, null, 'Production', t0) = 'applied', 'achat';
+  assert subscription_apply(c, '1001', '1', 'p.video', 'video', t0, t1, null, true, null, 'Production', t0) = 'other_member', 'autre compte';
+  assert subscription_apply(null, '9999', '9', 'p.video', 'video', t0, t1, null, true, null, 'Production', t0) = 'unknown', 'inconnu';
+  assert subscription_apply(null, '1001', '1', 'p.video', 'video', t0, t1, null, false, null, 'Production', t0 - interval '1 day') = 'stale', 'message ancien';
   select * into f from member_formula(b, true, t0 + interval '1 day');
-  assert f.formula = 'video' and f.period_start = t0 and f.searches = 500 and not f.searches_shown and f.photos = 100 and f.videos = 30 and f.live_seconds = 0 and f.will_renew, 'formule vidéo';
+  assert f.formula = 'video' and f.period_start = t0 and f.searches = 500 and not f.searches_shown and f.photos = 100 and f.videos = 30 and f.live_seconds = 0 and f.will_renew and f.paid, 'formule vidéo';
   select * into f from member_formula(b, false, t0 + interval '1 day');
   assert f.formula = 'gratuit', 'abonnements coupés';
-  assert subscription_apply(null, '1001', '2', 'p.miroir', 'miroir', t0 + interval '2 days', t1 + interval '2 days', null, true, 'Production', t0 + interval '2 days') = 'applied', 'passage au miroir';
+  assert subscription_apply(null, '1001', '2', 'p.miroir', 'miroir', t0 + interval '2 days', t1 + interval '2 days', null, true, null, 'Production', t0 + interval '2 days') = 'applied', 'passage au miroir';
   assert (select ends_at = t0 + interval '2 days' from apple_periods(b) where entitlement = 'video'), 'la vidéo s''arrête au passage au miroir';
   select * into f from member_formula(b, true, t0 + interval '3 days');
   assert f.formula = 'miroir' and f.period_start = t0 + interval '2 days' and f.photos = 200 and f.videos = 50 and f.live_seconds = 1800, 'formule miroir';
@@ -77,7 +81,7 @@ begin
   -- Un droit donné à la main : ses quotas, sur le mois du membre.
   insert into member_entitlements (user_id, entitlement, expires_at, source) values (h, 'miroir', t0 + interval '5 days', 'manuel');
   select * into f from member_formula(h, true, t0 + interval '1 day');
-  assert f.formula = 'miroir' and f.period_start = '2031-02-20 00:00+01' and f.period_end = '2031-03-20 00:00+01' and f.will_renew is null, 'droit donné à la main';
+  assert f.formula = 'miroir' and f.period_start = '2031-02-20 00:00+01' and f.period_end = '2031-03-20 00:00+01' and f.will_renew is null and not f.paid, 'droit donné à la main';
 
   -- 4. Recherches : le compteur suit la période.
   for i in 1..3 loop
@@ -211,7 +215,7 @@ begin
 
   update formula_settings set live_minutes = 30 where formula = 'miroir';
   -- Fin annoncée sans un seul signe de vie : rien la première fois, tout ensuite.
-  assert subscription_apply(g, '1002', '50', 'p.miroir', 'miroir', t0, t1, null, null, 'Production', t0) = 'applied', 'miroir de g';
+  assert subscription_apply(g, '1002', '50', 'p.miroir', 'miroir', t0, t1, null, null, null, 'Production', t0) = 'applied', 'miroir de g';
   update tryon_profiles set age_status = null, age_checked_at = null, age_minimum = null where user_id = g;
   for i in 1..2 loop
     select * into r from tryon_reserve_v2(g, piece, 'direct', true, false, 'd', 180, 0.02, 100, 3, 240, 'Europe/Paris', t0 + interval '10 days' + i * interval '10 minutes');
@@ -220,76 +224,76 @@ begin
   end loop;
 
   -- 7. Remboursement par Apple : la formule s'arrête tout de suite.
-  v_text := subscription_apply(null, '1001', '2', 'p.miroir', 'miroir', t0 + interval '2 days', t1 + interval '2 days', t0 + interval '10 days', false, 'Production', t0 + interval '10 days');
+  v_text := subscription_apply(null, '1001', '2', 'p.miroir', 'miroir', t0 + interval '2 days', t1 + interval '2 days', t0 + interval '10 days', false, null, 'Production', t0 + interval '10 days');
   select * into f from member_formula(b, true, t0 + interval '10 days 1 second');
   assert v_text = 'applied' and f.formula = 'gratuit', 'remboursement';
 
   -- 8. Renouvellement signé avant l'heure : la période en cours garde ses comptes jusqu'au bout.
-  assert subscription_apply(d, '2001', '10', 'p.video', 'video', t0, t1, null, true, 'Production', t0) = 'applied', 'achat de d';
+  assert subscription_apply(d, '2001', '10', 'p.video', 'video', t0, t1, null, true, null, 'Production', t0) = 'applied', 'achat de d';
   insert into tryon_events (user_id, item_id, status, month, created_at, finished_at, mode, quota_source, seconds)
     select d, piece, 'succeeded', '2031-03', t0 + n * interval '1 hour', t0 + n * interval '1 hour', case when n <= 30 then 'video' else 'photo' end, 'free', null from generate_series(1, 130) n;
   insert into product_searches (user_id, source_platform, method, status, created_at)
     select d, 'photo', 'manual_screenshot', 'completed', t0 + n * interval '1 hour' from generate_series(1, 500) n;
-  assert subscription_apply(d, '2001', '11', 'p.video', 'video', t1, t1 + interval '1 month', null, true, 'Production', t1 - interval '23 hours') = 'applied', 'renouvellement en avance';
+  assert subscription_apply(d, '2001', '11', 'p.video', 'video', t1, t1 + interval '1 month', null, true, null, 'Production', t1 - interval '23 hours') = 'applied', 'renouvellement en avance';
   select * into r from tryon_remaining_v2(d, true, t1 - interval '20 hours');
   assert r.photos_left = 0 and r.videos_left = 0, 'renouvellement en avance : rien n''est rendu';
   select * into q from serpapi_quota_v3(100000, 100000, 1, d, true, true, 0, null, t1 - interval '20 hours');
   assert not q.allowed and q.refused_by = 'user_month', 'recherches épuisées jusqu''au bout de la période';
   -- L'achat en cours présenté de nouveau, signé plus tard : la période déjà payée ensuite reste.
-  assert subscription_apply(d, '2001', '10', 'p.video', 'video', t0, t1, null, null, 'Production', t1 - interval '10 hours') = 'applied', 'achat en cours présenté de nouveau';
+  assert subscription_apply(d, '2001', '10', 'p.video', 'video', t0, t1, null, null, null, 'Production', t1 - interval '10 hours') = 'applied', 'achat en cours présenté de nouveau';
   select * into f from member_formula(d, true, t1 + interval '1 hour');
   assert f.formula = 'video' and f.period_start = t1, 'le mois suivant commence à son heure';
   select * into r from tryon_remaining_v2(d, true, t1 + interval '1 hour');
   assert r.photos_left = 100 and r.videos_left = 30, 'et repart entier';
   -- Le mois PASSÉ remboursé : celui déjà payé continue.
-  assert subscription_apply(null, '2001', '10', 'p.video', 'video', t0, t1, t1 + interval '2 days', true, 'Production', t1 + interval '2 days') = 'applied', 'remboursement du mois passé';
+  assert subscription_apply(null, '2001', '10', 'p.video', 'video', t0, t1, t1 + interval '2 days', true, null, 'Production', t1 + interval '2 days') = 'applied', 'remboursement du mois passé';
   select * into f from member_formula(d, true, t1 + interval '3 days');
   assert f.formula = 'video' and f.period_start = t1, 'le mois en cours est gardé';
   -- Baisse de miroir à vidéo renouvelée en avance : le miroir reste jusqu'à son heure.
-  assert subscription_apply(d, '2001', '12', 'p.miroir', 'miroir', t1 + interval '1 month', t1 + interval '2 months', null, true, 'Production', t1 + interval '1 month') = 'applied', 'miroir de d';
-  assert subscription_apply(d, '2001', '13', 'p.video', 'video', t1 + interval '2 months', t1 + interval '3 months', null, true, 'Production', t1 + interval '2 months' - interval '20 hours') = 'applied', 'baisse en avance';
+  assert subscription_apply(d, '2001', '12', 'p.miroir', 'miroir', t1 + interval '1 month', t1 + interval '2 months', null, true, null, 'Production', t1 + interval '1 month') = 'applied', 'miroir de d';
+  assert subscription_apply(d, '2001', '13', 'p.video', 'video', t1 + interval '2 months', t1 + interval '3 months', null, true, null, 'Production', t1 + interval '2 months' - interval '20 hours') = 'applied', 'baisse en avance';
   select * into f from member_formula(d, true, t1 + interval '2 months' - interval '1 hour');
   assert f.formula = 'miroir', 'miroir jusqu''à la fin payée';
   select * into f from member_formula(d, true, t1 + interval '2 months 1 hour');
   assert f.formula = 'video', 'puis vidéo';
 
   -- 9. Deux abonnements chez le même membre : chacun sa ligne, un remboursement n'enlève que le sien.
-  assert subscription_apply(d, '3001', '30', 'p.video', 'video', t1 + interval '2 months 5 days', t1 + interval '3 months 5 days', null, null, 'Production', t1 + interval '2 months 5 days') = 'applied', 'second abonnement';
+  assert subscription_apply(d, '3001', '30', 'p.video', 'video', t1 + interval '2 months 5 days', t1 + interval '3 months 5 days', null, null, null, 'Production', t1 + interval '2 months 5 days') = 'applied', 'second abonnement';
   select * into f from member_formula(d, true, t1 + interval '2 months 6 days');
   assert f.formula = 'video' and f.period_start = t1 + interval '2 months 5 days' and f.will_renew is null, 'le renouvellement du premier ne déteint pas sur le second';
-  assert subscription_apply(null, '3001', '30', 'p.video', 'video', t1 + interval '2 months 5 days', t1 + interval '3 months 5 days', t1 + interval '2 months 7 days', false, 'Production', t1 + interval '2 months 7 days') = 'applied', 'second remboursé';
+  assert subscription_apply(null, '3001', '30', 'p.video', 'video', t1 + interval '2 months 5 days', t1 + interval '3 months 5 days', t1 + interval '2 months 7 days', false, null, 'Production', t1 + interval '2 months 7 days') = 'applied', 'second remboursé';
   select * into f from member_formula(d, true, t1 + interval '2 months 8 days');
   assert f.formula = 'video' and f.period_start = t1 + interval '2 months' and f.will_renew, 'le premier reprend';
   -- Un achat remboursé ne revient jamais, même présenté après un autre.
-  assert subscription_apply(d, '3001', '30', 'p.video', 'video', t1 + interval '2 months 5 days', t1 + interval '3 months 5 days', null, null, 'Production', t1 + interval '2 months 5 days') = 'stale', 'rejeu d''un achat remboursé';
-  assert subscription_apply(d, '3001', '30', 'p.video', 'video', t1 + interval '2 months 5 days', t1 + interval '3 months 5 days', null, null, 'Production', t1 + interval '2 months 9 days') = 'applied', 'signé plus tard par l''iPhone';
+  assert subscription_apply(d, '3001', '30', 'p.video', 'video', t1 + interval '2 months 5 days', t1 + interval '3 months 5 days', null, null, null, 'Production', t1 + interval '2 months 5 days') = 'stale', 'rejeu d''un achat remboursé';
+  assert subscription_apply(d, '3001', '30', 'p.video', 'video', t1 + interval '2 months 5 days', t1 + interval '3 months 5 days', null, null, null, 'Production', t1 + interval '2 months 9 days') = 'applied', 'signé plus tard par l''iPhone';
   assert (select revoked_at is not null from apple_transactions where transaction_id = '30'), 'toujours remboursé';
-  assert subscription_apply(null, '3001', '30', 'p.video', 'video', t1 + interval '2 months 5 days', t1 + interval '3 months 5 days', null, true, 'Production', t1 + interval '2 months 10 days') = 'applied', 'remboursement annulé par Apple';
+  assert subscription_apply(null, '3001', '30', 'p.video', 'video', t1 + interval '2 months 5 days', t1 + interval '3 months 5 days', null, true, null, 'Production', t1 + interval '2 months 10 days') = 'applied', 'remboursement annulé par Apple';
   assert (select revoked_at is null from apple_transactions where transaction_id = '30'), 'le remboursement est annulé';
-  assert subscription_apply(null, '4001', '40', 'p.miroir', 'miroir', t0, t1, t0 + interval '1 day', false, 'Production', t0 + interval '1 day') = 'unknown', 'remboursé avant d''être présenté';
-  assert subscription_apply(e, '4001', '40', 'p.miroir', 'miroir', t0, t1, null, null, 'Production', t0) = 'stale', 'et présenté ensuite : refusé';
+  assert subscription_apply(null, '4001', '40', 'p.miroir', 'miroir', t0, t1, t0 + interval '1 day', false, null, 'Production', t0 + interval '1 day') = 'unknown', 'remboursé avant d''être présenté';
+  assert subscription_apply(e, '4001', '40', 'p.miroir', 'miroir', t0, t1, null, null, null, 'Production', t0) = 'stale', 'et présenté ensuite : refusé';
   select * into f from member_formula(e, true, t0 + interval '2 days');
   assert f.formula = 'gratuit', 'un achat remboursé n''ouvre rien';
 
   -- 10. Renouvellement et délai de grâce : dits par les messages d'Apple, gardés quand l'app présente l'achat seul.
-  assert subscription_apply(e, '5001', '51', 'p.video', 'video', t0, t1, null, null, 'Production', t0 + interval '2 hours') = 'applied', 'achat de e';
-  assert subscription_apply(null, '5001', '51', 'p.video', 'video', t0, t1, null, true, 'Production', t0 + interval '1 hour') = 'stale', 'message signé avant';
+  assert subscription_apply(e, '5001', '51', 'p.video', 'video', t0, t1, null, null, null, 'Production', t0 + interval '2 hours') = 'applied', 'achat de e';
+  assert subscription_apply(null, '5001', '51', 'p.video', 'video', t0, t1, null, true, null, 'Production', t0 + interval '1 hour') = 'stale', 'message signé avant';
   select * into f from member_formula(e, true, t0 + interval '1 day');
   assert f.will_renew, 'le renouvellement est appris quand même';
-  assert subscription_apply(null, '5001', '51', 'p.video', 'video', t0, t1 + interval '16 days', null, true, 'Production', t1) = 'applied', 'délai de grâce';
-  assert subscription_apply(e, '5001', '51', 'p.video', 'video', t0, t1, null, null, 'Production', t1 + interval '1 hour') = 'applied', 'achat présenté pendant la grâce';
+  assert subscription_apply(null, '5001', '51', 'p.video', 'video', t0, t1 + interval '16 days', null, true, null, 'Production', t1) = 'applied', 'délai de grâce';
+  assert subscription_apply(e, '5001', '51', 'p.video', 'video', t0, t1, null, null, null, 'Production', t1 + interval '1 hour') = 'applied', 'achat présenté pendant la grâce';
   select * into f from member_formula(e, true, t1 + interval '10 days');
   assert f.formula = 'video' and f.period_end = t1 + interval '16 days', 'délai de grâce gardé';
   -- Sans interruption, l'abonnement reste à son compte ; repris plus tard, il suit le compte qui paie.
-  assert subscription_apply(h, '5001', '52', 'p.video', 'video', t1 + interval '16 days', t1 + interval '46 days', null, null, 'Production', t1 + interval '16 days') = 'other_member', 'sans interruption';
-  assert subscription_apply(h, '5001', '53', 'p.video', 'video', t1 + interval '60 days', t1 + interval '90 days', null, null, 'Production', t1 + interval '60 days') = 'applied', 'repris après une interruption';
-  assert subscription_apply(e, '5001', '51', 'p.video', 'video', t0, t1, null, null, 'Production', t1 + interval '61 days') = 'applied', 'les périodes d''avant restent à l''ancien compte';
+  assert subscription_apply(h, '5001', '52', 'p.video', 'video', t1 + interval '16 days', t1 + interval '46 days', null, null, null, 'Production', t1 + interval '16 days') = 'other_member', 'sans interruption';
+  assert subscription_apply(h, '5001', '53', 'p.video', 'video', t1 + interval '60 days', t1 + interval '90 days', null, null, null, 'Production', t1 + interval '60 days') = 'applied', 'repris après une interruption';
+  assert subscription_apply(e, '5001', '51', 'p.video', 'video', t0, t1, null, null, null, 'Production', t1 + interval '61 days') = 'applied', 'les périodes d''avant restent à l''ancien compte';
   select * into f from member_formula(h, true, t1 + interval '61 days');
   assert f.formula = 'video', 'le compte qui paie';
 
   -- 11. Achats d'essai d'Apple : ils se renouvellent toutes les cinq minutes, les comptes restent sur 30 jours.
   for i in 0..3 loop
-    perform subscription_apply(a, '6001', (600 + i)::text, 'p.video', 'video', t0 + i * interval '5 minutes', t0 + (i + 1) * interval '5 minutes', null, true, 'Sandbox', t0 + i * interval '5 minutes');
+    perform subscription_apply(a, '6001', (600 + i)::text, 'p.video', 'video', t0 + i * interval '5 minutes', t0 + (i + 1) * interval '5 minutes', null, true, null, 'Sandbox', t0 + i * interval '5 minutes');
   end loop;
   insert into tryon_events (user_id, item_id, status, month, created_at, finished_at, mode, quota_source) values (a, piece, 'succeeded', '2031-03', t0 + interval '1 minute', t0 + interval '2 minutes', 'video', 'free');
   select * into r from tryon_remaining_v2(a, true, t0 + interval '16 minutes');
@@ -314,7 +318,75 @@ begin
   select * into f from member_formula(c, true, '2031-03-26 12:00+01');
   assert f.formula = 'gratuit' and f.period_start = '2031-03-25 12:00+01' and f.bonus_searches = 100, 'le bonus du mois reste quand l''abonnement finit';
 
-  -- 13. Purge : les périodes finies depuis plus de 13 mois.
+  -- 13. Formule payante : aucune limite du jour ; mais qui a pris seul le tiers
+  -- du service laisse la réserve aux autres abonnés quand il est presque plein.
+  assert subscription_apply(m, '8001', '80', 'p.video', 'video', t0, t1, null, true, 'video', 'Production', t0) = 'applied', 'achat de m';
+  insert into product_searches (user_id, source_platform, method, status, created_at)
+    select m, 'photo', 'manual_screenshot', 'completed', '2031-03-24 10:00+01'::timestamptz + x * interval '1 minute' from generate_series(1, 60) x;
+  select * into q from serpapi_quota_v3(100000, 100000, 1, m, false, true, 30, null, '2031-03-24 12:00+01');
+  assert q.allowed and q.user_day_count = 60 and q.user_day_cap is null, 'la 61e recherche du jour passe';
+  insert into serpapi_calls (called_at) select '2031-03-24 09:00+01'::timestamptz from generate_series(1, 69);
+  select * into q from serpapi_quota_v3(100, 100000, 1, m, false, true, 30, null, '2031-03-24 12:00+01');
+  assert q.allowed and q.day_count = 69, 'le service a de la place : aucun refus';
+  insert into serpapi_calls (called_at) values ('2031-03-24 09:30+01');
+  select * into q from serpapi_quota_v3(100, 100000, 1, m, false, true, 30, null, '2031-03-24 12:00+01');
+  assert not q.allowed and q.refused_by = 'day', 'service presque plein : m, qui en a pris plus du tiers, s''arrête';
+  select * into q from serpapi_quota_v3(100, 100000, 1, e, false, true, 30, null, '2031-03-24 12:00+01');
+  assert q.allowed and q.formula = 'video' and q.user_day_cap is null, 'une autre abonnée cherche encore';
+  select * into q from serpapi_quota_v3(100, 100000, 1, m2, false, true, 30, null, '2031-03-24 12:00+01');
+  assert not q.allowed and q.refused_by = 'day' and q.user_day_cap = 34, 'un compte gratuit s''arrête aussi, et garde sa part du jour';
+  -- Une limite du jour réglée à la main pour une formule payante est appliquée.
+  update formula_settings set searches_per_day = 40 where formula = 'video';
+  select * into q from serpapi_quota_v3(100000, 100000, 1, m, false, true, 30, null, '2031-03-24 12:00+01');
+  assert not q.allowed and q.refused_by = 'user' and q.user_day_cap = 40, 'réglée à la main';
+  update formula_settings set searches_per_day = null where formula = 'video';
+
+  -- 14. Baisse choisie : la formule qui suivra, gardée jusqu'à son jour.
+  assert subscription_apply(null, '8001', '81', 'p.miroir', 'miroir', t1, t1 + interval '1 month', null, true, 'video', 'Production', t1) = 'applied', 'miroir de m, puis vidéo';
+  select * into f from member_formula(m, true, t1 + interval '1 day');
+  assert f.formula = 'miroir' and f.next_formula = 'video', 'la vidéo suivra';
+  assert subscription_apply(m, '8001', '81', 'p.miroir', 'miroir', t1, t1 + interval '1 month', null, null, null, 'Production', t1 + interval '1 day') = 'applied', 'achat présenté de nouveau';
+  select * into f from member_formula(m, true, t1 + interval '1 day');
+  assert f.next_formula = 'video', 'l''achat seul ne l''efface pas';
+  assert subscription_apply(null, '8001', '81', 'p.miroir', 'miroir', t1, t1 + interval '1 month', null, false, 'video', 'Production', t1 + interval '2 days') = 'applied', 'résiliation';
+  select * into f from member_formula(m, true, t1 + interval '3 days');
+  assert f.next_formula is null and not f.will_renew, 'résilié : rien ne suit';
+  assert subscription_apply(null, '8001', '81', 'p.miroir', 'miroir', t1, t1 + interval '1 month', null, true, 'miroir', 'Production', t1 + interval '4 days') = 'applied', 'baisse annulée';
+  select * into f from member_formula(m, true, t1 + interval '5 days');
+  assert f.next_formula is null and f.will_renew, 'la même formule : rien à annoncer';
+  assert subscription_apply(null, '8001', '82', 'p.video', 'video', t1 + interval '1 month', t1 + interval '2 months', null, true, 'video', 'Production', t1 + interval '1 month' - interval '20 hours') = 'applied', 'vidéo payée en avance';
+  select * into f from member_formula(m, true, t1 + interval '1 month' - interval '1 hour');
+  assert f.formula = 'miroir' and f.next_formula = 'video', 'la période déjà payée fait foi';
+
+  -- 15. Compte supprimé : rien ne reste de lui, et son abonnement peut servir à son nouveau compte.
+  delete from auth.users where id = m;
+  assert not exists (select 1 from apple_transactions where original_transaction_id = '8001'), 'rien ne reste du compte supprimé';
+  assert subscription_apply(m, '8001', '83', 'p.video', 'video', t1 + interval '2 months', t1 + interval '3 months', null, true, 'video', 'Production', t1 + interval '2 months' - interval '1 hour') = 'unknown', 'renouvelé entre-temps : personne';
+  assert not exists (select 1 from apple_transactions where original_transaction_id = '8001'), 'rien n''est écrit sur un compte supprimé';
+  assert subscription_apply(m2, '8001', '83', 'p.video', 'video', t1 + interval '2 months', t1 + interval '3 months', null, null, null, 'Production', t1 + interval '2 months 1 day') = 'applied', 'repris par le nouveau compte';
+  select * into f from member_formula(m2, true, t1 + interval '2 months 1 day');
+  assert f.formula = 'video' and f.paid and f.will_renew is null, 'payée, renouvellement pas encore dit';
+  -- Les messages d'Apple portent toujours l'ancien compte : ils vont au nouveau, même après une interruption.
+  assert subscription_apply(m, '8001', '83', 'p.video', 'video', t1 + interval '2 months', t1 + interval '3 months', null, true, 'video', 'Production', t1 + interval '2 months 2 days') = 'applied', 'message avec l''ancien compte';
+  assert subscription_apply(m, '8001', '84', 'p.video', 'video', t1 + interval '4 months', t1 + interval '5 months', null, true, 'video', 'Production', t1 + interval '4 months') = 'applied', 'même après une interruption';
+  assert (select count(*) = 2 and bool_and(user_id = m2 and will_renew) from apple_transactions where original_transaction_id = '8001'), 'au nouveau compte';
+  -- Entre deux comptes qui existent : jamais.
+  assert subscription_apply(c, '8001', '84', 'p.video', 'video', t1 + interval '4 months', t1 + interval '5 months', null, null, null, 'Production', t1 + interval '4 months 1 day') = 'other_member', 'jamais entre deux comptes vivants';
+
+  -- 16. L'horloge d'Apple en avance de deux minutes : la formule s'ouvre tout de suite, et son début ne bouge plus.
+  t1 := clock_timestamp() + interval '2 minutes';
+  assert subscription_apply(k, '8101', '90', 'p.video', 'video', t1, t1 + interval '1 month', null, null, null, 'Production', t1 + interval '1 second') = 'applied', 'achat à l''instant';
+  select * into f from member_formula(k, true, clock_timestamp());
+  assert f.formula = 'video' and f.period_start <= clock_timestamp(), 'ouverte tout de suite';
+  assert subscription_apply(null, '8101', '90', 'p.video', 'video', t1, t1 + interval '1 month', null, true, 'video', 'Production', t1 + interval '2 seconds') = 'applied', 'message d''Apple';
+  assert (select started_at = f.period_start from apple_transactions where transaction_id = '90'), 'même début, même ligne de consommation';
+  -- Un renouvellement signé avant son heure attend, même à deux minutes près ; un écart plus grand aussi.
+  assert subscription_apply(k, '8101', '91', 'p.miroir', 'miroir', t1 + interval '1 second', t1 + interval '2 months', null, true, 'miroir', 'Production', t1 - interval '3 minutes') = 'applied', 'signé avant l''heure';
+  assert subscription_apply(k, '8102', '92', 'p.miroir', 'miroir', t1 + interval '1 hour', t1 + interval '2 months', null, true, 'miroir', 'Production', t1 + interval '1 hour') = 'applied', 'écart d''une heure';
+  select * into f from member_formula(k, true, clock_timestamp());
+  assert f.formula = 'video', 'rien n''est ouvert avant l''heure';
+
+  -- 17. Purge : les périodes finies depuis plus de 13 mois.
   insert into apple_transactions (transaction_id, original_transaction_id, user_id, entitlement, product_id, environment, started_at, ends_at, signed_at)
     values ('70', '7001', a, 'video', 'p.video', 'Production', now() - interval '16 months', now() - interval '15 months', now() - interval '16 months'),
            ('71', '7001', a, 'video', 'p.video', 'Production', now() - interval '13 months', now() - interval '12 months', now() - interval '13 months');

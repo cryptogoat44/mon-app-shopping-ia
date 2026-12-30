@@ -53,16 +53,20 @@ export function counterLines(status: MembershipStatus, text: FormulesCatalog["mi
   return [...line("searches", status.searches), ...line("photos", status.photos), ...line("videos", status.videos), ...live, ...unlimited];
 }
 
-/** La phrase sous le nom de la formule. `day` : « 14 janvier ». On ne dit « renouvelée » que si le serveur le sait. */
-export function periodSentence(status: MembershipStatus, day: string, text: FormulesCatalog["mine"]): string {
-  if (status.formula === "gratuit" || status.willRenew === null) return text.resets(day);
-  return status.willRenew ? text.renews(day) : text.ends(day);
+/** La phrase sous le nom de la formule. `day` : « 14 janvier ». On ne dit « renouvelée » que si le serveur le sait. L'autre formule
+ * choisie pour la suite se dit ici aussi : la réponse à l'achat, elle, a disparu avec l'app. */
+export function periodSentence(status: MembershipStatus, day: string, text: FormulesCatalog["mine"], names: FormulesCatalog["names"]): string {
+  const { formula, willRenew, nextFormula } = status;
+  if (formula === "gratuit" || willRenew === null) return text.resets(day);
+  if (!willRenew) return text.ends(day);
+  return nextFormula && nextFormula !== formula ? text.nextPlan(names[formula], day, names[nextFormula]) : text.renews(day);
 }
 
-/** L'usage raisonnable des recherches d'un abonné. null : rien à dire (compte gratuit, nombre inconnu). */
+/** L'usage raisonnable des recherches d'un abonné : son vrai plafond du mois, recherches gagnées comprises ; un serveur plus ancien
+ * ne donne que celui de l'offre. null : rien à dire (compte gratuit, nombre inconnu). */
 export function fairUseSearches(status: MembershipStatus): number | null {
   if (status.formula === "gratuit" || status.searches) return null;
-  return status.offers.find((offer) => offer.formula === status.formula)?.fairUseSearches ?? null;
+  return status.fairUseSearches ?? status.offers.find((offer) => offer.formula === status.formula)?.fairUseSearches ?? null;
 }
 
 /** Les trois lignes d'une carte. */

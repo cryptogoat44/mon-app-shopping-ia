@@ -192,8 +192,11 @@ export async function isSubscriber(fastify: Database, log: Pick<FastifyBaseLogge
 
 /** Avec 0063 seulement : ce que serpapi_quota_v3 dit de la période en cours. */
 export interface SearchPeriod {
-  /** Part du jour de cette formule (à la place de SERPAPI_USER_DAILY_CAP). */
-  dayCap: number;
+  /** Part du jour de cette formule (à la place de SERPAPI_USER_DAILY_CAP) ; null : aucune (formule payante). */
+  dayCap: number | null;
+  /** Sans part du jour : la part du plafond du jour du service laissée aux
+   * AUTRES abonnés par qui en a déjà pris le tiers à lui seul (0 à 90). */
+  leftToOthers: number;
   /** Faux (abonné) : la part du mois est appliquée, jamais montrée. */
   shown: boolean;
   /** Fin de la période : la part du mois repart de zéro. */

@@ -529,6 +529,7 @@ export function fixture(): ExportData {
         ends_at: "2027-01-06T18:00:00+00:00",
         revoked_at: null,
         will_renew: true,
+        renews_as: "video",
         product_id: "spotto.miroir.mensuel",
         environment: "Production",
         signed_at: "2026-12-06T18:00:10+00:00",

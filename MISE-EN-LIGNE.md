@@ -133,6 +133,7 @@ Les alertes, et où les recevoir : [apps/backend/ALERTES.md](apps/backend/ALERTE
 | /health répond, mais /health/deep donne « degraded » | La base ne répond pas. Regardez le tableau de bord de Supabase (projet en pause ? panne ?) et https://status.supabase.com. Rien à faire sur Render. |
 | Alerte « disjoncteur » : recherche en pause | Le fournisseur de recherche (SerpApi) est en panne. La recherche reprend seule après la pause. Rien à mettre en ligne. |
 | Alerte « plafond_recherches » : Spotter fermé à tous | Le plafond du jour ou du mois est atteint. Il se libère seul (le lendemain, ou au renouvellement du quota). Pour le relever : variables `SERPAPI_DAILY_CAP` et `SERPAPI_MONTHLY_CAP` de spotto-api, sans dépasser le quota de votre offre SerpApi. |
+| Alerte « plafond_recherches » : un seul abonné a pris plus du tiers | Spotter reste ouvert aux autres abonnés, et tout repart à minuit. Un robot, ou `SERPAPI_DAILY_CAP` trop bas : SETUP.md, section 7. |
 | Alerte « plafond_ia » | 300 analyses de l'IA dans la journée : reprise le lendemain. |
 | Alerte « echecs_repetes » | L'IA ou Google Shopping échoue. Pour couper la voie C : `VOIE_C_AI_ENABLED`, puis `VOIE_C_ENABLED` (Render → spotto-api → **Environment**), puis un redéploiement. |
 | Alerte « signalement » ou « masquage_auto » | Traitez-le dans l'app (Réglages → Modération) en moins de 24 heures. |

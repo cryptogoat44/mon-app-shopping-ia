@@ -137,22 +137,39 @@ describe("« Ma formule » et « Mon abonnement »", () => {
   });
 
   it("la date : renouvelée, terminée, ou seulement les compteurs quand le serveur ne sait pas", () => {
-    const say = (value: MembershipStatus) => periodSentence(value, "14 janvier", mine);
+    const say = (value: MembershipStatus) => periodSentence(value, "14 janvier", mine, formulesFr.names);
     expect(say(status())).toBe("Les compteurs repartent le 14 janvier.");
     expect(say(subscriber())).toBe("Renouvelée le 14 janvier. Les compteurs repartent ce jour-là.");
     expect(say(subscriber({ willRenew: false }))).toBe("Elle se termine le 14 janvier. Vous retrouverez alors la formule gratuite.");
     expect(say(subscriber({ willRenew: null }))).toBe("Les compteurs repartent le 14 janvier.");
   });
 
+  it("une autre formule choisie pour la suite : dite aussi après avoir fermé l'app, avec les mots de l'achat", () => {
+    const say = (over: Partial<MembershipStatus>) => periodSentence(subscriber(over), "14 janvier", mine, formulesFr.names);
+    expect(say({ nextFormula: "video" })).toBe("Votre formule Miroir dure jusqu'au 14 janvier, puis la formule Vidéo commence.");
+    expect(formulesFr.outcome.later("Miroir", "14 janvier", "Vidéo")).toBe(`C'est noté. ${say({ nextFormula: "video" })}`);
+    // La même, aucune, ou un serveur plus ancien ; résiliée ou pas encore sue, rien ne commence.
+    for (const nextFormula of ["miroir", null, undefined] as const) expect(say({ nextFormula })).toBe("Renouvelée le 14 janvier. Les compteurs repartent ce jour-là.");
+    expect(say({ nextFormula: "video", willRenew: false })).toMatch(/^Elle se termine le/);
+    expect(say({ nextFormula: "video", willRenew: null })).toBe("Les compteurs repartent le 14 janvier.");
+    expect(code("app/(app)/ma-formule.tsx")).toContain("periodSentence(status, day, mine, names)");
+  });
+
   it("l'usage raisonnable : pour un abonné, avec le nombre du serveur ; sinon rien", () => {
     expect(fairUseSearches(subscriber())).toBe(1234);
     expect(fairUseSearches(status())).toBeNull();
     expect(fairUseSearches(subscriber({ offers: [] }))).toBeNull();
-    // Relecture : une seule phrase pour les deux écrans, qui dit aussi la limite du jour ; la date de la pause n'est pas connue
-    // d'avance, elle n'est plus promise.
-    expect(spaced(formulesFr.offers.fairUse(42))).toBe("Au-delà de 42 recherches dans le mois, ou d'un grand nombre dans la journée, une pause est possible. Elle vise les robots.");
+    // Le vrai plafond de sa période, recherches gagnées comprises, passe devant celui de l'offre.
+    expect(fairUseSearches(subscriber({ fairUseSearches: 1334 }))).toBe(1334);
+    expect(fairUseSearches(subscriber({ fairUseSearches: null }))).toBe(1234);
+    // La phrase validée par le fondateur : une formule payante n'a plus de limite du jour (elle disait « ou d'un grand nombre dans
+    // la journée »). Avec la date sur « Mon abonnement » ; avant l'achat, le mois du membre n'a pas commencé.
+    expect(spaced(formulesFr.offers.fairUse(42, "14 janvier"))).toBe("Au-delà de 42 recherches dans le mois, une pause est possible avant le 14 janvier. Elle vise les robots.");
+    expect(spaced(formulesFr.offers.fairUse(42))).toBe("Au-delà de 42 recherches dans le mois, une pause est possible. Elle vise les robots.");
+    expect(spaced(formulesEn.offers.fairUse(42, "January 14"))).toBe("Beyond 42 searches in the month, a pause is possible before January 14. It targets bots.");
+    expect(texts(formulesFr).join() + texts(formulesEn).join()).not.toMatch(/dans la journée|in one day/);
     expect(code("app/(app)/formules.tsx")).toContain("text.fairUse(chosen.fairUseSearches)");
-    expect(code("app/(app)/ma-formule.tsx")).toContain("offers.fairUse(fairUse)");
+    expect(code("app/(app)/ma-formule.tsx")).toContain("offers.fairUse(fairUse, day)");
   });
 });
 
@@ -240,7 +257,8 @@ describe("les écrans", () => {
     const mine = code("app/(app)/ma-formule.tsx");
     expect(mine).toMatch(/\{forSale \? <Button variant="tertiary" label=\{offers\.restoreLabel\} onPress=\{restore\}/);
     const deletion = code("components/delete-account-section.tsx");
-    expect(deletion).toContain('const pays = member !== null && member.formula !== "gratuit" && member.willRenew !== false;');
+    // Une formule offerte n'est prélevée nulle part (`paidWithApple`) ; un serveur plus ancien ne le dit pas : dit comme avant.
+    expect(deletion).toContain('const pays = member !== null && member.formula !== "gratuit" && member.willRenew !== false && member.paidWithApple !== false;');
     expect(deletion).toMatch(/\{pays \? \([\s\S]*?formulesText\.mine\.deletion[\s\S]*?manageSubscription\(\)/);
   });
 

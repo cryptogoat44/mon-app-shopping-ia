@@ -84,32 +84,42 @@ export function callsPerPhoto(voieCOn: boolean): number {
  * `tier` (0053) : les plafonds du service vus par cette personne (réduits de
  * la réserve des abonnés pour un compte gratuit), et sa part du mois ; sans
  * lui (base sans 0053), la réponse d'avant, sans monthlyQuota. Avec 0063, la
- * part du jour est celle de sa formule, pas SERPAPI_USER_DAILY_CAP. */
+ * part du jour est celle de sa formule, pas SERPAPI_USER_DAILY_CAP. Sans part
+ * du jour (formule payante), les apps attendent quand même un nombre : ce que
+ * le mois lui laisse, jamais épuisé, pour qu'aucune n'annonce une limite du jour. */
 export function capacityStatus(row: QuotaRow, caps: SearchCaps, perPhoto: number, now: Date, tier: SearchTier | null = null): SearchCapacityStatus {
   const resetsAt = nextParisMidnight(now).toISOString();
-  const userDaily = tier?.period?.dayCap ?? caps.userDaily;
+  const period = tier?.period;
+  const unlimitedDay = period?.dayCap === null;
+  const monthShareLeft = (tier && monthRemaining(row, tier)) ?? Number.POSITIVE_INFINITY;
+  const userDaily = unlimitedDay ? row.user_day_count + Math.max(1, Math.min(monthShareLeft, caps.monthly)) : (period?.dayCap ?? caps.userDaily);
   const userRemaining = Math.max(0, userDaily - row.user_day_count);
   const reserve = tier?.reservePercent ?? 0;
   const monthLeft = reducedCap(caps.monthly, reserve) - row.month_count;
   const dayLeft = reducedCap(caps.daily, reserve) - row.day_count;
-  const service: SearchCapacityStatus["service"] =
-    monthLeft <= 0
-      ? { status: "paused", reason: "month", reopensAt: parisMidnight(row.next_renewal).toISOString() }
-      : dayLeft <= 0
-        ? { status: "paused", reason: "day", reopensAt: resetsAt }
-        : { status: "open" };
   // Le service compte des APPELS, la part de la personne des PHOTOS. Seul le
   // premier appel d'une photo (Lens) est indispensable : les appels de la
   // voie C sont sautés, sans refus, quand le plafond est atteint. Avec N
   // appels restants, ceil(N / appels par photo) photos passent donc à coup
   // sûr, même si chacune prend le plus d'appels possible (sauf si d'autres
   // personnes les prennent avant) : jamais plus que ce qui peut passer.
-  const callsLeft = Math.max(0, Math.min(monthLeft, dayLeft));
-  const photosLeft = Math.ceil(callsLeft / Math.max(1, perPhoto));
+  const photosIn = (calls: number) => Math.ceil(Math.max(0, calls) / Math.max(1, perPhoto));
+  // Sans part du jour, comme serpapi_quota_v3 : le tiers du jour du service pris
+  // à lui seul, cette personne laisse la réserve aux autres abonnés.
+  const untilShared = unlimitedDay
+    ? Math.max(Math.ceil(caps.daily / 3) - row.user_day_count, photosIn(reducedCap(caps.daily, period?.leftToOthers ?? 0) - row.day_count))
+    : Number.POSITIVE_INFINITY;
+  const service: SearchCapacityStatus["service"] =
+    monthLeft <= 0
+      ? { status: "paused", reason: "month", reopensAt: parisMidnight(row.next_renewal).toISOString() }
+      : dayLeft <= 0 || untilShared <= 0
+        ? { status: "paused", reason: "day", reopensAt: resetsAt }
+        : { status: "open" };
+  const photosLeft = Math.min(photosIn(Math.min(monthLeft, dayLeft)), untilShared);
   const user = { used: row.user_day_count, limit: userDaily, remaining: userRemaining, resetsAt };
   if (!tier) return { user, service, remainingToday: Math.min(userRemaining, photosLeft) };
   // La part du mois borne aussi ce qui reste aujourd'hui, même quand elle n'est pas montrée.
-  const remainingToday = Math.min(userRemaining, photosLeft, monthRemaining(row, tier) ?? Number.POSITIVE_INFINITY);
+  const remainingToday = Math.min(userRemaining, photosLeft, monthShareLeft);
   return { user, service, remainingToday, monthlyQuota: monthlyQuotaOf(row, tier, now) };
 }
 

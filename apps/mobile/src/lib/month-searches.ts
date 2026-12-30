@@ -128,8 +128,8 @@ export function limitSheetView({ member, resumesOn, sells, price, gain, now, loc
   const date = day ? asOneWord(formatDayMonth(day, locale)) : null;
   const back = date ? t.monthlyQuota.backOn(date) : t.monthlyQuota.backMonthly;
   if (member.formula !== "gratuit") {
-    // Des achats ont pu repousser la limite : le nombre annoncé à l'achat ne serait plus le bon.
-    const fairUse = member.purchaseBonus ? null : fairUseSearches(member);
+    // Des achats ont pu repousser la limite : sans le vrai plafond (serveur plus ancien), le nombre de l'offre serait faux.
+    const fairUse = member.purchaseBonus && !member.fairUseSearches ? null : fairUseSearches(member);
     return { title: date ? words.cappedUntil(date) : words.capped, text: fairUse === null ? words.pause : words.pauseBeyond(fairUse), buy: null, formulas: null, wait: words.understood };
   }
   const buy = gain && gain.searches > 0 ? words.buyDetail(gain.searches, gain.photos) : null;
@@ -182,5 +182,6 @@ export function createMembershipRereads(known: () => MembershipStatus | null, re
 /** Le compteur des recherches lu avant ne vaut plus : autre formule, nouvelle période, ou recherches gagnées. */
 export function membershipMoved(previous: MembershipStatus | null, next: MembershipStatus | null): boolean {
   if (!previous || !next) return false;
-  return previous.formula !== next.formula || previous.periodEnd !== next.periodEnd || previous.searches?.limit !== next.searches?.limit;
+  if (previous.formula !== next.formula || previous.periodEnd !== next.periodEnd) return true;
+  return previous.searches?.limit !== next.searches?.limit || previous.fairUseSearches !== next.fairUseSearches;
 }
