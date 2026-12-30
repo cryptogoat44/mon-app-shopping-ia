@@ -90,6 +90,14 @@ describe("ce qui est écrit quand un membre ouvre une boutique", () => {
     expect(JSON.stringify(clicks())).not.toMatch(/iPhone|wishlist/);
   });
 
+  // Point 16 : une ligne « membre, robe de grossesse » dirait ce qu'il ne nous a pas dit, même avec son accord aux achats.
+  it.each(["Robe de grossesse en maille", "Soutien-gorge d'allaitement", "Hijab en mousseline", "Maternity wrap dress", "Culotte en dentelle"])("accord donné, « %s » : la boutique s'ouvre, rien n'est écrit", async (name) => {
+    const target = await build(true);
+    fake.table("product_matches")[0]!.product_name = name;
+    expect((await open(target, PAGE)).json()).toEqual({ url: PAGE });
+    expect(clicks()).toEqual([]);
+  });
+
   it("affiliation éteinte, ou accord illisible : rien, et la boutique s'ouvre", async () => {
     switches.on = false;
     expect((await open(await build(true), PAGE)).statusCode).toBe(200);

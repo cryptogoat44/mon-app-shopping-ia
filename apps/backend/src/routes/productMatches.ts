@@ -13,6 +13,7 @@ import { searchLocaleFor } from "../lib/locale.js";
 import { statsCountry } from "../lib/memberCountry.js";
 import { affiliateChoice } from "../lib/affiliation/consent.js";
 import { affiliateLinkFor } from "../lib/affiliation/programmes.js";
+import { namesSensitivePiece } from "../lib/usageStats/neverRecorded.js";
 import { recordUsage } from "../lib/usageStats/record.js";
 import { consumeRateLimit } from "../plugins/rateLimit.js";
 import { env } from "../env.js";
@@ -199,7 +200,9 @@ export default async function productMatchesRoutes(fastify: FastifyInstance) {
   //   le membre : de quoi ouvrir le lien et repérer une panne, rien d'autre.
   // - Accord d'affiliation (Réglages → Vos achats), boutique à programme : le
   //   lien, le membre et la date, que lib/affiliation/purchases.ts relit pour
-  //   retrouver la pièce d'un achat. Ni l'écran d'où il a cliqué, ni l'appareil.
+  //   savoir s'il a ouvert une autre pièce de cette boutique. Ni l'écran d'où il
+  //   a cliqué, ni l'appareil. Jamais une pièce de listes/piecesJamaisNotees.ts
+  //   (point 16) : l'achat, lui, se retrouve par la référence du lien.
   // - Accord « quelles pièces plaisent » : la statistique (lib/usageStats/).
   fastify.post("/api/product-matches/:id/click", { preHandler: fastify.requireAuth }, async (request, reply) => {
     const params = parseInput(idParamsSchema, request.params, reply, INVALID_ID);
@@ -213,7 +216,7 @@ export default async function productMatchesRoutes(fastify: FastifyInstance) {
 
     const { data: match, error: matchError } = await fastify.supabaseAdmin
       .from("product_matches")
-      .select("id, search_id, merchant_url")
+      .select("id, search_id, product_name, merchant_url")
       .eq("id", id)
       .single();
 
@@ -249,7 +252,8 @@ export default async function productMatchesRoutes(fastify: FastifyInstance) {
       return reply.code(404).send({ error: "link_not_found", message: "Lien marchand introuvable." });
     }
 
-    const counted = env.AFFILIATE_ENABLED && affiliateLinkFor(match.merchant_url as string | null) !== null && (await affiliateChoice(fastify, userId)) === "granted";
+    const sensitive = namesSensitivePiece(match.product_name as string | null, match.merchant_url as string | null);
+    const counted = !sensitive && env.AFFILIATE_ENABLED && affiliateLinkFor(match.merchant_url as string | null) !== null && (await affiliateChoice(fastify, userId)) === "granted";
     if (counted) {
       const { error: clickError } = await fastify.supabaseAdmin.from("affiliate_clicks").insert({ affiliate_link_id: link.id, user_id: userId });
       // Jamais bloquant : la boutique s'ouvre même si le clic n'a pas pu être noté.
