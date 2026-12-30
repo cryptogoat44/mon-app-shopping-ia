@@ -27,6 +27,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { formulasReady } from "../formulas/formula.js";
 import { AwinError, askAwin, type AwinAccount, type AwinTools } from "./awinApi.js";
+import { announcePurchases } from "./purchaseNotice.js";
 import { purchasesReady, reportPurchases, withdrawPurchases, type ReportedOrder } from "./purchases.js";
 import { REWARD_REF, giveBonuses, resetRewards } from "./rewards.js";
 
@@ -123,16 +124,19 @@ export function lostOrders(sales: readonly (AwinSale | null)[]): string[] {
   return [...new Set(read.map((sale) => sale.order))].filter((order) => !kept.has(order));
 }
 
-/** La pièce achetée, et « Achat vérifié » (migration 0068). Une panne ici ne retient jamais un bonus. */
+/** La pièce achetée, et « Achat vérifié » (migration 0068) ; puis ses membres prévenus (purchaseNotice.ts). Une panne ici
+ * ne retient jamais un bonus. */
 async function notePurchases(fastify: Server, sales: readonly (AwinSale | null)[], only: "all" | "lost" = "all"): Promise<void> {
   if (!(await purchasesReady(fastify))) return;
+  const waiting = new Set<string>();
   try {
-    const counts = only === "all" ? await reportPurchases(fastify, NETWORK, ordersWithPiece(sales)) : null;
+    const counts = only === "all" ? await reportPurchases(fastify, NETWORK, ordersWithPiece(sales), (member) => waiting.add(member)) : null;
     const withdrawn = await withdrawPurchases(fastify, NETWORK, lostOrders(sales));
     if (withdrawn > 0 || (counts && counts.noted + counts.failed > 0)) fastify.log.info({ ...counts, withdrawn }, "Achats signalés : pièces notées");
   } catch (error) {
     fastify.log.warn({ name: error instanceof Error ? error.name : null }, "Achats signalés : base illisible, nouvel essai au prochain passage");
   }
+  await announcePurchases(fastify, [...waiting]);
 }
 
 async function reward(fastify: Server, account: AwinAccount, period: "recent" | "older", tools: AwinTools): Promise<void> {

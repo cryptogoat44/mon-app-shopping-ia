@@ -347,9 +347,10 @@ export async function deleteAllPushTokens(fastify: FastifyInstance, userId: stri
 
 export const PUSH_TITLE = BRAND;
 /** Sortes de notifications : un message, une invitation, une alerte prix ou
- * stock, et (migration 0051) un « j'aime », un commentaire, un abonnement,
- * une mention. */
-export type PushKind = "direct" | "invitation" | "wish_alert" | ActivityKind;
+ * stock, un achat confirmé par la boutique (lib/affiliation/purchaseNotice.ts),
+ * et (migration 0051) un « j'aime », un commentaire, un abonnement, une
+ * mention. */
+export type PushKind = "direct" | "invitation" | "wish_alert" | "purchase" | ActivityKind;
 /** Les sortes de l'activité, une par réponse de l'appareil. */
 export type ActivityKind = "like" | "comment" | "follow" | "mention";
 type MessagePushKind = "direct" | "invitation";
@@ -646,6 +647,8 @@ const PUSH_FAMILY: Record<PushKind, PushFamily> = {
   direct: "messages",
   invitation: "messages",
   wish_alert: "alerts",
+  // Aux appareils qui reçoivent les messages : une alerte de prix promet « Rien d'autre ».
+  purchase: "messages",
   like: "likes",
   comment: "comments",
   follow: "follows",
@@ -685,6 +688,12 @@ const PUSH_LOG_MESSAGES: Record<PushFamily, { refused: string; unreadable: strin
   follows: ACTIVITY_LOG_MESSAGES,
   mentions: ACTIVITY_LOG_MESSAGES,
 };
+const PURCHASE_LOG_MESSAGES = {
+  refused: "Notification d'achat refusée par Expo",
+  unreadable: "Notification d'achat : réponse d'Expo illisible",
+  sent: "Notification d'achat envoyée",
+};
+const logMessagesOf = (kind: PushKind) => (kind === "purchase" ? PURCHASE_LOG_MESSAGES : PUSH_LOG_MESSAGES[PUSH_FAMILY[kind]]);
 
 /** Ce qu'une notification montre et transporte : jamais un jeton. */
 export interface PushContent {
@@ -713,7 +722,7 @@ export interface PushOutcome {
  * (un appareil des seules alertes recevrait des messages refusés).
  * Migration 0051 : une sorte d'activité ne va qu'aux appareils qui ont
  * allumé CETTE sorte ; sans 0051, à aucun ; sans savoir : erreur, rien ne part. */
-export async function readPushTokens(fastify: FastifyInstance, recipientId: string, kind: PushKind): Promise<string[]> {
+export async function readPushTokens(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, recipientId: string, kind: PushKind): Promise<string[]> {
   const schema = await wishAlertsSchemaState(fastify);
   if (schema === "unknown") throw new DatabaseReadError("Appareils : on ne sait pas lesquels reçoivent cette sorte de notification");
   const family = PUSH_FAMILY[kind];
@@ -730,13 +739,13 @@ export async function readPushTokens(fastify: FastifyInstance, recipientId: stri
  * Sans appareil : rien n'est envoyé (devices = 0). Une erreur avant l'envoi
  * (appareils illisibles) remonte : rien n'est parti. Une erreur pendant ou
  * après la demande à Expo ne remonte pas : `uncertain` (peut-être parti). */
-export async function sendPush(fastify: FastifyInstance, log: FastifyBaseLogger, recipientId: string, content: PushContent): Promise<PushOutcome> {
+export async function sendPush(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, log: FastifyBaseLogger, recipientId: string, content: PushContent): Promise<PushOutcome> {
   const tokens = await readPushTokens(fastify, recipientId, content.kind);
   if (tokens.length === 0) return { devices: 0, delivered: 0, uncertain: false };
   try {
     return await deliverPush(fastify, log, tokens, content);
   } catch (error) {
-    log.warn({ code: error instanceof Error ? error.name : null, devices: tokens.length }, PUSH_LOG_MESSAGES[PUSH_FAMILY[content.kind]].unreadable);
+    log.warn({ code: error instanceof Error ? error.name : null, devices: tokens.length }, logMessagesOf(content.kind).unreadable);
     return { devices: tokens.length, delivered: 0, uncertain: true };
   }
 }
@@ -744,9 +753,9 @@ export async function sendPush(fastify: FastifyInstance, log: FastifyBaseLogger,
 /** Envoi par le service d'Expo, puis les reçus : un appareil désinscrit est
  * oublié, une autre erreur est notée (son code seulement). Journal : des
  * nombres et des codes, jamais un jeton ni un texte. */
-async function deliverPush(fastify: FastifyInstance, log: FastifyBaseLogger, tokens: string[], content: PushContent): Promise<PushOutcome> {
+async function deliverPush(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, log: FastifyBaseLogger, tokens: string[], content: PushContent): Promise<PushOutcome> {
   const db = fastify.supabaseAdmin;
-  const logMessages = PUSH_LOG_MESSAGES[PUSH_FAMILY[content.kind]];
+  const logMessages = logMessagesOf(content.kind);
   const messages = tokens.map((to) => ({ to, title: PUSH_TITLE, body: content.body, data: content.data, sound: "default" }));
   const headers: Record<string, string> = { accept: "application/json", "content-type": "application/json" };
   if (env.EXPO_ACCESS_TOKEN) headers.authorization = `Bearer ${env.EXPO_ACCESS_TOKEN}`;

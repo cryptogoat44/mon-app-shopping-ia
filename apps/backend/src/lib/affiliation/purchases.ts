@@ -122,9 +122,10 @@ export interface PurchaseCounts {
   failed: number;
 }
 
-/** Note chaque commande une seule fois, quel que soit le nombre de passages. Lève une erreur si la base ne se
- * laisse pas lire ; à n'appeler qu'avec 0068. */
-export async function reportPurchases(fastify: Database, network: string, orders: readonly ReportedOrder[]): Promise<PurchaseCounts> {
+/** Note chaque commande une seule fois, quel que soit le nombre de passages. `waits` : ce membre a un achat qui
+ * l'attend dans l'app, dit une fois par achat (jamais pour une pièce déjà dans Mes achats). Lève une erreur si la base
+ * ne se laisse pas lire ; à n'appeler qu'avec 0068. */
+export async function reportPurchases(fastify: Database, network: string, orders: readonly ReportedOrder[], waits: (member: string) => void = () => {}): Promise<PurchaseCounts> {
   const counts: PurchaseCounts = { noted: 0, already: 0, unknown: 0, failed: 0 };
   const db = fastify.supabaseAdmin;
   for (const batch of chunks([...orders])) {
@@ -155,7 +156,10 @@ export async function reportPurchases(fastify: Database, network: string, orders
       if (error || !state.success) counts.failed += 1;
       // Rien de noté : la pièce vient de la recherche d'un autre membre (la base le vérifie).
       else if (state.data === null) counts.unknown += 1;
-      else counts.noted += 1;
+      else {
+        counts.noted += 1;
+        if (state.data === "ready" || state.data === "to_confirm") waits(member);
+      }
     }
   }
   return counts;
@@ -177,6 +181,9 @@ const WAITING = z.array(
   z.object({
     id: z.string(),
     state: z.enum(["ready", "to_confirm"]),
+    network: z.string(),
+    order_ref: z.string(),
+    proves: z.boolean(),
     product_matches: z.object({ id: z.string(), product_name: z.string(), image_url: z.string(), merchant_name: z.string().nullable(), merchant_url: z.string() }).nullable(),
   })
 );
@@ -184,15 +191,18 @@ const WAITING = z.array(
 /** Un achat signalé qui attend le membre, avec sa pièce. */
 export interface WaitingPurchase {
   shown: ReportedPurchase;
-  matchId: string;
   merchantUrl: string;
+  /** « Achat vérifié » une fois ajoutée. */
+  proves: boolean;
+  /** Sa commande : le réseau, et l'empreinte. */
+  order: { network: string; ref: string };
 }
 
 /** Les achats signalés d'un membre qui attendent, du plus ancien au plus récent (5 au plus). Base illisible : aucun. */
 export async function waitingPurchases(fastify: Database, userId: string, id: string | null = null): Promise<WaitingPurchase[]> {
   let query = fastify.supabaseAdmin
     .from("reported_purchases")
-    .select("id, state, product_matches(id, product_name, image_url, merchant_name, merchant_url)")
+    .select("id, state, network, order_ref, proves, product_matches(id, product_name, image_url, merchant_name, merchant_url)")
     .eq("user_id", userId)
     .in("state", ["ready", "to_confirm"]);
   if (id !== null) query = query.eq("id", id);
@@ -202,15 +212,31 @@ export async function waitingPurchases(fastify: Database, userId: string, id: st
     fastify.log.warn({ code: error?.code ?? null }, "Achats signalés illisibles");
     return [];
   }
-  return rows.data.flatMap(({ id: purchaseId, state, product_matches: piece }) =>
+  return rows.data.flatMap(({ id: purchaseId, state, network, order_ref: ref, proves, product_matches: piece }) =>
     piece === null
       ? []
       : [
           {
-            shown: { id: purchaseId, sure: state === "ready", title: piece.product_name, imageUrl: piece.image_url, merchantName: piece.merchant_name },
-            matchId: piece.id,
+            shown: { id: purchaseId, sure: state === "ready", matchId: piece.id, title: piece.product_name, imageUrl: piece.image_url, merchantName: piece.merchant_name },
             merchantUrl: piece.merchant_url,
+            proves,
+            order: { network, ref },
           },
         ]
   );
+}
+
+const BONUS = z.array(z.object({ searches: z.number().int().min(0), photos: z.number().int().min(0) })).max(1);
+
+/** La récompense donnée pour cette commande (rewards.ts, juste avant que l'achat soit noté) ; null : aucune, plafond
+ * atteint, ou base illisible. L'app n'annonce que ce qui est rendu ici. */
+export async function bonusOfOrder(fastify: Database, userId: string, order: WaitingPurchase["order"]): Promise<{ searches: number; photos: number } | null> {
+  const { data, error } = await fastify.supabaseAdmin.from("purchase_bonuses").select("searches, photos").eq("user_id", userId).eq("network", order.network).eq("order_ref", order.ref).limit(1);
+  const rows = BONUS.safeParse(data);
+  if (error || !rows.success) {
+    fastify.log.warn({ code: error?.code ?? null }, "Achats signalés : récompense illisible");
+    return null;
+  }
+  const bonus = rows.data[0];
+  return bonus && bonus.searches + bonus.photos > 0 ? { searches: bonus.searches, photos: bonus.photos } : null;
 }

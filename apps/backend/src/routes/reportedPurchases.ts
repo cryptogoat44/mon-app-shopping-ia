@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { AnswerReportedPurchaseResponse, ReportedPurchases } from "@monapp/shared-types";
 import { env } from "../env.js";
-import { purchasesReady, waitingPurchases } from "../lib/affiliation/purchases.js";
+import { bonusOfOrder, purchasesReady, waitingPurchases } from "../lib/affiliation/purchases.js";
 import { deviceCountry } from "../lib/locale.js";
 import { recordNetworkPurchaseUsage, recordUsage } from "../lib/usageStats/record.js";
 import { INVALID_ID, idParamsSchema, parseInput } from "../lib/validation.js";
@@ -48,14 +48,14 @@ export default async function reportedPurchasesRoutes(fastify: FastifyInstance) 
       p_yes: yes,
       p_title: vaultTitle(waiting.shown.title),
       p_image_url: waiting.shown.imageUrl,
-      p_category: yes ? await guessVaultCategory(fastify, request.log, waiting.matchId) : "other",
+      p_category: yes ? await guessVaultCategory(fastify, request.log, waiting.shown.matchId) : "other",
     });
     const rows = ANSWERED.safeParse(data);
     if (error || !rows.success) {
       request.log.error({ code: error?.code ?? null }, "Achat signalé : réponse non enregistrée");
       return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue." });
     }
-    if (!yes) return reply.send({ vaultItemId: null, alreadyInVault: false } satisfies AnswerReportedPurchaseResponse);
+    if (!yes) return reply.send({ vaultItemId: null, alreadyInVault: false, verified: false, bonus: null } satisfies AnswerReportedPurchaseResponse);
     const added = rows.data[0];
     if (!added) return gone();
     if (!added.already) {
@@ -63,8 +63,9 @@ export default async function reportedPurchasesRoutes(fastify: FastifyInstance) 
       await markPurchase(fastify, request.log, userId, { merchantUrl: waiting.merchantUrl, merchantName: waiting.shown.merchantName });
       // Statistiques : la pièce seulement si le membre l'a dit lui-même ; signalé par le réseau, le jour seul.
       if (waiting.shown.sure) recordNetworkPurchaseUsage(fastify, { userId, at: new Date() });
-      else recordUsage(fastify, { userId, kind: "achat", country: deviceCountry(request), piece: { matchId: waiting.matchId }, source: "membre" });
+      else recordUsage(fastify, { userId, kind: "achat", country: deviceCountry(request), piece: { matchId: waiting.shown.matchId }, source: "membre" });
     }
-    return reply.send({ vaultItemId: added.vault_item_id, alreadyInVault: added.already } satisfies AnswerReportedPurchaseResponse);
+    const bonus = await bonusOfOrder(fastify, userId, waiting.order);
+    return reply.send({ vaultItemId: added.vault_item_id, alreadyInVault: added.already, verified: waiting.proves, bonus } satisfies AnswerReportedPurchaseResponse);
   });
 }

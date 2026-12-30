@@ -4275,6 +4275,8 @@ export interface ReportedPurchase {
   id: string;
   /** true : c'est bien cette pièce, l'app l'ajoute sans rien demander ; false : elle demande d'abord. */
   sure: boolean;
+  /** La proposition ouverte : l'app ne redemande jamais « Vous l'avez achetée ? » pour elle. */
+  matchId: string;
   title: string;
   imageUrl: string;
   merchantName: string | null;
@@ -4289,6 +4291,20 @@ export interface ReportedPurchases {
 export interface AnswerReportedPurchaseResponse {
   vaultItemId: string | null;
   alreadyInVault: boolean;
+  /** La pièce porte « Achat vérifié » : le montant signalé a pu la payer. */
+  verified: boolean;
+  /** La récompense vraiment donnée pour cette commande ; null : aucune (ou plus lisible). */
+  bonus: { searches: number; photos: number } | null;
+}
+
+/** Les données de la notification « Votre achat est confirmé par la boutique. » : ni la pièce, ni la boutique (un cadeau
+ * reste secret). Une app plus ancienne ne les connaît pas : la notification ouvre l'app, rien de plus. */
+export const PURCHASES_PUSH_DATA = { screen: "purchases" } as const;
+
+export function isPurchasesPushData(data: unknown): boolean {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return false;
+  const entries = Object.entries(data);
+  return entries.length === 1 && entries[0]![0] === "screen" && entries[0]![1] === PURCHASES_PUSH_DATA.screen;
 }
 
 // ---- Formules (30 décembre 2026, migration 0063) ----
