@@ -367,7 +367,8 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
     for (const sentence of [
       "Si vous avez 18 ans ou plus",
       "elle ne démarre qu'avec votre consentement",
-      "Ni votre photo ni l'image produite ne servent à entraîner une IA",
+      // Adapté le 30 décembre 2026 (avocat) : nous disons ce que nous n'autorisons pas, sans promettre à la place de FASHN.
+      "Nous n'autorisons pas FASHN à se servir de votre photo ni de l'image produite pour entraîner une IA",
       "Sur quelle base : votre consentement",
       "le retrait vaut pour l'avenir",
       "1 296 pixels au plus sur le grand côté",

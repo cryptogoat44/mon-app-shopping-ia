@@ -50,7 +50,7 @@ import {
 
 const ITEM = "3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d4e";
 const REMAINING = { free: 3, bonus: 5, nextReset: "2026-11-30T23:00:00.000Z" };
-const ON: TryonStatus = { enabled: true, ageGate: "adult", consent: { required: false, version: "2026-12-v3" }, remaining: REMAINING };
+const ON: TryonStatus = { enabled: true, ageGate: "adult", consent: { required: false, version: "2026-12-v4" }, remaining: REMAINING };
 const IMAGE = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8U";
 
 const server = (code: string, message: string | null = null): TryonFailure => ({ kind: "server", code, message });
@@ -60,7 +60,7 @@ afterEach(() => setActiveLocale("fr"));
 describe("statut du serveur : seul enabled: true, lisible en entier, ouvre l'essayage", () => {
   it("statut complet : lu tel quel", () => {
     expect(readTryonStatus(ON)).toEqual(ON);
-    expect(readTryonStatus({ ...ON, ageGate: "unknown", consent: { required: true, version: "2026-12-v3" } })).toEqual({ ...ON, ageGate: "unknown", consent: { required: true, version: "2026-12-v3" } });
+    expect(readTryonStatus({ ...ON, ageGate: "unknown", consent: { required: true, version: "2026-12-v4" } })).toEqual({ ...ON, ageGate: "unknown", consent: { required: true, version: "2026-12-v4" } });
     // Un jour seul (ISO 8601) est aussi accepté pour la remise à zéro.
     expect(readTryonStatus({ ...ON, remaining: { ...REMAINING, nextReset: "2026-12-01" } }).enabled).toBe(true);
   });
@@ -77,7 +77,7 @@ describe("statut du serveur : seul enabled: true, lisible en entier, ouvre l'ess
       { ...ON, enabled: 1 },
       { ...ON, ageGate: "majeur" },
       { ...ON, ageGate: undefined },
-      { ...ON, consent: { required: "false", version: "2026-12-v3" } },
+      { ...ON, consent: { required: "false", version: "2026-12-v4" } },
       { ...ON, consent: { required: false, version: "" } },
       { ...ON, consent: { required: false, version: "<script>" } },
       { ...ON, consent: null },
@@ -102,15 +102,15 @@ describe("autres réponses du serveur", () => {
   });
 
   it("consentement : { consent: { required, version } }", () => {
-    expect(readConsentResponse({ consent: { required: false, version: "2026-12-v3" } })).toEqual({ required: false, version: "2026-12-v3" });
-    expect(readConsentResponse({ consent: { required: true, version: "2026-12-v3" } })).toEqual({ required: true, version: "2026-12-v3" });
-    for (const body of [null, {}, { required: false, version: "2026-12-v3" }, { consent: { required: 0, version: "v" } }]) expect(readConsentResponse(body)).toBeNull();
+    expect(readConsentResponse({ consent: { required: false, version: "2026-12-v4" } })).toEqual({ required: false, version: "2026-12-v4" });
+    expect(readConsentResponse({ consent: { required: true, version: "2026-12-v4" } })).toEqual({ required: true, version: "2026-12-v4" });
+    for (const body of [null, {}, { required: false, version: "2026-12-v4" }, { consent: { required: 0, version: "v" } }]) expect(readConsentResponse(body)).toBeNull();
   });
 
   it("lecture du consentement (Réglages) : { consent: { given, version } }, rien d'autre", () => {
-    expect(readConsentReadResponse({ consent: { given: true, version: "2026-12-v3" } })).toEqual({ given: true, version: "2026-12-v3" });
-    expect(readConsentReadResponse({ consent: { given: false, version: "2026-12-v3" } })).toEqual({ given: false, version: "2026-12-v3" });
-    for (const body of [null, {}, { given: true, version: "2026-12-v3" }, { consent: { given: "true", version: "2026-12-v3" } }, { consent: { given: true, version: "<b>" } }, { consent: { given: true } }]) {
+    expect(readConsentReadResponse({ consent: { given: true, version: "2026-12-v4" } })).toEqual({ given: true, version: "2026-12-v4" });
+    expect(readConsentReadResponse({ consent: { given: false, version: "2026-12-v4" } })).toEqual({ given: false, version: "2026-12-v4" });
+    for (const body of [null, {}, { given: true, version: "2026-12-v4" }, { consent: { given: "true", version: "2026-12-v4" } }, { consent: { given: true, version: "<b>" } }, { consent: { given: true } }]) {
       expect(readConsentReadResponse(body), JSON.stringify(body)).toBeNull();
     }
   });
@@ -288,9 +288,9 @@ describe("porte d'âge : contrôle immédiat avant l'envoi (le serveur décide d
 describe("étapes du parcours", () => {
   it("décidées par le statut : éteint, mineur, âge inconnu, consentement à donner, photo", () => {
     expect(stepForStatus(TRYON_OFF)).toEqual({ step: "unavailable" });
-    expect(stepForStatus({ ...ON, ageGate: "minor", consent: { required: true, version: "2026-12-v3" } })).toEqual({ step: "minor" });
-    expect(stepForStatus({ ...ON, ageGate: "unknown", consent: { required: true, version: "2026-12-v3" } })).toEqual({ step: "age", failure: null });
-    expect(stepForStatus({ ...ON, consent: { required: true, version: "2026-12-v3" } })).toEqual({ step: "consent", version: "2026-12-v3", renewed: false, failure: null });
+    expect(stepForStatus({ ...ON, ageGate: "minor", consent: { required: true, version: "2026-12-v4" } })).toEqual({ step: "minor" });
+    expect(stepForStatus({ ...ON, ageGate: "unknown", consent: { required: true, version: "2026-12-v4" } })).toEqual({ step: "age", failure: null });
+    expect(stepForStatus({ ...ON, consent: { required: true, version: "2026-12-v4" } })).toEqual({ step: "consent", version: "2026-12-v4", renewed: false, failure: null });
     expect(stepForStatus(ON)).toEqual({ step: "photo", failure: null });
   });
 
@@ -301,13 +301,13 @@ describe("étapes du parcours", () => {
   });
 
   it("« J'accepte » envoie la version du texte AFFICHÉ par ce site, jamais celle annoncée par le serveur", () => {
-    expect(TRYON_CONSENT_TEXT_VERSION).toBe("2026-12-v3");
-    const step = stepForStatus({ ...ON, consent: { required: true, version: "2026-12-v3" } });
+    expect(TRYON_CONSENT_TEXT_VERSION).toBe("2026-12-v4");
+    const step = stepForStatus({ ...ON, consent: { required: true, version: "2026-12-v4" } });
     expect(step).toEqual({ step: "consent", version: TRYON_CONSENT_TEXT_VERSION, renewed: false, failure: null });
   });
 
   it("le serveur demande une autre version que le texte de cette page : « rechargez la page », rien à accepter", () => {
-    for (const version of ["2026-12-v4", "2025-01-v0"]) {
+    for (const version of ["2026-12-v3", "2025-01-v0"]) {
       const status: TryonStatus = { ...ON, consent: { required: true, version } };
       expect(stepForStatus(status)).toEqual({ step: "consent_reload" });
       // Même après un refus « texte changé » (409 du serveur, le dernier mot) : toujours à recharger.
@@ -352,12 +352,12 @@ describe("étapes du parcours", () => {
   it("Réglages : la ligne de retrait dès qu'un consentement est donné, fonction ouverte ou éteinte", () => {
     // Lu sur le serveur (GET /api/tryon/consent) : fonction éteinte comprise.
     expect(canWithdrawConsent(true, TRYON_OFF)).toBe(true);
-    expect(canWithdrawConsent(true, { ...ON, consent: { required: true, version: "2026-12-v3" } })).toBe(true);
+    expect(canWithdrawConsent(true, { ...ON, consent: { required: true, version: "2026-12-v4" } })).toBe(true);
     expect(canWithdrawConsent(false, TRYON_OFF)).toBe(false);
     expect(canWithdrawConsent(null, TRYON_OFF)).toBe(false);
     // Pas encore lu (ou illisible) : le statut, quand il dit le consentement donné…
     expect(canWithdrawConsent(null, ON)).toBe(true);
-    expect(canWithdrawConsent(null, { ...ON, consent: { required: true, version: "2026-12-v3" } })).toBe(false);
+    expect(canWithdrawConsent(null, { ...ON, consent: { required: true, version: "2026-12-v4" } })).toBe(false);
     // … ou accepté depuis, dans la fenêtre de l'essayage.
     expect(canWithdrawConsent(false, ON)).toBe(true);
   });
@@ -543,7 +543,7 @@ describe("quotas par membre (lot quotas) : 5 essais par mois pour un compte grat
   const UNLIMITED = { ...REMAINING, free: 0, bonus: 0, monthlyLimit: null };
 
   it("la limite du mois est lue (nombre ou null) ; absente d'un serveur plus ancien, ou illisible : laissée de côté", () => {
-    const status = (remaining: unknown) => readTryonStatus({ enabled: true, ageGate: "adult", consent: { required: false, version: "2026-12-v3" }, remaining });
+    const status = (remaining: unknown) => readTryonStatus({ enabled: true, ageGate: "adult", consent: { required: false, version: "2026-12-v4" }, remaining });
     expect(status(LIMITED)).toMatchObject({ remaining: { monthlyLimit: 5 } });
     expect(status(UNLIMITED)).toMatchObject({ remaining: { monthlyLimit: null } });
     expect(status(REMAINING)).toEqual(ON);

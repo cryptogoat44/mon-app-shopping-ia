@@ -585,7 +585,7 @@ describe("export RGPD complet", () => {
       if (age.error) throw age.error;
       const consent = await app.supabaseAdmin
         .from("tryon_profiles")
-        .update({ consent_version: "2026-12-v3", consent_accepted_at: new Date().toISOString() })
+        .update({ consent_version: "2026-12-v4", consent_accepted_at: new Date().toISOString() })
         .eq("user_id", user.id);
       if (consent.error) throw consent.error;
       const finished = new Date().toISOString();
@@ -714,7 +714,7 @@ describe("export RGPD complet", () => {
     }
     // Essayage virtuel : le statut d'âge, jamais une date de naissance ni une image.
     if (TRYON_MIGRATED) {
-      expect(body.tryonProfile).toMatchObject({ age_status: "adult", consent_version: "2026-12-v3", consent_withdrawn_at: null });
+      expect(body.tryonProfile).toMatchObject({ age_status: "adult", consent_version: "2026-12-v4", consent_withdrawn_at: null });
       // Avec 0063 : aussi l'âge demandé, et l'accord propre à la vidéo et au direct.
       const added = FORMULAS_MIGRATED ? ["age_minimum", "live_consent_accepted_at", "live_consent_version", "live_consent_withdrawn_at"] : [];
       expect(Object.keys(body.tryonProfile).sort()).toEqual(["age_checked_at", "age_status", "consent_accepted_at", "consent_version", "consent_withdrawn_at", ...added].sort());

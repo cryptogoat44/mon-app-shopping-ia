@@ -31,7 +31,7 @@ export const TRYON_OFF: TryonStatus = { enabled: false };
 const AGE_GATES: readonly TryonAgeGate[] = ["unknown", "adult", "minor"];
 /** Même motif que z.guid() du serveur : 8-4-4-4-12 chiffres hexadécimaux. */
 const GUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
-/** Version du consentement (« 2026-12-v3 ») : renvoyée telle quelle au serveur. */
+/** Version du consentement (« 2026-12-v4 ») : renvoyée telle quelle au serveur. */
 const CONSENT_VERSION = /^[A-Za-z0-9._-]{1,64}$/;
 /** Date ISO 8601 : un jour (« 2026-12-01 ») ou un instant complet (« 2026-12-01T00:00:00+01:00 », « …Z »). */
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2}))?$/;

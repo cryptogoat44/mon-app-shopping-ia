@@ -31,7 +31,7 @@ const NBSP = "\u00a0";
 /** Deux faux JPEG : seuls les octets comptent. */
 const BYTES = [37, 91].map((step) => Uint8Array.from({ length: 1000 }, (_, index) => (index < 2 ? [0xff, 0xd8][index]! : (index * step) % 256)));
 const IMAGES = BYTES.map((bytes) => `data:image/jpeg;base64,${Buffer.from(bytes).toString("base64")}`);
-const STATUS = { enabled: true, ageGate: "adult", consent: { required: false, version: "2026-12-v3" }, remaining: { free: 4, bonus: 0, nextReset: "2027-01-12T09:00:00.000Z" } } satisfies TryonStatus;
+const STATUS = { enabled: true, ageGate: "adult", consent: { required: false, version: "2026-12-v4" }, remaining: { free: 4, bonus: 0, nextReset: "2027-01-12T09:00:00.000Z" } } satisfies TryonStatus;
 
 const fetching = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
 const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });

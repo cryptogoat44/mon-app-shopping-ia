@@ -30,7 +30,7 @@ function details(): TextSheetSection[] {
   const { consent, own, age } = tryonText;
   return [
     { title: consent.sentTitle, text: consent.sent },
-    { title: consent.keptTitle, text: [consent.kept, consent.training, consent.usage] },
+    { title: consent.keptTitle, text: [consent.kept, consent.usage] },
     { title: own.keptTitle, text: own.kept },
     { title: consent.rulesTitle, text: consent.rules },
     { title: age.label, text: [age.intro, age.final] },
@@ -149,6 +149,7 @@ export function TryonAccessSheet({ visible, onClose, onDismiss, onGranted }: { v
           <>
             <Text style={styles.text}>{tryonText.consent.body}</Text>
             <Text style={styles.text}>{tryonText.consent.promise}</Text>
+            <Text style={styles.text}>{tryonText.consent.times}</Text>
             <Pressable
               onPress={() => {
                 // Le clavier couvrirait l'explication (elle n'a pas de champ, elle se pose en bas).

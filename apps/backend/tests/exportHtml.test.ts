@@ -972,7 +972,7 @@ describe("export lisible : essayage virtuel (migration 0042)", () => {
     // Une seule réponse a changé : une seule date de changement.
     expect(section.split("Réponse changée le")).toHaveLength(2);
     expect(section).toContain("Statut d'âge Majeur (18 ans ou plus)");
-    expect(section).toContain("Version du texte accepté 2026-12-v3");
+    expect(section).toContain("Version du texte accepté 2026-12-v4");
     expect(section).toContain("Essais (2)");
     expect(section).toContain("Résultat Réussi");
     expect(section).toContain("Décompté sur Essais gratuits du mois");

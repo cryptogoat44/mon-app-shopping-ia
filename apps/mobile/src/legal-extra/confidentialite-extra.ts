@@ -48,7 +48,7 @@ export const privacyExtraFr: PrivacyExtra = {
       title: TRYON_TITLE_FR,
       blocks: [
         `Si vous avez 18 ans ou plus, vous pouvez envoyer une photo de vous, choisir une pièce trouvée par ${BRAND} et recevoir une image de vous portant cette pièce, créée par l'intelligence artificielle de notre prestataire FASHN. Cette fonction est facultative : elle ne démarre qu'avec votre consentement.`,
-        "À quoi elle sert : votre photo sert uniquement à créer, à votre demande, l'image de vous portant la pièce choisie. Ni votre photo ni l'image produite ne servent à entraîner une IA. Les autres données décrites ci-dessous servent à faire fonctionner et à protéger la fonction : la réserver aux membres majeurs, compter les essais et leur coût, corriger les erreurs, prévenir les abus, traiter les signalements, gérer les essais offerts et garder la preuve de votre consentement.",
+        "À quoi elle sert : votre photo sert uniquement à créer, à votre demande, l'image de vous portant la pièce choisie. Nous n'autorisons pas FASHN à se servir de votre photo ni de l'image produite pour entraîner une IA. Les autres données décrites ci-dessous servent à faire fonctionner et à protéger la fonction : la réserver aux membres majeurs, compter les essais et leur coût, corriger les erreurs, prévenir les abus, traiter les signalements, gérer les essais offerts et garder la preuve de votre consentement.",
         "Sur quelle base : votre consentement, demandé avant votre premier essai, puis de nouveau à chaque nouvelle version du texte de consentement. Sans lui, aucun essai n'est possible. Vous pouvez le retirer à tout moment, dans Réglages, à « Essayage virtuel » ; le retrait vaut pour l'avenir et ne remet pas en cause les essais déjà réalisés.",
         "Les données traitées :",
         [
@@ -60,7 +60,7 @@ export const privacyExtraFr: PrivacyExtra = {
           "Les réponses à l'avis demandé avec une publication : le choix de chaque personne (« Oui », « Non », ou l'une des pièces) et la date. L'auteur, et les personnes qui ont répondu, voient seulement combien de réponses chaque choix a reçues ; qui a répondu n'est montré à personne.",
           "Pour le vérifier, une empreinte de chaque image produite : un code calculé à partir de l'image, qui ne permet pas de la reconstituer.",
           `La pièce choisie : sa référence dans ${BRAND}. FASHN reçoit l'adresse publique de son image, ou l'image elle-même si FASHN n'a pas pu la charger.`,
-          "Des informations d'usage, sans aucune image : la date de chaque essai, la pièce essayée, son résultat (réussi ou échoué), le code d'erreur éventuel, les crédits consommés et la durée.",
+          "Des informations d'usage, sans aucune image : la date de chaque essai, la pièce essayée, son résultat (réussi ou échoué), le code d'erreur éventuel, les crédits consommés, le coût et la durée.",
           "Votre statut d'âge : majeur ou mineur, et la date de cette déclaration. Votre date de naissance sert seulement au calcul : elle n'est jamais conservée.",
           "Votre consentement : la version acceptée, sa date et, le cas échéant, la date de son retrait.",
           "Vos signalements, sans aucune image : la pièce concernée, le motif choisi (« Image choquante ou inappropriée », « Ce n'est pas la bonne pièce », « Résultat de mauvaise qualité » ou « Autre chose »), un commentaire facultatif de 500 caractères au plus et la date. Vous ne pouvez signaler qu'une pièce que vous avez essayée.",
@@ -92,7 +92,7 @@ export const privacyExtraFr: PrivacyExtra = {
           "la copie temporaire de votre photo est supprimée à la fin de la demande, et au plus tard sous un jour par un nettoyage automatique ;",
           `l'image produite reste récupérable pendant 60 minutes après la fin du traitement, uniquement avec la clé d'accès de ${BRAND}, puis elle expire ;`,
           `une trace de la demande, sans votre photo (date, modèle, réglages, adresse publique de l'image de la pièce, résultat et erreur éventuelle), est gardée tant que ${BRAND} n'en demande pas la suppression ;`,
-          "FASHN n'utilise pas les contenus de ses clients pour entraîner ses modèles d'IA, sauf accord distinct de leur part.",
+          "FASHN écrit ne pas utiliser les contenus de ses clients pour entraîner ses modèles d'IA sans un accord distinct de leur part : nous ne lui donnons pas cet accord.",
         ],
         `Vos droits : vos données d'essayage figurent dans l'export de vos données (Réglages → Exporter mes données). Si votre statut d'âge est erroné, écrivez-nous : ${PUBLISHER.email}. La suppression de votre compte efface toutes vos données d'essayage. Vous pouvez aussi vous opposer à un traitement, en demander la limitation ou la portabilité, lorsque ces droits s'appliquent (voir « Vos droits »).`,
         "Une image signalée comme générée par IA : chaque image produite porte un bandeau visible « Image générée par IA » et une métadonnée intégrée au fichier (« DigitalSourceType = trainedAlgorithmicMedia », vocabulaire de l'IPTC), qui permet à des logiciels de reconnaître une image générée par IA. Ne retirez pas ce bandeau, et ne présentez jamais l'image comme une vraie photo.",
@@ -165,7 +165,7 @@ export const privacyExtraEn: PrivacyExtra = {
       title: TRYON_TITLE_EN,
       blocks: [
         `If you are 18 or over, you can send a photo of yourself, choose a piece found by ${BRAND} and receive an image of yourself wearing that piece, created by the artificial intelligence of our provider FASHN. This feature is optional: it only starts with your consent.`,
-        "What it is for: your photo is used only to create, at your request, the image of you wearing the chosen piece. Neither your photo nor the resulting image is used to train an AI. The other data described below are used to run and protect the feature: reserving it for adult members, counting try-ons and their cost, fixing errors, preventing abuse, handling reports, managing bonus try-ons and keeping proof of your consent.",
+        "What it is for: your photo is used only to create, at your request, the image of you wearing the chosen piece. We do not allow FASHN to use your photo or the resulting image to train an AI. The other data described below are used to run and protect the feature: reserving it for adult members, counting try-ons and their cost, fixing errors, preventing abuse, handling reports, managing bonus try-ons and keeping proof of your consent.",
         "On what basis: your consent, asked before your first try-on, then again with each new version of the consent text. Without it, no try-on is possible. You can withdraw it at any time, in Settings, under “Virtual try-on”; withdrawal applies to the future and does not affect try-ons already carried out.",
         "The data processed:",
         [
@@ -177,7 +177,7 @@ export const privacyExtraEn: PrivacyExtra = {
           "The answers to the opinion asked with a post: each person's choice (“Yes”, “No”, or one of the pieces) and the date. The author, and the people who answered, only see how many answers each choice received; who answered is shown to no one.",
           "To check this, a fingerprint of each resulting image: a code calculated from the image, which cannot be used to rebuild it.",
           `The chosen piece: its reference in ${BRAND}. FASHN receives the public address of its image, or the image itself if FASHN could not load it.`,
-          "Usage information, without any image: the date of each try-on, the piece tried on, its outcome (succeeded or failed), the error code if any, the credits consumed and the duration.",
+          "Usage information, without any image: the date of each try-on, the piece tried on, its outcome (succeeded or failed), the error code if any, the credits consumed, the cost and the duration.",
           "Your age status: adult or minor, and the date of that declaration. Your date of birth is used only for the calculation: it is never kept.",
           "Your consent: the version accepted, its date and, where applicable, the date it was withdrawn.",
           "Your reports, without any image: the piece concerned, the reason chosen (“Offensive or inappropriate image”, “Not the right piece”, “Poor-quality result” or “Something else”), an optional comment of at most 500 characters and the date. You can only report a piece you have tried on.",
@@ -209,7 +209,7 @@ export const privacyExtraEn: PrivacyExtra = {
           "the temporary copy of your photo is deleted when the request ends, and within one day at the latest by an automatic clean-up;",
           `the resulting image remains retrievable for 60 minutes after processing ends, only with ${BRAND}'s access key, then it expires;`,
           `a record of the request, without your photo (date, model, settings, public address of the piece's image, outcome and error if any), is kept until ${BRAND} asks for its deletion;`,
-          "FASHN does not use its customers' content to train its AI models, unless they separately agree to it.",
+          "FASHN writes that it does not use its customers' content to train its AI models without a separate agreement from them: we do not give it that agreement.",
         ],
         `Your rights: your try-on data is included in your data export (Settings → Export my data). If your age status is wrong, write to us: ${PUBLISHER_EN.email}. Deleting your account erases all your try-on data. You can also object to processing, or ask for its restriction or portability, where these rights apply (see “Your rights”).`,
         "An image flagged as AI-generated: every resulting image carries a visible band reading “AI-generated image” (in the language of the app) and metadata embedded in the file (“DigitalSourceType = trainedAlgorithmicMedia”, IPTC vocabulary), which allows software to recognise an AI-generated image. Do not remove this band, and never present the image as a real photo.",
