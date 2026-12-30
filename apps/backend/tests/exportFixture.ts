@@ -566,6 +566,10 @@ export function fixture(): ExportData {
       { month: "2026-11", created_at: "2026-11-20T08:00:00+00:00" },
       { month: "2026-12", created_at: "2026-12-02T08:00:00+00:00" },
     ],
+    usageEvents: [
+      { kind: "clic_boutique", day: "2026-12-30", piece_name: "Robe portefeuille en lin", brand: "Sézane", category: "Robes", price: 140, currency: "EUR", country: "FR", source: null },
+      { kind: "achat", day: "2026-12-29", piece_name: null, brand: null, category: null, price: null, currency: null, country: null, source: "reseau" },
+    ],
   };
 }
 

@@ -90,7 +90,8 @@ function onDomain(host: string, domain: string): boolean {
   return host === domain || host.endsWith(`.${domain}`);
 }
 
-function isHouseSite(url: string, house: MaisonDeLuxe): boolean {
+/** Le lien mène-t-il à un site officiel de la maison (sous-domaines compris) ? */
+export function isHouseSite(url: string, house: MaisonDeLuxe): boolean {
   const host = hostOf(url);
   return host !== null && house.adresses.some((domain) => onDomain(host, domain));
 }

@@ -62,7 +62,8 @@ import { reportedIdsFor } from "../lib/reportedByViewer.js";
 import { INVALID_ID, idParamsSchema, parseDbRows, parseInput, userIdParamsSchema, webUrlOrNull } from "../lib/validation.js";
 import { findOwnWish } from "../lib/wishShare.js";
 import { trackNewWish } from "../lib/wishAlerts.js";
-import { searchLocaleFor } from "../lib/locale.js";
+import { deviceCountry, searchLocaleFor } from "../lib/locale.js";
+import { recordWishUsage } from "../lib/usageStats/record.js";
 import { consumeRateLimit } from "../plugins/rateLimit.js";
 import { toWishlistItem, WISHLIST_FULL, wishlistFull, type WishlistItemRow } from "./wishlist.js";
 
@@ -504,6 +505,8 @@ export default async function collectionsRoutes(fastify: FastifyInstance) {
         { id: kept.id, userId, merchantUrl: kept.merchant_url, merchantName: kept.merchant_name, productMatchId: kept.product_match_id },
         searchLocaleFor(request).country
       );
+      // Statistiques d'usage (lib/usageStats/, éteintes par défaut).
+      recordWishUsage(fastify, userId, "envie_ajoutee", deviceCountry(request), kept);
       return reply.code(201).send({ item: toWishlistItem(kept), alreadyKept: false } satisfies KeepSharedItemResponse);
     }
   );

@@ -1391,7 +1391,9 @@ export const ACCEPTED_CONSENT_VERSIONS: Record<VersionedConsentType, readonly st
   terms: ["projet-2026-09-25"],
   privacy_policy: ["projet-2026-09-25", "projet-2026-09-29", "projet-2026-09-30", "projet-2026-09-30-b", "projet-2026-10-05", "projet-2026-10-05-b", "projet-2026-10-06", "projet-2026-10-25", "projet-2026-10-27", "projet-2026-11-05"],
   age_declaration: [CONSENT_VERSIONS.age_declaration],
-  analytics: [CONSENT_VERSIONS.analytics],
+  // Accepter le texte des tendances (USAGE_TRENDS_CONSENT_VERSION, plus bas)
+  // vaut aussi pour les statistiques d'usage : il dit tout ce que dit l'autre.
+  analytics: [CONSENT_VERSIONS.analytics, "statistiques-pieces-2026-12-30"],
   // La version du 2026-10-06 (vidéo du téléphone seulement) reste valable pour
   // une vidéo du téléphone : personne n'a à accepter de nouveau. Elle ne vaut
   // PAS pour un lien (VIDEO_LINK_CONSENT_VERSIONS ci-dessous).
@@ -1412,6 +1414,8 @@ export const VIDEO_LINK_CONSENT_VERSIONS: readonly string[] = [CONSENT_VERSIONS.
 export const LEGACY_RECORDABLE_CONSENT_VERSIONS: Partial<Record<VersionedConsentType, readonly string[]>> = {
   // Précision par écrit avec l'IA (lot 7B) : son propre texte d'accord, enregistré lui aussi sous la version envoyée.
   analyse_video_ia: ["analyse-video-ia-2026-10-06", "piece-nommee-ia-2026-12-01"],
+  // Statistiques sur les pièces (30 décembre 2026) : son propre texte, enregistré sous la version envoyée.
+  analytics: ["statistiques-pieces-2026-12-30"],
 };
 
 /** Précision par écrit avec l'IA (retours du build 4, lot 7B) : version du
@@ -1429,6 +1433,23 @@ export const LEGACY_RECORDABLE_CONSENT_VERSIONS: Partial<Record<VersionedConsent
  * ou refuser l'un ne change jamais l'autre. */
 export const NAMED_PIECE_CONSENT_VERSION = "piece-nommee-ia-2026-12-01";
 export const NAMED_PIECE_CONSENT_VERSIONS: readonly string[] = [NAMED_PIECE_CONSENT_VERSION];
+
+/** Statistiques sur les pièces (demande du fondateur du 30 décembre 2026,
+ * migration 0066) : version du texte qui annonce que le serveur enregistre la
+ * pièce, la marque, la catégorie, le prix, le pays et le jour (TEXTE À FAIRE
+ * VALIDER PAR L'AVOCAT ; s'il change, cette version change). Le texte
+ * « statistiques-2026-09-30 » promet le contraire (« jamais la pièce, la
+ * boutique, le prix ni le jour ») : un accord donné sur lui ne vaut JAMAIS ici.
+ *
+ * Même type « analytics », donc un seul choix, le DERNIER, parmi trois :
+ * - accord sur ce texte : statistiques d'usage ET statistiques sur les pièces ;
+ * - accord sur l'ancien texte : statistiques d'usage seulement (une app
+ *   ancienne qui l'envoie arrête aussi les pièces : le dernier texte lu
+ *   promet de ne pas les noter) ;
+ * - refus ou retrait, sur l'un ou l'autre texte : rien.
+ * Aucune app ne l'envoie encore : tant que c'est le cas, rien n'est enregistré. */
+export const USAGE_TRENDS_CONSENT_VERSION = "statistiques-pieces-2026-12-30";
+export const USAGE_TRENDS_CONSENT_VERSIONS: readonly string[] = [USAGE_TRENDS_CONSENT_VERSION];
 
 /** Précision par écrit avec l'IA (lot 7B) : champ facultatif du formulaire de
  * POST /api/searches/:id/run, envoyé par la nouvelle app SEULEMENT quand le

@@ -1,0 +1,641 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import multipart from "@fastify/multipart";
+import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
+import sharp from "sharp";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Statistiques d'usage (30 décembre 2026, migration 0066, USAGE_STATS_ENABLED
+// éteinte par défaut) : les VRAIES routes sur une fausse base en mémoire. Les
+// fonctions de la base sont imitées ici ; leurs vraies règles (accord relu,
+// verrou, 50 membres, mois figés) sont prouvées sur PostgreSQL par
+// supabase/verifications/0066-essai.sql.
+const { switches } = vi.hoisted(() => ({ switches: { on: true } }));
+vi.mock("../src/env.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../src/env.js")>();
+  const values: Record<string, unknown> = { VOIE_C_ENABLED: false, VOIE_C_AI_ENABLED: false, LENS_CATEGORY_ENABLED: false };
+  return {
+    env: new Proxy(original.env, {
+      get: (target, key) => (key === "USAGE_STATS_ENABLED" ? switches.on : String(key) in values ? values[String(key)] : target[key as keyof typeof target]),
+    }),
+  };
+});
+vi.mock("../src/lib/searchCapacity.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../src/lib/searchCapacity.js")>();
+  return { ...original, reserveSearch: vi.fn(async () => ({ allowed: true, reservationId: 1 })), releaseReservation: vi.fn(async () => true) };
+});
+vi.mock("../src/lib/searchBreaker.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../src/lib/searchBreaker.js")>();
+  return { ...original, breakerPause: vi.fn(async () => null), observeBreakerAfter: vi.fn(async () => undefined) };
+});
+
+import { ACCEPTED_CONSENT_VERSIONS, CONSENT_VERSIONS, USAGE_TRENDS_CONSENT_VERSION, USAGE_TRENDS_CONSENT_VERSIONS } from "@monapp/shared-types";
+import { resetCollectionsProbe } from "../src/lib/collections.js";
+import { hasCurrentConsent } from "../src/lib/consents.js";
+import { collectExport } from "../src/lib/exportData.js";
+import { PIECE_FAMILIES } from "../src/lib/fashionWords.js";
+import { deviceCountry } from "../src/lib/locale.js";
+import { opensUsageStats } from "../src/lib/usageStats/consent.js";
+import { FAMILY_CATEGORIES, USAGE_CATEGORIES, brandOf, categoryOf, pieceFacts } from "../src/lib/usageStats/pieceFacts.js";
+import {
+  USAGE_PENDING_MAX,
+  forgetUsage,
+  purgeUsageEvents,
+  recordNetworkPurchaseUsage,
+  recordTryonUsage,
+  recordUsage,
+  resetUsageStats,
+  waitForUsageStats,
+} from "../src/lib/usageStats/record.js";
+import { productKeyOf } from "../src/lib/videoMemory.js";
+import { parisDay } from "../src/lib/wishAlerts.js";
+import { BOUTIQUES_OFFICIELLES } from "../src/listes/boutiquesOfficielles.js";
+import { MARQUES_STATISTIQUES } from "../src/listes/marquesStatistiques.js";
+import { MAISONS_DE_LUXE } from "../src/listes/secondeMainDeLuxe.js";
+import accountRoutes from "../src/routes/account.js";
+import collectionsRoutes from "../src/routes/collections.js";
+import productMatchesRoutes from "../src/routes/productMatches.js";
+import searchesRoutes, { waitForPrepareCleanups } from "../src/routes/searches.js";
+import vaultRoutes from "../src/routes/vault.js";
+import wishlistRoutes from "../src/routes/wishlist.js";
+import { IMAGE_SEARCH_PROVIDER } from "../src/services/visualSearch.js";
+import { fakeSupabase, type Row } from "./fakeSupabase.js";
+
+const SRC = join(__dirname, "../src");
+const source = (file: string) => readFileSync(join(SRC, file), "utf8");
+const ALICE = "a0000000-0000-4000-8000-000000000001";
+const BOB = "b0000000-0000-4000-8000-000000000002";
+const SEARCH = "c0000000-0000-4000-8000-000000000003";
+const MATCH = "d0000000-0000-4000-8000-000000000004";
+const COLLECTION = "e0000000-0000-4000-8000-000000000005";
+const ITEM = "e0000000-0000-4000-8000-000000000006";
+const BOB_WISH = "e0000000-0000-4000-8000-000000000007";
+const OLD = CONSENT_VERSIONS.analytics;
+const NEW = USAGE_TRENDS_CONSENT_VERSION;
+const TODAY = parisDay(new Date())!;
+const LEVIS = { url: "https://www.zalando.fr/levis-501.html?utm_source=google", name: "Levi's 501 Jean droit bleu" };
+
+/** Les seuls champs qu'une ligne a le droit d'avoir. */
+const ALLOWED = ["brand", "category", "country", "currency", "day", "kind", "piece_key", "piece_name", "price", "source", "user_id"];
+
+type Choice = { version: string; granted: boolean };
+interface Options {
+  choices?: Choice[];
+  migrated?: boolean;
+  /** Ce qui tombe en panne. */
+  broken?: "record" | "throws" | "consents" | "piece" | "forget";
+}
+
+let app: FastifyInstance | null = null;
+let fake: ReturnType<typeof fakeSupabase>;
+let calls: string[];
+let logs: string[];
+let broken: Options["broken"];
+
+const events = () => fake.table("usage_events");
+const usageCalls = () => calls.filter((call) => call.startsWith("usage_"));
+
+/** Le dernier choix, relu comme usage_consent_day (0066). */
+function agreedInBase(userId: string, versions: string[]): boolean {
+  const latest = fake.table("consents").filter((row) => row.user_id === userId && row.type === "analytics").at(-1);
+  return latest !== undefined && latest.granted_at !== null && versions.includes(String(latest.document_version));
+}
+
+async function rpc(fn: string, args: Record<string, unknown>): Promise<{ data: unknown; error: { code: string; message: string } | null }> {
+  calls.push(fn);
+  if (fn === "usage_stats_version") return { data: 1, error: null };
+  if (fn === "usage_event_record") {
+    if (broken === "throws") throw new Error(`réseau coupé pour ${String(args.p_user_id)}`);
+    if (broken === "record") return { data: null, error: { code: "57014", message: `trop long pour ${String(args.p_user_id)}` } };
+    if (!agreedInBase(String(args.p_user_id), args.p_versions as string[])) return { data: false, error: null };
+    const row: Row = Object.fromEntries(ALLOWED.map((name) => [name, args[`p_${name}`]]));
+    const same = (other: Row) => ["user_id", "day", "kind", "piece_key", "source"].every((name) => other[name] === row[name]);
+    if (events().some(same)) return { data: false, error: null };
+    events().push(row);
+    return { data: true, error: null };
+  }
+  if (fn === "usage_events_forget") {
+    if (broken === "forget") return { data: null, error: { code: "57014", message: "trop long" } };
+    fake.tables.set("usage_events", events().filter((row) => row.user_id !== args.p_user_id));
+    return { data: 1, error: null };
+  }
+  if (fn === "usage_events_purge") {
+    fake.tables.set("usage_events", events().filter((row) => agreedInBase(String(row.user_id), args.p_versions as string[])));
+    return { data: null, error: null };
+  }
+  return { data: null, error: { code: "PGRST202", message: "absente" } };
+}
+
+function choose(userId: string, choice: Choice): void {
+  const at = new Date().toISOString();
+  fake.table("consents").push({ user_id: userId, type: "analytics", granted_at: choice.granted ? at : null, revoked_at: choice.granted ? null : at, document_version: choice.version, created_at: at });
+}
+
+async function buildApp(options: Options = {}): Promise<FastifyInstance> {
+  await app?.close();
+  resetUsageStats();
+  resetCollectionsProbe();
+  broken = options.broken;
+  calls = [];
+  logs = [];
+  fake = fakeSupabase({
+    ...(options.migrated === false ? {} : { rpc }),
+    failRead: (table, columns) =>
+      (broken === "consents" && table === "consents") || (broken === "piece" && table === "product_matches" && columns === "product_name, merchant_url, price_min, currency")
+        ? { code: "57014", message: `lecture impossible pour ${ALICE}` }
+        : null,
+  });
+  fake.table("profiles").push({ id: ALICE, username: "alice", display_name: "Alice" }, { id: BOB, username: "bob", display_name: "Bob" });
+  fake.table("follows").push({ follower_id: ALICE, followee_id: BOB }, { follower_id: BOB, followee_id: ALICE });
+  fake.table("product_searches").push({ id: SEARCH, user_id: ALICE });
+  fake.table("product_matches").push({
+    id: MATCH,
+    search_id: SEARCH,
+    rank: 1,
+    product_name: LEVIS.name,
+    brand: null,
+    image_url: "https://images.exemple.test/jean.jpg",
+    image_hd_url: "https://images.exemple.test/jean-hd.jpg",
+    price_min: "89.95",
+    currency: "€",
+    merchant_name: "Zalando",
+    merchant_url: LEVIS.url,
+  });
+  fake.table("affiliate_links").push({ id: randomUUID(), product_match_id: MATCH, affiliate_url: LEVIS.url });
+  // Une envie d'un ami, dans une collection qu'il montre à ses amis.
+  fake.table("collections").push({ id: COLLECTION, user_id: BOB, name: "Été", visibility: "friends", created_at: "2026-11-01T00:00:00Z", updated_at: "2026-11-01T00:00:00Z", visibility_changed_at: null });
+  fake.table("collection_items").push({ id: ITEM, collection_id: COLLECTION, user_id: BOB, wishlist_item_id: BOB_WISH, created_at: "2026-11-01T00:00:00Z" });
+  fake.table("wishlist_items").push({
+    id: BOB_WISH,
+    user_id: BOB,
+    title: "Robe longue Sézane",
+    image_url: "https://images.exemple.test/robe.jpg",
+    reference: "Note privée de Bob",
+    price_min: "140.00",
+    currency: "EUR",
+    merchant_name: "Sézane",
+    merchant_url: "https://www.sezane.com/fr/robe-longue",
+    product_match_id: null,
+    created_at: "2026-11-01T00:00:00Z",
+  });
+  for (const choice of options.choices ?? []) choose(ALICE, choice);
+
+  const from = (table: string) => {
+    const query = fake.db.from(table);
+    if (table === "product_matches") {
+      // La recherche parente jointe (lib/ownMatches.ts), et ce que la base remplit seule.
+      const maybeSingle = query.maybeSingle.bind(query);
+      query.maybeSingle = (async () => {
+        const answer = (await maybeSingle()) as { data: Row | null };
+        return answer.data ? { ...answer, data: { ...answer.data, product_searches: { user_id: ALICE } } } : answer;
+      }) as never;
+    }
+    if (table === "product_matches" || table === "affiliate_links" || table === "vault_items") {
+      const insert = query.insert.bind(query);
+      const defaults = table === "product_matches" ? { origin: "lens", brand: null, lens_rank: null } : {};
+      query.insert = (value) => insert((Array.isArray(value) ? value : [value]).map((row) => ({ id: randomUUID(), ...defaults, created_at: new Date().toISOString(), ...row })));
+    }
+    return query;
+  };
+  const storage = {
+    from: (bucket: string) => ({ ...fake.db.storage.from(bucket), createSignedUrl: async () => ({ data: { signedUrl: "https://stockage.exemple.test/analyse.jpg" }, error: null }) }),
+  };
+  app = Fastify({ logger: { level: "info", stream: { write: (line: string) => void logs.push(line) } } });
+  await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024 } });
+  app.decorate("supabaseAdmin", { ...fake.db, from, storage } as unknown as FastifyInstance["supabaseAdmin"]);
+  app.decorateRequest("user", null);
+  app.decorate("requireAuth", async (request: FastifyRequest) => {
+    request.user = { id: ALICE, email: null };
+  });
+  app.decorate("requireActiveAccount", async () => {});
+  app.decorate("requireAdmin", async () => {});
+  app.decorate("rateLimit", () => async () => {});
+  app.decorate("rateLimitCheck", () => async () => {});
+  app.decorate("countRateLimitHit", () => {});
+  for (const routes of [searchesRoutes, productMatchesRoutes, wishlistRoutes, collectionsRoutes, vaultRoutes, accountRoutes]) await app.register(routes);
+  await app.ready();
+  return app;
+}
+
+const headers = { "accept-language": "fr-FR", "user-agent": "Spotto/99 iPhone", "x-forwarded-for": "203.0.113.7" };
+const BOUNDARY = "limiteDeTest";
+const form = (fields: Record<string, string>, file?: Buffer) => ({
+  payload: Buffer.concat([
+    ...Object.entries(fields).map(([name, value]) => Buffer.from(`--${BOUNDARY}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`)),
+    ...(file ? [Buffer.from(`--${BOUNDARY}\r\nContent-Disposition: form-data; name="file"; filename="p.png"\r\nContent-Type: image/png\r\n\r\n`), file, Buffer.from("\r\n")] : []),
+    Buffer.from(`--${BOUNDARY}--\r\n`),
+  ]),
+  headers: { ...headers, "content-type": `multipart/form-data; boundary=${BOUNDARY}` },
+});
+const photo = () => sharp({ create: { width: 420, height: 640, channels: 3, background: { r: 120, g: 80, b: 50 } } }).png().toBuffer();
+
+/** Une recherche préparée, puis lancée avec des mots. */
+async function search(target: FastifyInstance) {
+  const id = randomUUID();
+  fake.table("product_searches").push({
+    ...{ id, user_id: ALICE, source_url: "https://www.tiktok.com/@createur/video/1", source_platform: "tiktok", method: "manual_screenshot", thumbnail_url: null, screenshot_url: null },
+    ...{ status: "pending", error_message: null, query: null, created_at: new Date().toISOString(), refused_before_call: 0, failure_kind: null, provider: null, run_started_at: null },
+    ...{ complement_status: null, shopping_calls: 0, lens_from_cache: false, served_from_cache: false, text_suggested: false, text_requested_at: null, text_status: null, total_seconds: null },
+    ...{ complement_deferred: null, complement_deferred_at: null },
+  });
+  return target.inject({ method: "POST", url: `/api/searches/${id}/run`, ...form({ query: "mes mots secrets" }, await photo()) });
+}
+const click = (target: FastifyInstance) => target.inject({ method: "POST", url: `/api/product-matches/${MATCH}/click`, headers, payload: { context: "result" } });
+const keep = (target: FastifyInstance) =>
+  target.inject({ method: "POST", url: "/api/wishlist", headers, payload: { title: LEVIS.name, imageUrl: "https://images.exemple.test/jean.jpg", merchantUrl: LEVIS.url, productMatchId: MATCH } });
+const buy = (target: FastifyInstance, fields: Record<string, string> = { productMatchId: MATCH }) => target.inject({ method: "POST", url: "/api/vault", ...form({ title: "Mon jean", category: "clothing", ...fields }) });
+const consent = (target: FastifyInstance, version: string, granted?: boolean) =>
+  target.inject({ method: "POST", url: "/api/consents", headers, payload: { consents: [{ type: "analytics", version, ...(granted === undefined ? {} : { granted }) }] } });
+
+/** Tout ce qu'un membre fait dans une journée ; rend les réponses, sans ce qui change à chaque essai. */
+async function day(target: FastifyInstance): Promise<unknown[]> {
+  const answers = [await search(target), await click(target), await keep(target)];
+  const wish = answers[2]!.json<{ id: string }>().id;
+  answers.push(await target.inject({ method: "DELETE", url: `/api/wishlist/${wish}`, headers }));
+  answers.push(await target.inject({ method: "POST", url: `/api/collection-items/${ITEM}/keep`, headers }));
+  answers.push(await buy(target));
+  await waitForUsageStats();
+  // Identifiants, dates et temps mesurés (« imageMs ») changent à chaque essai.
+  const stable = (body: string) =>
+    body.replace(/"(\w+(?:Ms|Seconds))":[\d.]+/g, '"$1":<temps>').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "<id>").replace(/\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|\+00:00)/g, "<date>");
+  return answers.map((answer) => [answer.statusCode, stable(answer.body)]);
+}
+
+beforeEach(() => {
+  switches.on = true;
+  vi.spyOn(IMAGE_SEARCH_PROVIDER, "searchByImage").mockImplementation(async () => ({
+    matches: [
+      { position: 1, title: "Sac à main en cuir Exemple", link: "https://boutique-exemple.fr/sac", source: "Boutique Exemple", thumbnail: "https://images.exemple.test/1.jpg", price: { value: "295 €", extracted_value: 295, currency: "€" } },
+      { position: 2, title: "Robe Exemple", link: "https://autre-exemple.fr/robe", source: "Autre", thumbnail: "https://images.exemple.test/2.jpg" },
+    ],
+    received: 2,
+    sections: ["visual_matches"],
+    googleState: null,
+    statusCode: 200,
+  }));
+});
+afterEach(async () => {
+  await waitForUsageStats();
+  await app?.close();
+  app = null;
+  vi.restoreAllMocks();
+});
+
+const accepted: Choice = { version: NEW, granted: true };
+const jean = { piece_key: productKeyOf(LEVIS.url), piece_name: LEVIS.name, brand: "Levi's", category: "Pantalons et jeans", price: 89.95, currency: "EUR", country: "FR", day: TODAY, user_id: ALICE, source: null };
+
+describe("ce qui est noté, et rien d'autre", () => {
+  it("recherche, clic, Envie ajoutée et retirée, Envie d'un ami gardée, achat : une ligne chacun, avec la pièce", async () => {
+    const target = await buildApp({ choices: [accepted] });
+    const answers = await day(target);
+    expect(answers.map((answer) => (answer as [number, string])[0])).toEqual([200, 200, 200, 204, 201, 200]);
+    const byKind = (row: Row) => `${String(row.kind)} ${String(row.brand)}`;
+    expect([...events()].sort((a, b) => byKind(a).localeCompare(byKind(b)))).toEqual([
+      { ...jean, kind: "achat", source: "membre" },
+      { ...jean, kind: "clic_boutique" },
+      { ...jean, kind: "envie_ajoutee" },
+      { ...jean, kind: "envie_ajoutee", piece_key: productKeyOf("https://www.sezane.com/fr/robe-longue"), piece_name: "Robe longue Sézane", brand: "Sézane", category: "Robes", price: 140 },
+      { ...jean, kind: "envie_retiree" },
+      { ...jean, kind: "recherche", piece_key: productKeyOf("https://boutique-exemple.fr/sac"), piece_name: "Sac à main en cuir Exemple", brand: null, category: "Sacs", price: 295 },
+    ]);
+  });
+
+  it("jamais les mots cherchés, une image, la vidéo, la boutique, l'écran, l'appareil, l'adresse IP, l'heure ni une note du membre", async () => {
+    await day(await buildApp({ choices: [accepted] }));
+    expect(events().length).toBe(6);
+    for (const row of events()) {
+      expect(Object.keys(row).sort()).toEqual(ALLOWED);
+      expect(row.day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    }
+    expect(JSON.stringify(events())).not.toMatch(/secret|https?:|images|tiktok|Zalando|iPhone|203\.0|Note privée|Mon jean|result/i);
+  });
+
+  it("la même action sur la même pièce, le même jour : une seule ligne", async () => {
+    const target = await buildApp({ choices: [accepted] });
+    for (let i = 0; i < 3; i += 1) expect((await click(target)).statusCode).toBe(200);
+    await waitForUsageStats();
+    expect(events().map((row) => row.kind)).toEqual(["clic_boutique"]);
+  });
+
+  it("pas un achat : un ajout à la main, ou une pièce déjà rangée ; pas un ajout : une Envie gardée de nouveau un autre jour", async () => {
+    const target = await buildApp({ choices: [accepted] });
+    expect((await buy(target, { imageUrl: "https://ailleurs.test/x.jpg" })).statusCode).toBe(400);
+    fake.table("vault_items").push({ id: randomUUID(), user_id: ALICE, title: "Jean", image_url: "https://images.exemple.test/jean.jpg", category: "clothing", verified: false, product_match_id: MATCH, created_at: "2026-10-01T10:00:00Z" });
+    expect((await buy(target)).json()).toMatchObject({ alreadyInVault: true });
+    fake.table("wishlist_items").push({ id: randomUUID(), user_id: ALICE, title: "Jean", image_url: "x", reference: null, price_min: null, currency: "EUR", merchant_name: null, merchant_url: LEVIS.url, product_match_id: MATCH, created_at: "2026-10-01T10:00:00Z" });
+    expect((await keep(target)).statusCode).toBe(200);
+    await waitForUsageStats();
+    expect(events()).toEqual([]);
+    // Dans la route : seulement avec une proposition identifiée.
+    expect(source("routes/vault.ts")).toContain('if (match) recordUsage(fastify, { userId, kind: "achat"');
+  });
+
+  it("une action refusée n'est jamais notée", async () => {
+    const target = await buildApp({ choices: [accepted] });
+    expect((await target.inject({ method: "POST", url: `/api/product-matches/${randomUUID()}/click`, headers, payload: {} })).statusCode).toBe(404);
+    expect((await target.inject({ method: "DELETE", url: `/api/wishlist/${randomUUID()}`, headers })).statusCode).toBe(204);
+    await waitForUsageStats();
+    expect(events()).toEqual([]);
+  });
+
+  it("chaque réponse d'une recherche qui trouve passe par la même ligne, et « vos mots » seulement si elle n'avait rien trouvé", () => {
+    const routes = source("routes/searches.ts");
+    expect(routes.match(/observeFresh\(fastify, request, "lens"/g)).toHaveLength(3);
+    expect(routes.match(/noteSearchUsage\(fastify, request, /g)).toHaveLength(4);
+    expect(routes).toContain("if (completes) noteSearchUsage(fastify, request, result);");
+  });
+
+  it("essayage : la pièce, jamais la photo ; achat d'un réseau : la date seulement", async () => {
+    const target = await buildApp({ choices: [accepted] });
+    recordTryonUsage(target, { userId: ALICE, country: "FR", piece: { matchId: MATCH } });
+    recordNetworkPurchaseUsage(target, { userId: ALICE, at: `${TODAY}T10:00:00Z` });
+    recordNetworkPurchaseUsage(target, { userId: ALICE, at: "pas une date" });
+    await waitForUsageStats();
+    expect(events()).toEqual([
+      { user_id: ALICE, kind: "achat", source: "reseau", day: TODAY, piece_key: null, piece_name: null, brand: null, category: null, price: null, currency: null, country: null },
+      { ...jean, kind: "essayage" },
+    ]);
+  });
+});
+
+describe("rien sans l'interrupteur, la migration et l'accord ; les réponses ne changent jamais", () => {
+  it("les réponses sont exactement les mêmes dans tous les cas, base en panne comprise", async () => {
+    switches.on = false;
+    const reference = await day(await buildApp({ choices: [accepted] }));
+    expect(events()).toEqual([]);
+    expect(usageCalls()).toEqual([]);
+    expect(fake.table("consents")).toHaveLength(1);
+
+    switches.on = true;
+    const cases: [string, Options][] = [
+      ["sans la migration 0066", { choices: [accepted], migrated: false }],
+      ["jamais répondu", {}],
+      ["ancien accord", { choices: [{ version: OLD, granted: true }] }],
+      ["refus du nouveau texte", { choices: [{ version: NEW, granted: false }] }],
+      ["accord puis retrait", { choices: [accepted, { version: NEW, granted: false }] }],
+      ["accord puis retrait sur l'ancien texte", { choices: [accepted, { version: OLD, granted: false }] }],
+      ["accord, puis une app ancienne renvoie l'ancien accord", { choices: [accepted, { version: OLD, granted: true }] }],
+      ["la base refuse la ligne", { choices: [accepted], broken: "record" }],
+      ["le réseau est coupé", { choices: [accepted], broken: "throws" }],
+      ["l'accord est illisible", { choices: [accepted], broken: "consents" }],
+    ];
+    for (const [name, options] of cases) {
+      expect(await day(await buildApp(options)), name).toEqual(reference);
+      expect(events(), name).toEqual([]);
+    }
+    expect(await day(await buildApp({ choices: [accepted] }))).toEqual(reference);
+    expect(events()).toHaveLength(6);
+  }, 60_000);
+
+  it("sans accord, la base n'est même pas appelée pour écrire, et l'accord n'est lu qu'une fois", async () => {
+    const target = await buildApp({ choices: [{ version: OLD, granted: true }] });
+    for (let i = 0; i < 3; i += 1) await click(target);
+    await waitForUsageStats();
+    expect(usageCalls()).toEqual(["usage_stats_version"]);
+  });
+
+  it("pièce illisible : la ligne est abandonnée, pas notée à moitié", async () => {
+    const target = await buildApp({ choices: [accepted], broken: "piece" });
+    expect((await click(target)).statusCode).toBe(200);
+    await waitForUsageStats();
+    expect(events()).toEqual([]);
+    expect(logs.some((line) => line.includes("n'a pas été notée"))).toBe(true);
+  });
+
+  it("le journal ne dit jamais qui : ni membre, ni pièce", async () => {
+    for (const broken of ["record", "throws", "piece"] as const) {
+      const target = await buildApp({ choices: [accepted], broken });
+      await click(target);
+      await waitForUsageStats();
+      const own = logs.filter((line) => line.includes("Statistiques d'usage"));
+      expect(own.length, broken).toBeGreaterThan(0);
+      expect(own.join(""), broken).not.toMatch(new RegExp(`${ALICE}|${MATCH}|Levi|zalando`, "i"));
+    }
+  });
+
+  it("une base qui ne répond plus : au plus 20 écritures en attente, chacune abandonnée au bout de 10 secondes", async () => {
+    vi.useFakeTimers();
+    try {
+      resetUsageStats();
+      let asked = 0;
+      const stuck = {
+        log: { warn: vi.fn(), info: vi.fn() },
+        supabaseAdmin: {
+          rpc: () => {
+            asked += 1;
+            return new Promise(() => {});
+          },
+        },
+      } as unknown as FastifyInstance;
+      for (let i = 0; i < 50; i += 1) recordUsage(stuck, { userId: ALICE, kind: "recherche", country: null, piece: null });
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(stuck.log.warn).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2);
+      expect(stuck.log.warn).toHaveBeenCalledTimes(USAGE_PENDING_MAX);
+      expect(asked).toBe(1);
+      await waitForUsageStats();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("aucun appel attendu par une route : recordUsage ne rend pas de promesse", () => {
+    for (const file of readdirSync(join(SRC, "routes")).filter((name) => name.endsWith(".ts"))) {
+      expect(source(`routes/${file}`), file).not.toMatch(/await (?:recordUsage|recordWishUsage|noteSearchUsage|forgetUsage)\(/);
+    }
+    expect(source("env.ts")).toMatch(/USAGE_STATS_ENABLED: z\s+\.string\(\)\s+\.optional\(\)\s+\.transform\(\(value\) => value === "true"\)/);
+  });
+});
+
+describe("l'accord", () => {
+  it("le nouveau texte vaut aussi pour les statistiques d'usage ; l'ancien ne vaut jamais pour les pièces", () => {
+    expect(ACCEPTED_CONSENT_VERSIONS.analytics).toEqual([OLD, NEW]);
+    expect(USAGE_TRENDS_CONSENT_VERSIONS).toEqual([NEW]);
+    expect(CONSENT_VERSIONS.analytics).toBe(OLD);
+    expect(opensUsageStats({ type: "analytics", version: NEW })).toBe(true);
+    expect(opensUsageStats({ type: "analytics", version: NEW, granted: false })).toBe(false);
+    expect(opensUsageStats({ type: "analytics", version: OLD, granted: true })).toBe(false);
+    expect(opensUsageStats({ type: "terms", version: NEW })).toBe(false);
+  });
+
+  it("accepter commence aussitôt ; retirer arrête aussitôt et efface tout le détail ; l'ancien accord ne rouvre rien", async () => {
+    const target = await buildApp();
+    const statuses = async () => (await target.inject({ url: "/api/consents", headers })).json<{ type: string; isCurrent: boolean; version: string | null }[]>().find((row) => row.type === "analytics");
+    await click(target);
+    await waitForUsageStats();
+    expect(events()).toEqual([]);
+
+    expect((await consent(target, NEW)).statusCode).toBe(204);
+    expect(await statuses()).toMatchObject({ isCurrent: true, version: NEW });
+    expect(await hasCurrentConsent(target, ALICE, "analytics")).toBe(true);
+    await click(target);
+    await waitForUsageStats();
+    expect(events()).toHaveLength(1);
+    events().push({ user_id: BOB, kind: "recherche" });
+
+    // Une app ancienne renvoie son accord : statistiques d'usage gardées, pièces arrêtées et effacées.
+    expect((await consent(target, OLD)).statusCode).toBe(204);
+    await click(target);
+    await waitForUsageStats();
+    expect(events()).toEqual([{ user_id: BOB, kind: "recherche" }]);
+    expect(await statuses()).toMatchObject({ isCurrent: true, version: OLD });
+
+    for (const version of [NEW, OLD]) {
+      await consent(target, NEW);
+      await click(target);
+      await waitForUsageStats();
+      expect(events()).toHaveLength(2);
+      expect((await consent(target, version, false)).statusCode).toBe(204);
+      await click(target);
+      await waitForUsageStats();
+      expect(events()).toEqual([{ user_id: BOB, kind: "recherche" }]);
+      expect(await hasCurrentConsent(target, ALICE, "analytics")).toBe(false);
+    }
+  });
+
+  it("retirer efface même quand l'interrupteur vient d'être éteint ; un autre consentement n'efface rien", async () => {
+    const target = await buildApp({ choices: [accepted] });
+    await click(target);
+    await waitForUsageStats();
+    const other = await target.inject({ method: "POST", url: "/api/consents", headers, payload: { consents: [{ type: "affiliate_links", version: CONSENT_VERSIONS.affiliate_links, granted: false }] } });
+    expect(other.statusCode).toBe(204);
+    await waitForUsageStats();
+    expect(events()).toHaveLength(1);
+    switches.on = false;
+    await consent(target, NEW, false);
+    await waitForUsageStats();
+    expect(events()).toEqual([]);
+  });
+
+  it("effacement en panne : la réponse ne change pas, trois essais, puis la purge suivante rattrape", async () => {
+    const target = await buildApp({ choices: [accepted] });
+    await click(target);
+    await waitForUsageStats();
+    await purgeUsageEvents(target);
+    broken = "forget";
+    choose(ALICE, { version: NEW, granted: false });
+    forgetUsage(target, ALICE, 1);
+    await waitForUsageStats();
+    expect(calls.filter((call) => call === "usage_events_forget")).toHaveLength(3);
+    expect(events()).toHaveLength(1);
+    await purgeUsageEvents(target);
+    expect(events()).toEqual([]);
+  });
+
+  it("une version inconnue reste refusée", async () => {
+    expect((await consent(await buildApp(), "statistiques-pieces-2099-01-01")).statusCode).toBe(409);
+  });
+});
+
+describe("la purge, avec les autres, après une préparation", () => {
+  it("une fois par jour, interrupteur éteint compris ; sans 0066, rien ; en panne, refaite", async () => {
+    switches.on = false;
+    const target = await buildApp();
+    await purgeUsageEvents(target);
+    await purgeUsageEvents(target);
+    expect(usageCalls()).toEqual(["usage_stats_version", "usage_events_purge"]);
+    await purgeUsageEvents(target, new Date(Date.now() + 25 * 3_600_000));
+    expect(usageCalls()).toHaveLength(3);
+    const without = await buildApp({ migrated: false });
+    await purgeUsageEvents(without);
+    expect(logs).toEqual([]);
+    expect(source("routes/searches.ts")).toMatch(/purgeTryonHistory\(fastify, log\),\s+purgeUsageEvents\(fastify\),/);
+    await waitForPrepareCleanups();
+  });
+});
+
+describe("le pays : seulement ce que dit déjà l'app, jamais l'adresse IP ni une supposition", () => {
+  it.each([
+    ["en-GB", "GB"],
+    ["fr-FR,fr;q=0.9", "FR"],
+    ["fr-be", "BE"],
+    ["zh-Hant-TW", "TW"],
+    ["en-UK", "GB"],
+    ["fr", null],
+    ["en", null],
+    ["en-419", null],
+    ["en-ZZ", null],
+    ["en-XX", null],
+    ["en-EU", null],
+    ["", null],
+  ])("%s → %s", (header, country) => {
+    expect(deviceCountry({ headers: { "accept-language": header } })).toBe(country);
+  });
+
+  it("sans en-tête : inconnu ; et aucun fichier des statistiques ne lit l'adresse IP ni l'appareil", () => {
+    expect(deviceCountry({ headers: {} })).toBeNull();
+    for (const file of readdirSync(join(SRC, "lib/usageStats"))) expect(source(`lib/usageStats/${file}`), file).not.toMatch(/request\.ip|forwarded|user-agent|user_agent/i);
+  });
+});
+
+describe("la pièce : sa marque, sa catégorie, son prix, dans des listes fermées", () => {
+  it("chaque famille de pièces a une catégorie, et une seule", () => {
+    expect(FAMILY_CATEGORIES).toHaveLength(PIECE_FAMILIES.length);
+    PIECE_FAMILIES.forEach((family, index) => {
+      const found = Object.entries(USAGE_CATEGORIES).filter(([, words]) => words.some((word) => family.includes(word)));
+      expect(found.map(([name]) => name), family.join(" ")).toEqual([FAMILY_CATEGORIES[index]]);
+    });
+  });
+
+  it("la catégorie du titre ; un titre sans pièce connue : aucune", () => {
+    expect(categoryOf("Doudoune longue noire")).toBe("Vestes et manteaux");
+    expect(categoryOf("Nike Air Force 1 sneakers")).toBe("Chaussures");
+    expect(categoryOf("Black leather bag")).toBe("Sacs");
+    expect(categoryOf("Collier doré")).toBe("Bijoux");
+    expect(categoryOf("Air Force 1 '07")).toBeNull();
+    expect(categoryOf(null)).toBeNull();
+  });
+
+  it("la marque : le site officiel, ou la seule nommée en entier ; un mot courant ou deux marques : aucune", () => {
+    expect(brandOf("Veste nuage", "https://fr.sezane.com/veste")).toBe("Sézane");
+    expect(brandOf("adidas Samba OG", "https://www.zalando.fr/samba")).toBe("adidas");
+    expect(brandOf("Sac Dior Saddle", null)).toBe("Dior");
+    expect(brandOf("Robe couleur mango", "https://www.zalando.fr/robe")).toBeNull();
+    expect(brandOf("Robe", "https://shop.mango.com/fr/robe")).toBe("Mango");
+    expect(brandOf("adidas x Gucci Gazelle", "https://www.farfetch.com/p")).toBeNull();
+    expect(brandOf("Housse Zara Home", "https://www.vinted.fr/1")).toBeNull();
+    expect(brandOf("Zaraya robe", "https://zara.com.faux.test/p")).toBeNull();
+  });
+
+  it("la liste des marques : bien écrite, sans doublon, sur des sites déjà connus", () => {
+    const all = [...MAISONS_DE_LUXE, ...MARQUES_STATISTIQUES];
+    expect(new Set(all.map((brand) => brand.nom)).size).toBe(all.length);
+    const sites = all.flatMap((brand) => brand.adresses);
+    expect(new Set(sites).size).toBe(sites.length);
+    for (const site of sites) expect(site).toMatch(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/);
+    for (const site of MARQUES_STATISTIQUES.flatMap((brand) => brand.adresses)) expect(BOUTIQUES_OFFICIELLES, site).toContain(site);
+  });
+
+  it("le prix : jamais sans devise sûre ; la clé ne montre pas la boutique", () => {
+    const piece = { name: "  Jean   droit ", merchantUrl: LEVIS.url, price: "89.95", currency: "€ " };
+    expect(pieceFacts(piece, "FR")).toMatchObject({ name: "Jean droit", price: 89.95, currency: "EUR", key: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    expect(pieceFacts({ ...piece, currency: "$" }, "US")).toMatchObject({ price: 89.95, currency: "USD" });
+    for (const bad of [{ currency: "$" }, { currency: null }, { price: null }, { price: 0 }, { price: "abc" }, { price: -4 }]) expect(pieceFacts({ ...piece, ...bad }, null)).toMatchObject({ price: null, currency: null });
+    expect(pieceFacts({ ...piece, merchantUrl: "javascript:alert(1)" }, null).key).toBeNull();
+    expect([...pieceFacts({ ...piece, name: "é".repeat(500) }, null).name!]).toHaveLength(200);
+    expect(pieceFacts(null, "FR")).toEqual({ key: null, name: null, brand: null, category: null, price: null, currency: null });
+  });
+});
+
+describe("l'export des données du membre", () => {
+  it("les lignes du membre seulement, dans le JSON et dans la page lisible ; sans 0066, l'export d'avant", async () => {
+    const target = await buildApp({ choices: [accepted] });
+    await click(target);
+    await waitForUsageStats();
+    events().push({ ...jean, user_id: BOB, piece_name: "Pièce de Bob", kind: "recherche" });
+    const { data, failures } = await collectExport(target, ALICE, null);
+    expect(failures).toEqual([]);
+    const { user_id: _id, piece_key: _key, ...shown } = jean;
+    expect(data.usageEvents).toEqual([{ ...shown, kind: "clic_boutique" }]);
+    expect(Object.keys(data).at(-1)).toBe("usageEvents");
+    const page = (await target.inject({ url: "/api/me/export?format=html", headers })).body;
+    expect(page).toContain("Statistiques sur les pièces (1)");
+    expect(page).toContain("Boutique ouverte");
+    expect(page).not.toContain("Pièce de Bob");
+
+    const without = await collectExport(await buildApp({ migrated: false }), ALICE, null);
+    expect(without.failures).toEqual([]);
+    expect("usageEvents" in without.data).toBe(false);
+  });
+});

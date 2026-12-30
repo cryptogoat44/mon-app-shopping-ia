@@ -33,6 +33,7 @@ import type { ExportDataKey } from "./exportData.js";
 import { BRAND } from "./brand.js";
 import type { TryonFailureCode } from "./tryon/failures.js";
 import type { FormulaName } from "./formulas/formula.js";
+import type { UsageKind } from "./usageStats/record.js";
 
 // Textes du fichier lisible de l'export RGPD, en français et en anglais
 // (langue de l'app sur l'appareil). Vouvoiement, mots simples : le fichier
@@ -743,6 +744,18 @@ export const EXPORT_COLUMNS = {
     month: shown("Mois", "Month"),
     created_at: shown("Créée le", "Created on"),
   },
+  // Statistiques sur les pièces (migration 0066).
+  usageEvents: {
+    kind: shown("Action", "Action"),
+    day: shown("Jour", "Day"),
+    piece_name: shown("Pièce", "Piece"),
+    brand: shown("Marque", "Brand"),
+    category: shown("Catégorie", "Category"),
+    price: shown("Prix", "Price"),
+    currency: shown("Devise", "Currency"),
+    country: shown("Pays", "Country"),
+    source: shown("Achat signalé par", "Purchase reported by"),
+  },
 } as const satisfies Record<ExportDataKey, Record<string, ExportColumn>>;
 
 export type ExportColumnName<K extends ExportDataKey> = keyof (typeof EXPORT_COLUMNS)[K] & string;
@@ -948,7 +961,8 @@ export const EXPORT_SECTIONS = {
       fr: "Chaque accord, refus ou retrait que vous avez donné, avec la version du texte concerné.",
       en: "Every agreement, refusal or withdrawal you gave, with the version of the text concerned.",
     },
-    keys: ["consents"],
+    // Les statistiques sur les pièces n'existent que par votre accord : montrées ici, s'il y en a.
+    keys: ["consents", "usageEvents"],
   },
   moderation: {
     title: { fr: "Modération", en: "Moderation" },
@@ -1069,6 +1083,53 @@ export const TRYON_MODE_LABELS: Record<"photo" | "video" | "direct", Bilingual> 
 export const TRYON_QUOTA_SOURCE_LABELS: Record<"free" | "bonus", Bilingual> = {
   free: { fr: "Essais gratuits du mois", en: "Free try-ons for the month" },
   bonus: { fr: "Essais offerts", en: "Free try-ons granted" },
+};
+
+/** Statistiques sur les pièces (migration 0066) : ce que vous avez fait… */
+export const USAGE_KIND_LABELS: Record<UsageKind, Bilingual> = {
+  recherche: { fr: "Recherche", en: "Search" },
+  clic_boutique: { fr: "Boutique ouverte", en: "Shop opened" },
+  envie_ajoutee: { fr: "Ajoutée aux Envies", en: "Added to your Wishlist" },
+  envie_retiree: { fr: "Retirée des Envies", en: "Removed from your Wishlist" },
+  essayage: { fr: "Essayée", en: "Tried on" },
+  achat: { fr: "Achetée", en: "Bought" },
+};
+
+/** … sur une pièce de quelle catégorie (USAGE_CATEGORIES, lib/usageStats/pieceFacts.ts ; un test vérifie qu'aucune ne manque)… */
+export const USAGE_CATEGORY_LABELS: Readonly<Record<string, Bilingual>> = Object.fromEntries(
+  Object.entries({
+    "Pantalons et jeans": "Trousers and jeans",
+    "Vestes et manteaux": "Jackets and coats",
+    Robes: "Dresses",
+    Jupes: "Skirts",
+    Shorts: "Shorts",
+    Chemises: "Shirts",
+    "T-shirts et hauts": "T-shirts and tops",
+    "Pulls et sweats": "Jumpers and sweatshirts",
+    Combinaisons: "Jumpsuits",
+    "Costumes et tailleurs": "Suits",
+    "Maillots de bain": "Swimwear",
+    Survêtements: "Tracksuits",
+    Pyjamas: "Pyjamas",
+    Chaussures: "Shoes",
+    Sacs: "Bags",
+    "Petite maroquinerie": "Small leather goods",
+    Bagages: "Luggage",
+    Ceintures: "Belts",
+    "Écharpes et foulards": "Scarves",
+    "Chapeaux, casquettes et bonnets": "Hats and caps",
+    Lunettes: "Glasses",
+    Montres: "Watches",
+    Bijoux: "Jewellery",
+    Gants: "Gloves",
+    "Chaussettes et collants": "Socks and tights",
+  }).map(([fr, en]) => [fr, { fr, en }])
+);
+
+/** … et qui a signalé un achat. */
+export const USAGE_SOURCE_LABELS: Record<"membre" | "reseau", Bilingual> = {
+  membre: { fr: "Vous", en: "You" },
+  reseau: { fr: "La boutique", en: "The shop" },
 };
 
 /** Motifs d'un signalement de résultat. */
@@ -1498,6 +1559,12 @@ export const EXPORT_TEXT = {
   rewardRefsIntro: {
     fr: "Les mois où vos liens vers les boutiques portaient une référence anonyme, pour vous rendre vos bonus d'achat.",
     en: "The months when your links to shops carried an anonymous reference, so that you get your purchase bonuses.",
+  },
+  // Statistiques sur les pièces (migration 0066).
+  usageEventsTitle: { fr: "Statistiques sur les pièces ({count})", en: "Piece statistics ({count})" },
+  usageEventsIntro: {
+    fr: "Notées parce que vous l'avez accepté, avec le jour, jamais l'heure. Effacées après 12 mois, ou dès que vous retirez votre accord.",
+    en: "Recorded because you agreed to it, with the day, never the time. Deleted after 12 months, or as soon as you withdraw your agreement.",
   },
   // Signalements.
   followUp: { fr: "Suivi", en: "Follow-up" },

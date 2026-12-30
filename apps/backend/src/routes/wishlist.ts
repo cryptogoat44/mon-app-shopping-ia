@@ -11,8 +11,10 @@ import { keptMatchIds } from "../lib/keptPieces.js";
 import { DatabaseReadError, INVALID_CURSOR, INVALID_ID, cursorQuerySchema, idParamsSchema, parseInput, webUrlOrNull, webUrlSchema } from "../lib/validation.js";
 import { deleteWishCopy, findWishPost } from "../lib/wishShare.js";
 import { collectionsReady, readCopy } from "../lib/collections.js";
-import { trackNewWish } from "../lib/wishAlerts.js";
-import { searchLocaleFor } from "../lib/locale.js";
+import { parisDay, trackNewWish } from "../lib/wishAlerts.js";
+import { deviceCountry, searchLocaleFor } from "../lib/locale.js";
+import { recordWishUsage } from "../lib/usageStats/record.js";
+import { env } from "../env.js";
 
 // Liens d'une envie rangés tels que l'app les envoie : http ou https
 // seulement, 2 048 caractères au plus (lib/validation.ts, webUrlSchema).
@@ -249,6 +251,8 @@ export default async function wishlistRoutes(fastify: FastifyInstance) {
       { id: row.id, userId, merchantUrl: row.merchant_url, merchantName: row.merchant_name, productMatchId: row.product_match_id },
       searchLocaleFor(request).country
     );
+    // Statistiques d'usage (lib/usageStats/, éteintes par défaut) : une envie gardée de nouveau n'en est pas une nouvelle.
+    if (parisDay(row.created_at) === parisDay(new Date())) recordWishUsage(fastify, userId, "envie_ajoutee", deviceCountry(request), row);
     // Retours du build 2 : l'image HD du résultat d'origine dans la réponse
     // (champ déjà dans le type, ajouté : rien ne change pour une app plus
     // ancienne), relue comme pour la liste et la fiche (lib/pieceImages.ts).
@@ -327,7 +331,9 @@ export default async function wishlistRoutes(fastify: FastifyInstance) {
     // copie de son image montrée aux amis, rangée chez son auteur, est effacée.
     const friendsCopy = (await collectionsReady(fastify)) ? await readCopy(fastify, userId, id) : null;
 
-    const { error } = await fastify.supabaseAdmin.from("wishlist_items").delete().eq("id", id).eq("user_id", userId);
+    const removal = fastify.supabaseAdmin.from("wishlist_items").delete().eq("id", id).eq("user_id", userId);
+    // Statistiques d'usage allumées : la même suppression dit aussi ce qu'elle a retiré.
+    const { data: removed, error } = await (env.USAGE_STATS_ENABLED ? removal.select("product_match_id, title, merchant_url, price_min, currency") : removal);
     if (error) {
       request.log.error({ error }, "Échec du retrait d'une envie");
       return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue." });
@@ -336,6 +342,8 @@ export default async function wishlistRoutes(fastify: FastifyInstance) {
       await deleteWishCopy(fastify, userId, [post.media_url, post.media_thumb_url]);
     }
     if (friendsCopy) await deleteWishCopy(fastify, userId, [friendsCopy.image_url, friendsCopy.image_thumb_url]);
+    const [gone] = removed ?? [];
+    if (gone) recordWishUsage(fastify, userId, "envie_retiree", deviceCountry(request), gone);
 
     return reply.code(204).send();
   });

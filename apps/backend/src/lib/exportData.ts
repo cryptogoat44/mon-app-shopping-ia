@@ -15,6 +15,7 @@ import { commentThreadsReady } from "./comments.js";
 import { postExtrasReady } from "./postExtras.js";
 import { savedPostsReady } from "./savedPosts.js";
 import { LOOK_IMAGE_BUCKET, lookImagePath, lookPagesSchemaState, lookUrl } from "./lookPages.js";
+import { usageStatsSchemaState } from "./usageStats/schema.js";
 import { postVisibleTo, readAudience, type Audience } from "./audience.js";
 import { memberQuotasSchemaState } from "./memberQuotas.js";
 import { formulasSchemaState } from "./formulas/formula.js";
@@ -175,6 +176,10 @@ export interface ExportData {
    * restants. Calculés à partir des données ci-dessus ; null sans 0053, et
    * avec 0063 (rien n'est plus compté par mois civil : memberUsage). */
   monthlyQuota: ExportRow | null;
+  /** Statistiques sur les pièces (migration 0066), seulement pour un membre
+   * qui l'a accepté : l'action, le jour (jamais l'heure), la pièce, sa marque,
+   * sa catégorie, son prix, le pays. Clé absente sans 0066. */
+  usageEvents?: ExportRow[];
 }
 
 /** Sections de l'export (toutes les clés sauf la date de l'export). */
@@ -909,6 +914,14 @@ export async function collectExport(
   const formulas = withFormulas ? await formulaSections() : {};
   const monthlyQuota = withQuotas && !withFormulas ? monthlyQuotaForExport(productSearches, tryonEvents, tryonBonusGrants, withTryon, new Date()) : null;
 
+  // Statistiques sur les pièces : sans la migration 0066, aucune clé (l'export reste celui d'avant).
+  const withUsage = present("usageEvents", await usageStatsSchemaState(fastify));
+  const usageEvents = await section(
+    "usageEvents",
+    () => (withUsage ? listWhere(db, "usage_events", "kind, day, piece_name, brand, category, price, currency, country, source", "user_id", userId, ["day", "id"]) : Promise.resolve(none)),
+    none
+  );
+
   const data: ExportData = {
     exportedAt: new Date().toISOString(),
     account: { email },
@@ -967,6 +980,7 @@ export async function collectExport(
     sharedLooks,
     tryonShares,
     ...formulas,
+    ...(withUsage ? { usageEvents } : {}),
   };
   return { data, failures };
 }

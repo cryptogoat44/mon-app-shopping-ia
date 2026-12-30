@@ -13,6 +13,8 @@ import { DatabaseReadError, INVALID_CURSOR, INVALID_ID, cursorQuerySchema, idPar
 import { findOwnMatch } from "../lib/ownMatches.js";
 import { shownPosts } from "../lib/visibility.js";
 import { forgetPurchase, markPurchase } from "../lib/wishAlerts.js";
+import { deviceCountry } from "../lib/locale.js";
+import { recordUsage } from "../lib/usageStats/record.js";
 
 const SHARED_POST_ROWS = z.array(z.object({ id: z.guid(), privacy: z.enum(PRIVACY_LEVELS), created_at: z.string() }));
 
@@ -364,6 +366,9 @@ export default async function vaultRoutes(fastify: FastifyInstance) {
     // échouer l'achat. Nouvelle version (0041) : c'est tout — un achat ne
     // compare rien avec les envies des autres membres (aucune observation).
     if (match) await markPurchase(fastify, request.log, userId, { merchantUrl: match.merchantUrl, merchantName: match.merchantName });
+    // Statistiques d'usage (lib/usageStats/, éteintes par défaut) : « Je l'ai achetée » seulement. Un ajout à la main
+    // n'est pas noté : son titre et sa photo sont ceux du membre.
+    if (match) recordUsage(fastify, { userId, kind: "achat", country: deviceCountry(request), piece: { matchId: match.id }, source: "membre" });
     return reply.send(created);
   });
 
