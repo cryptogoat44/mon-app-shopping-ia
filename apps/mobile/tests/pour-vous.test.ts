@@ -247,7 +247,9 @@ describe("les écrans, lus comme du texte", () => {
     expect(suggestions).toContain("accessibilityLabel={t.common.viewProfile(member.displayName)}");
     expect(suggestions).toContain('const next = await followUser(member.id, "suggestion");\n        setState(next);');
     // Suivi pour de bon (pas une demande en attente d'un compte privé) : le Fil est prévenu.
-    expect(suggestions).toContain('if (next === "following") onFollowed?.();');
+    // Fluidité (30 décembre 2026) : le même appel, nommé hors du `try` (le compilateur React sait alors lire la carte).
+    expect(suggestions).toContain('if (next === "following") followed();');
+    expect(suggestions).toContain("const followed = () => onFollowed?.();");
     expect(suggestions).toContain("const button = followButton(state, t.peopleSearch.following, member.displayName);");
     expect(suggestions).toContain("accessibilityHint={button.hint}");
     expect(suggestions).toContain("if (unavailable || members === null) return null;");

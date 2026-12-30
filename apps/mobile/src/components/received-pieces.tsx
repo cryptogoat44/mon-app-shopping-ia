@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -12,6 +12,7 @@ import { formatPrice, timeAgoSpoken } from "@/lib/format";
 import type { Locale } from "@/lib/preferences";
 import { recentDayCompact } from "@/lib/recent-searches";
 import type { RefreshOutcome } from "@/lib/refresh-band";
+import { oneAtATime } from "@/lib/attempt";
 import { useNow } from "@/lib/use-clock";
 import { useGoneListing } from "@/lib/use-gone-listing";
 import { useToast } from "@/lib/toast-context";
@@ -59,7 +60,7 @@ function ReceivedCell({ piece, neighbour, width, onRemoved, actionsFor }: CellPr
   const router = useRouter();
   const { showToast } = useToast();
   // Une seule suppression à la fois, vue tout de suite (l'alerte peut être confirmée deux fois très vite).
-  const removing = useRef(false);
+  const [removing] = useState(oneAtATime);
   // Points 70 et 74 : l'heure de l'horloge commune (lib/use-clock.ts, useNow) : « il y a 5 min » suit le temps.
   const now = useNow();
   // Retour du fondateur (30 décembre 2026) : l'annonce a été retirée par la boutique. Dit sur cet écran seulement.
@@ -77,9 +78,7 @@ function ReceivedCell({ piece, neighbour, width, onRemoved, actionsFor }: CellPr
   const lineWidth = text.price ? width : width - PIECE_CAPTION.action;
   const sent = `${t.received.from(piece.sender.displayName)}, ${sentDay(piece.createdAt, locale, new Date(now))}`;
 
-  async function handleRemove() {
-    if (removing.current) return;
-    removing.current = true;
+  async function removePiece() {
     try {
       await removeReceivedPiece(piece.id);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -87,14 +86,12 @@ function ReceivedCell({ piece, neighbour, width, onRemoved, actionsFor }: CellPr
       onRemoved(piece.id);
     } catch (e) {
       showToast(e instanceof ApiError ? e.message : t.received.removeError);
-    } finally {
-      removing.current = false;
     }
   }
 
   // Rien n'est supprimé avant le bouton rouge de l'alerte (R3).
   const askRemove = () =>
-    confirmDestructive({ title: t.received.removeConfirm, confirmLabel: t.received.removeConfirmCta, onConfirm: () => void handleRemove() });
+    confirmDestructive({ title: t.received.removeConfirm, confirmLabel: t.received.removeConfirmCta, onConfirm: () => void removing(removePiece) });
   const actions = actionsFor(piece, askRemove);
 
   return (
@@ -199,9 +196,8 @@ export function useReceivedPieces() {
       setNextCursor(page.nextCursor);
     } catch (e) {
       setMoreError(loadErrorMessage(e, t.received.loadMoreError));
-    } finally {
-      setLoadingMore(false);
     }
+    setLoadingMore(false);
   }
 
   return { pieces, setPieces, nextCursor, error, loadingMore, moreError, load, loadMore };

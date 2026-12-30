@@ -38,6 +38,8 @@ import { Avatar } from "@/components/avatar";
 /** La largeur de la photo d'une envie (4:5). */
 const PHOTO_WIDTH = 112;
 
+const keptWord = (alreadyKept: boolean | undefined): string => (alreadyKept ? t.collections.alreadyKept : t.collections.kept);
+
 /** Une envie de la collection d'un ami : son image, son titre, sa boutique et son prix, « Garder » et « En parler ».
  * Charte d'homogénéité (16 décembre 2026) : « Garder » et « En parler » sont la rangée d'actions commune (R7 : icônes
  * avec un petit libellé, sans cadre, 44 pt sous le doigt) ; « Garder » change tout de suite et revient en arrière avec
@@ -74,13 +76,13 @@ function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: 
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     try {
       const result = await keepSharedItem(item.id);
-      showToast(result.alreadyKept ? t.collections.alreadyKept : t.collections.kept);
+      showToast(keptWord(result.alreadyKept));
     } catch (e) {
       setKept(false);
       showToast(e instanceof ApiError ? e.message : t.collections.keepError);
-    } finally {
-      setKeeping(false);
     }
+    // Plus de `finally` (le compilateur React ne sait pas le lire) ; l'erreur ne relance rien, rendu aux mêmes moments.
+    setKeeping(false);
   }
 
   function talk() {
@@ -210,9 +212,8 @@ export default function FriendCollectionScreen() {
       setPage((current) => (current ? { ...next, items: [...current.items, ...next.items] } : next));
     } catch (e) {
       setMoreError(loadErrorMessage(e, t.collections.loadMoreError));
-    } finally {
-      setLoadingMore(false);
     }
+    setLoadingMore(false);
   }
 
   function goBack() {

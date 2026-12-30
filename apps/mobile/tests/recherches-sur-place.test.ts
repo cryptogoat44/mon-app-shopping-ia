@@ -230,9 +230,10 @@ describe("Fil : « Rechercher un profil » s'ouvre sur place (croquis 15)", () =
     // sous le profil ouvert ou un autre onglet, le retour fait son travail habituel et la recherche reste là.
     const back = panel.slice(panel.indexOf("useFocusEffect("), panel.indexOf("return () => subscription.remove();"));
     expect(back).toContain('BackHandler.addEventListener("hardwareBackPress"');
-    expect(back).toContain("stopRef.current();");
+    // Fluidité (30 décembre 2026) : le même geste, toujours à jour, sans écrire une référence pendant le rendu (lib/use-stable-handlers.ts).
+    expect(back).toContain("stop();");
     // L'écran « Rechercher un profil » (la même recherche, ouverte d'emblée) revient en arrière à la place.
-    expect(panel).toContain("stopRef.current = onCancel ?? search.stop;");
+    expect(panel).toContain("const { stop } = useStableHandlers({ stop: onCancel ?? search.stop });");
     expect(panel).not.toMatch(/useEffect\(/);
   });
 

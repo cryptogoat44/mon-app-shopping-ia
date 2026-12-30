@@ -21,6 +21,7 @@ import { FADE_LAYOUT, SEARCH_LAYOUT } from "@/theme/motion";
 import { followActionFor, followButton, followStateOf } from "@/lib/follow-state";
 import { profileSearchQuery } from "@/lib/people-search-query";
 import { useToast } from "@/lib/toast-context";
+import { useStableHandlers } from "@/lib/use-stable-handlers";
 import { usePeopleSearch } from "@/lib/use-people-search";
 import { useRecentProfiles } from "@/lib/use-recent-profiles";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
@@ -141,9 +142,9 @@ function ResultRow({ person, onOpenProfile, menuActions }: { person: PublicProfi
     } catch (e) {
       setState(before);
       showToast(e instanceof ApiError ? e.message : t.userProfile.followError);
-    } finally {
-      busy.current = false;
     }
+    // Plus de `finally` (le compilateur React ne sait pas le lire) ; l'erreur ne relance rien, rendu aux mêmes moments.
+    busy.current = false;
   }
 
   const button = followButton(state, t.peopleSearch.following, person.displayName);
@@ -243,17 +244,16 @@ export function ProfileSearchPanel({
   // (relecture du build 11). La recherche reste ouverte sous le profil ouvert, ou sous un autre onglet : là, le retour
   // fait son travail habituel, et la recherche est toujours là au retour, avec ses mots. Android appelle d'abord
   // l'écouteur inscrit en dernier : celui-ci, inscrit à chaque retour sur le Fil, passe avant celui d'expo-router.
-  const stopRef = useRef(onCancel ?? search.stop);
-  stopRef.current = onCancel ?? search.stop;
+  const { stop } = useStableHandlers({ stop: onCancel ?? search.stop });
   useFocusEffect(
     useCallback(() => {
       if (Platform.OS !== "android") return;
       const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-        stopRef.current();
+        stop();
         return true;
       });
       return () => subscription.remove();
-    }, [])
+    }, [stop])
   );
 
   /** Un profil ouvert depuis la recherche rejoint « Récents » (en tête). */

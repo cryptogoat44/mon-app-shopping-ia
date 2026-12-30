@@ -11,6 +11,7 @@ import { useBackGesture } from "@/lib/use-back-gesture";
 import { loadErrorMessage } from "@/lib/load-error";
 import type { RefreshOutcome } from "@/lib/refresh-band";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
+import { useStableHandlers } from "@/lib/use-stable-handlers";
 import { CONVERSATION_AVATAR, CONVERSATION_ROW_PADDING, ConversationRow } from "@/components/conversation-row";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorMessage } from "@/components/error-message";
@@ -112,23 +113,24 @@ export default function ChooseConversationScreen() {
   }
 
   /** « Annuler » (et le retour d'Android) : les mots sont effacés, l'écran revient. */
-  const cancelRef = useRef(() => {});
-  cancelRef.current = () => {
-    Keyboard.dismiss();
-    nextLayout();
-    people.search("");
-    setSearchOpen(false);
-  };
+  const { cancel } = useStableHandlers({
+    cancel: () => {
+      Keyboard.dismiss();
+      nextLayout();
+      people.search("");
+      setSearchOpen(false);
+    },
+  });
 
   useFocusEffect(
     useCallback(() => {
       if (Platform.OS !== "android" || !searching) return;
       const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-        cancelRef.current();
+        cancel();
         return true;
       });
       return () => subscription.remove();
-    }, [searching])
+    }, [searching, cancel])
   );
 
   // Toujours le même champ (il garde le clavier), en premier, au-dessus des conversations (croquis 43 ; version 6 : avec
@@ -146,7 +148,7 @@ export default function ChooseConversationScreen() {
         style={styles.searchField}
         testID="choisir-conversation-recherche"
       />
-      {searching ? <SearchCancel onPress={() => cancelRef.current()} testID="choisir-conversation-annuler" /> : null}
+      {searching ? <SearchCancel onPress={cancel} testID="choisir-conversation-annuler" /> : null}
     </View>
   );
 

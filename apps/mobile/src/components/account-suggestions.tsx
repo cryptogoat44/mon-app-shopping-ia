@@ -46,6 +46,8 @@ function SuggestionCard({ member, width, onOpenProfile, onFollowed }: { member: 
   const { showToast } = useToast();
   const { fontScale } = useWindowDimensions();
 
+  const followed = () => onFollowed?.();
+
   async function handleToggle() {
     if (busy.current) return;
     busy.current = true;
@@ -59,7 +61,7 @@ function SuggestionCard({ member, width, onOpenProfile, onFollowed }: { member: 
         setState(next);
         // Analyse « premier lancement » (16 décembre 2026) : suivi pour de bon (pas une demande en attente) : le fil
         // « Abonnements » se relit tout de suite, plutôt que de rester « encore calme » jusqu'au prochain retour.
-        if (next === "following") onFollowed?.();
+        if (next === "following") followed();
       } else {
         await unfollowUser(member.id);
         setState("none");
@@ -67,9 +69,9 @@ function SuggestionCard({ member, width, onOpenProfile, onFollowed }: { member: 
     } catch (e) {
       setState(before);
       showToast(e instanceof ApiError ? e.message : t.userProfile.followError);
-    } finally {
-      busy.current = false;
     }
+    // Plus de `finally` (le compilateur React ne sait pas le lire) ; l'erreur ne relance rien, rendu aux mêmes moments.
+    busy.current = false;
   }
 
   const button = followButton(state, t.peopleSearch.following, member.displayName);

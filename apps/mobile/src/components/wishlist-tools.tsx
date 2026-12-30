@@ -7,6 +7,7 @@ import { t } from "@/i18n";
 import { searchFieldOpen, type WishlistSort } from "@/lib/wishlist-view";
 import { scrollTargetToTop, type ScrollTopTarget } from "@/lib/use-tab-scroll-to-top";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
+import { useStableHandlers } from "@/lib/use-stable-handlers";
 // Le mouvement de la recherche de profils du Fil : l'étirement, ou le fondu seul de « Réduire les animations ».
 import { EXPAND, FADE_ONLY } from "@/components/profile-search";
 import { ChevronIcon, SearchIcon } from "@/components/icons";
@@ -60,20 +61,22 @@ export function useWishlistSearch({
   }, [searching, onSearchChange]);
   useEffect(() => () => onSearchChange?.(false), [onSearchChange]);
 
-  const cancelRef = useRef(() => {});
-  cancelRef.current = () => {
-    setQuery("");
-    setSearchOpened(false);
-  };
+  // Fluidité (30 décembre 2026) : plus d'écriture d'une référence pendant le rendu (le compilateur React la refuse).
+  const { cancel } = useStableHandlers({
+    cancel: () => {
+      setQuery("");
+      setSearchOpened(false);
+    },
+  });
   useFocusEffect(
     useCallback(() => {
       if (Platform.OS !== "android" || !searching) return;
       const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-        cancelRef.current();
+        cancel();
         return true;
       });
       return () => subscription.remove();
-    }, [searching])
+    }, [searching, cancel])
   );
 
   return { searchOpened, setSearchOpened, searching };

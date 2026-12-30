@@ -15,6 +15,7 @@ import { useAnnounce } from "@/lib/accessibility";
 import type { RefreshOutcome } from "@/lib/refresh-band";
 import { filtersMembers, isOwnMemberList, isPostGone, likesListTexts, loadsWithoutTap, memberListEmptyText, memberListTitle, membersMatching, nextEmptyStreak, parseLikeCount, parseMemberListParams, searchLoadsMore, showsFindPeople, showsRemoveFollower, withFollowState, type FollowListKind } from "@/lib/member-lists";
 import { useToast } from "@/lib/toast-context";
+import { useStableHandlers } from "@/lib/use-stable-handlers";
 import { EmptyState } from "@/components/empty-state";
 import { MemberList } from "@/components/member-list";
 import { useRemoveFollower } from "@/components/remove-follower-sheet";
@@ -97,19 +98,20 @@ function useMemberPages(fetchPage: (cursor?: string) => Promise<MemberPage>, loa
       setMoreError(null);
       try {
         const page = await fetchPage(cursor);
-        if (current !== generation.current) return;
-        setMembers((previous) => {
-          const known = new Set((previous ?? []).map((member) => member.id));
-          return [...(previous ?? []), ...page.members.filter((member) => !known.has(member.id))];
-        });
-        setCursor(page.nextCursor);
-        setEmptyStreak((previous) => nextEmptyStreak(previous, page.members.length, page.nextCursor !== null, byTap));
+        if (current === generation.current) {
+          setMembers((previous) => {
+            const known = new Set((previous ?? []).map((member) => member.id));
+            return [...(previous ?? []), ...page.members.filter((member) => !known.has(member.id))];
+          });
+          setCursor(page.nextCursor);
+          setEmptyStreak((previous) => nextEmptyStreak(previous, page.members.length, page.nextCursor !== null, byTap));
+        }
       } catch (e) {
         if (current === generation.current) setMoreError(loadErrorMessage(e, loadError));
-      } finally {
-        fetchingMore.current = false;
-        setLoadingMore(false);
       }
+      // Plus de `finally` (le compilateur React ne sait pas le lire) ; l'erreur ne relance rien, rendu aux mêmes moments.
+      fetchingMore.current = false;
+      setLoadingMore(false);
     },
     [cursor, fetchPage, loadError]
   );
@@ -152,9 +154,8 @@ function RequestActions({ member, onDone }: { member: MemberRow; onDone: (id: st
       // Demande annulée entre-temps : elle n'existe plus, la ligne part.
       if (e instanceof ApiError && e.status === 404 && e.body.error === "request_not_found") onDone(member.id);
       else showToast(e instanceof ApiError ? e.message : t.privateAccount.requestActionError);
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
 
   return (
@@ -240,9 +241,8 @@ function RowFollowButton({ member, onState, onChanged }: { member: MemberRow; on
     } catch (e) {
       onState(member.id, before);
       showToast(e instanceof ApiError ? e.message : t.userProfile.followError);
-    } finally {
-      busy.current = false;
     }
+    busy.current = false;
   }
 
   const button = followButton(state, t.peopleSearch.following, member.displayName);
@@ -354,23 +354,24 @@ function FollowList({
   }
 
   /** « Annuler » (et le retour d'Android) : les mots sont effacés, l'écran revient. */
-  const cancelRef = useRef(() => {});
-  cancelRef.current = () => {
-    Keyboard.dismiss();
-    nextLayout();
-    setQuery("");
-    setSearchOpen(false);
-  };
+  const { cancel } = useStableHandlers({
+    cancel: () => {
+      Keyboard.dismiss();
+      nextLayout();
+      setQuery("");
+      setSearchOpen(false);
+    },
+  });
 
   useFocusEffect(
     useCallback(() => {
       if (Platform.OS !== "android" || !searching) return;
       const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-        cancelRef.current();
+        cancel();
         return true;
       });
       return () => subscription.remove();
-    }, [searching])
+    }, [searching, cancel])
   );
 
   // Rien à chercher dans une liste vide ou pas encore chargée : le champ n'y est pas (il reste pendant une recherche).
@@ -402,7 +403,7 @@ function FollowList({
   return (
     <>
       {showsSearch ? (
-        <MemberSearchField query={query} onChangeQuery={setQuery} searching={searching} onStart={startSearch} onCancel={() => cancelRef.current()} />
+        <MemberSearchField query={query} onChangeQuery={setQuery} searching={searching} onStart={startSearch} onCancel={cancel} />
       ) : null}
       <MemberList
         members={shownMembers}

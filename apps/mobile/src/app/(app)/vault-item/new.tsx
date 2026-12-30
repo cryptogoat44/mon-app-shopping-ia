@@ -29,6 +29,7 @@ import { ActionLine, ActionLines } from "@/components/action-line";
 import { PhotoEdge } from "@/components/photo-edge";
 import { TextField } from "@/components/text-field";
 import { useToast } from "@/lib/toast-context";
+import { useStableHandlers } from "@/lib/use-stable-handlers";
 import { useAuth } from "@/lib/auth-context";
 import { vaultFormNote } from "@/lib/friend-shelves";
 import { ErrorMessage } from "@/components/error-message";
@@ -112,17 +113,16 @@ export default function NewVaultItemScreen() {
   const cancelLock = useRef(false);
 
   // Android : le bouton retour pose la même question tant qu'une saisie est là (l'envoi en cours va au bout).
-  const askDiscardRef = useRef(askDiscard);
-  askDiscardRef.current = askDiscard;
+  const latest = useStableHandlers({ askDiscard });
   useFocusEffect(
     useCallback(() => {
       if (Platform.OS !== "android" || !dirty || submitting) return;
       const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-        askDiscardRef.current();
+        latest.askDiscard();
         return true;
       });
       return () => subscription.remove();
-    }, [dirty, submitting])
+    }, [dirty, submitting, latest])
   );
 
   // Le message d'erreur disparaît dès que la personne corrige le formulaire.

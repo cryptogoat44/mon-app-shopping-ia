@@ -20,6 +20,7 @@ import { getRecentlySpotted } from "@/api/client";
 import type { Piece } from "@/api/types";
 import { CameraIcon, CloseIcon, PlusIcon, iconEdge } from "@/components/icons";
 import { useToast } from "@/lib/toast-context";
+import { useStableHandlers } from "@/lib/use-stable-handlers";
 import { useAnnounce } from "@/lib/accessibility";
 import { confirmDestructive } from "@/lib/confirm";
 import { loadErrorMessage } from "@/lib/load-error";
@@ -257,8 +258,9 @@ export default function NewPostScreen() {
         return;
       }
       setSubmitting(true);
+      const words = caption.trim() || undefined;
       try {
-        await sharePurchasePost(vaultItemId, privacy, caption.trim() || undefined);
+        await sharePurchasePost(vaultItemId, privacy, words);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
         showToast(t.publish.published);
         if (mountedRef.current) safeBack();
@@ -266,9 +268,9 @@ export default function NewPostScreen() {
         const message = e instanceof ApiError ? e.message : t.publish.error;
         if (!mountedRef.current) showToast(message);
         else setError(message);
-      } finally {
-        setSubmitting(false);
       }
+      // Plus de `finally` (le compilateur React ne sait pas le lire) ; l'erreur ne relance rien, rendu aux mêmes moments.
+      setSubmitting(false);
       return;
     }
     if (!imageUri) {
@@ -282,13 +284,13 @@ export default function NewPostScreen() {
     const creating = startUpload(sending.current.length);
     setUpload(creating);
     let postId: string;
+    // Les pièces de ce picker proviennent toujours d'une recherche
+    // récente (getRecentlySpotted), jamais du Vault — voir
+    // docs/points-de-vigilance.md pour le sélecteur Vault, pas encore
+    // ajouté à cette étape.
+    const taggedPieces = pieces.map((piece) => ({ productMatchId: piece.id }));
+    const peopleTags = extras.peopleTags ? people.map((person) => person.id) : [];
     try {
-      // Les pièces de ce picker proviennent toujours d'une recherche
-      // récente (getRecentlySpotted), jamais du Vault — voir
-      // docs/points-de-vigilance.md pour le sélecteur Vault, pas encore
-      // ajouté à cette étape.
-      const taggedPieces = pieces.map((piece) => ({ productMatchId: piece.id }));
-      const peopleTags = extras.peopleTags ? people.map((person) => person.id) : [];
       postId = (await createLifestylePost({ caption: caption.trim(), imageUri, privacy, taggedPieces, peopleTags })).id;
     } catch (e) {
       const message = e instanceof ApiError ? e.message : t.publish.error;
@@ -341,17 +343,16 @@ export default function NewPostScreen() {
   const cancelLock = useRef(false);
 
   // Android : le bouton retour pose la même question tant qu'une saisie est là (l'envoi en cours, lui, va au bout).
-  const askDiscardRef = useRef(askDiscard);
-  askDiscardRef.current = askDiscard;
+  const latest = useStableHandlers({ askDiscard });
   useFocusEffect(
     useCallback(() => {
       if (Platform.OS !== "android" || !dirty || busy) return;
       const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-        askDiscardRef.current();
+        latest.askDiscard();
         return true;
       });
       return () => subscription.remove();
-    }, [dirty, busy])
+    }, [dirty, busy, latest])
   );
 
   return (
