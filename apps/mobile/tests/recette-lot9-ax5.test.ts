@@ -288,7 +288,7 @@ describe("point 80 d : le nom d'une carte à la même taille que celui de sa voi
 
   it("la carte passe le nom de sa voisine (les grilles donnent déjà la voisine de la rangée)", () => {
     expect(read("components/proposal-card.tsx")).toContain("maxFontSizeMultiplier={cardNameMaxScale(piece.name, cardWidth, fontScale, neighbour?.name)}");
-    for (const grid of ["app/(app)/spot/result.tsx", "components/price-sorted-list.tsx", "components/no-price-section.tsx", "components/result-complement.tsx", "components/words-outcome.tsx"]) {
+    for (const grid of ["app/(app)/spot/result.tsx", "components/price-sorted-list.tsx", "components/result-complement.tsx", "components/words-outcome.tsx"]) {
       expect(read(grid), grid).toContain("neighbour={list[i ^ 1]?.piece}");
     }
   });

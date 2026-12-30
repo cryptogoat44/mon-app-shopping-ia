@@ -179,3 +179,15 @@ describe("garde-fou de Render : MERCHANT_PAGE_FACTS_ENABLED", () => {
     expect(assertEditableVariable("spotto-api", "SENTRY_ENVIRONMENT", "production")).toEqual({ key: "SENTRY_ENVIRONMENT", value: "production", mustExist: false });
   });
 });
+
+describe("garde-fou de Render : RESULT_LINK_CHECK_ENABLED", () => {
+  it("refusé : aucun outil ne peut l'allumer ni le couper, sur aucun service", () => {
+    for (const service of ["spotto-api", "site"] as const) {
+      for (const value of ["true", "false"]) expect(() => assertEditableVariable(service, "RESULT_LINK_CHECK_ENABLED", value), `${service} ${value}`).toThrow(/refusée/);
+    }
+  });
+
+  it("permis : les variables déjà autorisées le restent (SENTRY_ENVIRONMENT sur spotto-api)", () => {
+    expect(assertEditableVariable("spotto-api", "SENTRY_ENVIRONMENT", "production")).toEqual({ key: "SENTRY_ENVIRONMENT", value: "production", mustExist: false });
+  });
+});

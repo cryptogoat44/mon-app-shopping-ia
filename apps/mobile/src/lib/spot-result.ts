@@ -35,6 +35,7 @@ export function matchToPiece(match: ProductMatch): Piece {
     ...(match.demoted === true ? { demoted: true as const } : {}),
     // Page de liste, pas la pièce : jamais « Meilleure proposition » (lib/price-first.ts).
     ...(match.listing === true ? { listing: true as const } : {}),
+    ...(match.badLink === true ? { badLink: true as const } : {}),
     // Stock affiché : seulement un vrai oui ou non du serveur (absent : inconnu, rien d'affiché).
     ...(typeof match.inStock === "boolean" ? { inStock: match.inStock } : {}),
   };
@@ -142,6 +143,8 @@ export function toSpotResult(search: ProductSearch): SpotResult {
     pieces: all.filter((piece) => piece.origin === undefined || piece.origin === "lens"),
     similarPieces: [],
     sortedByWords: search.sortedByWords === true,
+    // « Classés par ressemblance » (30 décembre 2026) : seulement un vrai true du serveur.
+    ...(search.rankedByLikeness === true ? { rankedByLikeness: true as const } : {}),
     ...withComplement,
     ...(verdict ? { verdict } : {}),
     ...(luxuryResale ? { luxuryResale } : {}),
@@ -169,6 +172,7 @@ export function toSpotResult(search: ProductSearch): SpotResult {
 export function withTextSearch(previous: SpotResult, search: ProductSearch): SpotResult {
   const next = toSpotResult(search);
   if (next.status === "success" && previous.sortedByWords) next.sortedByWords = true;
+  if (next.status === "success" && previous.rankedByLikeness) next.rankedByLikeness = true;
   // Précision par écrit (lot 7A) : l'ordre de la recherche visuelle n'a pas changé, ce que les mots en disaient non plus.
   // Par identifiant : une proposition absente de la relecture n'est simplement plus marquée.
   if (next.status === "success" && previous.wordsMatchedIds) next.wordsMatchedIds = previous.wordsMatchedIds;

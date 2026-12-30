@@ -579,7 +579,7 @@ describe("11. Où la question peut être posée", () => {
     expect(code("app/(app)/spot/result.tsx")).toContain(`const outcome = await purchase.watch.open(\n      merchantContextFor(piece),\n      ${call}`);
     expect(code("components/proposal-card.tsx")).toContain(`const outcome = await shop.open(\n      merchantContextFor(piece),\n      ${call}`);
     // Toutes ces cartes sont des ProposalCard (lien « Voir chez … » : ShopLink).
-    for (const path of ["components/price-sorted-list.tsx", "components/result-complement.tsx", "components/no-price-section.tsx"]) expect(code(path), path).toContain("<ProposalCard");
+    for (const path of ["components/price-sorted-list.tsx", "components/result-complement.tsx"]) expect(code(path), path).toContain("<ProposalCard");
     expect(code("components/merchant-link-button.tsx")).toContain("const outcome = await shop.open(context, () => openMerchantLink({ matchId, url, context, pieceUrl }));");
   });
 

@@ -169,7 +169,7 @@ describe("B. le prix lu : connu à l'ouverture, il compte ; arrivé pendant la v
     expect(shownPrice(attached.pieces[1]!)).toEqual({ amount: 20, currency: "EUR", from: false, read: true });
     const before = resultLayout(base, RELEVANCE, { selectedIndex: 0, pickedInPriceList: false, country: "fr" });
     const after = resultLayout(attached, RELEVANCE, { selectedIndex: 0, pickedInPriceList: false, country: "fr" });
-    expect(after.sections.withoutPrice.map(({ index }) => index)).toEqual(before.sections.withoutPrice.map(({ index }) => index));
+    expect(after.sections.others.map(({ index }) => index)).toEqual(before.sections.others.map(({ index }) => index));
     expect(priceSortedList(attached, "price_asc", { country: "fr" }).map(({ index }) => index)).toEqual([0, 2, 1]);
     // Rien de neuf : le même objet.
     expect(withOffers(base, new Map(), "attach")).toBe(base);
@@ -308,10 +308,10 @@ describe("B. la file des demandes « prix » : une fois chacune, 2 à la fois, 2
 
 describe("C. la pièce chez sa marque en grand (« Pertinence »)", () => {
   it("permis : 4ᵉ de la recherche visuelle, avec prix → grande carte, surtitre « Chez la marque »", async () => {
-    const { bestProposalIndex, bigCardLabel, firstAvailableIndex } = await import("../src/lib/price-first");
+    const { bestProposalIndex, bigCardLabel, closestIndex } = await import("../src/lib/price-first");
     const r = success([piece("a", 50), piece("b", 60), piece("c", null), piece("d", 900, { brandShop: true, offerMark: "official_shop" })]);
     expect(bestProposalIndex(r, "fr")).toBe(3);
-    expect(bigCardLabel(3, 3, firstAvailableIndex(r), r.pieces[3], false)).toBe("brand");
+    expect(bigCardLabel(3, closestIndex(r), r.pieces[3], false)).toBe("brand");
   });
   it("à défaut de prix : celle qui n'est pas épuisée ; refusé : épuisée, jamais en grand", async () => {
     const { bestProposalIndex } = await import("../src/lib/price-first");
@@ -351,12 +351,11 @@ describe("C. la pièce chez sa marque en grand (« Pertinence »)", () => {
     const held = holdCard(NO_CHOICE, 0);
     expect(startIndexOf(held, after, { country: "fr" })).toBe(0);
   });
-  it("sections : en tête de la sienne, jamais dans « Sans prix », indices inchangés", async () => {
+  it("sections : en tête de la sienne, indices inchangés", async () => {
     const { priceFirstSections } = await import("../src/lib/price-first");
     const r = success([piece("a", 50), piece("b", 60), piece("c", null, { brandShop: true, inStock: false })], [piece("s1", 30), piece("s2", 35, { brandShop: true })]);
     const sections = priceFirstSections(r, 0);
     expect(sections.others.map(({ index }) => index)).toEqual([2, 1]);
-    expect(sections.withoutPrice).toEqual([]);
     expect(sections.shopping.map(({ index }) => index)).toEqual([4, 3]);
   });
   it("tris par prix et filtres : rien n'est déplacé", () => {
@@ -369,16 +368,18 @@ describe("C. la pièce chez sa marque en grand (« Pertinence »)", () => {
     const screen = read("src/app/(app)/spot/result.tsx");
     expect(screen).toContain('if (label === "brand") return t.result.brandStore;');
     // Croquis 47 : la règle est dite dans « À propos » (lib/about-results.ts, brandFirst), plus dans la feuille ⓘ de la mention.
-    expect(screen).toContain("const about = aboutFacts(allPieces(result), { verdict: verdictNode !== null, resale: Boolean(result.luxuryResale) });");
+    expect(screen).toContain("const about = aboutFacts(allPieces(result), { verdict: verdictNode !== null, resale: Boolean(result.luxuryResale), sort: view.sort });");
     expect(read("src/lib/about-results.ts")).toContain("brandFirst: pieces.some((piece) => piece.brandShop === true),");
-    expect(read("src/components/about-results.tsx")).toContain("facts.brandFirst ? texts.marksBrandFirst : texts.marksOfficial");
+    // 30 décembre 2026 (une seule explication) : la règle est dite dans « Comment nous classons les résultats », en tête de
+    // la même feuille ; « aucune ne paie » y est dit pour toutes, une seule fois, dans « Aucune commission ne change l'ordre ».
+    expect(read("src/components/about-results.tsx")).toContain("...(facts.brandFirst ? [ranking.brandFirst] : []),");
     const { fr } = await import("../src/i18n/fr");
     const { en } = await import("../src/i18n/en");
     expect(fr.result.brandStore).toBe("Chez la marque");
     expect(en.result.brandStore).toBe("At the brand's store");
-    expect(fr.result.about.marksBrandFirst).toContain("la même règle pour toutes les marques");
-    expect(fr.result.about.marksBrandFirst).toContain("aucune ne paie pour cela");
-    expect(fr.result.about.marksBrandFirst).not.toMatch(/met en avant une marque|authentique/);
+    expect(fr.result.ranking.brandFirst).toContain("la même règle pour toutes les marques");
+    expect(fr.result.ranking.noPaidPlace).toBe("Aucune marque ni boutique ne paie pour être mieux placée.");
+    expect(fr.result.ranking.brandFirst).not.toMatch(/met en avant une marque|authentique/);
   });
 });
 
@@ -387,19 +388,15 @@ describe("C. la pièce chez sa marque en grand (« Pertinence »)", () => {
 describe("relecture : un prix lu ne change jamais la grande carte, et aucun texte ne devient faux", () => {
   const OFFER_40 = { ...OFFER, price: 40, from: true as const, inStock: false };
 
-  it("grande carte : choisie sur les prix connus à l'ouverture ; refusé : le prix lu de la n°0 ne la fait pas passer en grand", async () => {
+  it("grande carte : la plus proche ; un prix lu pendant la visite n'y change rien (30 décembre 2026 : le prix ne compte plus)", async () => {
     const { startIndexOf, NO_CHOICE } = await import("../src/lib/price-first");
     const base = success([piece("a", null), piece("b", null), piece("c", 70), piece("d", 90)]);
-    const offers = new Map([["a", { ...OFFER, price: 40 }]]);
-    // Ce que compterait un prix lu au geste suivant (tri, filtres) : la n°0 deviendrait la grande carte (le défaut relevé).
-    expect(startIndexOf(NO_CHOICE, withOffers(base, offers, "price"), { country: "fr" })).toBe(0);
-    // Permis : l'écran choisit sur le résultat à l'ouverture (prix arrivés seulement écrits) → la n°2 reste en grand.
+    const offers = new Map([["b", { ...OFFER, price: 40 }]]);
     const opening = withOffers(base, offers, "attach");
-    expect(startIndexOf(NO_CHOICE, opening, { country: "fr" })).toBe(2);
+    for (const shown of [base, opening, withOffers(base, offers, "price")]) expect(startIndexOf(NO_CHOICE, shown, { country: "fr" })).toBe(0);
     expect(allPieces(opening).map((p) => p.id)).toEqual(allPieces(withOffers(base, offers, "price")).map((p) => p.id));
     const screen = read("src/app/(app)/spot/result.tsx");
     expect(screen).toContain('const openingResult = readyResult ? withOffers(readyResult, arrivedOffers, "attach") : null;');
-    expect(screen).toContain("const bestIndex = openingResult ? bestProposalIndex(openingResult, startOptions.country) : 0;");
     expect(screen).toContain("const startIndex = openingResult ? startIndexOf(choice, openingResult, startOptions) : 0;");
     expect(screen).not.toContain("const startIndex = result ? startIndexOf(choice, result, startOptions) : 0;");
   });
@@ -415,7 +412,7 @@ describe("relecture : un prix lu ne change jamais la grande carte, et aucun text
   });
 
   it("titre des cartes sans prix : « Plus de propositions » quand un prix lu s'y est écrit ; sinon « Sans prix affiché »", async () => {
-    for (const file of ["src/components/price-sorted-list.tsx", "src/components/no-price-section.tsx"]) {
+    for (const file of ["src/components/price-sorted-list.tsx"]) {
       const source = read(file);
       expect(source).toContain("shownPrice(");
       expect(source).toContain("{someShowPrice ? t.result.morePiecesTitle : t.result.withoutPriceTitle}");

@@ -17,7 +17,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // « Lien affilié » reste écrit à côté de chaque lien concerné. » Le lien « À propos ⓘ », au bout de la rangée des
 // pastilles (collée en haut : toujours à portée), ouvre la feuille commune (components/sheet.tsx) titrée « À propos de
 // ces résultats », aux sections courtes, seulement celles qui s'appliquent à ce résultat (lib/about-results.ts) :
-// Ressemblance, Mentions des boutiques, Prix et stock, Liens affiliés, Seconde main. Rien n'est perdu : chaque
+// Comment nous classons les résultats, Les boutiques écartées, Aucune commission ne change l'ordre (relecture juridique du
+// 30 décembre 2026), Mentions des boutiques, Prix et stock, Seconde main. Rien n'est perdu : chaque
 // explication d'une ancienne feuille ⓘ y est, raccourcie (liste pour l'avocat dans le rapport du croquis 47), et le
 // détail complet reste dans les conditions d'utilisation, à un toucher en bas de la feuille. Pas de bouton « OK » : la
 // feuille se ferme en la tirant vers le bas, en touchant le fond, par « Retour » ou Échap (croquis 47).
@@ -97,14 +98,16 @@ function AboutResultsSheet({ facts, onClose }: { facts: AboutFacts; onClose: () 
 function sectionTitle(section: AboutSection): string {
   const texts = t.result.about;
   switch (section) {
-    case "likeness":
-      return texts.likenessTitle;
+    case "ranking":
+      return t.result.ranking.title;
+    case "removed":
+      return t.result.ranking.removedTitle;
+    case "commission":
+      return t.result.ranking.commissionTitle;
     case "marks":
       return texts.marksTitle;
     case "prices":
       return texts.pricesTitle;
-    case "affiliate":
-      return texts.affiliateTitle;
     case "resale":
       return texts.resaleTitle;
   }
@@ -113,17 +116,26 @@ function sectionTitle(section: AboutSection): string {
 /** Les phrases d'une section : la règle générale, puis ce qui ne vaut que si le résultat le montre. */
 function sectionParagraphs(section: AboutSection, facts: AboutFacts, today: Date): string[] {
   const texts = t.result.about;
+  const ranking = t.result.ranking;
   switch (section) {
-    case "likeness":
-      return facts.verdict ? [texts.likeness, texts.verdict] : [texts.likeness];
+    case "ranking":
+      return [
+        ...(facts.priceSort ? [ranking.chosenPrice, ranking.criterion] : [`${ranking.criterion} ${ranking.otherSorts}`]),
+        ranking.words,
+        ...(facts.brandFirst ? [ranking.brandFirst] : []),
+        ...(facts.otherShops ? [ranking.shops] : []),
+        ...(facts.verdict ? [texts.verdict] : []),
+      ];
+    case "removed":
+      return [ranking.removed];
+    case "commission":
+      return [`${texts.affiliate} ${ranking.noPaidPlace}`];
     case "marks":
-      return [texts.marks, facts.brandFirst ? texts.marksBrandFirst : texts.marksOfficial, texts.marksCheck];
+      return [`${texts.marks} ${texts.marksOfficial} ${texts.marksCheck}`];
     case "prices": {
       const when = facts.readSince ? formatReadAt(facts.readSince, getActiveLocale(), today) : null;
       return [texts.prices, ...(facts.stock ? [texts.stock] : []), ...(when ? [texts.readPrice(when)] : [])];
     }
-    case "affiliate":
-      return [texts.affiliate];
     case "resale":
       return [texts.resale];
   }

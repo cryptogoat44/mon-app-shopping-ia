@@ -840,13 +840,7 @@ export const fr = {
     count: (n: number, query: string | null | undefined) =>
       `${n} proposition${n > 1 ? "s" : ""}${query ? ` pour « ${query} »` : ""}`,
     sortedByWords: "Triées selon vos mots",
-    // Prix d'abord : la première proposition remontée par vos mots n'a pas de
-    // prix, elle est repliée plus bas (relecture F4, à valider).
-    sortedByWordsPriceFirst: "Avec prix d'abord, puis selon vos mots",
     bestProposal: "Meilleure proposition",
-    // Prix d'abord : la grande carte proposée d'office quand ce n'est pas la
-    // première de la recherche (relecture E4, à valider).
-    bestWithPrice: "Meilleure proposition avec prix",
     otherProposal: "Autre proposition",
     otherProposals: "Autres propositions",
     showMore: (n: number) => `Voir plus (${n})`,
@@ -898,10 +892,7 @@ export const fr = {
     backToSpotter: "Retour à Spotter",
     notRight: "Ce n'est pas la bonne pièce ?",
     // Croquis 42 « Mauvais résultat : un seul endroit » (validé par le fondateur le 16 décembre 2026) : les solutions de
-    // la feuille, de la moins chère à la plus chère, chacune avec ce qu'elle coûte. Prix d'abord (relecture ORD-5) :
-    // voir gratuitement les propositions repliées sans prix avant toute nouvelle recherche.
-    notRightWithoutPrice: "Voir les pièces sans prix",
-    notRightWithoutPriceDetail: (n: number) => (n > 1 ? `${n} autres propositions` : "1 autre proposition"),
+    // la feuille, de la moins chère à la plus chère, chacune avec ce qu'elle coûte.
     notRightDescribe: "Décrire avec des mots",
     notRightDescribeDetail: "ex. « talons noirs vernis »",
     notRightCircleAgainDetail: "Votre cercle est gardé, ajustez-le",
@@ -918,15 +909,8 @@ export const fr = {
     noPriceTitle: "Aucune de ces propositions n'affiche de prix.",
     noPriceText:
       "Ce sont des pièces qui ressemblent à la vôtre, trouvées par notre recherche visuelle. Elles ne sont pas forcément en vente : ouvrez-les pour vérifier, ou entourez la pièce autrement.",
-    // Prix d'abord (décision du fondateur du 2026-11-03) : les propositions
-    // sans prix rangées en dernier, derrière un bouton. Textes à valider.
-    // Titre de la section, au-dessus du bouton (relecture E5, à valider).
+    // Tri par prix : titre des propositions sans prix, en fin de liste (components/price-sorted-list.tsx).
     withoutPriceTitle: "Sans prix affiché",
-    showWithoutPrice: (n: number) => (n > 1 ? `Voir les ${n} propositions sans prix` : "Voir la proposition sans prix"),
-    hideWithoutPrice: (n: number) => (n > 1 ? "Masquer les propositions sans prix" : "Masquer la proposition sans prix"),
-    // VoiceOver, après le bouton : la liste apparaît ou disparaît dessous (à valider).
-    withoutPriceShown: (n: number) => (n > 1 ? `${n} propositions sans prix, affichées ci-dessous.` : "La proposition sans prix est affichée ci-dessous."),
-    withoutPriceHidden: (n: number) => (n > 1 ? "Propositions sans prix masquées." : "Proposition sans prix masquée."),
     technicalTitle: "La recherche n'a pas abouti",
     // Panne du service, pas de la connexion de la personne (lot recherche coupée).
     technicalTip: "Le service de recherche n'a pas répondu. Réessayez dans un instant.",
@@ -1006,7 +990,7 @@ export const fr = {
       known_shop: "Boutique connue",
       unusual_price: "Prix inhabituellement bas",
       hint: "Explique cette mention.",
-      explanation: `${BRAND} signale les boutiques officielles des marques, les boutiques connues et les prix inhabituellement bas. Dans « Cette pièce dans d'autres boutiques », la boutique officielle de la marque de la pièce passe en premier seulement quand ${BRAND} a pu vérifier qu'elle est bien celle de la marque de cette pièce, ce qui n'est pas toujours le cas, même quand elle porte la mention ; les autres boutiques officielles et les boutiques connues remontent un peu, et les prix inhabituellement bas passent en dernier. Vérifiez toujours la boutique avant de payer.`,
+      explanation: `${BRAND} signale les boutiques officielles des marques, les boutiques connues et les prix inhabituellement bas. Dans « Cette pièce dans d'autres boutiques », les offres dont le titre nomme la même marque et le même modèle passent d'abord ; à ressemblance égale, la boutique officielle de la marque de la pièce passe en premier seulement quand ${BRAND} a pu vérifier qu'elle est bien celle de la marque de cette pièce, ce qui n'est pas toujours le cas, même quand elle porte la mention ; les autres boutiques officielles et les boutiques connues remontent un peu, et les prix inhabituellement bas passent en dernier. Vérifiez toujours la boutique avant de payer.`,
       close: "OK",
     },
     // « Avec prix seulement » et aucune proposition avec prix : retirer le filtre.
@@ -1105,20 +1089,43 @@ export const fr = {
     // des anciennes feuilles ⓘ (verdict, mentions des boutiques, stock, prix lu sur le site, lien affilié, seconde main de
     // luxe) ; les mentions courtes restent écrites à côté de chaque lien (« Lien affilié », « Prix à vérifier… »).
     // Le détail complet reste dans les conditions d'utilisation (lien en bas de la feuille). TEXTES À RELIRE PAR L'AVOCAT.
+    // 30 décembre 2026 (relecture juridique) : comment la liste affichée est rangée. `notes` : un simple texte à droite du
+    // surtitre de la grande carte (lib/ranking-note.ts), vrai pour la liste affichée. Le reste : les premières sections de
+    // « À propos ⓘ », la seule explication de l'écran (croquis 47 ; components/about-results.tsx). TEXTES À RELIRE PAR
+    // L'AVOCAT, comme les conditions (« Ce que fait … »), qui disent la même règle.
+    ranking: {
+      notes: {
+        likeness: "Classés par ressemblance",
+        words: "Vos mots, puis la ressemblance",
+        brand: "La marque, puis la ressemblance",
+        price_asc: "Classés par prix croissant",
+        price_desc: "Classés par prix décroissant",
+      },
+      title: "Comment nous classons les résultats",
+      // Seulement quand le membre a choisi un tri par prix ; sinon `otherSorts`, à la suite du critère.
+      chosenPrice: "Vous avez choisi un tri par prix : d'abord les prix dans une même devise, puis les autres devises, puis les pièces sans prix affiché.",
+      criterion: "Dans « Pertinence », les pièces vont de la plus proche à la moins proche de votre recherche, dans l'ordre de la recherche visuelle de Google. Leur prix et leur stock n'y changent rien.",
+      otherSorts: "Les autres tris rangent par prix.",
+      words: "Si vous avez écrit des mots, les pièces qui y correspondent passent d'abord. Une page reconnue comme une liste ou un mauvais lien passe en dernier.",
+      // Seulement avec une pièce chez sa marque dans le résultat (lib/price-first.ts).
+      brandFirst: `Quand ${BRAND} a pu vérifier qu'une offre vient de la boutique officielle de la marque de la pièce et que son titre nomme la même marque et le même modèle, elle passe en premier (après les pièces qui correspondent à vos mots) : la même règle pour toutes les marques.`,
+      // Seulement quand cette section est dans le résultat.
+      shops: `Dans « Cette pièce dans d'autres boutiques », les offres dont le titre nomme la même marque et le même modèle passent d'abord. À ressemblance égale, la boutique officielle de la marque passe en premier si ${BRAND} a pu la vérifier, et les autres boutiques officielles ou connues remontent un peu. Les prix inhabituellement bas passent en dernier.`,
+      removedTitle: "Les boutiques écartées",
+      removed: "Quand nous les reconnaissons, nous retirons les pages où l'on ne peut pas acheter, les sites de vente en gros ou réservés aux professionnels, et les offres trop douteuses.",
+      commissionTitle: "Aucune commission ne change l'ordre",
+      noPaidPlace: "Aucune marque ni boutique ne paie pour être mieux placée.",
+    },
     about: {
       link: "À propos",
       linkLabel: "À propos de ces résultats",
       hint: "Explique comment les propositions sont rangées, d'où viennent les prix et ce que disent les mentions.",
       title: "À propos de ces résultats",
-      likenessTitle: "Ressemblance",
-      likeness: `Dans « Pertinence », les propositions vont de la plus proche à la moins proche de votre image, celles avec un prix d'abord ; les autres tris rangent par prix.`,
       verdict: `« Pièce identifiée » : au moins deux boutiques connues ou sites officiels de marques, différents (ni places de marché, ni sites de revente), nomment dans leurs titres la même marque et le même modèle ; « probablement trouvée » : un seul. Cette phrase ne change pas l'ordre, et ${BRAND} ne vérifie ni qu'une pièce est d'origine, ni son état.`,
       marksTitle: "Mentions des boutiques",
-      marks: `${BRAND} signale les boutiques officielles des marques, les boutiques connues et les prix inhabituellement bas. Dans « Cette pièce dans d'autres boutiques », les boutiques officielles et connues remontent un peu ; les prix inhabituellement bas passent en dernier.`,
-      // Sans boutique de la marque de la pièce dans le résultat : la règle d'avant, toujours exacte.
-      marksOfficial: `La boutique officielle de la marque de la pièce n'y passe en premier que si ${BRAND} a pu vérifier qu'elle est bien la sienne : ce n'est pas toujours le cas, même quand elle porte la mention.`,
-      // Une pièce chez sa marque dans le résultat (lib/price-first.ts) : la règle nouvelle.
-      marksBrandFirst: `Quand ${BRAND} a pu vérifier qu'une offre vient de la boutique officielle de la marque de la pièce et que son titre nomme la même marque et le même modèle, elle passe en premier dans « Pertinence » : la même règle pour toutes les marques, et aucune ne paie pour cela. Ce n'est pas toujours possible, même quand une boutique porte la mention.`,
+      marks: `${BRAND} signale les boutiques officielles des marques, les boutiques connues et les prix inhabituellement bas.`,
+      // Leur effet sur l'ordre est dit une seule fois, dans « Comment nous classons les résultats » (ranking.shops).
+      marksOfficial: `${BRAND} ne peut pas toujours vérifier qu'une boutique officielle est bien celle de la marque de la pièce, même quand elle porte la mention.`,
       marksCheck: "Vérifiez toujours la boutique avant de payer.",
       pricesTitle: "Prix et stock",
       prices: `Relevés au moment de la recherche ; ils ont pu changer depuis. Vérifiez-les chez la boutique avant d'acheter.`,
@@ -1126,7 +1133,7 @@ export const fr = {
       // `when` : la plus ancienne lecture d'un prix sur le site parmi les propositions (« aujourd'hui à 14 h 32 »).
       readPrice: (when: string) =>
         `« Prix lu sur le site » : le prix que ${BRAND} a lu sur la page de la boutique, au plus tôt ${when}. Il peut dépendre de la taille, de la couleur ou du pays de livraison.`,
-      affiliateTitle: "Liens affiliés",
+      // Dans « Aucune commission ne change l'ordre », avec ranking.noPaidPlace.
       // Aligné sur affiliateExplanation et les conditions d'utilisation (vrai que l'affiliation soit allumée ou non).
       affiliate: `Si vous achetez par un lien marqué « Lien affilié », la boutique peut verser une commission à ${BRAND}, sans surcoût pour vous. Cela ne change ni les pièces proposées, ni leur ordre.`,
       resaleTitle: "Seconde main",

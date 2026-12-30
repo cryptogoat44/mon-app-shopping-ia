@@ -76,7 +76,7 @@ Une veste vue dans une vidéo, un sac aperçu sur une photo, des baskets croisé
 COMMENT ÇA MARCHE
 1. Ajoutez une capture d'écran, une photo de votre galerie ou une vidéo, ou prenez une photo.
 2. Entourez la pièce du doigt.
-3. Spotto cherche la même pièce, ou les plus proches, et vous montre les boutiques qui la proposent. Les propositions avec un prix passent en général en premier.
+3. Spotto cherche la même pièce, ou les plus proches, et vous montre les boutiques qui la proposent. Elles vont de la plus proche à la moins proche.
 
 PARTAGER VERS SPOTTO
 Depuis Photos ou une autre app, touchez « Partager », puis « Spotto » : la photo ou la vidéo s'ouvre directement dans Spotter, prête pour la recherche. Sur les iPhone compatibles, après une capture d'écran, entourez la pièce du doigt, puis choisissez Spotto.
@@ -117,7 +117,7 @@ A jacket seen in a video, a bag spotted in a photo, sneakers passed in the stree
 HOW IT WORKS
 1. Add a screenshot, a photo from your library or a video, or take a photo.
 2. Circle the piece with your finger.
-3. Spotto looks for the same piece, or the closest ones, and shows you the shops that sell it. Results with a price usually come first.
+3. Spotto looks for the same piece, or the closest ones, and shows you the shops that sell it. They go from the closest to the least close.
 
 SHARE TO SPOTTO
 From Photos or another app, tap Share, then "Spotto": the photo or video opens straight in Spotter, ready for your search. On compatible iPhones, take a screenshot, circle the piece with your finger, then choose Spotto.
@@ -176,7 +176,7 @@ Turn on the bell of a wish to be told when its price drops below the threshold y
 <!--
 Preuves (relues le 21 novembre 2026 sur main 0474313 ; fichier et nom à y chercher, les numéros de ligne glissent) :
 - capture, photo de la galerie, vidéo, appareil photo : apps/mobile/src/app/(app)/(tabs)/index.tsx, apps/mobile/src/components/spot-entry.tsx ; appareil photo sur iPhone seulement (takePhoto, Platform.OS === "ios")
-- entourer la pièce : apps/mobile/src/i18n/fr.ts (targeting) ; propositions avec prix d'abord : fr.ts (result.bestWithPrice, result.withoutPriceTitle)
+- entourer la pièce : apps/mobile/src/i18n/fr.ts (targeting) ; propositions de la plus proche à la moins proche : fr.ts (result.ranking.criterion)
 - partager vers Spotto : apps/mobile/app.json (expo-share-intent), apps/mobile/plugins/extension-partage.js (nom affiché « Spotto ») ; recherche d'image d'iOS : apps/mobile/plugins/recherche-image.js, fr.ts (visualSearchTip : capture, entourer la pièce, choisir l'app)
 - liens de vidéos : apps/mobile/src/lib/link-step.ts (TikTok et Instagram : écran « vidéo partagée » ; Pinterest : aide « capture d'écran » ; autre site : « importez une capture d'écran ») ; apps/mobile/src/app/(app)/spot/lecteur.tsx et apps/mobile/src/components/official-gate.tsx (lecteur officiel, écran de secours « Spottez cette vidéo ») ; pièces déjà repérées, à partir de 2 membres : apps/backend/src/lib/videoMemory.ts (migrations 0038 et 0039) ; dès le premier membre, depuis le lecteur, si VIDEO_FIRST_MEMBER_SINCE est réglé : apps/backend/src/lib/videoFirstMember.ts
 - vidéo : le moment choisi au curseur, fr.ts (video.caption), apps/mobile/src/app/(app)/spot/video.tsx ; puis la pièce entourée, avec « Plusieurs pièces dans la zone ? Précisez laquelle. » et le champ des mots (fr.ts, launch.wordsWideQuestion) : apps/mobile/src/app/(app)/spot/ciblage.tsx ; plus d'analyse automatique par l'IA (décision du fondateur du 16 décembre 2026) : apps/mobile/tests/video-moment-retire.test.ts ; la vidéo reste sur l'appareil : fr.ts (video.privacy), apps/mobile/src/legal/confidentialite.ts (section « Vidéos… »)

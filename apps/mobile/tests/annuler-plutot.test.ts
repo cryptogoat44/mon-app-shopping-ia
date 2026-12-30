@@ -252,18 +252,18 @@ describe("croquis 42 : « Ce n'est pas la bonne pièce ? », un seul endroit, de
   const video: CorrectionContext = { hasDraft: true, hasVideo: true, fromLink: false };
   const reopened: CorrectionContext = { hasDraft: false, hasVideo: false, fromLink: false };
 
-  it("sans prix (gratuit), puis les mots (gratuit), puis les corrections (1 recherche chacune)", () => {
-    expect(successSheetActions(successCorrections(photo), 12, true)).toEqual(["show_without_price", "describe", "reframe"]);
+  it("les mots (gratuit), puis les corrections (1 recherche chacune) ; 30 décembre 2026 : plus de « Voir les pièces sans prix »", () => {
+    expect(successSheetActions(successCorrections(photo), true)).toEqual(["describe", "reframe"]);
     // Décision du fondateur du 16 décembre 2026 (au soir) : plus de moments proposés par l'IA (« Essayer un autre moment »).
-    expect(successSheetActions(successCorrections(video), 0, true)).toEqual(["describe", "reframe", "choose_myself"]);
-    expect(successSheetActions(successCorrections(photo), 3, false)).toEqual(["show_without_price", "reframe"]);
-    expect(["show_without_price", "describe"].map((action) => sheetActionCost(action as "describe"))).toEqual(["free", "free"]);
+    expect(successSheetActions(successCorrections(video), true)).toEqual(["describe", "reframe", "choose_myself"]);
+    expect(successSheetActions(successCorrections(photo), false)).toEqual(["reframe"]);
+    expect(sheetActionCost("describe")).toBe("free");
     expect((["reframe", "choose_myself"] as const).map(sheetActionCost)).toEqual(["search", "search"]);
   });
 
   it("résultat rouvert : les mots seuls suffisent au lien ; sans rien à proposer, pas de lien", () => {
-    expect(successSheetActions(successCorrections(reopened), 4, true)).toEqual(["show_without_price", "describe"]);
-    expect(successSheetActions(successCorrections(reopened), 4, false)).toEqual([]);
+    expect(successSheetActions(successCorrections(reopened), true)).toEqual(["describe"]);
+    expect(successSheetActions(successCorrections(reopened), false)).toEqual([]);
   });
 
   it("« Entourer à nouveau » garde le cercle : son tracé s'il a donné ce rectangle, sinon le rectangle ; l'image entière sans tracé", () => {
@@ -299,7 +299,7 @@ describe("croquis 42 : « Ce n'est pas la bonne pièce ? », un seul endroit, de
     const screen = read("src/app/(app)/spot/result.tsx");
     // (Celui de l'attente, invisible et intouchable, ne fait que garder sa place : onPress={noop}.)
     expect(screen.match(/<CorrectionsLink (?![^>]*onPress=\{noop\})/g)).toHaveLength(1);
-    expect(screen).toContain("const sheetActions = successSheetActions(successList, priceSort ? 0 : withoutPriceCount, describeOffered);");
+    expect(screen).toContain("const sheetActions = successSheetActions(successList, describeOffered);");
     expect(screen).toContain("const describeOffered = Boolean(result.searchId && result.complement?.suggestText) && !autoTextRunning;");
     expect(screen).toContain("{describeOpen || autoTextRunning || textSearchUsed ? textSearch(!describeOpen) : null}");
     expect(screen).not.toContain("{textSearch(true)}");
@@ -311,17 +311,15 @@ describe("croquis 42 : « Ce n'est pas la bonne pièce ? », un seul endroit, de
     const sheet = read("src/components/spot-corrections.tsx");
     expect(sheet).toContain("<SheetRows>");
     expect(sheet).toContain("trailing={option.busy ? <ActivityIndicator color={color.acier} /> : <Text style={styles.cost}>{cost}</Text>}");
-    expect(sheet).not.toMatch(/correctionsLead|notRightWithoutPriceLead/);
+    expect(sheet).not.toMatch(/correctionsLead|WithoutPrice/);
     expect(read("src/components/sheet.tsx")).toContain("rowDetail: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },");
   });
 
   it("textes FR et EN, mot pour mot (insécables comme les voisins)", () => {
-    expect([fr.result.notRightWithoutPrice, fr.result.notRightDescribe, fr.result.circleAgain]).toEqual(["Voir les pièces sans prix", "Décrire avec des mots", "Entourer à nouveau"]);
-    expect(fr.result.notRightWithoutPriceDetail(12)).toBe("12 autres propositions");
-    expect(fr.result.notRightWithoutPriceDetail(1)).toBe("1 autre proposition");
+    expect([fr.result.notRightDescribe, fr.result.circleAgain]).toEqual(["Décrire avec des mots", "Entourer à nouveau"]);
     expect(fr.result.notRightDescribeDetail).toBe("ex. « talons noirs vernis »");
     expect(fr.result.notRightCircleAgainDetail).toBe("Votre cercle est gardé, ajustez-le");
     expect([fr.result.notRightFree, fr.result.notRightOneSearch]).toEqual(["Gratuit", "1 recherche"]);
-    expect([en.result.notRightFree, en.result.notRightOneSearch, en.result.notRightWithoutPriceDetail(12)]).toEqual(["Free", "1 search", "12 more suggestions"]);
+    expect([en.result.notRightFree, en.result.notRightOneSearch]).toEqual(["Free", "1 search"]);
   });
 });

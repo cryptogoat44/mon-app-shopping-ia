@@ -115,7 +115,7 @@ describe("les phrases, mot pour mot, en français et en anglais", () => {
     expect(fr.result.about.prices).toContain("Vérifiez-les chez la boutique avant d'acheter.");
     expect(en.result.about.prices).toContain("Check them at the shop before you buy.");
     // La phrase n'est dite que si le verdict est affiché (lib/about-results.ts, `verdict`).
-    expect(read("src/components/about-results.tsx")).toContain("return facts.verdict ? [texts.likeness, texts.verdict] : [texts.likeness];");
+    expect(read("src/components/about-results.tsx")).toContain("...(facts.verdict ? [texts.verdict] : []),");
   });
 
   it("refusé : jamais « authentique » ni « promotion », jamais de garantie, de prix barré ni de prix de référence ; toujours « d'après les titres des boutiques » quand la phrase affirme", () => {

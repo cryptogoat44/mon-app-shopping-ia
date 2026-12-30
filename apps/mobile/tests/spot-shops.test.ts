@@ -156,11 +156,8 @@ describe("la grande carte ne change pas quand les boutiques arrivent", () => {
       expect(startProposalIndex(after, options)).toBe(start);
       expect(allPieces(after)[start]?.id).toBe(allPieces(before)[start]?.id);
       expect(bestProposalIndex(after, country)).toBe(bestProposalIndex(before, country));
-      // La disposition de la recherche visuelle (avec prix, puis repliées sans prix) ne bouge pas non plus.
-      const sectionIds = (result: SpotResult) => {
-        const sections = priceFirstSections(result, start);
-        return { others: sections.others.map((p) => p.piece.id), withoutPrice: sections.withoutPrice.map((p) => p.piece.id) };
-      };
+      // La disposition de la recherche visuelle ne bouge pas non plus.
+      const sectionIds = (result: SpotResult) => priceFirstSections(result, start).others.map((p) => p.piece.id);
       expect(sectionIds(after)).toEqual(sectionIds(before));
       expect(noPriceNoticeShown(after, start)).toBe(noPriceNoticeShown(before, start));
     });
@@ -172,8 +169,8 @@ describe("la grande carte ne change pas quand les boutiques arrivent", () => {
     expect(startProposalIndex(after, { country: "fr" })).toBe(0);
     expect(allPieces(after)[0]?.id).toBe("l1");
     expect(priceFirstSections(after, 0).shopping.map((p) => p.piece.id)).toEqual(["s1"]);
-    // Le même résultat arrivé d'un coup (ancien serveur, ou relu) suit la règle d'avant : la boutique avec prix en grand.
-    expect(startProposalIndex(toSpotResult(withShopsReply([null, null], [40])), { country: "fr" })).toBe(2);
+    // Le même résultat arrivé d'un coup (ancien serveur, ou relu) : la même grande carte (30 décembre 2026 ; avant, la boutique avec prix).
+    expect(startProposalIndex(toSpotResult(withShopsReply([null, null], [40])), { country: "fr" })).toBe(0);
   });
 
   it("une carte touchée pendant l'attente reste en grand, à la même place", () => {

@@ -316,7 +316,7 @@ describe("point 76 · « boutique · prix » d'une carte : sur deux lignes quand
     // Empilés : la boutique sur sa ligne (raccourcie là si besoin), le prix sur la sienne, sans limite de lignes.
     const stacked = proposal.slice(proposal.indexOf("if (stacked) {"), proposal.indexOf("return (", proposal.indexOf("if (stacked) {") + 30));
     expect(stacked).toContain("{price ? <Text style={styles.cardMeta} maxFontSizeMultiplier={priceCap}>{price}</Text> : null}");
-    for (const file of ["components/words-outcome.tsx", "components/price-sorted-list.tsx", "components/no-price-section.tsx", "components/result-complement.tsx", "app/(app)/spot/result.tsx"]) {
+    for (const file of ["components/words-outcome.tsx", "components/price-sorted-list.tsx", "components/result-complement.tsx", "app/(app)/spot/result.tsx"]) {
       expect(read(file), file).toContain("neighbour={list[i ^ 1]?.piece}");
     }
   });

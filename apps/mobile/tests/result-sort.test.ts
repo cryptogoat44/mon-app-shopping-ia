@@ -13,7 +13,6 @@ import {
   currencyKey,
   DEFAULT_RESULT_VIEW,
   nothingWithPrice,
-  parseResultView,
   PRICE_LIST_SHOWN_FIRST,
   priceListHeadCount,
   priceListShown,
@@ -24,7 +23,6 @@ import {
   pieceOfferSummary,
   resultViewChangeProps,
   sectionsWithPriceOnly,
-  serializeResultView,
   shownProposalCount,
   sortedBigCardIndex,
   sortedCardLabel,
@@ -36,6 +34,9 @@ import {
 // les autres devises ensuite, les propositions sans prix en dernier ; « Avec
 // prix seulement » ; la ligne des prix et « Le moins cher ». Jamais deux
 // devises comparées comme des nombres.
+// Décision du fondateur du 30 décembre 2026 : « Pertinence » va du plus proche
+// au moins proche, prix et stock sans effet (plus de section « Sans prix ») ;
+// trier par prix ou filtrer reste un choix du membre, pour cet écran seulement.
 type Lists = Pick<SpotResult, "pieces" | "complement">;
 
 /** Une proposition : identifiant, prix (null : sans prix), devise, origine. */
@@ -196,20 +197,19 @@ describe("« Avec prix seulement » : les propositions sans prix masquées, dans
     expect(ids(priceSortedList(currencies, DESC, { country: "fr", withPriceOnly: true }))).toEqual(["l3", "l1"]);
   });
 
-  it("« Pertinence » : les mêmes sections, dans le même ordre, sans les propositions sans prix ; « Sans prix » disparaît", () => {
+  it("« Pertinence » : les mêmes sections, dans le même ordre, sans les propositions sans prix", () => {
     const sections = priceFirstSections(MIXED, bestProposalIndex(MIXED, "fr"));
-    expect(ids(sections.withoutPrice)).toEqual(["l1", "l4"]);
+    expect(ids(sections.others)).toEqual(["l2", "l3", "l4", "l5"]);
     const filtered = sectionsWithPriceOnly(sections);
-    expect(ids(filtered.others)).toEqual(["l3", "l5"]);
+    expect(ids(filtered.others)).toEqual(["l2", "l3", "l5"]);
     expect(ids(filtered.shopping)).toEqual(["s1"]);
     expect(ids(filtered.words)).toEqual(["w1"]);
-    expect(filtered.withoutPrice).toEqual([]);
   });
 
-  it("« Pertinence », aucun prix dans la recherche visuelle (rien de replié) : la section se vide", () => {
+  it("« Pertinence », aucun prix dans la recherche visuelle : la section se vide", () => {
     const result = lists([piece("l1", null), piece("l2", null)], [piece("s1", null)]);
     const filtered = sectionsWithPriceOnly(priceFirstSections(result, 0));
-    expect(filtered).toEqual({ others: [], shopping: [], words: [], withoutPrice: [] });
+    expect(filtered).toEqual({ others: [], shopping: [], words: [] });
     expect(nothingWithPrice(result, { sort: "relevance", withPriceOnly: true })).toBe(true);
     expect(nothingWithPrice(result, DEFAULT_RESULT_VIEW)).toBe(false);
     expect(nothingWithPrice(MIXED, { sort: ASC, withPriceOnly: true })).toBe(false);
@@ -285,9 +285,9 @@ describe("la ligne « N offres · à partir de X € » et « Le moins cher »",
   });
 
   it("« Pertinence » : la pastille peut être sur la grande carte", () => {
-    const result = lists([piece("l1", null), piece("l2", 19), piece("l3", 49)]);
+    const result = lists([piece("l1", 19), piece("l2", null), piece("l3", 49)]);
     expect(cheapestIndex(result, "fr")).toBe(bestProposalIndex(result, "fr"));
-    expect(resultLayout(result, DEFAULT_RESULT_VIEW, { selectedIndex: 1, pickedInPriceList: false, country: "fr" })).toMatchObject({ bigCard: 1, cheapest: 1 });
+    expect(resultLayout(result, DEFAULT_RESULT_VIEW, { selectedIndex: 0, pickedInPriceList: false, country: "fr" })).toMatchObject({ bigCard: 0, cheapest: 0 });
   });
 });
 
@@ -350,7 +350,7 @@ describe("boutiques ensuite : arrivées à leur place dans le tri, la grande car
     expect(allPieces(arrived)[cheapestIndex(arrived, "fr")!]?.id).toBe("s1");
     const start = startProposalIndex(launched, { country: "fr" });
     expect(startProposalIndex(arrived, { country: "fr" })).toBe(start);
-    expect(allPieces(arrived)[start]?.id).toBe("l2");
+    expect(allPieces(arrived)[start]?.id).toBe("l1");
   });
 
   it("« Pertinence » : même grande carte, même disposition au-dessus des boutiques, avant et après leur arrivée", () => {
@@ -360,7 +360,6 @@ describe("boutiques ensuite : arrivées à leur place dans le tri, la grande car
     expect(after.bigCard).toBe(before.bigCard);
     expect(allPieces(arrived)[after.bigCard!]?.id).toBe(allPieces(launched)[before.bigCard!]?.id);
     expect(ids(after.sections.others)).toEqual(ids(before.sections.others));
-    expect(ids(after.sections.withoutPrice)).toEqual(ids(before.sections.withoutPrice));
     expect(ids(after.sections.shopping)).toEqual(["s1", "s2", "s3"]);
     // Seules la ligne des prix et la pastille ont changé.
     expect([before.cheapest, after.cheapest]).toEqual([1, 4]);
@@ -435,7 +434,7 @@ describe("le contrôle de tri change la disposition de l'écran", () => {
   });
 
   it("retour à « Pertinence » : sans geste, la grande carte d'avant le tri ; après une carte touchée dans la liste, celle-ci (geste retenu)", () => {
-    expect(resultLayout(MIXED, DEFAULT_RESULT_VIEW, options).bigCard).toBe(1);
+    expect(resultLayout(MIXED, DEFAULT_RESULT_VIEW, options).bigCard).toBe(0);
     const held = resultLayout(MIXED, DEFAULT_RESULT_VIEW, { ...options, selectedIndex: 5, pickedInPriceList: false });
     expect(held.bigCard).toBe(5);
     expect(ids(held.sections.shopping)).toEqual(["s2"]);
@@ -458,16 +457,10 @@ describe("le contrôle de tri change la disposition de l'écran", () => {
   });
 });
 
-describe("choix gardé sur l'appareil", () => {
-  it("relu tel qu'enregistré ; illisible, inconnu ou absent : « Pertinence » sans filtre", () => {
-    const view: ResultView = { sort: "price_desc", withPriceOnly: true };
-    expect(parseResultView(serializeResultView(view))).toEqual(view);
-    expect(parseResultView(null)).toEqual(DEFAULT_RESULT_VIEW);
-    expect(parseResultView("{pas du json")).toEqual(DEFAULT_RESULT_VIEW);
-    expect(parseResultView("null")).toEqual(DEFAULT_RESULT_VIEW);
-    expect(parseResultView(JSON.stringify({ sort: "alphabetique", withPriceOnly: "oui" }))).toEqual(DEFAULT_RESULT_VIEW);
-    expect(parseResultView(JSON.stringify({ sort: "price_asc" }))).toEqual({ sort: "price_asc", withPriceOnly: false });
+describe("au départ, aucun filtre (30 décembre 2026)", () => {
+  it("« Pertinence », sans « Avec prix » ni « En stock »", () => {
     expect(DEFAULT_RESULT_VIEW).toEqual({ sort: "relevance", withPriceOnly: false });
+    expect(DEFAULT_RESULT_VIEW.inStockOnly ?? false).toBe(false);
   });
 });
 
@@ -526,7 +519,7 @@ describe("tri par prix : la grande carte et son surtitre", () => {
     const first = priceSortedList(doubtful, ASC, { country: "fr" })[0]!.index;
     expect(first).toBe(0);
     expect(sortedCardLabel(first, ASC, { cheapest: cheapestIndex(doubtful, "fr"), mostExpensive: null, matchesWords: false })).toBe("other");
-    for (const index of [0, 1, 2]) for (const sort of [ASC, DESC]) expect(["best", "bestWithPrice"]).not.toContain(sortedCardLabel(index, sort, { cheapest: 1, mostExpensive: 2, matchesWords: false }));
+    for (const index of [0, 1, 2]) for (const sort of [ASC, DESC]) expect(["best", "brand"]).not.toContain(sortedCardLabel(index, sort, { cheapest: 1, mostExpensive: 2, matchesWords: false }));
   });
 
   it("priceListHeadCount — refusé : les propositions sans prix comptées sous « Autres propositions » quand des cartes avec prix y sont", () => {

@@ -253,7 +253,7 @@ describe("5 · le prix n'est jamais coupé ; 4 · le rythme d'« Autres proposit
     expect(rowHasMarksAt([none, none, none], 2)).toBe(false);
     expect(rowHasMarksAt([none, none, { inStock: false }], 2)).toBe(true);
     expect(style("marks")).toContain("minHeight: 32");
-    for (const path of ["src/app/(app)/spot/result.tsx", "src/components/result-complement.tsx", "src/components/no-price-section.tsx"]) {
+    for (const path of ["src/app/(app)/spot/result.tsx", "src/components/result-complement.tsx"]) {
       expect(read(path), path).toContain("rowHasMarks={rowHasMarksAt(list.map((entry) => entry.piece), i)}");
     }
   });

@@ -640,6 +640,8 @@ describe("boutiques ensuite : vos mots ne partent nulle part", () => {
     // La réponse et la base suivent l'ordre de vos mots (la 3ᵉ en tête)…
     expect(launched.json().sortedByWords).toBe(true);
     expect(launched.json().matches[0].productName).toBe("Veste rouge brodée");
+    // 30 décembre 2026 : le lancement dit que l'ordre est celui de la ressemblance (vos mots d'abord) ; l'app l'écrit.
+    expect(launched.json().rankedByLikeness).toBe(true);
     // … et l'ordre de Google n'est gardé que jusqu'au début de l'étape.
     expect(matchRows(id).map((row) => [row.rank, row.lens_rank])).toEqual([
       [1, 3],
@@ -761,8 +763,10 @@ describe("ordre des boutiques : un oui sur la ligne de la boutique officielle de
     const rows = shoppingRows(id);
     expect(rows).toHaveLength(5);
     expect(rows.some((row) => "brand_shop" in row)).toBe(false);
-    // zara.com n'est pas mise en tête : rangée comme une boutique connue (2 places au plus), avec sa mention.
-    expect(shoppingHosts(res.json())).toEqual(["boutique-d.fr", "www.zara.com", "boutique-e.fr", "shop.mango.com", "boutique-c.fr"]);
+    // zara.com n'est pas reconnue comme la boutique de la marque : rangée comme une boutique connue, avec sa mention.
+    // Depuis le 30 décembre 2026 (décision du fondateur : du plus proche au moins proche), les titres qui nomment la
+    // marque passent d'abord ; les boutiques connues ne remontent qu'à ressemblance égale.
+    expect(shoppingHosts(res.json())).toEqual(["boutique-d.fr", "boutique-e.fr", "www.zara.com", "shop.mango.com", "boutique-c.fr"]);
     expect(res.json().matches.find((match: { merchantUrl: string }) => match.merchantUrl.includes("zara.com")).offerMark).toBe("official_shop");
     const warnings = logs.map((line) => JSON.parse(line) as Record<string, unknown>).filter((line) => String(line.msg).startsWith("Boutique de la marque non notée"));
     expect(warnings).toEqual([expect.objectContaining({ code: "42703" })]);
@@ -1334,8 +1338,13 @@ describe("précision par écrit (lot 7A) : le cas du fondateur, par les routes",
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(body.sortedByWords).toBe(false);
+    expect(body.rankedByLikeness).toBe(true);
     expect(body.wordsUnmatched).toBe(true);
     expect("wordsMatchedIds" in body).toBe(false);
+    // Relue plus tard, une recherche ne dit pas si des mots l'avaient rangée : rien n'est affirmé (30 décembre 2026).
+    const relue = await target.inject({ method: "GET", url: `/api/searches/${id}`, headers: { "x-compte": USER } });
+    expect(relue.statusCode).toBe(200);
+    expect("rankedByLikeness" in relue.json()).toBe(false);
     expect(body.matches.map((match: { productName: string }) => match.productName)).toEqual(FOUNDER_LENS.map((match) => match.productName));
     // Les mots ne sont pas enregistrés.
     expect(JSON.stringify(db.rows("product_searches"))).not.toContain("pantalon rose");

@@ -241,7 +241,10 @@ describe("searchProductsByImageUrl", () => {
     expect((await searchProductsByImageUrl(fastify, "https://example.com/photo.jpg")).matches).toHaveLength(30);
   });
 
-  it("règle des prix et classement : 6 premières à leur place, puis prix en euros, sites .fr/.eu, le reste ; ajouts dans l'ordre de Google, 10 au plus", async () => {
+  // Décision du fondateur du 30 décembre 2026 (« classer ces résultats, peu
+  // importe le prix, le stock, du plus proche de la recherche ») : avant, après
+  // les 6 premières, les prix en euros puis les sites .fr et .eu passaient devant.
+  it("classement : l'ordre de Google, sans que le prix, la devise ou le pays change une place ; ajouts avec un prix à la suite, 10 au plus", async () => {
     const piece = (position: number, site: string, prix?: [number, string]) => ({
       position,
       title: `Pièce ${position}`,
@@ -263,8 +266,8 @@ describe("searchProductsByImageUrl", () => {
 
     const { matches, measure, addedRanks } = await searchProductsByImageUrl(fakeFastify(), "https://example.com/photo.jpg");
     const position = (lien: string) => Number(new URL(lien).pathname.slice(2));
-    const groupe2 = [7, 11, ...Array.from({ length: 18 }, (_, i) => 13 + i), 33, 36, 37, 38, 39, 40, 41, 42];
-    expect(matches.map((m) => position(m.merchantUrl))).toEqual([1, 2, 3, 4, 5, 6, 9, 31, 34, 8, 10, 12, ...groupe2]);
+    const premieres = Array.from({ length: 30 }, (_, i) => i + 1);
+    expect(matches.map((m) => position(m.merchantUrl))).toEqual([...premieres, 31, 33, 34, 36, 37, 38, 39, 40, 41, 42]);
     expect(matches.map((m) => m.rank)).toEqual(Array.from({ length: 40 }, (_, i) => i + 1));
     expect(addedRanks).toEqual([31, 33, 34, 36, 37, 38, 39, 40, 41, 42]);
     expect(measure.kept).toBe(40);

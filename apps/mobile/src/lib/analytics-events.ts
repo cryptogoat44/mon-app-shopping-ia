@@ -130,18 +130,12 @@ export const ANALYTICS_EVENTS = {
   // Mesure du parcours : wait_ms, du départ de la recherche à son issue.
   text_search_launched: {},
   text_search_completed: { outcome: oneOf([...TEXT_SEARCH_STATUSES, "failed"]), results_count: count, wait_ms: duration },
-  // « Voir plus » sous « Autres propositions ». ATTENTION, changement de sens
-  // avec le lot « prix d'abord » (2026-11-03) : quand une proposition a un
-  // prix, cette section ne montre plus que celles avec prix (les autres sont
-  // repliées sous « Sans prix »). price_first dit lequel : vrai, la section ne
-  // compte que des propositions avec prix ; faux ou absent (versions
-  // d'avant), toute la recherche visuelle, comme avant — séries comparables
-  // en filtrant sur price_first différent de vrai (relecture, F5).
+  // « Voir plus » sous « Autres propositions ». ATTENTION au sens de
+  // price_first : vrai (du 3 novembre au 30 décembre 2026, « prix d'abord »),
+  // la section ne comptait que des propositions avec prix ; faux ou absent
+  // (avant, et depuis le 30 décembre 2026), toute la recherche visuelle —
+  // séries comparables en filtrant sur price_first différent de vrai.
   similar_results_opened: { price_first: bool },
-  // Prix d'abord (2026-11-03) : section repliée « Sans prix » ouverte, avec son
-  // nombre de propositions, et d'où : son bouton (« section ») ou « Ce n'est
-  // pas la bonne pièce ? » (« not_right », avant toute nouvelle recherche).
-  no_price_results_opened: { results_count: count, context: oneOf(["section", "not_right"]) },
   // Tri des résultats (2026-11-08, lib/result-sort.ts) : tri ou filtre « Avec
   // prix seulement » changé sur l'écran Résultat — le nouveau choix et ce qui
   // a changé, jamais la recherche ni les pièces. Stock affiché (lot « stock
@@ -154,9 +148,8 @@ export const ANALYTICS_EVENTS = {
   wishlist_sort_changed: { sort: oneOf(WISHLIST_SORTS), in_collection: bool },
   wishlist_item_added: { context: oneOf(["result"]) },
   vault_item_added: { source: oneOf(["spotter", "photo"]), category: oneOf(["clothing", "watches", "accessories", "shoes", "bags", "home", "other"]) },
-  // Prix d'abord (2026-11-03), écran Résultat seulement (lib/price-first.ts) :
-  // rang d'origine (ordre du serveur, inchangé), place affichée et section
-  // repliée « Sans prix ». La place est celle de la disposition proposée
+  // Écran Résultat seulement (lib/price-first.ts) :
+  // rang d'origine (ordre du serveur, inchangé) et place affichée. La place est celle de la disposition proposée
   // d'office (1 = la grande carte d'office). Sans geste de la personne, c'est
   // celle de l'écran au moment du clic : elle change quand « vos mots »
   // répondent, comme l'écran. Dès qu'elle touche une carte ou agit sur la
@@ -168,7 +161,7 @@ export const ANALYTICS_EVENTS = {
   // (OFFER_MARKS, lot « recherche confiance » ; « none » : aucune mention),
   // pour savoir si les boutiques officielles sont davantage choisies. Absente
   // ailleurs (pas d'offre, ou pièces déjà repérées d'une vidéo).
-  merchant_link_opened: { context: oneOf(MERCHANT_LINK_CONTEXTS), rank: count, displayed_position: count, in_no_price_section: bool, mark: oneOf([...OFFER_MARKS, "none"]) },
+  merchant_link_opened: { context: oneOf(MERCHANT_LINK_CONTEXTS), rank: count, displayed_position: count, mark: oneOf([...OFFER_MARKS, "none"]) },
   post_published: { type: oneOf(["lifestyle", "purchase"]), visibility: VISIBILITY, tagged_count: count },
   post_visibility_changed: { visibility: VISIBILITY },
   post_shared: { method: oneOf(["native", "copy"]) },

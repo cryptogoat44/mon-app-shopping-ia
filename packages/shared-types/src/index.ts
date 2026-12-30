@@ -317,6 +317,13 @@ export interface ProductMatch {
    * sans prix, jamais « Meilleure proposition ». Absent (vraie page, doute,
    * ancien serveur) = non. Une app plus ancienne l'ignore. */
   listing?: true;
+  /** Vrai quand notre serveur a ouvert la page et reconnu à coup sûr un mauvais
+   * lien (lib/resultLinks.ts, 30 décembre 2026) : page disparue, renvoyée vers
+   * l'accueil ou une liste, qui montre une autre pièce, ou qui ne vend qu'en
+   * gros. Rangé à la fin de sa section, jamais « Meilleure proposition ».
+   * Absent (bon lien, doute, boutique qui refuse les robots, interrupteur
+   * éteint, ancien serveur) = non. Une app plus ancienne l'ignore. */
+  badLink?: true;
   /** Stock affiché (lot « stock visible », migration 0056) : ce que Google
    * disait au moment de la recherche — true « En stock », false « Épuisée ».
    * Absent : inconnu (Google n'a rien dit, recherche d'avant 0056, base
@@ -401,6 +408,13 @@ export interface ProductSearch {
    * nom contient un des mots tapés sous la photo ont été remontées en tête.
    * Les mots ne sont pas enregistrés : une recherche relue n'en dit rien. */
   sortedByWords?: boolean;
+  /** Réponse du lancement seulement (30 décembre 2026) : les propositions de la
+   * recherche visuelle sont dans l'ordre de ressemblance de Google (vos mots
+   * d'abord : sortedByWords). L'app peut écrire « Classés par ressemblance ».
+   * Absent d'une recherche relue (elle ne dit pas si des mots l'avaient
+   * rangée, ni si elle date d'avant cet ordre) et d'un ancien serveur : l'app
+   * n'affirme alors rien. */
+  rankedByLikeness?: true;
   /** Voie C (lot c) : absent quand elle n'a pas tourné sur cette recherche
    * (interrupteur coupé, recherche plus ancienne, ancien serveur). Les
    * propositions du complément sont dans `matches`, avec leur `origin`. */

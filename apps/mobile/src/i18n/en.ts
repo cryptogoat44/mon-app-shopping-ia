@@ -756,13 +756,7 @@ export const en: Catalog = {
     count: (n: number, query: string | null | undefined) =>
       `${n} suggestion${n === 1 ? "" : "s"}${query ? ` for “${query}”` : ""}`,
     sortedByWords: "Sorted by your words",
-    // Price first: the first suggestion matching the words has no price, it is
-    // tucked away further down (review F4, to be validated).
-    sortedByWordsPriceFirst: "Priced first, then by your words",
     bestProposal: "Best suggestion",
-    // Price first: the big card chosen by default when it isn't the first
-    // suggestion of the search (review E4, to be validated).
-    bestWithPrice: "Best suggestion with a price",
     otherProposal: "Other suggestion",
     otherProposals: "Other suggestions",
     showMore: (n: number) => `Show more (${n})`,
@@ -801,8 +795,6 @@ export const en: Catalog = {
     retry: "Try again",
     backToSpotter: "Back to Spotter",
     notRight: "Not the right piece?",
-    notRightWithoutPrice: "See pieces without a price",
-    notRightWithoutPriceDetail: (n: number) => (n > 1 ? `${n} more suggestions` : "1 more suggestion"),
     notRightDescribe: "Describe it in words",
     notRightDescribeDetail: "e.g. “black patent heels”",
     notRightCircleAgainDetail: "Your circle is kept, adjust it",
@@ -815,15 +807,8 @@ export const en: Catalog = {
     // Ends on circling, no longer on a frame. To be validated (à valider).
     noPriceText:
       "These are pieces that look like yours, found by our visual search. They aren't necessarily for sale: open them to check, or circle the piece differently.",
-    // "Price first" (founder's decision of 2026-11-03): suggestions without a price
-    // are tucked away last, behind a button. To be validated (à valider).
-    // Section title, above the button (review E5, to be validated).
+    // Sorted by price: title of the suggestions without a price, at the end of the list.
     withoutPriceTitle: "No price shown",
-    showWithoutPrice: (n: number) => (n > 1 ? `Show ${n} suggestions without a price` : "Show the suggestion without a price"),
-    hideWithoutPrice: (n: number) => (n > 1 ? "Hide suggestions without a price" : "Hide the suggestion without a price"),
-    // VoiceOver, after the button: the list appears or disappears below it (to be validated).
-    withoutPriceShown: (n: number) => (n > 1 ? `${n} suggestions without a price, shown below.` : "The suggestion without a price is shown below."),
-    withoutPriceHidden: (n: number) => (n > 1 ? "Suggestions without a price hidden." : "Suggestion without a price hidden."),
     technicalTitle: "The search didn't go through",
     technicalTip: "The search service didn't respond. Try again in a moment.",
     offlineTitle: "No internet connection",
@@ -877,7 +862,7 @@ export const en: Catalog = {
       known_shop: "Well-known shop",
       unusual_price: "Unusually low price",
       hint: "Explains this note.",
-      explanation: `${BRAND} labels official brand stores, well-known shops and unusually low prices. In “This piece at other shops”, the official store of the piece's brand comes first only when ${BRAND} could confirm it is the store of this piece's brand, which isn't always the case, even when it carries the label; other official brand stores and well-known shops move up a little, and unusually low prices come last. Always check the shop before you pay.`,
+      explanation: `${BRAND} labels official brand stores, well-known shops and unusually low prices. In “This piece at other shops”, offers whose title names the same brand and model come first; when equally close, the official store of the piece's brand comes first only when ${BRAND} could confirm it is the store of this piece's brand, which isn't always the case, even when it carries the label; other official brand stores and well-known shops move up a little, and unusually low prices come last. Always check the shop before you pay.`,
       close: "OK",
     },
     showAllProposals: "Also show suggestions without a price",
@@ -953,25 +938,44 @@ export const en: Catalog = {
     // "About ⓘ" on the chip row opens a sheet with short sections, only those that apply (components/about-results.tsx,
     // lib/about-results.ts). They carry, shortened, the explanations of the former ⓘ sheets; the short labels stay next
     // to each link. The full detail stays in the terms of use (link at the bottom of the sheet). FOR THE LAWYER TO REVIEW.
+    // 30 December 2026 (legal review): how the list on screen is ordered. `notes`: plain text to the right of the big card's
+    // overline (lib/ranking-note.ts), true for the list shown. The rest: the first sections of "About ⓘ", the only
+    // explanation of the screen (sketch 47; components/about-results.tsx). To be reviewed by the lawyer, like the terms.
+    ranking: {
+      notes: {
+        likeness: "Sorted by similarity",
+        words: "Your words, then similarity",
+        brand: "The brand, then similarity",
+        price_asc: "Sorted by price, low to high",
+        price_desc: "Sorted by price, high to low",
+      },
+      title: "How we rank results",
+      chosenPrice: "You chose to sort by price: prices in one currency come first, then other currencies, then pieces with no price shown.",
+      criterion: "In “Relevance”, pieces go from the closest to the least close to your search, in the order of Google's visual search. Their price and stock make no difference.",
+      otherSorts: "The other sorts order by price.",
+      words: "If you wrote words, the pieces that match them come first. A page recognized as a list or a bad link comes last.",
+      brandFirst: `When ${BRAND} could confirm that an offer comes from the official store of the piece's brand and that its title names the same brand and model, it comes first (after the pieces that match your words): the same rule for every brand.`,
+      shops: `In “This piece at other shops”, offers whose title names the same brand and model come first. When equally close, the brand's official store comes first if ${BRAND} could confirm it, and other official or well-known shops move up a little. Unusually low prices come last.`,
+      removedTitle: "Shops we leave out",
+      removed: "When we recognize them, we remove pages where you can't buy, wholesale or trade-only sites, and offers that look too dubious.",
+      commissionTitle: "No commission changes the order",
+      noPaidPlace: "No brand or shop pays for a better place.",
+    },
     about: {
       link: "About",
       linkLabel: "About these results",
       hint: "Explains how the suggestions are ordered, where prices come from and what the labels mean.",
       title: "About these results",
-      likenessTitle: "Likeness",
-      likeness: "In “Relevance”, suggestions go from the closest to the least close to your image, those with a price first; the other sorts order by price.",
       verdict: `“Piece identified”: at least two different well-known shops or official brand stores (no marketplaces or resale sites) name the same brand and the same model in their titles; “probably found”: only one. This sentence doesn't change the order, and ${BRAND} checks neither whether a piece is an original nor its condition.`,
       marksTitle: "Shop labels",
-      marks: `${BRAND} labels official brand stores, well-known shops and unusually low prices. In “This piece at other shops”, official and well-known shops move up a little; unusually low prices come last.`,
-      marksOfficial: `The official store of the piece's brand only comes first there if ${BRAND} could confirm that it really is that brand's store: this isn't always the case, even when it carries the label.`,
-      marksBrandFirst: `When ${BRAND} could confirm that an offer comes from the official store of the piece's brand and that its title names the same brand and model, it comes first in “Relevance”: the same rule for every brand, and none pays for it. This isn't always possible, even when a shop carries the label.`,
+      marks: `${BRAND} labels official brand stores, well-known shops and unusually low prices.`,
+      marksOfficial: `${BRAND} can't always confirm that an official store is the one of the piece's brand, even when it carries the label.`,
       marksCheck: "Always check the shop before you pay.",
       pricesTitle: "Prices and stock",
       prices: "Recorded at the time of the search; they may have changed since. Check them at the shop before you buy.",
       stock: `“In stock” and “Sold out”: according to Google at the time of the search, or to the shop's page as read by ${BRAND}. Not every size is necessarily available. When ${BRAND} was able to read them on the shop's page, they are written under the price; they may have changed since.`,
       readPrice: (when: string) =>
         `“Price read on the site”: the price ${BRAND} read on the shop's page, ${when} at the earliest. It may depend on the size, color or delivery country.`,
-      affiliateTitle: "Affiliate links",
       affiliate: `If you buy through a link marked “We may earn a commission if you buy”, the shop may pay ${BRAND} a commission, at no extra cost to you. It changes neither the pieces suggested nor their order.`,
       resaleTitle: "Pre-owned",
       resale: `“Pre-owned luxury” opens resale sites chosen by ${BRAND}, listed in alphabetical order; none of them pays ${BRAND}. ${BRAND} doesn't see their pieces, prices or condition: the resale site answers for them.`,

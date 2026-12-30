@@ -450,7 +450,7 @@ describe("« Plus disponible », avec une confirmation", () => {
     expect(result).not.toContain("stockFrom");
     expect(result).not.toContain("stockAction=");
     expect(result).not.toContain("onReportGone=");
-    for (const path of ["components/result-complement.tsx", "components/no-price-section.tsx", "components/price-sorted-list.tsx"]) {
+    for (const path of ["components/result-complement.tsx", "components/price-sorted-list.tsx"]) {
       expect(read(path), path).not.toContain("stockAction");
       expect(read(path), path).not.toContain("onReportGone");
     }

@@ -181,11 +181,15 @@ describe("réponses réelles du 21 octobre (« visual_matches », 4 pièces du f
   // dont 12, 5, 7 et 0 avec un prix. Avec la règle (petit lot), on retrouve
   // exactement les chiffres de la conception du 21 octobre
   // (docs/conception-apres-correction-2026-10-21.md, section 2).
+  // Premier écran : décision du fondateur du 30 décembre 2026 (« du plus proche
+  // de la recherche, peu importe le prix ») : l'ordre de Google n'est plus
+  // changé par le prix ni par le pays, d'où moins de prix en haut qu'avant
+  // (9 puis 7 sur 12) ; les propositions gardées, elles, sont les mêmes.
   const euros = (currency: string | null) => currency === "€" || currency === "EUR";
   it.each([
-    ["lens-visual-veste-bleu-marine.json", { received: 60, removedSocial: 0, kept: 40, keptWithPrice: 22 }, { ecranPrix: 9, ecranEuros: 9 }, [32, 36, 37, 38, 46, 47, 51, 52, 53, 55]],
+    ["lens-visual-veste-bleu-marine.json", { received: 60, removedSocial: 0, kept: 40, keptWithPrice: 22 }, { ecranPrix: 4, ecranEuros: 3 }, [32, 36, 37, 38, 46, 47, 51, 52, 53, 55]],
     ["lens-visual-tshirt-blanc.json", { received: 60, removedSocial: 0, kept: 33, keptWithPrice: 8 }, { ecranPrix: 5, ecranEuros: 1 }, [43, 48, 57]],
-    ["lens-visual-maillot-nike.json", { received: 60, removedSocial: 4, kept: 38, keptWithPrice: 15 }, { ecranPrix: 7, ecranEuros: 6 }, [42, 43, 44, 45, 54, 55, 59, 60]],
+    ["lens-visual-maillot-nike.json", { received: 60, removedSocial: 4, kept: 38, keptWithPrice: 15 }, { ecranPrix: 3, ecranEuros: 2 }, [42, 43, 44, 45, 54, 55, 59, 60]],
     // Lot « premier essai » : Threads (réseau social), Reddit et Tripadvisor (pages sans vente) écartés : 52 + 5, 3 gardées au lieu de 8.
     ["lens-visual-pull-noir.json", { received: 60, removedSocial: 57, kept: 3, keptWithPrice: 0 }, { ecranPrix: 0, ecranEuros: 0 }, []],
   ])("%s : gardées et prix avec la règle des prix ; premier écran (12) ; rangs d'origine des ajouts", async (file, attendu, ecran, ajouts) => {
@@ -197,10 +201,12 @@ describe("réponses réelles du 21 octobre (« visual_matches », 4 pièces du f
     expect(matches.map((m) => m.rank)).toEqual(matches.map((_, i) => i + 1));
   });
 
-  it("les 6 premières de Google restent à leur place", async () => {
+  it("toutes les propositions restent dans l'ordre de Google (30 décembre 2026)", async () => {
     const reponse = RECORDED.parse(fixture("lens-visual-veste-bleu-marine.json")).visual_matches;
     const matches = await replay({ visual_matches: reponse }, { country: "fr", hl: "fr" });
     expect(matches.slice(0, 6).map((m) => m.merchantUrl)).toEqual(reponse.slice(0, 6).map((m) => m.link));
+    const placeChezGoogle = matches.map((m) => reponse.findIndex((r) => r.link === m.merchantUrl)).filter((place) => place !== -1);
+    expect(placeChezGoogle).toEqual([...placeChezGoogle].sort((a, b) => a - b));
   });
 
   it("le type « products », abandonné le 9 octobre : refus de SerpApi (400, non facturé), une panne dont la place est rendue, jamais « rien trouvé »", async () => {

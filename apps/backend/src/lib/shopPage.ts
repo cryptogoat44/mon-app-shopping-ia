@@ -60,6 +60,9 @@ export interface ShopPage {
   products: 0 | 1 | 2;
   /** Vrai si un produit a été retenu (un seul, ou celui de l'adresse de la page). */
   chosen: boolean;
+  /** Le nom du produit retenu, tel que la page l'écrit pour les moteurs de
+   * recherche ; null : aucun produit retenu, ou sans nom. */
+  name: string | null;
   /** Les photos de la pièce : celles du produit retenu, puis les og:image ;
    * https, sans doublon (même photo en une autre taille comprise),
    * SHOP_PAGE_PHOTOS_MAX au plus ; jamais le logo déclaré par la page ni un
@@ -1052,6 +1055,7 @@ export function extractShopPage(html: string, pageUrl: string): ShopPage {
   return {
     products: count,
     chosen: product !== null,
+    name: product ? (stringsOf(product.name)[0] ?? null) : null,
     photos,
     mainCandidates,
     offer,

@@ -3,8 +3,8 @@
 // qu'une proposition qui ne peut pas être la bonne pour un particulier, ou
 // qui existe déjà dans la liste : l'ordre de Google n'est jamais modifié ici
 // (fiabilité des résultats, phase 1 — réponses enregistrées dans
-// tests/fixtures/serpapi). Le classement de la règle des prix vient ensuite
-// (services/visualSearch.ts).
+// tests/fixtures/serpapi).
+import { SITES_DE_GROS } from "../listes/sitesDeGros.js";
 
 // Simples publications de réseaux sociaux : jamais un endroit où acheter la
 // pièce. Depuis « visual_matches » (2026-10-20 ; l'ancien "type=products" les
@@ -22,9 +22,10 @@ const SOCIAL_NETWORK_NAMES = ["pinterest"];
 const NO_SALE_DOMAINS = ["reddit.com", "quora.com", "wikipedia.org"];
 // Présentes sous plusieurs extensions (tripadvisor.fr, tripadvisor.co.uk…).
 const NO_SALE_NAMES = ["tripadvisor"];
-// Vente en gros réservée aux boutiques : jamais achetable par un particulier
-// (« à acheter en B2B pour votre magasin », réponse enregistrée du 2026-09-24).
-const PROFESSIONAL_ONLY_DOMAINS = ["faire.com"];
+// Vente en gros, usines ou commerces inscrits seulement : jamais achetable par
+// un particulier (« à acheter en B2B pour votre magasin », réponse enregistrée
+// du 2026-09-24 ; décision du fondateur du 30 décembre 2026). La liste est la
+// sienne : src/listes/sitesDeGros.ts.
 
 export type ExclusionReason = "social" | "no_sale" | "professional";
 
@@ -62,7 +63,7 @@ export function exclusionReason(link: string): ExclusionReason | null {
   const { name } = siteOf(host);
   if (isOnDomain(host, SOCIAL_NETWORK_DOMAINS) || SOCIAL_NETWORK_NAMES.includes(name)) return "social";
   if (isOnDomain(host, NO_SALE_DOMAINS) || NO_SALE_NAMES.includes(name)) return "no_sale";
-  if (isOnDomain(host, PROFESSIONAL_ONLY_DOMAINS)) return "professional";
+  if (isOnDomain(host, SITES_DE_GROS)) return "professional";
   return null;
 }
 
@@ -144,12 +145,6 @@ function countryScore(link: string, country: string): number {
   const labels = parseLink(link)?.hostname.toLowerCase().split(".") ?? [];
   if (labels.at(-1) === countryTld(country)) return 2;
   return labels[0] === country ? 1 : 0;
-}
-
-/** Site du pays de la recherche (.fr) ou européen (.eu) : classement de la règle des prix. */
-export function isCountryOrEuSite(link: string, country: string): boolean {
-  const tld = parseLink(link)?.hostname.toLowerCase().split(".").at(-1);
-  return tld === countryTld(country) || tld === "eu";
 }
 
 export interface LinkedMatch {

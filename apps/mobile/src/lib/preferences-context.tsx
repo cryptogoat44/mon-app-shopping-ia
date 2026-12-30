@@ -12,7 +12,6 @@ import { useForegroundReturn } from "@/lib/use-foreground-return";
 import { useTextSizeEpoch } from "@/lib/use-font-scale";
 import { setForeignScreenReturn } from "./foreign-screen";
 import { track } from "@/lib/analytics";
-import { DEFAULT_RESULT_VIEW, keptResultView, parseResultView, RESULT_VIEW_STORAGE_KEY, resultViewChangeProps, serializeResultView, type ResultView } from "@/lib/result-sort";
 import { readWishlistSort, saveWishlistSort, wishlistSortChangeProps, type WishlistSort } from "@/lib/wishlist-view";
 import {
   LOCALE_STORAGE_KEY,
@@ -36,13 +35,11 @@ import {
 // conservée ; la session aussi (AuthProvider est au-dessus). La taille du
 // texte de l'iPhone changée app ouverte aussi (point 62, lib/font-scale.ts).
 //
-// Filtres de l'écran Résultat (2026-11-08, lib/result-sort.ts) : gardés
-// sur l'appareil seulement, lus avec la langue (aucun saut d'affichage à
-// l'ouverture d'un résultat) ; les changer ne remonte rien. Le tri, lui, n'est
-// plus gardé ici (b9) : il vaut pour la recherche en cours (spot/result.tsx),
-// et `resultView` est toujours en « Pertinence » (keptResultView).
+// Le tri et les filtres de l'écran Résultat ne sont PAS gardés : chaque
+// recherche s'ouvre sans filtre (décision du fondateur du 30 décembre 2026,
+// spot/result.tsx) ; ce qu'une version précédente gardait est effacé ici.
 //
-// Tri de l'écran Envies (2026-11-09, lib/wishlist-view.ts) : de même, gardé
+// Tri de l'écran Envies (2026-11-09, lib/wishlist-view.ts) : gardé
 // sur l'appareil seulement, lu au démarrage, sous try/catch.
 
 interface PreferencesValue {
@@ -50,8 +47,6 @@ interface PreferencesValue {
   themePreference: ThemePreference;
   chooseLocale: (locale: Locale, context: "welcome" | "settings") => Promise<void>;
   chooseTheme: (preference: ThemePreference) => Promise<void>;
-  resultView: ResultView;
-  chooseResultView: (current: ResultView, next: ResultView) => void;
   wishlistSort: WishlistSort;
   chooseWishlistSort: (sort: WishlistSort, context: { inCollection: boolean }) => void;
 }
@@ -133,30 +128,22 @@ export function holdLightStatusBar(): () => void {
 interface Stored {
   locale: Locale;
   theme: ThemePreference;
-  resultView: ResultView;
   wishlistSort: WishlistSort;
 }
 
-/** Filtres gardés, en « Pertinence » (un tri gardé avant b9 est ignoré) ; stockage illisible ou refusé (navigation privée) : le choix par défaut. */
-async function readResultView(): Promise<ResultView> {
-  try {
-    return keptResultView(parseResultView(await AsyncStorage.getItem(RESULT_VIEW_STORAGE_KEY)));
-  } catch {
-    return DEFAULT_RESULT_VIEW;
-  }
-}
+/** Les filtres des résultats qu'une version précédente gardait sur l'appareil : effacés, jamais relus. */
+const FORGOTTEN_RESULT_FILTERS_KEY = "spotto.tri-resultats";
 
 async function readStored(): Promise<Stored> {
-  const [locale, theme, resultView, wishlistSort] = await Promise.all([
+  void AsyncStorage.removeItem(FORGOTTEN_RESULT_FILTERS_KEY).catch(() => {});
+  const [locale, theme, wishlistSort] = await Promise.all([
     AsyncStorage.getItem(LOCALE_STORAGE_KEY).catch(() => null),
     AsyncStorage.getItem(THEME_STORAGE_KEY).catch(() => null),
-    readResultView(),
     readWishlistSort((key) => AsyncStorage.getItem(key)),
   ]);
   return {
     locale: parseLocale(locale) ?? detectLocale(getLocales().map((entry) => entry.languageCode)),
     theme: parseThemePreference(theme),
-    resultView,
     wishlistSort,
   };
 }
@@ -280,24 +267,6 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     await AsyncStorage.setItem(THEME_STORAGE_KEY, next).catch(() => {});
   }
 
-  /** Écran Résultat : un nouveau tri ou filtre (`current` : celui de l'écran, tri compris). Seuls les filtres sont
-   * gardés pour les recherches suivantes ; le tri, tenu par l'écran, vaut pour cette recherche seulement. */
-  function chooseResultView(current: ResultView, next: ResultView) {
-    if (!stored) return;
-    const change = resultViewChangeProps(current, next);
-    if (!change) return;
-    const kept = keptResultView(next);
-    setStored((previous) => (previous ? { ...previous, resultView: kept } : previous));
-    track("result_view_changed", change);
-    void (async () => {
-      try {
-        await AsyncStorage.setItem(RESULT_VIEW_STORAGE_KEY, serializeResultView(kept));
-      } catch {
-        // Stockage refusé : le choix vaut pour cette session seulement.
-      }
-    })();
-  }
-
   /** Écran Envies : le nouveau tri tout de suite, gardé pour la prochaine fois. */
   function chooseWishlistSort(next: WishlistSort, context: { inCollection: boolean }) {
     if (!stored) return;
@@ -310,7 +279,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
 
   return (
     <PreferencesContext.Provider
-      value={{ locale, themePreference: stored.theme, chooseLocale, chooseTheme, resultView: stored.resultView, chooseResultView, wishlistSort: stored.wishlistSort, chooseWishlistSort }}
+      value={{ locale, themePreference: stored.theme, chooseLocale, chooseTheme, wishlistSort: stored.wishlistSort, chooseWishlistSort }}
     >
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
       <Fragment key={`${scheme}-${locale}-${textSize}`}>{children}</Fragment>

@@ -54,6 +54,11 @@ export interface Piece {
    * les vraies pages, jamais « Meilleure proposition » (lib/price-first.ts).
    * Jamais affiché. Absent : non. */
   listing?: true;
+  /** Lien que le serveur a ouvert et reconnu mauvais (30 décembre 2026) : page
+   * disparue, renvoyée ailleurs, d'une autre pièce ou de gros. Rangé à la fin
+   * de sa section, jamais « Meilleure proposition » (lib/price-first.ts).
+   * Jamais affiché. Absent : non. */
+  badLink?: true;
   /** Stock affiché (lot « stock visible ») : ce que Google disait au moment
    * de la recherche — true « En stock », false « Épuisée » (components/stock-note.tsx).
    * Absent : inconnu, rien n'est affiché. */
@@ -110,6 +115,9 @@ export interface SpotResult {
   resumesOn?: string | null;
   /** Propositions remontées selon les mots tapés sous la photo (petit lot 2). */
   sortedByWords?: boolean;
+  /** Réponse du lancement (et sa mémoire de la session) : la recherche visuelle est dans l'ordre de ressemblance ; la
+   * mention « Classés par ressemblance » n'est écrite qu'alors (lib/ranking-note.ts). */
+  rankedByLikeness?: true;
   /** Voie C (lot c) : absent quand elle n'a pas tourné sur cette recherche.
    * `pieces` ne garde alors que les propositions de la recherche visuelle. */
   complement?: SpotComplement;

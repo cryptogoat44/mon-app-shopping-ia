@@ -40,6 +40,8 @@ interface KnownSite {
 // - eBay : pièce « /itm/… » ; « /sch/ » (recherche) et « /b/ » (catégorie) ;
 // - Etsy : pièce « /listing/123/… » ; « /search », « /market/ » et « /c/ » ;
 // - Grailed : pièce « /listings/123-… » ; « /shop » ;
+// - AliExpress : pièce « /item/123.html » ; recherche « /w/wholesale-….html »
+//   (le mot « wholesale » y est écrit même pour une vente à l'unité) ;
 // - The RealReal : pièce « /products/… » ; « /products » seul (recherche).
 const KNOWN_SITES: ReadonlyMap<string, KnownSite> = new Map([
   ["chrono24", { piece: /--id\d+\.htm$/, list: /(?:--mod\d+|\/index|\/ref-[^/]+)\.htm$/ }],
@@ -48,6 +50,7 @@ const KNOWN_SITES: ReadonlyMap<string, KnownSite> = new Map([
   ["ebay", { piece: /\/(?:itm|p)\//, list: /^\/(?:sch|b)\// }],
   ["etsy", { piece: /\/listing\//, list: /^\/(?:search(?:\/|$)|market\/|c\/)/ }],
   ["grailed", { piece: /\/listings\/\d/, list: /^\/shop(?:\/|$)/ }],
+  ["aliexpress", { piece: /\/item\//, list: /^\/(?:w\/wholesale-|wholesale(?:\/|$))/ }],
   ["therealreal", { piece: /\/products\/./, list: /^\/products\/?$/ }],
 ]);
 

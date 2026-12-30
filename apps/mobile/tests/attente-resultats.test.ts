@@ -161,8 +161,8 @@ describe("la grande image préchargée avant d'ouvrir les résultats (logique pu
     ({ id, name: id, imageUrl: `https://img.test/${id}.jpg`, imageHdUrl: hd, priceFrom: price, currency: price === null ? null : "EUR", merchantName: "B", real: true }) as unknown;
   const success = (pieces: unknown[]) => ({ searchId: "s", status: "success", pieces, similarPieces: [] }) as unknown as SpotResult;
 
-  it("la grande image que l'écran montrera d'abord (la mieux classée avec un prix), en grande taille quand elle existe", () => {
-    expect(heroPrefetchUri(success([piece("a", null, null), piece("b", 40, "https://img.test/b-hd.jpg")]), "FR")).toBe("https://img.test/b-hd.jpg");
+  it("la grande image que l'écran montrera d'abord (la plus proche, avec ou sans prix : 30 décembre 2026), en grande taille quand elle existe", () => {
+    expect(heroPrefetchUri(success([piece("a", null, "https://img.test/a-hd.jpg"), piece("b", 40, null)]), "FR")).toBe("https://img.test/a-hd.jpg");
     expect(heroPrefetchUri(success([piece("a", 20, null)]), "FR")).toBe("https://img.test/a.jpg");
   });
 

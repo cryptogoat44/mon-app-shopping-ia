@@ -17,27 +17,26 @@ const NB = "\u00a0";
 
 const base = { offerMark: undefined, brandShop: undefined, inStock: undefined, stockReadOnSite: undefined, shopOffer: undefined, priceFrom: 89, currency: "EUR", priceReadOnSite: undefined, affiliateUrl: null, merchantUrl: "https://shop.example/p" } as unknown as Piece;
 const piece = (overrides: Partial<Piece>): Piece => ({ ...base, ...overrides }) as Piece;
-const NONE = { verdict: false, resale: false };
+const NONE = { verdict: false, resale: false, sort: "relevance" as const };
 
 describe("croquis 47 : quelles sections de « À propos » s'appliquent", () => {
-  it("toujours « Ressemblance » et « Prix et stock », dans l'ordre du croquis ; rien d'autre sans raison", () => {
+  // 30 décembre 2026 (relecture juridique, « À propos ⓘ » reste la seule explication) : la feuille commence par le classement,
+  // les boutiques écartées et la commission. « Ressemblance » et « Liens affiliés » y sont fondues : rien n'est dit deux fois.
+  it("toujours le classement et « Prix et stock », dans l'ordre du croquis ; rien d'autre sans raison", () => {
     const facts = aboutFacts([piece({})], NONE);
-    expect(facts).toEqual({ verdict: false, marks: false, brandFirst: false, stock: false, readSince: null, affiliate: false, resale: false });
-    expect(aboutSections(facts)).toEqual(["likeness", "prices"]);
-    // Résultat vide : les deux sections générales restent (rien n'est caché).
-    expect(aboutSections(aboutFacts([], NONE))).toEqual(["likeness", "prices"]);
+    expect(facts).toEqual({ priceSort: false, verdict: false, marks: false, brandFirst: false, otherShops: false, stock: false, readSince: null, resale: false });
+    expect(aboutSections(facts)).toEqual(["ranking", "removed", "commission", "prices"]);
+    // Résultat vide : les sections générales restent (rien n'est caché).
+    expect(aboutSections(aboutFacts([], NONE))).toEqual(["ranking", "removed", "commission", "prices"]);
   });
 
-  it("une mention de boutique, un lien affilié, la seconde main : leurs sections, à leur place", () => {
-    const facts = aboutFacts([piece({ offerMark: "known_shop" }), piece({ affiliateUrl: "https://aff.example/p" })], { verdict: true, resale: true });
+  it("une mention de boutique, la seconde main : leurs sections, à leur place ; le tri choisi et les autres boutiques : dits dans le classement", () => {
+    const facts = aboutFacts([piece({ offerMark: "known_shop" }), piece({ origin: "shopping" })], { verdict: true, resale: true, sort: "price_asc" });
     expect(facts.marks).toBe(true);
-    expect(facts.affiliate).toBe(true);
+    expect(facts.priceSort).toBe(true);
+    expect(facts.otherShops).toBe(true);
     expect(facts.verdict).toBe(true);
-    expect(aboutSections(facts)).toEqual(["likeness", "marks", "prices", "affiliate", "resale"]);
-  });
-
-  it("refusé : un lien du marchand tel quel compté comme affilié (la règle unique, lib/affiliate-link.ts)", () => {
-    expect(aboutFacts([piece({ affiliateUrl: "https://shop.example/p" })], NONE).affiliate).toBe(false);
+    expect(aboutSections(facts)).toEqual(["ranking", "removed", "commission", "marks", "prices", "resale"]);
   });
 
   it("la boutique de la marque en premier, le stock, la plus ancienne lecture d'un prix lu sur le site", () => {
@@ -93,16 +92,16 @@ describe("croquis 47 : la feuille et l'écran", () => {
   });
 
   it("rien de perdu pour le membre : chaque explication d'une ancienne feuille ⓘ a sa phrase, en français et en anglais", () => {
-    const facts: AboutFacts = { verdict: true, marks: true, brandFirst: false, stock: true, readSince: "2026-12-16T13:02:00.000Z", affiliate: true, resale: true };
-    expect(aboutSections(facts)).toEqual(["likeness", "marks", "prices", "affiliate", "resale"]);
-    for (const texts of [fr.result.about, en.result.about]) {
-      for (const key of ["likeness", "verdict", "marks", "marksOfficial", "marksBrandFirst", "marksCheck", "prices", "stock", "affiliate", "resale"] as const) {
+    const facts: AboutFacts = { priceSort: false, verdict: true, marks: true, brandFirst: false, otherShops: true, stock: true, readSince: "2026-12-16T13:02:00.000Z", resale: true };
+    expect(aboutSections(facts)).toEqual(["ranking", "removed", "commission", "marks", "prices", "resale"]);
+    for (const texts of [{ ...fr.result.about, ...fr.result.ranking }, { ...en.result.about, ...en.result.ranking }]) {
+      for (const key of ["criterion", "chosenPrice", "words", "brandFirst", "shops", "removed", "noPaidPlace", "verdict", "marks", "marksOfficial", "marksCheck", "prices", "stock", "affiliate", "resale"] as const) {
         expect(texts[key].length, key).toBeGreaterThan(30);
       }
       expect(texts.readPrice("x")).toContain("x");
     }
     // Les points que la loi ou la politique demandent, gardés mot à mot dans le sens :
-    expect(fr.result.about.marksBrandFirst).toContain("aucune ne paie pour cela");
+    expect(fr.result.ranking.noPaidPlace).toContain("ne paie pour être mieux placée");
     expect(fr.result.about.marksOfficial).toContain("même quand elle porte la mention");
     expect(fr.result.about.verdict).toContain("ne change pas l'ordre");
     expect(fr.result.about.verdict).toContain("ni qu'une pièce est d'origine, ni son état");
@@ -115,10 +114,10 @@ describe("croquis 47 : la feuille et l'écran", () => {
     // La seconde main de luxe garde ses phrases à côté de ses liens (rien n'est déplacé de sa feuille).
     expect(read("components/luxury-resale.tsx")).toContain("<Text style={styles.body}>{texts.leave}</Text>");
     // Typographie française : espaces insécables avant « : » et « ; », dans les guillemets.
-    for (const text of [fr.result.about.likeness, fr.result.about.verdict, fr.result.about.stock, fr.result.about.resale]) {
+    for (const text of [fr.result.about.marksOfficial, fr.result.about.verdict, fr.result.about.stock, fr.result.about.resale]) {
       expect(text, text).not.toMatch(/ [:;?!]|« | »/);
     }
-    expect(fr.result.about.likeness).toContain(`«${NB}Pertinence${NB}»`);
+    expect(fr.result.ranking.criterion).toContain(`«${NB}Pertinence${NB}»`);
   });
 });
 

@@ -124,10 +124,10 @@ describe("SerpApi : q seulement avec une catégorie", () => {
 describe("la clé du cache de Lens", () => {
   it("sans catégorie : exactement la clé d'avant ce lot ; avec : la partie « cat:<identifiant> » en plus", () => {
     const hash = "c".repeat(64);
-    expect(lensCacheParts(FR, hash)).toEqual(["v3", "google_lens", "visual_matches", "fr", "fr", hash]);
+    expect(lensCacheParts(FR, hash)).toEqual(["v4", "google_lens", "visual_matches", "fr", "fr", hash]);
     expect(lensCacheParts(FR, hash, null)).toEqual(lensCacheParts(FR, hash));
     expect(lensCacheParts(FR, hash, undefined)).toEqual(lensCacheParts(FR, hash));
-    expect(lensCacheParts(FR, hash, "bag")).toEqual(["v3", "google_lens", "visual_matches", "fr", "fr", hash, "cat:bag"]);
+    expect(lensCacheParts(FR, hash, "bag")).toEqual(["v4", "google_lens", "visual_matches", "fr", "fr", hash, "cat:bag"]);
   });
 
   it("lensStep : la même image sans catégorie, avec bag, avec shoes → trois appels ; bag une seconde fois → servi par le cache", async () => {
