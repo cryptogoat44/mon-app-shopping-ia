@@ -88,6 +88,11 @@ export function PostCarousel({
           pagingEnabled
           showsHorizontalScrollIndicator={false}
           keyExtractor={(photo, position) => `${position}-${photo.url}`}
+          // Fluidité (30 décembre 2026) : dès qu'une publication entrait dans le Fil, toutes ses photos se chargeaient en grand,
+          // pendant le défilement. La première d'abord, puis sa voisine ; les autres à mesure qu'on les fait passer.
+          initialNumToRender={1}
+          maxToRenderPerBatch={1}
+          windowSize={3}
           getItemLayout={(_, position) => ({ length: width, offset: width * position, index: position })}
           onScroll={onScroll}
           scrollEventThrottle={32}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { BackHandler, LayoutAnimation, Platform, Pressable, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { withPressed } from "@/theme/pressed";

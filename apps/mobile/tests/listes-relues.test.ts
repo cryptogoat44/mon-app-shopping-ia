@@ -50,6 +50,13 @@ describe("une liste relue", () => {
   });
 });
 
+describe("une publication de plusieurs photos", () => {
+  it("dans le Fil, sa première photo puis sa voisine : jamais toutes en grand d'un coup, pendant le défilement", () => {
+    const carousel = read("components/post-carousel.tsx");
+    for (const prop of ["initialNumToRender={1}", "maxToRenderPerBatch={1}", "windowSize={3}", "getItemLayout="]) expect(carousel, prop).toContain(prop);
+  });
+});
+
 describe("les gestes d'une ligne mémorisée", () => {
   it("toujours ceux du dernier affichage, posés après lui, jamais pendant", () => {
     const hook = read("lib/use-stable-handlers.ts");
