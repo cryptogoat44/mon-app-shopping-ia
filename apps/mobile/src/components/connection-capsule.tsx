@@ -3,6 +3,7 @@ import { AccessibilityInfo, ActivityIndicator, Animated, Platform, Pressable, St
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePathname } from "expo-router";
 import { t } from "@/i18n";
+import { capsuleRoom } from "@/lib/capsule-room";
 import { connectivity, type ConnectionState } from "@/lib/connectivity";
 import { ACCESSIBILITY_TEXT_SCALE_FROM } from "@/lib/text-fit";
 import { useConnectionChecking, useConnectionState, useConnectivityWatch } from "@/lib/use-connectivity";
@@ -68,13 +69,19 @@ export function ConnectionCapsule() {
     });
   }, [wanted, opacity]);
 
+  // La place qu'elle prend sous la barre : les écrans dont elle couvrirait la première ligne la lui laissent (lib/capsule-room.ts).
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    capsuleRoom.set(wanted && !inBar && height > 0 ? space.sm + height : 0);
+  }, [wanted, inBar, height]);
+
   useAnnouncements(state);
 
   if (!shown) return null;
   const offline = shown === "offline";
   return (
     <View pointerEvents="box-none" style={[styles.place, inBar ? styles.inBar : null, { top: insets.top + (inBar ? IN_BAR_TOP : CAPSULE_TOP) }]}>
-      <Animated.View style={{ opacity }}>
+      <Animated.View style={{ opacity }} onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
         {offline ? (
           <Pressable
             onPress={() => connectivity.retryNow()}

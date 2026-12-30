@@ -13,6 +13,7 @@ import { keepOnlyOwner } from "./media-library";
 import { recentProfiles } from "./recent-profiles-store";
 import { knownMembership } from "./known-membership-store";
 import { knownProfile } from "./known-profile-store";
+import { knownVaultTotal } from "./known-vault-total-store";
 import { ensureMembership, recallMembership } from "./membership";
 import { keepOwnPhotoOf } from "./tryon-own-photo";
 import { keepOpenMirror } from "./tryon-open-mirror-store";
@@ -213,6 +214,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Sa dernière formule aussi ; personne de connecté : une réponse encore en route ne sera ni montrée, ni gardée.
     void knownMembership.keepOnly(current).catch(() => {});
     if (current === null) void ensureMembership(null);
+    // Et son dernier nombre d'achats lu (lib/known-vault-total.ts).
+    void knownVaultTotal.keepOnly(current).catch(() => {});
     // La photo d'essayage (iPhone, lib/tryon-own-photo.ts) : celle du compte connecté seulement ; effacée si personne.
     keepOwnPhotoOf(current);
     // Les vidéos d'essayage qui se préparent (lib/tryon-waiting.ts, leur numéro seulement) : même règle.
@@ -280,6 +283,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Le profil gardé pour ouvrir l'app tout de suite (lib/known-profile.ts) quitte aussi le téléphone.
     await knownProfile.clear().catch(() => {});
     await knownMembership.clear().catch(() => {});
+    await knownVaultTotal.clear().catch(() => {});
     // La photo d'essayage aussi, à chaque déconnexion comme à la suppression du compte.
     keepOwnPhotoOf(null);
     // Et les vidéos d'essayage en route : leur suivi s'arrête, leurs fichiers s'effacent (lib/tryon-video-jobs.ts).

@@ -27,7 +27,9 @@ import { loadErrorMessage } from "@/lib/load-error";
 import { refreshOutcome, type RefreshOutcome } from "@/lib/refresh-band";
 import { useResumeRefresh } from "@/lib/use-resume-refresh";
 import type { MenuAction } from "@/lib/native-menus";
+import { CapsuleRoom } from "@/components/capsule-room";
 import { ProfileStats } from "@/components/profile-count";
+import { knownVaultTotal } from "@/lib/known-vault-total-store";
 import { ProfileLink } from "@/components/profile-link";
 import { Avatar } from "@/components/avatar";
 import { AvatarPhotoFlow } from "@/components/avatar-photo-flow";
@@ -94,9 +96,18 @@ export default function ProfileScreen() {
   // sur leur largeur (comme le profil d'un autre membre, profil.tsx).
   const whoWidth = rowWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH, beside: 72 + space.md });
   const navigation = useNavigation();
-  const { profile, refreshProfile } = useAuth();
+  const { profile, refreshProfile, session } = useAuth();
+  const userId = session?.user.id;
   const [items, setItems] = useState<VaultItem[]>([]);
-  const [vaultTotal, setVaultTotal] = useState(0);
+  // Essai du build 16 (30 décembre 2026) : pas encore lu (hors ligne), le dernier nombre connu de ce compte ; sinon rien, jamais zéro.
+  const [vaultTotal, setVaultTotal] = useState<number | null>(null);
+  useEffect(() => {
+    if (!userId) return;
+    void knownVaultTotal.read(userId).then((known) => setVaultTotal((current) => current ?? known));
+  }, [userId]);
+  useEffect(() => {
+    if (userId && vaultTotal !== null) void knownVaultTotal.keep(userId, vaultTotal).catch(() => {});
+  }, [userId, vaultTotal]);
   const [vaultNextCursor, setVaultNextCursor] = useState<string | null>(null);
   const [vaultLoadingMore, setVaultLoadingMore] = useState(false);
   // Build 11 (erreurs, point 9) : la suite de la grille qui n'a pas pu venir le dit, avec « Réessayer ».
@@ -299,7 +310,7 @@ export default function ProfileScreen() {
     try {
       await deleteVaultItem(item.id);
       setItems((current) => current.filter((other) => other.id !== item.id));
-      setVaultTotal((count) => Math.max(0, count - 1));
+      setVaultTotal((count) => (count === null ? null : Math.max(0, count - 1)));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       showToast(t.vaultItem.removedToast);
       // Ses publications « achat » partent avec elle : la grille Lifestyle et les compteurs se relisent.
@@ -412,6 +423,8 @@ export default function ProfileScreen() {
           right={<HeaderButton label={t.settings.title} icon={<SettingsIcon tint={color.encre} />} edge="settings" onPress={() => router.push("/settings")} />}
         />
       </PinnedTitle>
+      {/* Hors ligne : la capsule ne couvre pas le nom. */}
+      <CapsuleRoom />
       <View style={styles.head}>
         <Pressable style={withPressed(styles.avatar)} onPress={() => setPhotoOpen(true)} accessibilityRole="button" accessibilityLabel={t.profile.changeAvatar}>
           <Avatar uri={profile?.avatarUrl} userId={profile?.id ?? ""} displayName={profile?.displayName} username={profile?.username} size={72} />
@@ -439,7 +452,7 @@ export default function ProfileScreen() {
         <ProfileStats
           items={[
             { value: profile?.postsCount ?? 0, label: t.profile.posts, accessibilityLabel: t.profile.postsCount(profile?.postsCount ?? 0) },
-            { value: vaultTotal, label: t.profile.purchases, accessibilityLabel: t.profile.purchasesCount(vaultTotal) },
+            { value: vaultTotal, label: t.profile.purchases, accessibilityLabel: vaultTotal === null ? t.profile.purchases : t.profile.purchasesCount(vaultTotal) },
             {
               value: profile?.followersCount ?? 0,
               label: t.profile.followers,

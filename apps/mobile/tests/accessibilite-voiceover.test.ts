@@ -118,7 +118,8 @@ describe("une ligne, une phrase qui dit tout (qui, quand, prix, non lu)", () => 
     const profile = read("app/(app)/(tabs)/profile/index.tsx");
     // Nouveau look (version 8) : les compteurs communs des deux profils (components/profile-count.tsx) ; chacun, son nombre
     // et son mot, un seul arrêt.
-    expect(profile).toContain("{ value: vaultTotal, label: t.profile.purchases, accessibilityLabel: t.profile.purchasesCount(vaultTotal) },");
+    // Essai du build 16 (30 décembre 2026) : pas encore lu (hors ligne), jamais « 0 achat » : le mot seul (tests/essai-build-16.test.ts).
+    expect(profile).toContain("{ value: vaultTotal, label: t.profile.purchases, accessibilityLabel: vaultTotal === null ? t.profile.purchases : t.profile.purchasesCount(vaultTotal) },");
     expect(profile).toContain("{ value: profile?.postsCount ?? 0, label: t.profile.posts, accessibilityLabel: t.profile.postsCount(profile?.postsCount ?? 0) },");
     const stats = read("components/profile-count.tsx");
     expect(stats).toContain("<View key={item.label} style={styles.item} accessible accessibilityLabel={item.accessibilityLabel} testID={item.testID}>");

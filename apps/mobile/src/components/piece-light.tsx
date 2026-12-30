@@ -21,9 +21,11 @@ export interface PieceLightProps {
   /** Vrai juste après le geste ; faux quand une zone déjà choisie revient à l'écran : la lumière est là, posée. */
   arriving: boolean;
   reduceMotion: boolean;
+  /** La pastille plus petite, pour une toute petite pièce (l'exemple guidé) ; 1 : celle du croquis. */
+  badgeScale?: number;
 }
 
-export const PieceLight = memo(function PieceLight({ outline, center, arriving, reduceMotion }: PieceLightProps) {
+export const PieceLight = memo(function PieceLight({ outline, center, arriving, reduceMotion, badgeScale = 1 }: PieceLightProps) {
   const [clock] = useState(() => new Animated.Value(0));
   const [shown] = useState(() => new Animated.Value(0));
   const day = outline?.day ?? 0;
@@ -74,7 +76,7 @@ export const PieceLight = memo(function PieceLight({ outline, center, arriving, 
           <Image source={typeof source === "string" ? { uri: source } : source} style={StyleSheet.absoluteFill} contentFit="fill" transition={0} cachePolicy="none" onLoad={ready} onError={ready} accessible={false} />
         </Animated.View>
       ))}
-      <View style={[styles.badgePlace, { left: `${center.x * 100}%`, top: `${center.y * 100}%` }]}>
+      <View style={[styles.badgePlace, { left: `${center.x * 100}%`, top: `${center.y * 100}%` }, badgeScale === 1 ? null : { transform: [{ scale: badgeScale }] }]}>
         <Animated.View style={[styles.badge, { opacity: badge.opacity, transform: [{ scale: badge.scale }] }]}>
           <BundledImage source={LETTER} style={styles.letter} fadeDuration={0} accessible={false} />
         </Animated.View>

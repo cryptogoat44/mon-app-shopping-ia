@@ -106,6 +106,7 @@ import { useToast, useToastKeepClear } from "@/lib/toast-context";
 import { usePolling } from "@/lib/use-polling";
 import { useAuth } from "@/lib/auth-context";
 import { confirmDestructive } from "@/lib/confirm";
+import { useCapsuleRoom } from "@/components/capsule-room";
 import { HEADER_HEIGHT, HEADER_ICON_SIZE, HeaderHairline, useScrolledUnder } from "@/components/screen-header";
 import { ChevronIcon, CloseIcon, HeartIcon, iconEdge, MoreIcon, PlusIcon, TagIcon } from "@/components/icons";
 import { SendArrowIcon } from "@/components/message-icons";
@@ -864,6 +865,16 @@ export default function ConversationScreen() {
   const { scrolled, scrollProps } = useScrolledUnder();
   const { below, follow } = useMoreBelow();
   const stickToEnd = useRef(true);
+  // Essai du build 16 (30 décembre 2026) : hors ligne, la capsule couvrait le premier message ; il descend d'autant. Dans une
+  // conversation déjà défilée, ce qu'on lit reste où il est (le défilement suit ce que la place ajoute, ou retire, au-dessus).
+  const capsule = useCapsuleRoom();
+  const offset = useRef(0);
+  const capsuleBefore = useRef(capsule);
+  const capsuleShift = useRef(0);
+  useLayoutEffect(() => {
+    capsuleShift.current = capsule - capsuleBefore.current;
+    capsuleBefore.current = capsule;
+  }, [capsule]);
   // La conversation et sa place à l'écran, telles que les annonce la mise en page (lib/message-thread.ts, threadEndOffset).
   const threadSize = useRef({ content: 0, view: 0 });
   // Site : la zone d'écriture qui change de hauteur n'y prévient pas la conversation ; sa fin reste en vue quand même.
@@ -1475,7 +1486,7 @@ export default function ConversationScreen() {
           <ScrollView
             ref={scrollRef}
             style={styles.flex}
-            contentContainerStyle={[styles.thread, { paddingTop: headerHeight + space.sm, paddingBottom: footerHeight + space.md }]}
+            contentContainerStyle={[styles.thread, { paddingTop: headerHeight + space.sm + capsule, paddingBottom: footerHeight + space.md }]}
             scrollIndicatorInsets={{ top: headerHeight, bottom: footerHeight }}
             keyboardShouldPersistTaps="handled"
             // Charte (R24) : glisser la conversation range le clavier.
@@ -1483,6 +1494,7 @@ export default function ConversationScreen() {
             // Croquis 43 : pendant qu'une bulle glisse pour répondre, la conversation ne défile pas.
             scrollEnabled={!swiping}
             onScroll={(event) => {
+              offset.current = event.nativeEvent.contentOffset.y;
               scrollProps.onScroll(event);
               follow(event);
             }}
@@ -1496,7 +1508,10 @@ export default function ConversationScreen() {
             }}
             onContentSizeChange={(_width, height) => {
               threadSize.current.content = height;
-              scrollToEndIfStuck();
+              const shift = capsuleShift.current;
+              capsuleShift.current = 0;
+              if (shift !== 0 && offset.current > 0) scrollRef.current?.scrollTo({ y: Math.max(0, offset.current + shift), animated: false });
+              else scrollToEndIfStuck();
             }}
             showsVerticalScrollIndicator={false}
             showsHorizontalScrollIndicator={false}
