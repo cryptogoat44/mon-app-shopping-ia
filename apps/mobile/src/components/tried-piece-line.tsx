@@ -86,7 +86,7 @@ export function TriedPieceLine({ piece, context, width, first, onLongPress }: { 
             {fact}
           </Text>
         ))}
-        <AffiliateMention isAffiliate={piece.isAffiliate} />
+        <AffiliateMention isAffiliate={piece.isAffiliate} url={piece.merchantUrl} />
       </View>
     </>
   );

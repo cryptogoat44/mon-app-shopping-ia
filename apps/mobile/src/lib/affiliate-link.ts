@@ -29,6 +29,12 @@ export function linkToShare(links: MerchantLinks): { url: string | null; affilia
  * que signifie « lien affilié »). */
 export type AffiliateMentionForm = "none" | "inline" | "plain" | "explain";
 
+/** La mention anglaise est une phrase (« We may earn a commission if you buy ») : elle ne tient pas à la suite du nom de la
+ * boutique, elle va sous lui. */
+export function mentionBelowShop(mention: string): boolean {
+  return mention.length > 20;
+}
+
 /** Ce que la mention affiche. Sans lien affilié : rien, quelle que soit la
  * forme demandée — `undefined` compris (réponse d'un ancien serveur). */
 export function affiliateMentionForm(isAffiliate: boolean | undefined, options: { explain?: boolean; inline?: boolean } = {}): AffiliateMentionForm {

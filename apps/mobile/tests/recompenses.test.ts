@@ -181,6 +181,22 @@ describe("la question (iPhone)", () => {
     expect(rewards.rewards()).toEqual({ ...ASK, granted: true });
   });
 
+  it("juste après « Activer », la mention s'écrit à côté du lien, sans attendre une relecture ; oubliée au changement de compte", async () => {
+    const { rewards } = await start();
+    const now = (url: string) => rewards.affiliateNow(rewards.rewardedShops(), false, url);
+    expect(now(SHOP)).toBe(false);
+    await rewards.rewardedLink(SHOP);
+    expect([now(SHOP), now("https://autre.exemple/p")]).toEqual([true, false]);
+    // La règle de la pièce suffit toujours ; sans lien connu, rien n'est inventé.
+    expect([rewards.affiliateNow(new Set(), true, null), rewards.affiliateNow(rewards.rewardedShops(), undefined, null)]).toEqual([true, false]);
+    await rewards.ensureRewards("membre-2");
+    expect(now(SHOP)).toBe(false);
+    // Le lien direct ouvert à la place (échec) : aucune mention, rien n'est gagné.
+    const failed = await start({ link: async () => json({}, 500) });
+    await failed.rewards.rewardedLink(SHOP);
+    expect(failed.rewards.rewardedShops().size).toBe(0);
+  });
+
   it("« Activer » devant une annonce retirée : elle est retenue sous le lien touché, jamais sous le lien affilié", async () => {
     native.shopBrowser = { open: vi.fn(async () => ({ type: "cancel", loaded: true, redirectedTo: "https://www.boutique-exemple.fr/robes" })) };
     const { rewards, open } = await start();

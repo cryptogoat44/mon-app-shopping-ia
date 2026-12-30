@@ -774,10 +774,11 @@ export const en: Catalog = {
     priceOnSite: "Check the price on the shop's site",
     viewAt: (merchant: string) => (merchant ? `View at ${merchant}` : "View the piece"),
     viewShort: "View",
-    affiliateDisclosure: "Affiliate link",
+    // US law (lawyer, December 30, 2026): said in plain words next to every link, never just “Affiliate link”.
+    affiliateDisclosure: "We may earn a commission if you buy",
     affiliateExplanation:
       `If you buy through this link, the shop may pay ${BRAND} a commission, at no extra cost to you. It changes neither the pieces suggested nor their order.`,
-    affiliateHint: "Explains what “affiliate link” means.",
+    affiliateHint: `Explains how ${BRAND} earns money.`,
     keep: "Save",
     kept: "Saved",
     keepError: "Couldn't save it to your Wishlist. Try again.",
@@ -788,7 +789,7 @@ export const en: Catalog = {
     boughtToast: "Added to My purchases",
     boughtError: "Couldn't add it to My purchases. Try again.",
     share: "Share",
-    shareMessage: (name: string, url: string, affiliate: boolean) => `${name}\n${url}${affiliate ? " (affiliate link)" : ""}\n\nSpotted with ${BRAND}.`,
+    shareMessage: (name: string, url: string, affiliate: boolean) => `${name}\n${url}${affiliate ? ` (${BRAND} may earn a commission if you buy)` : ""}\n\nSpotted with ${BRAND}.`,
     linkCopied: "Message copied, with the link",
     merchantLinkBlocked: "Your browser blocked the page from opening. Tap here to continue to the shop.",
     loading: "Loading the result",
@@ -930,7 +931,7 @@ export const en: Catalog = {
       lookalikes: "No exact piece found: here are the closest ones.",
     },
     // Pre-owned luxury (components/luxury-resale.tsx). If a link in this list ever becomes an affiliate link,
-    // `leave` becomes false: change it, add the "Affiliate link" mention and the terms sentence.
+    // `leave` becomes false: change it, add the commission mention and the terms sentence.
     luxuryResale: {
       entry: "Pre-owned luxury",
       entryLabel: (house: string) => `Pre-owned luxury: search for this ${house} piece on resale sites`,
@@ -971,7 +972,7 @@ export const en: Catalog = {
       readPrice: (when: string) =>
         `“Price read on the site”: the price ${BRAND} read on the shop's page, ${when} at the earliest. It may depend on the size, color or delivery country.`,
       affiliateTitle: "Affiliate links",
-      affiliate: `If you buy through a link marked “Affiliate link”, the shop may pay ${BRAND} a commission, at no extra cost to you. It changes neither the pieces suggested nor their order.`,
+      affiliate: `If you buy through a link marked “We may earn a commission if you buy”, the shop may pay ${BRAND} a commission, at no extra cost to you. It changes neither the pieces suggested nor their order.`,
       resaleTitle: "Pre-owned",
       resale: `“Pre-owned luxury” opens resale sites chosen by ${BRAND}, listed in alphabetical order; none of them pays ${BRAND}. ${BRAND} doesn't see their pieces, prices or condition: the resale site answers for them.`,
     },
@@ -1060,7 +1061,7 @@ export const en: Catalog = {
     collectionsCell: "Collections",
     linkCopied: "Link copied",
     shareMessage: (title: string, merchant: string | null) => `Spotted on ${BRAND}: ${title}${merchant ? ` at ${merchant}` : ""}`,
-    affiliateMention: "(affiliate link)",
+    affiliateMention: `(${BRAND} may earn a commission if you buy)`,
   },
   retrouverPieces: {
     recentLead: "Reopening doesn't count toward your daily searches.",

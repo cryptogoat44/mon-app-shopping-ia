@@ -72,6 +72,7 @@ const loader = createStatusLoader({ rewards: load }, () => {
   account += 1;
   settled = false;
   status.set(null);
+  rewarded.set(new Set());
 });
 
 /** Demandé une fois par compte, quel que soit l'écran ouvert en premier. */
@@ -121,6 +122,17 @@ export function rewardText({ searches, photos }: RewardGain, words: RewardWords)
   if (searches > 0 && photos > 0) return words.both(searches, photos);
   if (photos > 0) return words.photos(photos);
   return words.searches(searches);
+}
+
+// ——— Un lien devenu affilié après « Activer » ———
+
+/** Les boutiques ouvertes par le lien du membre juste après « Activer » : la pièce affichée porte encore son lien direct,
+ * la mention doit pourtant s'écrire à côté tout de suite (components/affiliate-mention.tsx), sans attendre une relecture. */
+const rewarded = box<ReadonlySet<string>>(new Set());
+export const rewardedShops = rewarded.get;
+export const onRewardedShops = rewarded.on;
+export function affiliateNow(shops: ReadonlySet<string>, isAffiliate: boolean | undefined, url: string | null | undefined): boolean {
+  return isAffiliate === true || (url != null && shops.has(url));
 }
 
 // ——— La question ———
@@ -188,6 +200,7 @@ export async function rewardedLink(url: string): Promise<string> {
       await chooseRewards(true);
       return signal.aborted ? null : fetchRewardLink(url, signal);
     });
+    if (link && link !== url) rewarded.set(new Set(rewarded.get()).add(url));
     return link ?? url;
   } catch {
     return url;
