@@ -15,7 +15,7 @@
 //   compté par l'horloge de la base, jamais par celle de l'app. Le serveur ne
 //   voit pas ce qui est diffusé : chaque jeton donné compte donc en entier
 //   dans la dépense, même si l'app annonce une fin plus tôt.
-// Decart n'a aucune modération : maillots et lingerie sont refusés avant toute
+// Nous supposons que Decart n'a aucune modération : maillots et lingerie sont refusés avant toute
 // réservation, et le doute aussi (lib/tryon/intimateWear.ts). Pour la vidéo,
 // c'est le serveur qui envoie l'image : le refus tient. Pour le direct, il ne
 // tient que dans NOTRE app : le jeton de Decart n'est lié ni à l'image de la

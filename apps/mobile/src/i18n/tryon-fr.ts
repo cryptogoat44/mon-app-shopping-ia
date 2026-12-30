@@ -70,9 +70,9 @@ export const tryonFr = {
     sentTitle: "Ce qui est envoyé",
     sent: "Seules votre photo et l'image de la pièce sont envoyées à FASHN : ni votre nom, ni votre adresse e-mail. Avant l'envoi, votre photo est convertie en JPEG sur votre appareil, sans ses métadonnées (dont la localisation).",
     keptTitle: "Combien de temps",
-    kept: `${BRAND} ne garde pas votre photo. L'image produite non plus, sauf dans deux cas. Envoyée à un ami dans vos Messages : elle est gardée 30 jours au plus, et s'efface dès que vous supprimez le message. Publiée dans votre Fil : elle est gardée, avec les réponses reçues, tant que la publication existe, et vous choisissez qui peut voir cette publication. FASHN supprime sa copie temporaire de votre photo à la fin du traitement, au plus tard sous un jour, et garde l'image produite 60 minutes au plus.`,
+    kept: `${BRAND} ne garde pas votre photo. L'image produite non plus, sauf dans deux cas. Envoyée à un ami dans vos Messages : elle est gardée 30 jours au plus, et s'efface dès que vous supprimez le message, sauf s'il a été signalé. Publiée dans votre Fil : elle est gardée, avec les réponses reçues, tant que la publication existe, et vous choisissez qui peut voir cette publication. FASHN supprime sa copie temporaire de votre photo à la fin du traitement, au plus tard sous un jour, et garde l'image produite 60 minutes au plus.`,
     training: "Ni votre photo ni l'image produite ne servent à entraîner une IA.",
-    usage: `Pendant 12 mois, ${BRAND} garde seulement des informations d'usage, sans aucune image : la date de chaque essai, la pièce essayée et son résultat. Pendant 24 heures s'y ajoute une empreinte de l'image, un simple code : elle permet de vérifier que l'image envoyée à un ami ou publiée vient bien d'un de vos essais.`,
+    usage: `Pendant 12 mois, ${BRAND} garde seulement des informations d'usage, sans aucune image : la date de chaque essai, la pièce essayée et son résultat. Pendant 24 heures s'y ajoute une empreinte de l'image, un simple code : elle permet de vérifier que l'image envoyée à un ami ou publiée vient bien d'un de vos essais. Votre nombre d'essais de chaque mois est gardé 13 mois.`,
     withdraw: "Vous pouvez retirer votre accord à tout moment dans Réglages, à « Essayage virtuel ».",
     rulesTitle: "Règles d'usage",
     rules: [
@@ -133,7 +133,7 @@ export const tryonFr = {
     friend: "À un ami",
     friendDetail: "Dans vos Messages",
     feed: "Dans mon Fil",
-    feedDetail: "Vos abonnés donnent leur avis",
+    feedDetail: "Ceux que vous choisissez donnent leur avis",
     /** Une fois publié, à la place de « Dans mon Fil ». */
     seePost: "Voir ma publication",
     seePostDetail: "Déjà dans votre Fil",
@@ -142,7 +142,7 @@ export const tryonFr = {
     choose: "À qui demander ?",
     /** Les mots qui partent avec l'image ; la feuille les montre avant l'envoi. */
     question: "Je la prends ?",
-    note: (question: string) => `L'image part avec « ${question} ». Votre ami la verra pendant 30 jours. Supprimer le message l'efface.`,
+    note: (question: string) => `L'image part avec « ${question} ». Votre ami la verra pendant 30 jours. Supprimer le message l'efface, sauf s'il a été signalé.`,
     peopleEmpty: "Cherchez un ami pour lui demander son avis.",
     sent: (name: string) => `Envoyé à ${name}`,
   },
@@ -271,7 +271,7 @@ export const tryonFr = {
     tryon_provider_unavailable: "Le service d'essayage ne répond pas pour le moment. Réessayez plus tard : cet essai n'a pas été décompté.",
     tryon_timeout: "L'essai a pris trop de temps. Réessayez : il n'a pas été décompté.",
     tryon_pose_not_detected: "Votre silhouette n'a pas été reconnue sur cette photo. Essayez avec une autre, en suivant ces conseils :",
-    tryon_moderation_blocked: "Cet essai a été refusé par la modération du service : certaines pièces, comme les maillots de bain ou la lingerie, ne peuvent pas être essayées. Choisissez une autre pièce ou une autre photo : cet essai n'a pas été décompté.",
+    tryon_moderation_blocked: "Cet essai a été refusé : certaines pièces, comme les maillots de bain ou la lingerie, ne peuvent pas être essayées. Choisissez une autre pièce ou une autre photo : cet essai n'a pas été décompté.",
     tryon_image_unreadable: "Une des images n'a pas pu être lue. Essayez avec une autre photo ou une autre pièce : cet essai n'a pas été décompté.",
     // « Avis » : l'envoi à un ami.
     tryon_share_unavailable: "L'envoi d'un essai à un ami n'est pas disponible.",

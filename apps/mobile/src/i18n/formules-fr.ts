@@ -36,7 +36,7 @@ export const formulesFr = {
     /** `day` : « 14 janvier ». Les compteurs repartent à la date du membre, pas le 1er. */
     freeNow: (searchCount: number, photoCount: number, day: string) => `Votre formule gratuite : ${searches(searchCount)} et ${photos(photoCount)}, jusqu'au ${day}.`,
     // La phrase validée. `day` : « 14 janvier », sur « Mon abonnement » ; avant l'achat, le mois du membre n'a pas commencé.
-    fairUse: (n: number, day?: string) => `Au-delà de ${searches(n)} dans le mois, une pause est possible${day ? ` avant le ${day}` : ""}. Elle vise les robots.`,
+    fairUse: (n: number, day?: string) => `Au-delà de ${searches(n)} dans le mois, une pause s'applique${day ? ` jusqu'au ${day}` : ""}.`,
     subscribe: (price: string) => `S'abonner · ${price}`,
     subscribeSpoken: (name: string, price: string) => `S'abonner à la formule ${name}, ${price} par mois`,
     terms: (price: string) => `${price} par mois, sur votre compte Apple. L'abonnement se renouvelle chaque mois, sauf résiliation au moins 24 heures avant l'échéance, dans les réglages de votre compte App Store.`,

@@ -12,7 +12,7 @@
 // - La question se pose avant la première boutique ouverte. Refusée, elle peut
 //   se reposer au bout d'un mois (REPOSER_LA_QUESTION_APRES_MOIS, listes/) ;
 //   entre-temps, et tant que le membre n'a pas dit oui, ses liens sont directs.
-// - L'accord se retire dans Réglages → Vos données.
+// - L'accord se retire dans Réglages → Vos achats.
 // - Rangé dans `consents` (migration 0062, une valeur de plus). Sans elle :
 //   aucune question, liens directs partout.
 import type { FastifyInstance } from "fastify";

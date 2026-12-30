@@ -164,9 +164,9 @@ describe("« Ma formule » et « Mon abonnement »", () => {
     expect(fairUseSearches(subscriber({ fairUseSearches: null }))).toBe(1234);
     // La phrase validée par le fondateur : une formule payante n'a plus de limite du jour (elle disait « ou d'un grand nombre dans
     // la journée »). Avec la date sur « Mon abonnement » ; avant l'achat, le mois du membre n'a pas commencé.
-    expect(spaced(formulesFr.offers.fairUse(42, "14 janvier"))).toBe("Au-delà de 42 recherches dans le mois, une pause est possible avant le 14 janvier. Elle vise les robots.");
-    expect(spaced(formulesFr.offers.fairUse(42))).toBe("Au-delà de 42 recherches dans le mois, une pause est possible. Elle vise les robots.");
-    expect(spaced(formulesEn.offers.fairUse(42, "January 14"))).toBe("Beyond 42 searches in the month, a pause is possible before January 14. It targets bots.");
+    expect(spaced(formulesFr.offers.fairUse(42, "14 janvier"))).toBe("Au-delà de 42 recherches dans le mois, une pause s'applique jusqu'au 14 janvier.");
+    expect(spaced(formulesFr.offers.fairUse(42))).toBe("Au-delà de 42 recherches dans le mois, une pause s'applique.");
+    expect(spaced(formulesEn.offers.fairUse(42, "January 14"))).toBe("Beyond 42 searches in the month, there's a break until January 14.");
     expect(texts(formulesFr).join() + texts(formulesEn).join()).not.toMatch(/dans la journée|in one day/);
     expect(code("app/(app)/formules.tsx")).toContain("text.fairUse(chosen.fairUseSearches)");
     expect(code("app/(app)/ma-formule.tsx")).toContain("offers.fairUse(fairUse, day)");

@@ -2341,8 +2341,8 @@ export const fr = {
       // Un abonné au-delà de la limite contre les abus : rien à payer, rien à faire (mêmes mots que « Ma formule »).
       cappedUntil: (day: string) => `Vos recherches reviennent le ${day}`,
       capped: "Vos recherches font une pause",
-      pause: "Une pause s'applique après un grand nombre de recherches. Elle vise les robots. Vous n'avez rien à faire.",
-      pauseBeyond: (limit: number) => `Au-delà de ${limit} recherches dans le mois, une pause s'applique. Elle vise les robots. Vous n'avez rien à faire.`,
+      pause: "Une pause s'applique après un grand nombre de recherches. Vous n'avez rien à faire.",
+      pauseBeyond: (limit: number) => `Au-delà de ${limit} recherches dans le mois, une pause s'applique. Vous n'avez rien à faire.`,
       // Un abonné au-delà de la limite du jour : sans nombre, ses recherches sont dites illimitées. La suite est `pause`.
       pausedToday: (until: string) => `Vos recherches font une pause ${until}.`,
       understood: "OK",

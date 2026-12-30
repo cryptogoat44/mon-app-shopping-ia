@@ -158,7 +158,7 @@ describe("dans la conversation", () => {
       expect(note).toContain(opinion.question);
       expect(note).toContain("30");
     }
-    expect(tryonFr.opinion.note("x")).toContain("Votre ami la verra pendant 30 jours. Supprimer le message l'efface.");
+    expect(tryonFr.opinion.note("x")).toContain("Votre ami la verra pendant 30 jours. Supprimer le message l'efface, sauf s'il a été signalé.");
   });
 });
 

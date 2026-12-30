@@ -29,7 +29,7 @@ export const formulesEn: FormulesCatalog = {
     searches: "Unlimited searches",
     current: "Your plan",
     freeNow: (searchCount: number, photoCount: number, day: string) => `Your free plan: ${searches(searchCount)} and ${photos(photoCount)}, until ${day}.`,
-    fairUse: (n: number, day?: string) => `Beyond ${searches(n)} in the month, a pause is possible${day ? ` before ${day}` : ""}. It targets bots.`,
+    fairUse: (n: number, day?: string) => `Beyond ${searches(n)} in the month, there's a break${day ? ` until ${day}` : ""}.`,
     subscribe: (price: string) => `Subscribe · ${price}`,
     subscribeSpoken: (name: string, price: string) => `Subscribe to the ${name} plan, ${price} per month`,
     terms: (price: string) => `${price} per month, charged to your Apple account. The subscription renews every month unless you cancel at least 24 hours before it ends, in your App Store account settings.`,

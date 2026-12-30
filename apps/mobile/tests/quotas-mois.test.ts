@@ -235,11 +235,11 @@ describe("textes juridiques (sans nouvelle version)", () => {
     const section = (document: typeof termsOfUse, title: string) => JSON.stringify(document.sections.find((one) => one.title === title)?.blocks);
     const french = section(termsOfUse, "Formules payantes");
     const english = section(termsOfUseEn, "Paid plans");
-    for (const part of ["peut proposer des formules payantes", "avec votre compte Apple", "Il se renouvelle chaque mois, sauf si vous le résiliez", "Supprimer l'app ou votre compte Spotto ne le résilie pas", "Cette limite vise les robots", "Un remboursement se demande à Apple"]) expect(french).toContain(part);
+    for (const part of ["peut proposer des formules payantes", "avec votre compte Apple", "Il se renouvelle chaque mois, sauf si vous le résiliez", "Supprimer l'app ou votre compte Spotto ne le résilie pas", "jusqu'au renouvellement", "Un remboursement se demande à Apple"]) expect(french).toContain(part);
     // Un abonné ne rencontre aucune limite du jour : la phrase validée ne parle que du mois.
-    expect(french).toContain("au-delà du nombre écrit dans l'app pour un mois, les recherches peuvent être mises en pause");
-    expect(english).toContain("beyond the number written in the app for a month, searches may be paused");
-    for (const part of ["may offer paid plans", "with your Apple account", "It renews every month, unless you cancel it", "Deleting the app or your Spotto account does not cancel it", "This limit targets bots", "Refunds are requested from Apple"]) expect(english).toContain(part);
+    expect(french).toContain("au-delà du nombre écrit dans l'app pour un mois, les recherches sont mises en pause");
+    expect(english).toContain("beyond the number written in the app for a month, searches are paused");
+    for (const part of ["may offer paid plans", "with your Apple account", "It renews every month, unless you cancel it", "Deleting the app or your Spotto account does not cancel it", "until the renewal", "Refunds are requested from Apple"]) expect(english).toContain(part);
     for (const one of [french, english]) expect(one).not.toMatch(/€|\$|\b(?:250|500|100|200)\b/);
     // « Spotto ne vend rien » serait faux avec un abonnement : il ne vend aucune pièce.
     expect(text(termsOfUse)).toContain("Spotto ne vend aucune pièce.");

@@ -67,7 +67,7 @@ export const termsOfUseEn: LegalDocument = {
       blocks: [
         "The iPhone app may offer paid plans. What each one includes and its price, set in the App Store, are shown before you buy. You never have to take one: without it, your account stays free.",
         `A plan is a one-month subscription, taken out with Apple and paid with your Apple account. It renews every month, unless you cancel it at least 24 hours before it ends, in your App Store account settings. Once cancelled, it stays open until the end of the paid month. Deleting the app or your ${BRAND} account does not cancel it. [To be verified: seller, prices including taxes, reminder before renewal and right of withdrawal.]`,
-        "What a plan includes starts again at each renewal; what is not used is not carried over. When a plan announces unlimited searches, reasonable use applies: beyond the number written in the app for a month, searches may be paused. This limit targets bots.",
+        "What a plan includes starts again at each renewal; what is not used is not carried over. When a plan announces unlimited searches, reasonable use applies: beyond the number written in the app for a month, searches are paused until the renewal.",
         "Refunds are requested from Apple. A refunded subscription no longer opens its plan. [To be verified: legal guarantees of conformity for a digital service.]",
       ],
     },

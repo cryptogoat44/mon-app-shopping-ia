@@ -152,7 +152,7 @@ describe("le compteur du mois", () => {
       const at = new Date(ms + 3_600_000);
       return { year: at.getUTCFullYear(), month: at.getUTCMonth() + 1, day: at.getUTCDate(), hour: at.getUTCHours(), minute: at.getUTCMinutes() };
     };
-    const said = ["Vos recherches font une pause jusqu'à minuit.", "Une pause s'applique après un grand nombre de recherches. Elle vise les robots. Vous n'avez rien à faire."];
+    const said = ["Vos recherches font une pause jusqu'à minuit.", "Une pause s'applique après un grand nombre de recherches. Vous n'avez rien à faire."];
     expect(noticeText(notice, NOW, "fr", paris)).toEqual({ title: said[0], body: said[1] });
     // Le refus du serveur dit la même chose sur l'écran Résultat.
     expect(capacityCopy("capacity_user", null, status, NOW, "fr", paris, "video")).toEqual(said);
@@ -261,11 +261,11 @@ describe("la part du mois utilisée : la feuille", () => {
     const capped = (member: MembershipStatus) => view(member, { sells: false, resumesOn: "2027-01-14" });
     // Des achats ont pu repousser sa limite (relecture) : le nombre de l'offre serait faux. Le vrai plafond vient du serveur ; un
     // serveur plus ancien ne le donne pas, aucun nombre n'est dit.
-    expect(capped({ ...VIDEO, fairUseSearches: 600 }).text).toBe("Au-delà de 600 recherches dans le mois, une pause s'applique. Elle vise les robots. Vous n'avez rien à faire.");
-    expect(capped(VIDEO).text).toBe("Une pause s'applique après un grand nombre de recherches. Elle vise les robots. Vous n'avez rien à faire.");
+    expect(capped({ ...VIDEO, fairUseSearches: 600 }).text).toBe("Au-delà de 600 recherches dans le mois, une pause s'applique. Vous n'avez rien à faire.");
+    expect(capped(VIDEO).text).toBe("Une pause s'applique après un grand nombre de recherches. Vous n'avez rien à faire.");
     expect(capped({ ...VIDEO, purchaseBonus: null })).toEqual({
       title: "Vos recherches reviennent le 14 janvier",
-      text: "Au-delà de 500 recherches dans le mois, une pause s'applique. Elle vise les robots. Vous n'avez rien à faire.",
+      text: "Au-delà de 500 recherches dans le mois, une pause s'applique. Vous n'avez rien à faire.",
       buy: null,
       formulas: null,
       wait: "OK",

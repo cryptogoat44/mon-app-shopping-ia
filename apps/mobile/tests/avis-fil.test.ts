@@ -73,7 +73,7 @@ describe("proposé", () => {
     const cabin = read("src/components/tryon-cabin.tsx");
     expect(cabin).toContain("const publishing = status.enabled && status.publishing === true;");
     expect(cabin).toContain("if (sharing || publishing) setAsking(image);\n    else void share(image, true);");
-    expect([tryonFr.opinion.feed, tryonFr.opinion.feedDetail]).toEqual(["Dans mon Fil", "Vos abonnés donnent leur avis"]);
+    expect([tryonFr.opinion.feed, tryonFr.opinion.feedDetail]).toEqual(["Dans mon Fil", "Ceux que vous choisissez donnent leur avis"]);
   });
 });
 
