@@ -668,7 +668,7 @@ describe("« Garder » et « En parler »", () => {
         user_id: BOB,
         match_key_hash: trackingKeyOf("https://boutique.example/sac", "Boutique")!.hash,
         merchant_key: null,
-        key_version: 2,
+        key_version: 3,
       }),
     ]);
     // Aucune proposition d'origine : aucun prix vu (le premier prix vu fixera le seuil d'une cloche).

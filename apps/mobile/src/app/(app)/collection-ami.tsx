@@ -12,6 +12,7 @@ import { canReportCollection, sharedItemImage, sharedItemPrice } from "@/lib/col
 import { loadErrorMessage } from "@/lib/load-error";
 import { useAuth } from "@/lib/auth-context";
 import { useCollectionsStatus } from "@/lib/use-collections-status";
+import { useGoneListing } from "@/lib/use-gone-listing";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { useToast } from "@/lib/toast-context";
 import type { MenuAction } from "@/lib/native-menus";
@@ -25,6 +26,7 @@ import { MoreIcon } from "@/components/icons";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { PhotoEdge } from "@/components/photo-edge";
 import { LoadFailure } from "@/components/load-failure";
+import { GoneListing } from "@/components/gone-listing";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { useReportBlock } from "@/components/report-block-menu";
 import { HEADER_ICON_SIZE, PushedHeader, barIconEdge, useScrolledUnder } from "@/components/screen-header";
@@ -48,6 +50,8 @@ function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: 
   const [keeping, setKeeping] = useState(false);
   const [kept, setKept] = useState(false);
   const image = sharedItemImage(item);
+  // Retour du fondateur (30 décembre 2026) : l'annonce a été retirée par la boutique. Dit sur cet écran seulement.
+  const gone = useGoneListing(item.merchantUrl);
   const price = sharedItemPrice(item, getActiveLocale());
   // La boutique est dans son lien ; sans lien, elle s'écrit sous le prix.
   const shop = item.merchantUrl ? null : item.merchantName;
@@ -116,8 +120,9 @@ function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: 
               ) : null}
               {/* La mention « Lien affilié » est affichée par le bouton lui-même. */}
               {item.merchantUrl ? (
-                <MerchantLinkButton url={item.merchantUrl} merchantName={item.merchantName} matchId={item.productMatchId} context="received" isAffiliate={item.isAffiliate} compact shopOnly maxWidth={textWidth} />
+                <MerchantLinkButton url={item.merchantUrl} pieceUrl={item.directUrl} merchantName={item.merchantName} matchId={item.productMatchId} context="received" isAffiliate={item.isAffiliate} compact shopOnly maxWidth={textWidth} />
               ) : null}
+              {gone ? <GoneListing photos={[item.imageUrl, item.imageThumbUrl]} small width={textWidth} /> : null}
               <View style={styles.actions}>
                 <Button
                   variant={kept ? "tertiary" : "secondary"}

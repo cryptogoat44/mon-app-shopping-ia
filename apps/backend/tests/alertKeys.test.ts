@@ -14,8 +14,9 @@ import { TRACKING_PARAMS } from "../src/services/matchFilters.js";
 const GOOGLE = "https://www.google.fr/search?ibp=oshop&q=veste+exemple&prds=catalogid:111,headlineOfferDocid:222,productid:4455667788,pvt:hg";
 
 describe("empreinte « même pièce » : le lien normalisé de la boutique (0041)", () => {
-  it("version 2 des empreintes : le script de rattrapage les recalcule", () => {
-    expect(ALERT_KEY_VERSION).toBe(2);
+  // 30 décembre 2026 : 2 → 3, les pages de liste reconnues à coup sûr n'ont plus d'empreinte (lib/listingPage.ts).
+  it("version 3 des empreintes : le script de rattrapage les recalcule", () => {
+    expect(ALERT_KEY_VERSION).toBe(3);
   });
 
   it("https imposé, hôte en minuscules sans « www. », sans fragment ni « / » final, chemin tel quel", () => {
@@ -129,6 +130,11 @@ describe("clé « même pièce » : places de marché, liens courts et pages de 
     for (const link of ["https://amzn.to/3abcd", "https://amzn.eu/d/abc123", "https://amzn.asia/d/xyz", "https://amzn.com/B000123", "https://a.co/d/xyz", "https://ebay.us/abc", "https://etsy.me/abc"]) {
       expect(alertKeyString(link, "Boutique"), link).toBeNull();
     }
+  });
+
+  it("30 décembre 2026 : une page de modèle, de marque ou de référence d'un site de montres n'a plus d'empreinte ; une annonce garde la sienne", () => {
+    for (const link of ["https://www.chrono24.fr/exemplor/nuage--mod12.htm", "https://www.chrono24.fr/exemplor/index.htm", "https://www.chrono24.fr/exemplor/ref-128000.htm"]) expect(alertKeyString(link, "Chrono24"), link).toBeNull();
+    expect(alertKeyString("https://www.chrono24.fr/exemplor/nuage-36--id12345678.htm", "Chrono24")).toBe("https://chrono24.fr/exemplor/nuage-36--id12345678.htm");
   });
 
   it("pages de catégorie ou de collection (sans segment de produit), pagination ou tri : aucune clé ; un produit rangé dans une collection garde la sienne", () => {

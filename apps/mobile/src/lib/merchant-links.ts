@@ -6,6 +6,9 @@ import { track } from "./analytics";
 import type { ClickPlacement } from "./price-first";
 import { isWebUrl } from "./web-url";
 import { afterForeignScreen } from "./foreign-screen";
+import { goneListings } from "./gone-listings-store";
+import { shopArrival } from "./shop-arrival";
+import { shopBrowser } from "./shop-browser";
 
 const DEBOUNCE_MS = 2000;
 
@@ -35,6 +38,9 @@ export interface OpenMerchantLinkOptions {
   url: string;
   /** Depuis quel écran le lien est ouvert. */
   context: MerchantLinkContext;
+  /** Quand `url` est affiliée : le lien de la pièce chez la boutique. L'adresse d'arrivée lui est comparée (l'annonce
+   * est-elle encore en ligne ?) ; il n'est jamais ouvert à la place de `url`. */
+  pieceUrl?: string | null;
   /** Écran Résultat seulement (prix d'abord) : rang d'origine et place
    * affichée de la proposition, ajoutés aux statistiques d'usage du clic. Le
    * clic enregistré par le serveur, lui, reste celui de la proposition
@@ -92,9 +98,20 @@ export function openMerchantLinkWeb({ matchId, url, context }: OpenMerchantLinkO
   return NOT_BLOCKED;
 }
 
-async function openMerchantLinkNative({ matchId, url, context }: OpenMerchantLinkOptions): Promise<void> {
+/** iPhone : l'écran Safari d'iOS, par notre module (modules/shop-browser), le même que celui d'expo-web-browser ; sans lui
+ * (build d'avant, Expo Go), par expo-web-browser, comme avant. */
+async function openMerchantLinkNative({ matchId, url, context, pieceUrl }: OpenMerchantLinkOptions): Promise<void> {
   if (matchId) trackClickInBackground(matchId, context);
-  await afterForeignScreen(WebBrowser.openBrowserAsync(url));
+  if (!shopBrowser) {
+    await afterForeignScreen(WebBrowser.openBrowserAsync(url));
+    return;
+  }
+  const visit = await afterForeignScreen(shopBrowser.open(url));
+  // Une envie à soi : ce qu'on vient d'apprendre reste sur ce téléphone (lib/gone-listings.ts).
+  const own = context === "wishlist" || context === "price_alert";
+  // Chargée sans être renvoyée : l'annonce est là. Fermée avant d'avoir chargé, ou arrivée douteuse : rien n'est appris.
+  const arrival = visit.redirectedTo ? shopArrival(pieceUrl ?? url, visit.redirectedTo) : visit.loaded ? "piece" : "unknown";
+  if (arrival !== "unknown") goneListings.note(url, arrival === "elsewhere", own);
 }
 
 /**

@@ -6,6 +6,7 @@ import { edgeColorField, queueKeptEdgeColors } from "../lib/edgeColor.js";
 import { z } from "zod";
 import { WISHLIST_ITEMS_MAX, type WishlistItem, type WishlistItemDetail } from "@monapp/shared-types";
 import { findOwnMatch } from "../lib/ownMatches.js";
+import { realPageOfListing } from "../lib/keptLink.js";
 import { keptMatchIds } from "../lib/keptPieces.js";
 import { DatabaseReadError, INVALID_CURSOR, INVALID_ID, cursorQuerySchema, idParamsSchema, parseInput, webUrlOrNull, webUrlSchema } from "../lib/validation.js";
 import { deleteWishCopy, findWishPost } from "../lib/wishShare.js";
@@ -17,9 +18,11 @@ import { searchLocaleFor } from "../lib/locale.js";
 // seulement, 2 048 caractères au plus (lib/validation.ts, webUrlSchema).
 const typedLinksSchema = z.object({ imageUrl: webUrlSchema, merchantUrl: webUrlSchema.nullish() });
 
+const WISH_TITLE_MAX = 120;
+
 const createWishlistItemSchema = z
   .object({
-    title: z.string().trim().min(1).max(120),
+    title: z.string().trim().min(1).max(WISH_TITLE_MAX),
     imageUrl: z.string(),
     reference: z.string().trim().max(120).nullish(),
     priceMin: z.number().nonnegative().nullish(),
@@ -186,12 +189,30 @@ export default async function wishlistRoutes(fastify: FastifyInstance) {
     let imageUrl = parsed.data.imageUrl;
     let merchantUrl = parsed.data.merchantUrl ?? null;
     let merchantName = merchantUrl === null ? (parsed.data.merchantName ?? null) : siteNameOf(merchantUrl);
+    let productMatchId = parsed.data.productMatchId ?? null;
+    let title = parsed.data.title;
+    let priceMin = parsed.data.priceMin ?? null;
+    let currency = parsed.data.currency ?? "EUR";
     if (parsed.data.productMatchId) {
       const match = await findOwnMatch(fastify, userId, parsed.data.productMatchId);
       if (!match) return reply.code(404).send(PRODUCT_MATCH_NOT_FOUND);
       imageUrl = match.imageUrl;
       merchantUrl = webUrlOrNull(match.merchantUrl);
       merchantName = match.merchantName ?? parsed.data.merchantName ?? null;
+      // 30 décembre 2026 (« le lien qu'on a retenu ne renvoie pas vers la pièce ») : la carte gardée mène à une page de
+      // liste reconnue à coup sûr, et la même recherche a la vraie page de la même pièce (lib/keptLink.ts) : c'est elle
+      // qui est gardée, entière (photo, nom, prix, boutique et lien vont ensemble). Sinon, rien ne change ; une lecture
+      // impossible ne fait jamais échouer « Garder ».
+      const real = await realPageOfListing(fastify, request.log, userId, match);
+      if (real) {
+        productMatchId = real.id;
+        title = real.product_name.trim().slice(0, WISH_TITLE_MAX);
+        imageUrl = real.image_url;
+        merchantUrl = webUrlOrNull(real.merchant_url);
+        merchantName = real.merchant_name ?? (merchantUrl === null ? null : siteNameOf(merchantUrl));
+        priceMin = real.price_min === null ? null : Number(real.price_min);
+        currency = real.currency?.trim() || "EUR";
+      }
     }
 
     const { data: inserted, error: insertError } = await fastify.supabaseAdmin
@@ -199,14 +220,14 @@ export default async function wishlistRoutes(fastify: FastifyInstance) {
       .upsert(
         {
           user_id: userId,
-          title: parsed.data.title,
+          title,
           image_url: imageUrl,
           reference: parsed.data.reference ?? null,
-          price_min: parsed.data.priceMin ?? null,
-          currency: parsed.data.currency ?? "EUR",
+          price_min: priceMin,
+          currency,
           merchant_name: merchantName,
           merchant_url: merchantUrl,
-          product_match_id: parsed.data.productMatchId ?? null,
+          product_match_id: productMatchId,
         },
         { onConflict: "user_id,product_match_id" }
       )

@@ -4,11 +4,13 @@ import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
 import { listRowPress, withPressed } from "@/theme/pressed";
 import { getActiveLocale, t } from "@/i18n";
 import { fetchUserVault, fetchUserWishlist } from "@/lib/api";
+import { afterSheetClose } from "@/lib/after-sheet-close";
 import { sharedItemImage, sharedItemPrice } from "@/lib/collections";
 import { loadErrorMessage } from "@/lib/load-error";
 import { openMerchantLink } from "@/lib/merchant-links";
 import type { MenuAction } from "@/lib/native-menus";
 import type { RefreshOutcome } from "@/lib/refresh-band";
+import { useGoneListing } from "@/lib/use-gone-listing";
 import { friendShelfDetails, shelfCellImageSize, shelfCellLabel, type ShelfItem, type ShelfKind } from "@/lib/friend-shelves";
 
 export type { ShelfItem } from "@/lib/friend-shelves";
@@ -16,6 +18,7 @@ import { ActionContextMenu } from "@/components/action-menu";
 import { PROFILE_GRID_MAX_WIDTH } from "@/lib/cell-width";
 import { pieceSmallCellWidth } from "@/lib/piece-grid";
 import { ImageUnavailable } from "@/components/image-unavailable";
+import { GoneListing } from "@/components/gone-listing";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { PieceTile } from "@/components/piece-tile";
 import { themedStyles } from "@/theme/themed-styles";
@@ -190,7 +193,7 @@ function shelfCellActions(entry: ShelfItem, onOpen: (entry: ShelfItem) => void):
       label: entry.item.isAffiliate ? `${label} ${t.wishlistItem.affiliateMention}` : label,
       systemImage: "link",
       // Le même passage que le bouton de la feuille (même contexte, aucune proposition d'origine pour un ami).
-      onPress: () => void openMerchantLink({ matchId: null, url, context: "received" }),
+      onPress: () => void openMerchantLink({ matchId: null, url, context: "received", pieceUrl: entry.item.directUrl }),
     });
   }
   return actions;
@@ -204,6 +207,11 @@ function shelfCellActions(entry: ShelfItem, onOpen: (entry: ShelfItem) => void):
 export function FriendShelfSheet({ entry: opened, onClose }: { entry: ShelfItem | null; onClose: () => void }) {
   // Build 11 (troisième vague) : la case reste affichée pendant que la feuille redescend (components/sheet.tsx).
   const entry = useSheetContent(opened);
+  // Retour du fondateur (30 décembre 2026) : l'annonce d'une amie, retirée par la boutique. Dit sur cet écran seulement.
+  const gone = useGoneListing(entry?.kind === "wishes" ? entry.item.merchantUrl : null);
+  // La recherche s'ouvre une fois la feuille partie : une fenêtre qui se ferme en retiendrait une autre.
+  const [after] = useState(() => afterSheetClose(Platform.OS === "web"));
+  useEffect(() => () => after.cancel(), [after]);
   if (!entry) return null;
   const large = entry.kind === "wishes" ? (entry.item.imageUrl ?? entry.item.imageThumbUrl) : (entry.item.imageHdUrl ?? entry.item.imageUrl);
   const small = entry.kind === "wishes" ? sharedItemImage(entry.item) : entry.item.imageUrl;
@@ -216,7 +224,7 @@ export function FriendShelfSheet({ entry: opened, onClose }: { entry: ShelfItem 
   // Charte d'homogénéité (croquis 27 « La feuille type », validé par le fondateur le 16 décembre 2026) : le nom de la
   // pièce en titre de la feuille (centré, 17 pt), et plus de bouton « Fermer » : on tire vers le bas ou on touche le fond.
   return (
-    <Sheet visible={opened !== null} onClose={onClose} closeLabel={t.friendShelves.close} testID="feuille-etagere" style={styles.sheet} title={entry.item.title}>
+    <Sheet visible={opened !== null} onClose={onClose} onDismiss={() => after.flush()} closeLabel={t.friendShelves.close} testID="feuille-etagere" style={styles.sheet} title={entry.item.title}>
       <ScrollView contentContainerStyle={styles.sheetContent} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {small === null || large === null ? (
           <ImageUnavailable variant="frame" />
@@ -229,9 +237,18 @@ export function FriendShelfSheet({ entry: opened, onClose }: { entry: ShelfItem 
             {line}
           </Text>
         ))}
+        {gone ? (
+          <GoneListing
+            photos={[large, small]}
+            onReady={(open) => {
+              after.schedule(open);
+              onClose();
+            }}
+          />
+        ) : null}
         {/* La mention « Lien affilié » est affichée par le bouton lui-même. */}
         {entry.kind === "wishes" && entry.item.merchantUrl ? (
-          <MerchantLinkButton url={entry.item.merchantUrl} merchantName={entry.item.merchantName} matchId={null} context="received" isAffiliate={entry.item.isAffiliate} primary externalIcon />
+          <MerchantLinkButton url={entry.item.merchantUrl} pieceUrl={entry.item.directUrl} merchantName={entry.item.merchantName} matchId={null} context="received" isAffiliate={entry.item.isAffiliate} primary={!gone} externalIcon />
         ) : null}
       </ScrollView>
     </Sheet>

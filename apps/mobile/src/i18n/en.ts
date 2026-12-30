@@ -1030,6 +1030,13 @@ export const en: Catalog = {
     captureWords: (words: string) => `Words from iOS: ${words}`,
     captureWordsNone: "Words from iOS: none",
   },
+  // Une annonce gardée que la boutique a retirée (retour du fondateur, 30 décembre 2026) : components/gone-listing.tsx.
+  goneListing: {
+    note: "This listing is no longer online.",
+    findAgain: "Find this piece again",
+    photoFailed: "The photo couldn't be retrieved. Check your connection, then try again.",
+  },
+
   wishlistItem: {
     // Version 6 : à la suite du prix ; le prix du jour où elle a été gardée (barré), lu par VoiceOver.
     atShop: (shop: string) => `at ${shop}`,

@@ -15,9 +15,11 @@ import { pieceCellWidth, pieceRows } from "@/lib/piece-grid";
 import type { RefreshOutcome } from "@/lib/refresh-band";
 import { wordSafeMaxScale } from "@/lib/text-fit";
 import { useNow } from "@/lib/use-clock";
+import { useGoneListing } from "@/lib/use-gone-listing";
 import { EMPTY_ICON_SIZE, EMPTY_ICON_STROKE, EmptyState } from "@/components/empty-state";
 import { ChevronIcon, TagIcon } from "@/components/icons";
 import { LoadFailure } from "@/components/load-failure";
+import { GoneListing } from "@/components/gone-listing";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { PERSON_AVATAR, PERSON_GAP, PERSON_ROW, PersonLine } from "@/components/person-line";
 import { PhotoEdge } from "@/components/photo-edge";
@@ -217,13 +219,15 @@ function ExchangedCell({ piece, neighbour, width }: { piece: ExchangedPiece; nei
   const spokenDay = mine ? t.exchanged.sentDay(timeAgoSpoken(piece.createdAt, locale, now)) : t.exchanged.receivedDay(timeAgoSpoken(piece.createdAt, locale, now));
   const context = mine ? "wishlist" : "received";
   const { merchantUrl } = wish;
+  // Retour du fondateur (30 décembre 2026) : l'annonce a été retirée par la boutique. Dit sur cet écran seulement.
+  const gone = useGoneListing(merchantUrl);
 
   return (
     <View testID={`piece-echangee-${piece.id}`}>
       {/* La photo ouvre la boutique, comme le lien dessous, que VoiceOver lit (une seule fois). */}
       <Pressable
         disabled={!merchantUrl}
-        onPress={merchantUrl ? () => void openMerchantLink({ matchId: wish.productMatchId, url: merchantUrl, context }) : undefined}
+        onPress={merchantUrl ? () => void openMerchantLink({ matchId: wish.productMatchId, url: merchantUrl, context, pieceUrl: wish.directUrl }) : undefined}
         style={withPressed()}
         accessible
         accessibilityLabel={[wish.title, text.price, spokenDay, merchantUrl ? t.merchant.viewAt(wish.merchantName) : null, merchantUrl && wish.isAffiliate ? t.result.affiliateDisclosure : null].filter(Boolean).join(", ")}
@@ -236,8 +240,9 @@ function ExchangedCell({ piece, neighbour, width }: { piece: ExchangedPiece; nei
         <PieceCaption text={text} layout={layout} />
       </Pressable>
       {merchantUrl ? (
-        <MerchantLinkButton url={merchantUrl} merchantName={wish.merchantName} matchId={wish.productMatchId} context={context} isAffiliate={wish.isAffiliate} compact cell explain={false} maxWidth={width} />
+        <MerchantLinkButton url={merchantUrl} pieceUrl={wish.directUrl} merchantName={wish.merchantName} matchId={wish.productMatchId} context={context} isAffiliate={wish.isAffiliate} compact cell explain={false} maxWidth={width} />
       ) : null}
+      {gone ? <GoneListing photos={[wish.imageUrl, wish.imageThumbUrl]} small width={width} /> : null}
       <Text style={styles.when} maxFontSizeMultiplier={wordSafeMaxScale(when, font.caption, width)} accessibilityElementsHidden importantForAccessibility="no">
         {when}
       </Text>

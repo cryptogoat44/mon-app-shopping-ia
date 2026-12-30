@@ -202,7 +202,7 @@ const complementBodySchema = z
 function wordsReply(
   byWords: Pick<PieceSortResult<unknown>, "sorted">,
   words: string | null | undefined,
-  shown: readonly { id: string; productName: string; origin?: string | undefined }[],
+  shown: readonly { id: string; productName: string; origin?: string | undefined; listing?: true | undefined }[],
   zoneByAi = false
 ): { sortedByWords: boolean; wordsMatchedIds?: string[]; wordsUnmatched?: true; wordsIgnored?: true } {
   const request = requestedPiece(words);
@@ -210,7 +210,10 @@ function wordsReply(
     const ignored = !byWords.sorted && !zoneByAi && significantWords(words ?? "").length > 0;
     return ignored ? { sortedByWords: false, wordsIgnored: true } : { sortedByWords: byWords.sorted };
   }
-  const ids = shown.filter((match) => (match.origin ?? "lens") === "lens" && nameIsFullMatch(match.productName, request)).map((match) => match.id);
+  const named = shown.filter((match) => (match.origin ?? "lens") === "lens" && nameIsFullMatch(match.productName, request));
+  // Une page de liste (lib/listingPage.ts) ne passe jamais pour la pièce écrite ; si elle est seule à la nommer, rien n'est affirmé.
+  const ids = named.filter((match) => match.listing !== true).map((match) => match.id);
+  if (ids.length === 0 && named.length > 0) return { sortedByWords: false };
   return ids.length > 0 ? { sortedByWords: true, wordsMatchedIds: ids } : { sortedByWords: false, wordsUnmatched: true };
 }
 

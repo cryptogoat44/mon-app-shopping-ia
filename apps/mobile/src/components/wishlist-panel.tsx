@@ -612,6 +612,7 @@ export function WishlistPanel({
         {item.merchantUrl ? (
           <MerchantLinkButton
             url={item.affiliateUrl ?? item.merchantUrl}
+            pieceUrl={item.merchantUrl}
             merchantName={item.merchantName}
             matchId={item.productMatchId}
             context="wishlist"

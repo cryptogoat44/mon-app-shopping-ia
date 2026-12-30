@@ -13,6 +13,7 @@ import type { Locale } from "@/lib/preferences";
 import { recentDayCompact } from "@/lib/recent-searches";
 import type { RefreshOutcome } from "@/lib/refresh-band";
 import { useNow } from "@/lib/use-clock";
+import { useGoneListing } from "@/lib/use-gone-listing";
 import { useToast } from "@/lib/toast-context";
 import { confirmDestructive } from "@/lib/confirm";
 import { copyWishLink, shareWishOutside } from "@/lib/share-wish";
@@ -26,6 +27,7 @@ import { EMPTY_ICON_SIZE, EMPTY_ICON_STROKE, EmptyState } from "@/components/emp
 import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
+import { GoneListing } from "@/components/gone-listing";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { PhotoEdge } from "@/components/photo-edge";
 import { PieceCaption, PieceCaptionAction } from "@/components/piece-caption";
@@ -60,6 +62,8 @@ function ReceivedCell({ piece, neighbour, width, onRemoved, actionsFor }: CellPr
   const removing = useRef(false);
   // Points 70 et 74 : l'heure de l'horloge commune (lib/use-clock.ts, useNow) : « il y a 5 min » suit le temps.
   const now = useNow();
+  // Retour du fondateur (30 décembre 2026) : l'annonce a été retirée par la boutique. Dit sur cet écran seulement.
+  const gone = useGoneListing(piece.merchantUrl);
   const { fontScale } = useWindowDimensions();
   const locale = getActiveLocale();
   const captionOf = (one: ReceivedPiece): PieceCaptionText => ({
@@ -124,8 +128,9 @@ function ReceivedCell({ piece, neighbour, width, onRemoved, actionsFor }: CellPr
       {/* La mention « Lien affilié » est affichée par le lien lui-même. */}
       {text.price ? null : <View style={styles.noPrice} />}
       {piece.merchantUrl ? (
-        <MerchantLinkButton url={piece.merchantUrl} merchantName={piece.merchantName} matchId={piece.productMatchId} context="received" isAffiliate={piece.isAffiliate} compact cell explain={false} maxWidth={lineWidth} />
+        <MerchantLinkButton url={piece.merchantUrl} pieceUrl={piece.directUrl} merchantName={piece.merchantName} matchId={piece.productMatchId} context="received" isAffiliate={piece.isAffiliate} compact cell explain={false} maxWidth={lineWidth} />
       ) : null}
+      {gone ? <GoneListing photos={[piece.imageUrl, piece.imageThumbUrl]} small width={width} /> : null}
       {/* Qui l'a envoyée, et quand, sur une ligne ; posée sur le bas de la zone du lien, dont elle garde l'écart. */}
       <Pressable
         onPress={() => router.push({ pathname: "/profil", params: { id: piece.sender.id } })}

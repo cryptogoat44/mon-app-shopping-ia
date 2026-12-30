@@ -71,20 +71,31 @@ function promotableInStock(piece: Pick<Piece, "priceFrom" | "inStock">): boolean
   return promotable(piece) && !isSoldOut(piece);
 }
 
+/** Une vraie page de pièce, en stock (ou au stock inconnu). Retour du fondateur du 30 décembre 2026 : une page de liste
+ * reconnue par le serveur (`listing`) n'est pas la pièce. */
+function availablePage(piece: Pick<Piece, "inStock" | "listing">): boolean {
+  return !isSoldOut(piece) && piece.listing !== true;
+}
+
 /** La proposition qui reçoit « Meilleure proposition » : la première de la
  * recherche visuelle qui n'est pas épuisée ; si toutes le sont, l'ordre REÇU,
  * jamais l'ordre affiché du complément (le serveur y remonte la boutique de
  * la marque et les boutiques connues : « aucune marque mise en avant ») —
  * boutiques arrivées après le premier affichage (`late`) : 0, comme avant ;
  * sinon la première reçue du complément (firstReceivedComplementIndex) si
- * elle n'est pas épuisée ; sinon 0. Sans stock connu : 0, comme avant. */
+ * elle n'est pas épuisée ; sinon 0. Sans stock connu : 0, comme avant.
+ * Une page de liste laisse sa place à la première vraie page de la pièce ;
+ * s'il n'y en a aucune, l'ordre d'avant. */
 export function firstAvailableIndex(result: ResultLists): number {
-  const lens = result.pieces.findIndex((piece) => !isSoldOut(piece));
+  const lens = result.pieces.findIndex(availablePage);
   if (lens !== -1) return lens;
-  if (result.complement?.late && result.pieces.length > 0) return 0;
+  // Que des listes (ou des offres épuisées) dans la recherche visuelle : la première qui n'est pas épuisée, sinon 0.
+  const listed = result.pieces.findIndex((piece) => !isSoldOut(piece));
+  if (result.complement?.late && result.pieces.length > 0) return Math.max(0, listed);
   const first = firstReceivedComplementIndex(result);
   const piece = allPieces(result)[first];
-  return piece && !isSoldOut(piece) ? first : 0;
+  if (piece && (listed === -1 ? !isSoldOut(piece) : availablePage(piece))) return first;
+  return Math.max(0, listed);
 }
 
 /** La première proposition REÇUE du complément, par indice dans allPieces
@@ -220,11 +231,13 @@ export type BigCardLabel = "best" | "bestWithPrice" | "other" | "words" | "brand
  *   grand quand ce n'est pas la première — des propositions mieux classées
  *   sont alors plus bas, souvent repliées sans prix ;
  * - « Autre proposition » sinon. */
-export function bigCardLabel(selectedIndex: number, bestIndex: number, firstAvailable = 0, selected?: Pick<Piece, "priceFrom" | "inStock"> & Partial<Pick<Piece, "brandShop">>, matchesWords = false): BigCardLabel {
+export function bigCardLabel(selectedIndex: number, bestIndex: number, firstAvailable = 0, selected?: Pick<Piece, "priceFrom" | "inStock"> & Partial<Pick<Piece, "brandShop" | "listing">>, matchesWords = false): BigCardLabel {
   // Précision par écrit (lot 7A) : « Correspond à vos mots » sur une proposition qui nomme la pièce écrite (pieceMatchesWords).
   if (matchesWords) return "words";
   // Retours du build 5 : « Chez la marque » sur la pièce chez sa marque (toujours vrai d'elle, touchée ou d'office).
   if (selected?.brandShop === true) return "brand";
+  // Une page de liste n'est pas la pièce : jamais « Meilleure proposition », même seule ou touchée.
+  if (selected?.listing === true) return "other";
   // Stock affiché : « Meilleure proposition » va à la première qui n'est pas
   // épuisée (firstAvailableIndex) ; une offre épuisée ne l'est jamais quand une autre existe.
   if (selectedIndex === firstAvailable) return "best";

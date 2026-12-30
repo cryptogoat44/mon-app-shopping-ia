@@ -82,6 +82,7 @@ vous verrez dans PostHog.
     | `photo_camera` | pris une photo avec l'appareil photo (app iPhone) |
     | `photo_share` | partagé une capture ou une photo vers Spotto (feuille de partage) |
     | `photo_visual_search` | envoyé une capture depuis la recherche d'image de l'iPhone |
+    | `photo_kept` | touché « Retrouver cette pièce » : la photo d'une pièce gardée dont l'annonce n'est plus en ligne |
 
     Astuce : toutes les valeurs commencent par `link`, `video` ou `photo`.
     Dans PostHog, le filtre « `entry` contient `link` » prend donc tous les

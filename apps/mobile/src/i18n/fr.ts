@@ -1185,6 +1185,13 @@ export const fr = {
     captureWords: (words: string) => `Mots d'iOS : ${words}`,
     captureWordsNone: "Mots d'iOS : aucun",
   },
+  // Une annonce gardée que la boutique a retirée (retour du fondateur, 30 décembre 2026) : components/gone-listing.tsx.
+  goneListing: {
+    note: "Cette annonce n'est plus en ligne.",
+    findAgain: "Retrouver cette pièce",
+    photoFailed: "La photo n'a pas pu être récupérée. Vérifiez votre connexion, puis réessayez.",
+  },
+
   wishlistItem: {
     // Version 6 : à la suite du prix ; le prix du jour où elle a été gardée (barré), lu par VoiceOver.
     atShop: (shop: string) => `chez ${shop}`,

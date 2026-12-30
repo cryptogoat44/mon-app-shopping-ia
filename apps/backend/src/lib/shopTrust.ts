@@ -45,6 +45,7 @@ import { BOUTIQUES_CONNUES } from "../listes/boutiquesConnues.js";
 import { AUTRES_NOMS_DES_MARQUES, BOUTIQUES_OFFICIELLES } from "../listes/boutiquesOfficielles.js";
 import { BOUTIQUES_MASQUEES, MOTS_MASQUES } from "../listes/boutiquesMasquees.js";
 import { sameToken, verdictTier } from "./lightSort.js";
+import { isListingPage } from "./listingPage.js";
 import { wordsOf } from "./wordSort.js";
 
 /** Ce qu'il faut d'une offre : son lien, et son prix s'il est connu. */
@@ -162,9 +163,10 @@ export function isBrandShop(url: string, brand: string): boolean {
  * (verdictTier 0, la règle du verdict « Pièce identifiée » : un modèle vide
  * ne suffit jamais). Sans modèle connu : non (le site de la marque peut
  * montrer une autre pièce qui ressemble). La même règle pour toutes les
- * marques. Pure : ni réseau, ni base, ni journal. */
+ * marques. Une page de liste de la marque (lib/listingPage.ts) n'est pas la
+ * pièce. Pure : ni réseau, ni base, ni journal. */
 export function isBrandPiece(url: string, title: string, reference: { brand: string; model: string }): boolean {
-  return isBrandShop(url, reference.brand) && verdictTier(title, reference) === 0;
+  return !isListingPage(url) && isBrandShop(url, reference.brand) && verdictTier(title, reference) === 0;
 }
 
 /** La marque de la pièce a-t-elle une boutique officielle dans la liste ?

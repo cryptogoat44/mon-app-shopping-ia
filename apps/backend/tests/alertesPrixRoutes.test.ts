@@ -465,7 +465,7 @@ describe("création d'une envie : le suivi (chaque chemin, une seule fois)", () 
         wishlist_item_id: id,
         user_id: ALICE,
         match_key_hash: KEY.hash,
-        key_version: 2,
+        key_version: 3,
         // Plus de nom de boutique sur le suivi (0041) : l'empreinte du lien suffit.
         merchant_key: null,
         // 0041 : le prix de la proposition d'origine est le dernier prix vu
@@ -495,7 +495,7 @@ describe("création d'une envie : le suivi (chaque chemin, une seule fois)", () 
       wishlist_item_id: manual,
       user_id: ALICE,
       match_key_hash: trackingKeyOf("https://boutique-exemple.fr/sacs/cabas", "Boutique Exemple")!.hash,
-      key_version: 2,
+      key_version: 3,
       merchant_key: null,
       member_country: "fr",
       stock_state: "unknown",
@@ -1034,7 +1034,7 @@ describe("export RGPD et suppression du compte", () => {
       wishlist_item_id: OLD_WISH,
       user_id: ALICE,
       match_key_hash: KEY.hash,
-      key_version: 2,
+      key_version: 3,
       merchant_key: null,
       last_price: 99,
       last_currency: "EUR",
@@ -1148,7 +1148,7 @@ describe("rattrapage des envies d'avant 0036 (scripts/rattraper-suivi-envies-dev
     // Une empreinte de la version 1 (0036 : « v1|u|… ») : recalculée, le reste du suivi gardé.
     Object.assign(fake.table("wish_tracking")[0]!, { key_version: 1, match_key_hash: "0".repeat(64), last_price: 99 });
     expect(await backfillWishTracking(target)).toEqual({ scanned: 2, created: 0, updated: 1, unchanged: 1 });
-    expect(fake.table("wish_tracking")[0]).toMatchObject({ match_key_hash: KEY.hash, key_version: 2, last_price: 99 });
+    expect(fake.table("wish_tracking")[0]).toMatchObject({ match_key_hash: KEY.hash, key_version: 3, last_price: 99 });
   });
 
   it("le script refuse toute base qui n'est pas spotto-dev-2, avant toute connexion", () => {

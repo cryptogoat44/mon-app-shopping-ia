@@ -67,6 +67,7 @@ import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import sharp from "sharp";
 import { env } from "../env.js";
 import { isGoogleLink } from "../services/matchFilters.js";
+import { isListingPage } from "./listingPage.js";
 import { IMAGE_REQUEST_HEADERS, MAX_PUBLIC_IMAGE_BYTES, PublicImageError, checkImageUrl, downloadPublicImage, openPublicUrl, type Resolver } from "./publicImage.js";
 import { MAX_INPUT_PIXELS, imageFormatOf } from "./imageSafety.js";
 import {
@@ -459,7 +460,9 @@ export async function measureMainImage(data: Buffer): Promise<{ width: number; h
 }
 
 /** Page de la boutique lisible par notre robot : https, et jamais une page de
- * Google (un résultat sans lien direct garde la fiche de Google Shopping). */
+ * Google (un résultat sans lien direct garde la fiche de Google Shopping) ni
+ * une page de liste reconnue à coup sûr (lib/listingPage.ts : ses photos et
+ * ses prix sont ceux d'autres pièces). */
 export function isMerchantPage(url: string | null): url is string {
   if (!url) return false;
   try {
@@ -467,7 +470,7 @@ export function isMerchantPage(url: string | null): url is string {
   } catch {
     return false;
   }
-  return !isGoogleLink(url);
+  return !isGoogleLink(url) && !isListingPage(url);
 }
 
 // ---------------------------------------------------------------------------
