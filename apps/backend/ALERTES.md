@@ -18,6 +18,8 @@ Chaque alerte écrit une ligne `Alerte` dans le journal de Render et, si
 | `echecs_repetes` | 5 échecs en 15 minutes de l'IA (vidéo, voie C), de Google Shopping ou du service vidéo (`source` = `service_video` : service injoignable ou trop lent, bloqué par TikTok ou Instagram, secret différent des deux côtés, pour l'analyse des liens comme pour l'image du moment `POST /api/video-links/frame` ; pour couper l'analyse des liens : `VIDEO_LINK_ANALYSIS_ENABLED`, l'image du moment : `VIDEO_LINK_FRAME_ENABLED`) | une par heure au plus |
 | `fichier_masque` | après 3 essais (un quart d'heure environ), le stockage refuse encore de déplacer une photo : masquée mais encore à son adresse publique (`etape` = `masquage`), rétablie mais pas revenue (`retour`), ou à effacer mais encore là (`effacement`). Le serveur recommence tout seul ; regarder Supabase → Storage | une par jour au plus, par étape |
 | `abonnement_age` | un abonnement a été payé chez Apple par un membre qui n'a pas prouvé ses 18 ans (`age` = `inconnu` : ancienne app, ou achat fait depuis l'App Store ; `mineur` : il a déclaré une date de moins de 18 ans). L'achat est inscrit et la formule ouverte : jamais un paiement perdu. Que faire : voir « Abonnement sans âge vérifié » plus bas | une par jour au plus, par cas |
+| `retrait_demande` | quelqu'un, avec ou sans compte, demande le retrait d'une image (`motif` = `intimate` : image intime montrée sans accord ; `pictured` : « je suis sur cette image » ; `copyright` : droit d'auteur). **48 heures pour retirer l'image et ses copies identiques.** Que faire : voir « Demande de retrait » plus bas | une par demande |
+| `retrait_delai` | une demande de retrait attend toujours une réponse : il reste moins de 24 heures (`etape` = `24h`), moins de 6 heures (`6h`), ou le délai est passé (`depasse`) | une par étape et par demande |
 | `signalement` | un nouveau signalement attend la modération | une par contenu signalé (les signalements suivants du même contenu se regroupent) |
 | `masquage_auto` | un contenu signalé par 3 personnes différentes vient d'être masqué (ou une photo dès le premier signalement « inapproprié », si `MODERATION_HIDE_FIRST_REPORT` est allumé) | une par contenu |
 
@@ -53,6 +55,26 @@ order by a.started_at desc;
 `minor` : l'essayage est déjà fermé à ce membre. Seul Apple rembourse : le membre
 (ou son parent) le demande sur reportaproblem.apple.com, et la formule s'arrête
 toute seule quand Apple l'annonce au serveur.
+
+## Demande de retrait
+
+Sans la migration 0073, le formulaire répond qu'il n'est pas ouvert, et rien n'arrive.
+Avec elle, les demandes se lisent sur `GET /api/admin/removals` (compte administrateur),
+la plus urgente d'abord, avec les heures qui restent. Trois réponses, sur
+`POST /api/admin/removals/:id/decision` :
+
+- `{"decision":"remove","targetType":"post","targetId":"…"}` : masque ce contenu et
+  **toutes les copies identiques** du fichier, chez tous les membres. `targetType` :
+  `post`, `piece`, `message`, `collection`, ou `user` pour une photo de profil. Se
+  relance sur une demande déjà close, s'il reste un autre contenu à retirer.
+- `{"decision":"done"}` : l'image était déjà partie, ou retirée autrement.
+- `{"decision":"refuse","answer":"…"}` : rien n'est retiré, et pourquoi. La personne lit
+  cette phrase avec son numéro de suivi.
+
+Le serveur n'écrit **aucun e-mail** : répondez à la personne depuis votre boîte. Une
+copie recadrée, filtrée ou enregistrée à nouveau n'est pas « identique » : elle se
+cherche à l'œil. Un an après la réponse, le nom, l'adresse et la description s'effacent
+tout seuls ; le numéro, les dates et la décision restent.
 
 ## Essayage virtuel (éteint par défaut)
 

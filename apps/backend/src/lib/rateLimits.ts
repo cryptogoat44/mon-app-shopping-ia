@@ -576,6 +576,20 @@ export const RATE_LIMITS = {
     message: "Trop de demandes en ce moment. Réessayez dans un instant.",
   },
 
+  // Demander le retrait d'une image, sans compte (migration 0073). L'adresse du
+  // visiteur n'est pas connue (voir lookPublicGlobal) : un seul compteur pour
+  // tout le service, large, pour que l'abus d'une personne ne ferme pas la
+  // porte à une victime. Le suivi : assez pour chacun, trop peu pour deviner un
+  // numéro (il y en a 2^60).
+  removalCreateGlobal: {
+    max: 60,
+    windowMs: HOUR,
+    scope: "global",
+    error: "removal_limit",
+    message: "Trop de demandes en ce moment. Réessayez dans une heure, ou écrivez-nous à l'adresse de nos mentions légales.",
+  },
+  removalStatusGlobal: { max: 120, windowMs: MINUTE, scope: "global", error: "removal_limit", message: "Trop de demandes en ce moment. Réessayez dans un instant." },
+
   // Galerie d'une pièce (retours du build 4, GET /api/product-matches/:id/photos,
   // interrupteur MERCHANT_GALLERY_ENABLED) : une demande par pièce regardée en
   // grand. Chaque demande compte, mémoire comprise (consumeRateLimit). Au-delà :

@@ -278,6 +278,14 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   "Indiquez d'abord votre date de naissance.": "Please enter your date of birth first.",
   "L'essayage virtuel est réservé aux personnes majeures.": "Virtual try-on is only available to adults.",
   "Dans votre pays, l'âge minimum pour s'inscrire est plus élevé. Confirmez votre âge pour continuer.": "The minimum age to sign up is higher in your country. Confirm your age to continue.",
+  "Trop de demandes en ce moment. Réessayez dans une heure, ou écrivez-nous à l'adresse de nos mentions légales.":
+    "Too many requests right now. Try again in an hour, or write to the address in our legal notice.",
+  "Ce formulaire n'est pas disponible pour le moment. Écrivez-nous à l'adresse de nos mentions légales.":
+    "This form isn't available right now. Please write to the address in our legal notice.",
+  "Votre demande est incomplète. Vérifiez chaque champ.": "Your request is incomplete. Please check each field.",
+  "Aucune demande ne porte ce numéro. Vérifiez-le.": "No request has this number. Please check it.",
+  "Cette demande a déjà reçu une réponse.": "This request has already been answered.",
+  "Cette demande n'existe pas.": "This request doesn't exist.",
   "L'essayage virtuel est réservé aux personnes de 15 ans et plus.": "Virtual try-on is only available to people aged 15 or over.",
   "Acceptez d'abord les conditions de l'essayage virtuel.": "Please accept the virtual try-on terms first.",
   "Les conditions de l'essayage virtuel ont changé. Relisez-les, puis acceptez-les à nouveau.":

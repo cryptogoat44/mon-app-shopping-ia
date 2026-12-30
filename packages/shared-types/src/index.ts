@@ -1897,6 +1897,70 @@ export interface CountryRules {
   usageStats: boolean;
 }
 
+/** Demander le retrait d'une image, sans compte (migration 0073) : une image
+ * intime montrée sans accord, une image où l'on figure, ou une œuvre
+ * reprise sans permission. */
+export const REMOVAL_KINDS = ["intimate", "pictured", "copyright"] as const;
+export type RemovalKind = (typeof REMOVAL_KINDS)[number];
+export const REMOVAL_TEXT_MAX_LENGTH = 2000;
+export const REMOVAL_NAME_MAX_LENGTH = 200;
+
+/** POST /api/removal-requests. */
+export interface CreateRemovalRequest {
+  kind: RemovalKind;
+  /** Où est l'image : un lien, un nom de compte, une description. */
+  location: string;
+  /** Droit d'auteur, obligatoire : l'œuvre d'origine. */
+  work?: string;
+  /** Écrit en toutes lettres : il vaut signature. */
+  name: string;
+  /** Pour répondre. */
+  email: string;
+  /** La déclaration de bonne foi, cochée. */
+  statement: true;
+}
+
+export interface RemovalReceipt {
+  /** « ABCD-2345-EFGH » : à garder pour suivre la demande. */
+  reference: string;
+  /** Au plus tard, 48 heures après l'envoi. */
+  dueAt: string;
+}
+
+export type RemovalState = "open" | "removed" | "refused";
+
+/** GET /api/removal-requests/:reference : jamais le contenu de la demande. */
+export interface RemovalStatus extends RemovalReceipt {
+  state: RemovalState;
+  createdAt: string;
+  handledAt: string | null;
+  /** Rien n'a été retiré : pourquoi. */
+  answer: string | null;
+}
+
+/** GET /api/admin/removals (administrateurs) : les ouvertes, la plus urgente d'abord, puis les dernières closes. */
+export interface AdminRemoval extends RemovalStatus {
+  id: string;
+  kind: RemovalKind;
+  language: AppLocale;
+  /** Heures avant l'échéance, négatif si elle est passée ; null : close. */
+  hoursLeft: number | null;
+  /** Effacés un an après la réponse. */
+  location: string | null;
+  work: string | null;
+  name: string | null;
+  email: string | null;
+  /** Contenus masqués, copies identiques comprises. */
+  takenDown: number;
+}
+
+export interface AdminRemovalDecision {
+  state: RemovalState;
+  takenDown: number;
+  /** Une photo n'a pas encore quitté son adresse publique ; le serveur recommence tout seul. */
+  filesPending: boolean;
+}
+
 /** Code d'erreur (réponse 426) : ce build est sous le minimum réglé sur le serveur. */
 export const UPDATE_REQUIRED_ERROR = "update_required";
 
