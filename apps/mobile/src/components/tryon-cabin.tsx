@@ -13,6 +13,7 @@ import { SafeAreaView } from "@/components/safe-area";
 import { BAR_TEXT_MAX_SCALE } from "@/components/screen-header";
 import { SpotImage } from "@/components/spot-image";
 import type { TryonKeep } from "@/components/tryon-window";
+import { TryonOpinion } from "@/components/tryon-opinion";
 import { CabinPill, EmptyFrame, PhotoFrame, WaitingLine, type Room } from "@/components/tryon-cabin-frame";
 import { getActiveLocale, t } from "@/i18n";
 import { tryonText } from "@/i18n/tryon";
@@ -54,7 +55,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // La cabine d'essayage (croquis validés par le fondateur le 30 décembre 2026) : un plein écran noir le jour et la nuit, comme
 // l'attente du Spotter. Une glace (components/tryon-cabin-frame.tsx) et, dessous, ce qu'on peut faire : choisir sa photo,
 // essayer, puis garder, demander un avis, enregistrer, aller à la boutique. La photo reste sur l'iPhone d'un essai à l'autre
-// (lib/tryon-own-photo.ts) ; l'image produite ne vit qu'ici, en mémoire. Les échecs ne comptent jamais, et le disent.
+// (lib/tryon-own-photo.ts) ; l'image produite ne vit qu'ici, en mémoire, sauf envoyée à un ami (components/tryon-opinion.tsx). Les échecs ne comptent jamais, et le disent.
 // Un seul mode existe, « Photo » : aucun onglet n'est montré. Le jour où une vidéo ou le miroir arrivent, leur mode s'ajoute à
 // `CabinMode` et à `Scene`, et le choix du mode prend le bas de la cabine (croquis).
 
@@ -117,12 +118,15 @@ function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, leave }: 
   const { width, fontScale } = useWindowDimensions();
   const large = fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM;
   const locale = getActiveLocale();
+  const sharing = status.enabled && status.sharing === true;
   const [photo, setPhoto] = useState<OwnPhoto | null>(() => readOwnPhoto(userId));
   // « Changer » : l'écran du choix, la photo d'avant gardée tant qu'une autre n'est pas choisie.
   const [changing, setChanging] = useState(false);
   const [attempt, setAttempt] = useState<Try>(IDLE);
   const [picking, setPicking] = useState<"library" | "camera" | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
+  // « Avis » : l'image pour laquelle un avis est demandé (la feuille est ouverte).
+  const [asking, setAsking] = useState<string | null>(null);
   const [viewport, setViewport] = useState(0);
   const [foot, setFoot] = useState(0);
   const running = useRef<AbortController | null>(null);
@@ -228,6 +232,12 @@ function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, leave }: 
     }
   }
 
+  /** « Avis » : à un ami ou dans une autre app, au choix ; sans l'envoi à un ami, le partage de l'iPhone tout de suite. */
+  function askOpinion(image: string) {
+    if (sharing) setAsking(image);
+    else void share(image, true);
+  }
+
   async function report(reason: TryonReportReason) {
     const body = buildReport(itemId, reason, "");
     if (!body || busy.current) return;
@@ -250,7 +260,7 @@ function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, leave }: 
 
   /** L'image n'existe qu'ici : la question d'abord, comme pour tout ce qui s'efface (R3). */
   function askRemove() {
-    confirmDestructive({ title: tryonText.cabin.removeTitle, message: tryonText.cabin.removeBody, confirmLabel: tryonText.cabin.remove, onConfirm: () => setAttempt(IDLE) });
+    confirmDestructive({ title: tryonText.cabin.removeTitle, message: sharing ? tryonText.cabin.removeBodySent : tryonText.cabin.removeBody, confirmLabel: tryonText.cabin.remove, onConfirm: () => setAttempt(IDLE) });
   }
 
   const result = attempt.step === "result" ? attempt.image : null;
@@ -279,7 +289,7 @@ function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, leave }: 
     if (result)
       return (
         <>
-          <ResultActions keep={keep} onOpinion={() => void share(result, true)} onSave={() => void share(result, false)} onReport={(reason) => void report(reason)} onChangePhoto={changePhoto} onRemove={askRemove} />
+          <ResultActions keep={keep} onOpinion={() => askOpinion(result)} onSave={() => void share(result, false)} onReport={(reason) => void report(reason)} onChangePhoto={changePhoto} onRemove={askRemove} />
           {shop}
         </>
       );
@@ -394,6 +404,7 @@ function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, leave }: 
           </View>
         </ScrollView>
       </SafeAreaView>
+      {sharing ? <TryonOpinion image={asking} onClose={() => setAsking(null)} onOtherApp={(image) => void share(image, true)} /> : null}
     </View>
   );
 }

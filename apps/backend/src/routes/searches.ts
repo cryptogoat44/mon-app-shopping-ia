@@ -127,6 +127,7 @@ import { noteFailure } from "../lib/alerts.js";
 import { observeResults, type ObservationSource, type ObservedRow } from "../lib/wishObserve.js";
 import { purgeWishAlerts } from "../lib/wishAlertsSend.js";
 import { purgeTryonHistory } from "../lib/tryon/purge.js";
+import { purgeShares } from "../lib/tryon/shares.js";
 
 const createSearchSchema = z.object({
   // Lien lisible par le parseur d'URL standard (règle inchangée depuis zod 3).
@@ -1755,8 +1756,9 @@ const PREPARE_CLEANUP_FAILED = "Échec d'un nettoyage de la base après la prép
  * cache ; ne lève jamais d'erreur non plus. Alertes prix et stock (lot 2) :
  * alertes et signalements « Plus disponible » de plus de 30 jours, par lots
  * bornés ; sans 0036, rien. Essayage virtuel : ses données de plus de 12 mois,
- * même fonction éteinte (TRYON_ENABLED ou drapeau) ; sans 0042, rien.
- * Les quatre en même temps ; si l'un échouait quand même, les autres vont au
+ * même fonction éteinte (TRYON_ENABLED ou drapeau) ; sans 0042, rien. Essais
+ * envoyés à un ami (« Avis ») : images de plus de 30 jours ; sans 0064, rien.
+ * Les cinq en même temps ; si l'un échouait quand même, les autres vont au
  * bout (allSettled). Puis les deux qui peuvent lever une erreur. */
 async function runPrepareCleanups(fastify: FastifyInstance, log: FastifyRequest["log"], userId: string): Promise<void> {
   const quiet = await Promise.allSettled([
@@ -1764,6 +1766,7 @@ async function runPrepareCleanups(fastify: FastifyInstance, log: FastifyRequest[
     purgeStaleAnalysisImages(fastify.supabaseAdmin.storage.from(ANALYSIS_BUCKET), log),
     purgeWishAlerts(fastify, log),
     purgeTryonHistory(fastify, log),
+    purgeShares(fastify, log),
   ]);
   for (const outcome of quiet) {
     if (outcome.status === "rejected") log.error({ purgeError: outcome.reason }, PREPARE_CLEANUP_FAILED);

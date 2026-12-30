@@ -309,6 +309,12 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   // Lot « messages, plus de confort » (migration 0044).
   "Cette action sur les messages n'est pas encore disponible.": "This action on messages isn't available yet.",
   "Message introuvable.": "Message not found.",
+  // « Avis » (0064) : envoyer un essai à un ami.
+  "L'envoi d'un essai à un ami n'est pas disponible.": "Sending a try-on to a friend isn't available.",
+  "Seule l'image d'un essai fait dans les dernières 24 heures peut être envoyée. Refaites un essai, puis envoyez-le.":
+    "Only the image of a try-on made in the last 24 hours can be sent. Try it on again, then send it.",
+  "Un essai s'envoie à un ami, ou dans une conversation déjà ouverte.": "You can send a try-on to a friend, or in a conversation that is already open.",
+  "Cette image n'est plus disponible.": "This image is no longer available.",
   "Cette conversation n'est pas encore ouverte : vous pourrez aimer un message quand elle le sera.":
     "This conversation isn't open yet: you'll be able to like a message once it is.",
   "Vous avez aimé beaucoup de messages en peu de temps. Réessayez dans un moment.": "You've liked a lot of messages in a short time. Please try again in a moment.",

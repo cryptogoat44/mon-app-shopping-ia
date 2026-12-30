@@ -1615,6 +1615,8 @@ export type ModerationPreview =
       deletedAt?: string | null;
       /** Ce message portait une publication. */
       sharedPost?: boolean;
+      /** « Avis » : ce message porte l'image d'un essai, lisible par GET /api/admin/moderation/messages/:id/tryon-image. */
+      tryonImage?: { messageId: string; width: number; height: number };
     }
   | {
       kind: "collection";
@@ -1918,6 +1920,18 @@ export interface ChatMessage {
   replyTo?: MessageQuote | null;
   /** La publication envoyée dans ce message ; null : aucune. */
   post?: MessagePostCard | null;
+  /** « Avis » (migration 0064) : l'essai envoyé dans ce message, avec ses pièces ; absent sinon. `wish` porte alors la première pièce, pour les apps plus anciennes. */
+  tryon?: MessageTryonCard;
+}
+
+/** Un essai envoyé à un ami pour avoir son avis : l'image, et les pièces
+ * essayées. L'image n'a pas d'adresse : elle se lit par
+ * GET /api/messages/:id/tryon-image, avec la connexion d'un des deux membres. */
+export interface MessageTryonCard {
+  /** null : l'image n'est plus gardée (30 jours passés) ; les pièces restent. */
+  image: { width: number; height: number; expiresAt: string } | null;
+  /** Une à cinq pièces, dans l'ordre de l'essai. */
+  pieces: MessageWishCard[];
 }
 
 /** Lot « pièces échangées » : une pièce envoyée dans une conversation, dans un sens ou dans l'autre. `id` : son message. */
@@ -2858,6 +2872,8 @@ export type TryonStatus =
       ageGate: TryonAgeGate;
       consent: TryonConsentState;
       remaining: TryonRemaining;
+      /** « Avis » (migration 0064) : l'image d'un essai peut être envoyée à un ami. Absent ou faux : l'app ne propose que le partage de l'iPhone. */
+      sharing?: boolean;
     };
 
 /** POST /api/tryon/age-gate : date de naissance AAAA-MM-JJ (jamais gardée). */
@@ -2931,7 +2947,13 @@ export type TryonErrorCode =
   | "tryon_image_unreadable"
   | "tryon_provider_unavailable"
   | "tryon_timeout"
-  | "tryon_rate_limited";
+  | "tryon_rate_limited"
+  /** « Avis » : envoi à un ami coupé (essayage éteint, ou base sans 0064). */
+  | "tryon_share_unavailable"
+  /** « Avis » : ces octets ne sont pas l'image d'un essai de ce membre dans les dernières 24 heures. */
+  | "tryon_image_unknown"
+  /** « Avis » : ni un ami, ni une conversation déjà ouverte. */
+  | "tryon_friends_only";
 
 // ---- Analyse automatique d'un lien vidéo (lot « vidéo auto », novembre 2026) ----
 // Décision du fondateur (14 et 15 novembre 2026) : un lien TikTok ou Instagram

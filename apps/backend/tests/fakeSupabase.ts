@@ -24,6 +24,7 @@ import { randomUUID } from "node:crypto";
 // (valeurs par défaut de la base ; celles de 0036 ne sont pas imitées : un
 // appareil enregistré sans elles les laisse absentes, comme avant).
 // Migration 0057 : une page look par membre et par pièce, un jeton unique.
+// Migration 0064 : un essai envoyé par message, effacé avec lui, 30 jours.
 
 export type Row = Record<string, unknown>;
 type Filter = (row: Row) => boolean;
@@ -121,6 +122,8 @@ const DEFAULTS: Record<string, () => Row> = {
   push_tokens: () => ({ notify_likes: false, notify_comments: false, notify_follows: false, notify_mentions: false }),
   // Migration 0057 : la page look reçoit son identifiant de la base.
   shared_looks: () => ({ id: randomUUID(), image_path: null, created_at: nextTimestamp() }),
+  // Migration 0064 : la base écrit elle-même l'expiration.
+  tryon_shares: () => ({ created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 30 * 24 * 3_600_000).toISOString() }),
 };
 
 /** Clés uniques imitées (doublon : erreur 23505, comme Postgres). */
@@ -144,6 +147,8 @@ const UNIQUE: Record<string, string[][]> = {
   saved_posts: [["user_id", "post_id"]],
   // Migration 0057 : un seul jeton, une page par membre et par pièce.
   shared_looks: [["token"], ["user_id", "match_id"]],
+  // Migration 0064 : un essai par message.
+  tryon_shares: [["message_id"]],
 };
 
 /** Suppressions en cascade imitées : en supprimant une ligne de la table,
@@ -154,7 +159,11 @@ const CASCADES: Record<string, { table: string; column: string }[]> = {
     { table: "messages", column: "conversation_id" },
   ],
   // Migration 0044 : les « j'aime » partent avec le message.
-  messages: [{ table: "message_reactions", column: "message_id" }],
+  // Migration 0064 : l'essai envoyé aussi.
+  messages: [
+    { table: "message_reactions", column: "message_id" },
+    { table: "tryon_shares", column: "message_id" },
+  ],
   collections: [{ table: "collection_items", column: "collection_id" }],
   wishlist_items: [
     { table: "collection_items", column: "wishlist_item_id" },
@@ -506,15 +515,24 @@ export function fakeSupabase(options: FakeDbOptions = {}) {
   // Fichiers du stockage (« bucket/chemin » → contenu) : un envoi sans
   // « upsert » sur un chemin déjà pris est refusé, comme chez Supabase ;
   // list() rend les fichiers d'un dossier (lot « profil et icône des réglages »).
+  // Le contenu est copié : l'envoi est terminé quand upload() répond, ce que
+  // l'appelant fait ensuite de ses octets ne change plus le fichier.
   const files = new Map<string, Buffer>();
+  /** Date d'un fichier (« bucket/chemin ») ; maintenant, sauf si un test l'a reculée. */
+  const fileDates = new Map<string, string>();
   const storage = {
     from: (bucket: string) => ({
       upload: async (path: string, body?: unknown, uploadOptions?: { upsert?: boolean }) => {
         const key = `${bucket}/${path}`;
         if (files.has(key) && !uploadOptions?.upsert) return { error: { message: "The resource already exists", statusCode: "409" } };
         uploads.push(key);
-        files.set(key, Buffer.isBuffer(body) ? body : Buffer.alloc(0));
+        files.set(key, Buffer.isBuffer(body) ? Buffer.from(body) : Buffer.alloc(0));
+        fileDates.set(key, new Date().toISOString());
         return { error: null };
+      },
+      download: async (path: string) => {
+        const file = files.get(`${bucket}/${path}`);
+        return file ? { data: new Blob([new Uint8Array(file)]), error: null } : { data: null, error: { message: "Object not found" } };
       },
       // Déplace un fichier (nouveau nom) ; refusé si la source manque ou si la cible existe.
       move: async (fromPath: string, toPath: string) => {
@@ -537,7 +555,7 @@ export function fakeSupabase(options: FakeDbOptions = {}) {
           .map((key) => key.slice(prefix.length))
           .sort();
         const offset = listOptions?.offset ?? 0;
-        return { data: names.slice(offset, offset + (listOptions?.limit ?? 100)).map((name) => ({ name, id: name })), error: null };
+        return { data: names.slice(offset, offset + (listOptions?.limit ?? 100)).map((name) => ({ name, id: name, created_at: fileDates.get(`${prefix}${name}`) ?? null })), error: null };
       },
       getPublicUrl: (path: string) => ({ data: { publicUrl: `${STORAGE_ORIGIN}/storage/v1/object/public/${bucket}/${path}` } }),
     }),
@@ -554,7 +572,7 @@ export function fakeSupabase(options: FakeDbOptions = {}) {
 
   const rpc = async (fn: string, args: Record<string, unknown> = {}) =>
     options.rpc ? options.rpc(fn, args) : { data: null, error: { code: "PGRST202", message: "absente" } };
-  return { db: { from, storage, auth, rpc }, tables, table, uploads, removed, files, deletedUsers };
+  return { db: { from, storage, auth, rpc }, tables, table, uploads, removed, files, fileDates, deletedUsers };
 }
 
 /** Origine du stockage des tests (celle de SUPABASE_URL dans tests:hors-base). */

@@ -22,7 +22,7 @@ export const DEFAULT_FASHN_API_BASE_URL = "https://api.fashn.ai/v1";
 
 /** Version du texte de consentement en vigueur : la changer fait redemander
  * le consentement à tous les membres. */
-export const TRYON_CONSENT_VERSION = "2026-12-v1";
+export const TRYON_CONSENT_VERSION = "2026-12-v2";
 
 export interface TryonConfig {
   provider: TryonProviderName;

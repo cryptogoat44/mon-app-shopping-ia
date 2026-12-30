@@ -137,7 +137,7 @@ import { noteWishAdded, noteWishRemoved } from "./wishlist-cache";
 import { ALERTS_UNAVAILABLE, isAlertsUnavailable, readWishAlertState, readWishAlertStates, readWishAlertsStatus, setWishAlertsStatus } from "./wish-alerts";
 import { createStatusLoader } from "./status-loading";
 import { POST_EXTRAS_UNAVAILABLE, readPostExtrasStatus, setPostExtrasStatus } from "./post-extras";
-import { isDataUri } from "./data-uri";
+import { encodeBase64, isDataUri } from "./data-uri";
 import { waitNow, waitSince } from "./wait-clock";
 import { serverRequestStarted } from "./server-first-response";
 import { wasTimedOut } from "./app-timeout";
@@ -989,6 +989,25 @@ export async function fetchConversationWith(userId: string): Promise<Conversatio
 export async function sendMessage(payload: SendMessageRequest): Promise<SendMessageResponse> {
   const response = await authorizedFetch(`/api/messages?${SPEAKS}`, { method: "POST", body: JSON.stringify(payload) });
   return response.json();
+}
+
+/** « Avis » (essayage, migration 0064) : l'image d'un essai, dans une conversation. Les octets reçus du serveur partent
+ * tels quels : il n'accepte que l'image exacte d'un essai du membre, et connaît lui-même la pièce essayée. */
+export async function sendTryonMessage({ recipientId, image, text }: { recipientId: string; image: string; text: string }): Promise<SendMessageResponse> {
+  const form = new FormData();
+  form.append("recipientId", recipientId);
+  form.append("text", text);
+  await appendImageFile(form, "image", image);
+  const response = await authorizedFetch(`/api/messages/tryon?${SPEAKS}`, { method: "POST", body: form });
+  return response.json();
+}
+
+/** L'image d'un essai envoyé, lue avec la connexion du membre (jamais une adresse publique) : une « data: », gardée en
+ * mémoire seulement. `moderation` : la même, d'un message signalé, pour un administrateur. */
+export async function fetchTryonMessageImage(messageId: string, moderation = false): Promise<string> {
+  const id = encodeURIComponent(messageId);
+  const response = await authorizedFetch(moderation ? `/api/admin/moderation/messages/${id}/tryon-image` : `/api/messages/${id}/tryon-image`, { cache: "no-store" });
+  return `data:image/jpeg;base64,${encodeBase64(new Uint8Array(await response.arrayBuffer()))}`;
 }
 
 /** Aimer un message, ou ne plus l'aimer : le serveur renvoie le message tel qu'il est maintenant.

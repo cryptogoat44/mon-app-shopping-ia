@@ -5,7 +5,8 @@ import * as Haptics from "expo-haptics";
 import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
-import { ApiError, fetchConversations, fetchFollowing, fetchMessagesStatus, republishWish, searchUsers, sendMessage, sendPiece } from "@/lib/api";
+import { tryonText } from "@/i18n/tryon";
+import { ApiError, fetchConversations, fetchFollowers, fetchFollowing, fetchMessagesStatus, republishWish, searchUsers, sendMessage, sendPiece, sendTryonMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { afterSheetClose } from "@/lib/after-sheet-close";
 import { loadErrorMessage } from "@/lib/load-error";
@@ -13,7 +14,7 @@ import { useMessagesStatus } from "@/lib/use-messages-status";
 import { useToast } from "@/lib/toast-context";
 import type { MenuAction } from "@/lib/native-menus";
 import { copyWishLink, shareWishOutside } from "@/lib/share-wish";
-import { peopleMatching, rememberedPeople, rememberPeople, searchedPeople, sendPeople, sendRequest, sendRoute, SEND_PEOPLE_SHOWN, type SendContent, type SendPerson } from "@/lib/send-sheet";
+import { friendsAmong, peopleMatching, rememberedPeople, rememberPeople, searchedPeople, sendPeople, sendRequest, sendRoute, SEND_PEOPLE_SHOWN, type SendContent, type SendPerson } from "@/lib/send-sheet";
 import { ACTION_ROW_ICON_SIZE, ActionCell, ActionCellMenu, ActionRow } from "@/components/action-row";
 import { Avatar } from "@/components/avatar";
 import { Button } from "@/components/button";
@@ -50,6 +51,8 @@ import { SearchField } from "@/components/search-field";
 // personnes (`multiple` : chaque toucher ajoute ou retire un visage) ; « Envoyer à 3 personnes » les fait partir l'une
 // après l'autre. Un refus garde la feuille ouverte, nomme la personne, et ne garde choisies que celles qui n'ont encore
 // rien reçu (rien ne part deux fois).
+// « Avis » (essayage, 30 décembre 2026) : la même feuille, titrée « À qui demander ? », envoie l'image d'un essai à un ami ;
+// `note` dit, sous les visages, ce qui part et combien de temps l'image reste. Seuls des amis y sont proposés.
 
 /** Les actions du dessous ; absente, l'action n'est pas proposée. */
 export interface SendSheetActions {
@@ -71,6 +74,8 @@ export interface SendSheetProps {
   onSent?: (to: SendPerson) => void;
   /** Croquis 59 : le titre de la feuille (« Transférer ») ; absent, « Envoyer ». */
   title?: string;
+  /** Une phrase sous les visages (« Votre ami la verra pendant 30 jours… »). */
+  note?: string;
   /** Croquis 59 : plusieurs personnes à la fois (un message transféré seulement) ; absent, une seule. */
   multiple?: boolean;
   testID?: string;
@@ -80,7 +85,7 @@ export interface SendSheetProps {
 const FACE = 64;
 const RING = 2;
 
-export function SendSheet({ visible, onClose, card, actions, onSent, title, multiple = false, testID = "feuille-envoyer" }: SendSheetProps) {
+export function SendSheet({ visible, onClose, card, actions, onSent, title, note, multiple = false, testID = "feuille-envoyer" }: SendSheetProps) {
   const { showToast } = useToast();
   const { session, profile } = useAuth();
   const owner = session?.user.id ?? null;
@@ -96,6 +101,7 @@ export function SendSheet({ visible, onClose, card, actions, onSent, title, mult
   // Les personnes choisies, dans l'ordre du choix (une seule, sauf un message transféré : croquis 59).
   const [selected, setSelected] = useState<SendPerson[]>([]);
   const many = multiple && card?.kind === "forward";
+  const tryon = card?.kind === "tryon";
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const search = usePeopleSearch();
@@ -125,10 +131,11 @@ export function SendSheet({ visible, onClose, card, actions, onSent, title, mult
   useEffect(() => {
     if (!visible || route === null) return;
     let alive = true;
-    setPeople(rememberedPeople(owner));
+    setPeople(tryon ? null : rememberedPeople(owner));
     setPeopleFailed(false);
     const conversations = route === "messages" ? fetchConversations().then((page) => page.conversations).catch(() => null) : Promise.resolve([]);
-    const following = owner ? fetchFollowing(owner).then((page) => page.members).catch(() => null) : Promise.resolve([]);
+    const members = owner ? fetchFollowing(owner).then((page) => page.members).catch(() => null) : Promise.resolve([]);
+    const following = tryon && owner ? Promise.all([members, fetchFollowers(owner).then((page) => page.members).catch(() => null)]).then(([mine, theirs]) => friendsAmong(mine, theirs)) : members;
     void Promise.all([conversations, following]).then(([open, follows]) => {
       if (!alive) return;
       if (open === null && follows === null) {
@@ -138,7 +145,7 @@ export function SendSheet({ visible, onClose, card, actions, onSent, title, mult
         return;
       }
       const next = sendPeople(open, follows, owner);
-      rememberPeople(owner, next);
+      if (!tryon) rememberPeople(owner, next);
       setPeople(next);
     });
     return () => {
@@ -165,6 +172,9 @@ export function SendSheet({ visible, onClose, card, actions, onSent, title, mult
         if (route === "received" && card.kind === "wish") {
           await sendPiece(card.id, to.id);
           message = t.sendPiece.sent(to.displayName);
+        } else if (card.kind === "tryon") {
+          await sendTryonMessage({ recipientId: to.id, image: card.image, text: card.text });
+          message = tryonText.opinion.sent(to.displayName);
         } else {
           const sent = await sendMessage(sendRequest(card, to.id));
           const invitation = sent.state === "invitation_sent";
@@ -309,12 +319,14 @@ export function SendSheet({ visible, onClose, card, actions, onSent, title, mult
                   ? (search.error ?? t.messages.chooseSearchEmpty)
                   : peopleFailed
                     ? t.sendSheet.peopleError
-                    : card?.kind === "forward"
-                      ? t.sendSheet.forwardPeopleEmpty
-                      : t.sendSheet.peopleEmpty}
+                    : tryon
+                      ? tryonText.opinion.peopleEmpty
+                      : card?.kind === "forward"
+                        ? t.sendSheet.forwardPeopleEmpty
+                        : t.sendSheet.peopleEmpty}
               </Text>
             )}
-            {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
+            {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : note ? <Text style={styles.note}>{note}</Text> : null}
           </>
         ) : null}
 

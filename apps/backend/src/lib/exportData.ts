@@ -8,6 +8,7 @@ import { activityPushReady, pushSchemaState } from "./push.js";
 import type { SchemaState } from "./schemaState.js";
 import { wishAlertsSchemaState, wishAlertsSchemaVersion } from "./wishAlertsSchema.js";
 import { tryonSchemaState } from "./tryon/schema.js";
+import { sharesSchemaState } from "./tryon/shares.js";
 import { videoMemoryStoredState } from "./videoMemory.js";
 import { privateAccountsReady } from "./audience.js";
 import { commentThreadsReady } from "./comments.js";
@@ -149,6 +150,10 @@ export interface ExportData {
    * création et d'expiration. Seulement les pages encore gardées : une page
    * arrêtée ou expirée est effacée. */
   sharedLooks: ExportRow[];
+  /** « Avis » (migration 0064) : les images d'essai que vous avez envoyées à
+   * un ami — à qui, les pièces, quand, jusqu'à quand. Jamais l'image ni son
+   * nom de fichier : elle se voit dans la conversation, 30 jours au plus. */
+  tryonShares: ExportRow[];
   /** Quotas par membre (migration 0053) : vos droits d'abonnement (le type,
    * la date de fin, d'où vient l'information, la dernière mise à jour)… */
   memberEntitlements: ExportRow[];
@@ -274,10 +279,15 @@ export function alertExportColumns(version: number): { watches: string; tracking
 }
 
 // Essayage virtuel (migration 0042). Aucune image n'existe dans la base :
-// ni la photo du membre, ni l'image produite (jamais gardées).
+// ni la photo du membre, ni l'image produite (gardée 30 jours dans le stockage
+// privé seulement s'il l'a envoyée à un ami : TRYON_SHARE_EXPORT_COLUMNS).
 export const TRYON_PROFILE_EXPORT_COLUMNS = "age_status, age_checked_at, consent_version, consent_accepted_at, consent_withdrawn_at";
 export const TRYON_EVENT_EXPORT_COLUMNS = "id, item_id, status, credits_used, quota_source, bonus_grant_id, error_code, duration_ms, month, created_at, finished_at";
 export const TRYON_BONUS_GRANT_EXPORT_COLUMNS = "id, order_ref, quantity, remaining, expires_at, created_at";
+// « Avis » (migration 0064) : les essais envoyés à un ami. L'empreinte de
+// l'image (tryon_events.result_sha256), effacée au bout de 24 heures, n'est
+// pas exportée : elle ne sert qu'à reconnaître l'image que vous envoyez.
+export const TRYON_SHARE_EXPORT_COLUMNS = "message_id, recipient_id, pieces, created_at, expires_at";
 export const TRYON_REPORT_EXPORT_COLUMNS = "id, item_id, reason, comment, created_at";
 
 // Quotas par membre (migration 0053).
@@ -834,6 +844,14 @@ export async function collectExport(
   const withLooks = present("sharedLooks", await lookPagesSchemaState(fastify));
   const sharedLooks = await section("sharedLooks", () => (withLooks ? listSharedLooks(fastify, userId) : Promise.resolve(none)), none);
 
+  // « Avis » : sans la migration 0064, section vide.
+  const withShares = present("tryonShares", await sharesSchemaState(fastify));
+  const tryonShares = await section(
+    "tryonShares",
+    () => (withShares ? listWhere(db, "tryon_shares", TRYON_SHARE_EXPORT_COLUMNS, "sender_id", userId, ["created_at", "message_id"]) : Promise.resolve(none)),
+    none
+  );
+
   // Quotas par membre : sans la migration 0053, aucun droit et aucun compteur du mois.
   const withQuotas = present("memberEntitlements", await memberQuotasSchemaState(fastify));
   const memberEntitlements = await section(
@@ -899,6 +917,7 @@ export async function collectExport(
     memberEntitlements,
     monthlyQuota,
     sharedLooks,
+    tryonShares,
   };
   return { data, failures };
 }

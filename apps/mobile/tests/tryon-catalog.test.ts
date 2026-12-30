@@ -78,7 +78,10 @@ describe("textes demandés par le lot", () => {
   it("consentement : le texte français à l'identique, le nom du produit tiré de BRAND", () => {
     // 30 décembre 2026 (croquis « accord » validé) : trois courts paragraphes, les mêmes dans l'app et sur le site.
     expect(tryonFr.consent.body).toBe("Votre photo est envoyée à FASHN, au Royaume-Uni, qui crée l'image. Certains de ses prestataires sont aux États-Unis et en Asie.");
-    expect(tryonFr.consent.promise).toContain(`${APP_NAME_DISPLAY} ne garde ni votre photo ni l'image, et elles n'entraînent aucune IA.`);
+    // Le même jour, « Avis » : l'image envoyée à un ami est gardée 30 jours (migration 0064).
+    expect(tryonFr.consent.promise).toContain(`${APP_NAME_DISPLAY} ne garde pas votre photo. L'image non plus, sauf si vous l'envoyez à un ami : 30 jours au plus. Ni l'une ni l'autre n'entraîne une IA.`);
+    expect(tryonFr.consent.kept).toContain("s'efface dès que vous supprimez le message");
+    expect(tryonFr.consent.usage).toContain("Pendant 24 heures");
     expect(tryonFr.consent.choice).toBe("Utilisez uniquement une photo de vous. Vous pouvez retirer votre accord à tout moment dans Réglages.");
     expect(tryonEn.consent.body).toContain("Your photo is sent to FASHN, in the United Kingdom");
     expect(tryonEn.consent.promise).toContain(APP_NAME_DISPLAY);

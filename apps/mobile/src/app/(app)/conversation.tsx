@@ -113,6 +113,7 @@ import { ImageUnavailable } from "@/components/image-unavailable";
 import { MessageActionsSheet, actionLabel, type MessageMenuAnchor } from "@/components/message-actions-sheet";
 import { MESSAGE_MAX_SHARE, messageCardWidth, messagePhotoHeight } from "@/components/message-photo";
 import { MessagePostCard } from "@/components/message-post-card";
+import { MessageTryonCard, messageTryonFrame, messageTryonWidth, openTriedPiece, triedPieceLabel } from "@/components/message-tryon-card";
 import { MessageWishCard } from "@/components/message-wish-card";
 import { FieldSilk } from "@/components/silk";
 import { SwipeToReply } from "@/components/swipe-to-reply";
@@ -214,9 +215,20 @@ function useKeyboardShown(): boolean {
   return shown;
 }
 
+/** L'action de VoiceOver qui ouvre une pièce essayée. */
+const pieceActionName = (index: number) => `piece-${index}`;
+
 /** Un partage qui montre sa photo (une envie, une publication que vous pouvez voir). */
 function sharesPhoto(message: ChatMessage): boolean {
-  return !message.deleted && Boolean(message.wish || message.post?.available);
+  if (message.deleted) return false;
+  if (message.tryon) return message.tryon.image !== null;
+  return Boolean(message.wish || message.post?.available);
+}
+
+/** La largeur d'un partage, et la hauteur de sa photo : un essai a la forme de son image. */
+function shareFrame(message: ChatMessage, windowWidth: number): { width: number; height: number } {
+  if (message.tryon?.image) return messageTryonFrame(message.tryon.image, windowWidth);
+  return { width: message.tryon ? messageTryonWidth(windowWidth) : messageCardWidth(windowWidth), height: messagePhotoHeight(windowWidth) };
 }
 
 /** Là où une bulle touche vraiment sa voisine (2 points) : elle seule a un petit coin, de ce côté. */
@@ -432,11 +444,12 @@ function Bubble({
   const words = Boolean(quote || message.text) && !quoteFirst;
   // La pastille des réactions : au coin de la photo d'un partage, sinon au coin de la bulle.
   const onPhoto = sharesPhoto(message);
+  const frame = shareFrame(message, windowWidth);
   const smallTop = corners.smallTop && joints.above && !card;
   const smallBottom = corners.smallBottom && joints.below;
   const joined = [smallTop ? (message.mine ? styles.joinTopMine : styles.joinTopTheirs) : null, smallBottom ? (message.mine ? styles.joinBottomMine : styles.joinBottomTheirs) : null];
   // Soulevés par le menu, une photo ou des mots posés sur la page prennent un plateau.
-  const platter = onPhoto || quoteFirst;
+  const platter = onPhoto || quoteFirst || Boolean(!message.deleted && message.tryon);
 
   function handlePress() {
     const now = Date.now();
@@ -486,11 +499,16 @@ function Bubble({
   // Lot réactions : une action de VoiceOver par réaction, avant celles du menu (la capsule est au-dessus de lui).
   const reactionActions = onReact ? capsuleReactions(mineReaction).map((kind) => ({ name: reactionActionName(kind), label: reactionActionLabel(kind, mineReaction) })) : [];
 
+  // La bulle se lit d'un bloc : chaque pièce essayée s'ouvre par une action de VoiceOver.
+  const triedPieces = message.deleted ? [] : (message.tryon?.pieces ?? []).filter((piece) => piece.merchantUrl);
+
   function handleAccessibilityAction(event: AccessibilityActionEvent) {
     const action = actions.find((entry) => entry === event.nativeEvent.actionName);
     if (action) onAction(action);
     const kind = reactionOfAction(event.nativeEvent.actionName);
     if (kind) onReact?.(kind);
+    const piece = triedPieces.find((_, index) => pieceActionName(index) === event.nativeEvent.actionName);
+    if (piece) void openTriedPiece(piece, message.mine);
   }
 
   return (
@@ -518,21 +536,26 @@ function Bubble({
           <Pressable
             onPress={handlePress}
             onLongPress={longPress}
-            style={[styles.message, message.mine ? styles.messageMine : null, lifted && platter ? [styles.platter, { minWidth: messageCardWidth(windowWidth) + 2 * PLATTER, alignSelf: message.mine ? "flex-end" : "flex-start" }] : null]}
+            style={[styles.message, message.mine ? styles.messageMine : null, lifted && platter ? [styles.platter, { minWidth: frame.width + 2 * PLATTER, alignSelf: message.mine ? "flex-end" : "flex-start" }] : null]}
             accessible
             // Qui l'a écrit, le contenu et l'heure, en une phrase (analyse VoiceOver du 16 décembre 2026) : à l'écran,
             // seuls le côté, la couleur et la ligne de date le disent (lib/conversations.ts, messageSpokenLabel).
             accessibilityLabel={messageSpokenLabel(message, otherName, getActiveLocale())}
-            accessibilityActions={lifted ? undefined : [...reactionActions, ...actions.map((action) => ({ name: action, label: actionLabel(action) }))]}
+            accessibilityActions={lifted ? undefined : [...triedPieces.map((piece, index) => ({ name: pieceActionName(index), label: triedPieceLabel(piece) })), ...reactionActions, ...actions.map((action) => ({ name: action, label: actionLabel(action) }))]}
             onAccessibilityAction={handleAccessibilityAction}
           >
             {message.deleted ? (
               <Text style={[styles.bubble, styles.bubbleTheirs, styles.bubbleDeleted, joined]}>{t.messageActions.deleted}</Text>
             ) : (
               <>
-                {quoteFirst && quote ? <Quote quote={quote} otherName={otherName} width={messageCardWidth(windowWidth)} /> : null}
+                {quoteFirst && quote ? <Quote quote={quote} otherName={otherName} width={frame.width} /> : null}
                 {message.post ? <MessagePostCard card={message.post} onOpen={onOpenPost} onLongPress={longPress} /> : null}
-                {message.wish ? <MessageWishCard card={message.wish} mine={message.mine} /> : null}
+                {/* « Avis » : un essai porte ses pièces lui-même (`wish` y répète la première, pour les apps plus anciennes). */}
+                {message.tryon ? (
+                  <MessageTryonCard messageId={message.id} card={message.tryon} mine={message.mine} onLongPress={longPress} />
+                ) : message.wish ? (
+                  <MessageWishCard card={message.wish} mine={message.mine} />
+                ) : null}
                 {words ? (
                   <View
                     style={[
@@ -562,7 +585,7 @@ function Bubble({
                 onPhoto
                   ? [
                       styles.likedPhoto,
-                      { top: (quoteFirst && quote ? pageQuoteRoom(quote, fontScale) : 0) + (lifted ? PLATTER : 0), width: messageCardWidth(windowWidth), height: messagePhotoHeight(windowWidth) },
+                      { top: (quoteFirst && quote ? pageQuoteRoom(quote, fontScale) : 0) + (lifted ? PLATTER : 0), width: frame.width, height: frame.height },
                       message.mine ? { right: lifted ? PLATTER : 0, alignItems: "flex-start" } : { left: lifted ? PLATTER : 0, alignItems: "flex-end" },
                     ]
                   : [styles.likedBubble, message.mine ? styles.likedBubbleMine : null]

@@ -940,9 +940,14 @@ describe("export lisible : essayage virtuel (migration 0042)", () => {
     const html = sectionHtml(page, "tryon");
     const section = spaces(visibleText(html));
     expect(section).toContain(EXPORT_SECTIONS.tryon.title.fr);
-    expect(section).toContain("Ni vos photos ni les images produites ne sont conservées");
+    expect(section).toContain("Vos photos ne sont pas conservées");
+    // « Avis » (0064, 30 décembre 2026) : l'image envoyée à un ami, 30 jours au plus.
+    expect(section).toContain("elle est alors gardée 30 jours au plus");
+    expect(section).toContain("Essais envoyés à un ami (1)");
+    expect(section).toContain("Pièces essayées Veste en daim camel");
+    expect(section).toContain("Image gardée jusqu'au");
     expect(section).toContain("Statut d'âge Majeur (18 ans ou plus)");
-    expect(section).toContain("Version du texte accepté 2026-12-v1");
+    expect(section).toContain("Version du texte accepté 2026-12-v2");
     expect(section).toContain("Essais (2)");
     expect(section).toContain("Résultat Réussi");
     expect(section).toContain("Décompté sur Essais gratuits du mois");
@@ -971,7 +976,7 @@ describe("export lisible : essayage virtuel (migration 0042)", () => {
   });
 
   it("sans essayage : la section dit « Aucune donnée »", () => {
-    const data = { ...fixture(), tryonProfile: null, tryonEvents: [], tryonBonusGrants: [], tryonReports: [] };
+    const data = { ...fixture(), tryonProfile: null, tryonEvents: [], tryonBonusGrants: [], tryonShares: [], tryonReports: [] };
     expect(visibleText(sectionHtml(render({}, data), "tryon"))).toContain(EXPORT_TEXT.noData.fr);
   });
 });

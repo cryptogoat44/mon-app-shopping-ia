@@ -187,6 +187,15 @@ const surfaces: Surface[] = [
     form: "explain",
   },
   {
+    // « Avis » (30 décembre 2026) : une ligne par pièce de l'essai envoyé ; « isAffiliate » calculé par le serveur.
+    name: "Messages — les pièces d'un essai",
+    file: "components/message-tryon-card.tsx",
+    wiring: ["openMerchantLink(", "<AffiliateMention isAffiliate={piece.isAffiliate} />", "piece.isAffiliate ? `${label}, ${t.result.affiliateDisclosure}` : label"],
+    flag: serverFlag,
+    options: {},
+    form: "plain",
+  },
+  {
     name: "Pièces reçues — une pièce",
     file: "components/received-pieces.tsx",
     wiring: ["<MerchantLinkButton", "isAffiliate={piece.isAffiliate}"],
@@ -250,7 +259,7 @@ describe("aucun endroit oublié", () => {
   });
 
   it("les fichiers qui ouvrent une boutique sans passer par le bouton commun affichent la mention eux-mêmes", () => {
-    for (const file of ["app/(app)/spot/result.tsx", "components/proposal-card.tsx", "components/post-card.tsx", "app/(app)/spot/piece-video.tsx"]) {
+    for (const file of ["app/(app)/spot/result.tsx", "components/proposal-card.tsx", "components/post-card.tsx", "app/(app)/spot/piece-video.tsx", "components/message-tryon-card.tsx"]) {
       const source = read(file);
       expect(source, file).toContain("openMerchantLink(");
       expect(source, file).toContain("<AffiliateMention isAffiliate={");

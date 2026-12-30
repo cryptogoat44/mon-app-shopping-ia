@@ -1209,10 +1209,10 @@ function alertsSection(ctx: Ctx): Html {
 }
 
 /** Essayage virtuel : statut d'âge et consentement, essais, essais offerts,
- * signalements. Aucune image : ni la photo, ni l'image produite n'existent
- * dans la base. */
+ * essais envoyés à un ami, signalements. Aucune image : ni la photo, ni
+ * l'image produite n'existent dans la base. */
 function tryonSection(ctx: Ctx): Html {
-  const { tryonProfile, tryonEvents, tryonBonusGrants, tryonReports } = ctx.data;
+  const { tryonProfile, tryonEvents, tryonBonusGrants, tryonReports, tryonShares } = ctx.data;
   const profile = tryonProfile
     ? new Card(ctx, "tryonProfile", tryonProfile)
         .field("age_status", enumLabel(ctx, TRYON_AGE_STATUS_LABELS, tryonProfile.age_status))
@@ -1239,6 +1239,14 @@ function tryonSection(ctx: Ctx): Html {
       .field("created_at")
       .render(tr(ctx, EXPORT_TEXT.tryonGrantTitle, { count: String(row.quantity ?? "") }))
   );
+  const shares = newestFirst(tryonShares ?? [], "created_at").map((row) =>
+    new Card(ctx, "tryonShares", row)
+      .use("created_at")
+      .field("recipient_id", capitalize(person(ctx, row.recipient_id)))
+      .field("pieces", (Array.isArray(row.pieces) ? row.pieces : []).flatMap((piece: { title?: unknown }) => str(piece?.title) ?? []).join(", "))
+      .field("expires_at")
+      .render(tr(ctx, EXPORT_TEXT.tryonShareTitle, { date: plainDate(ctx, row.created_at) }))
+  );
   const reports = newestFirst(tryonReports, "created_at").map((row) =>
     new Card(ctx, "tryonReports", row)
       .use("reason")
@@ -1249,6 +1257,7 @@ function tryonSection(ctx: Ctx): Html {
   const parts: [Bilingual, Html[]][] = [
     [EXPORT_TEXT.tryonEventsTitle, events],
     [EXPORT_TEXT.tryonGrantsTitle, grants],
+    [EXPORT_TEXT.tryonSharesTitle, shares],
     [EXPORT_TEXT.tryonReportsTitle, reports],
   ];
   return section(ctx, "tryon", [

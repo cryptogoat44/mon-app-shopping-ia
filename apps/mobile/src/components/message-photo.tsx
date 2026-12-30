@@ -14,6 +14,8 @@ export const MESSAGE_MAX_SHARE = 0.78;
 /** La largeur d'une conversation sur un grand écran. */
 export const THREAD_MAX_WIDTH = 640;
 const CARD_MAX_WIDTH = 208;
+/** L'image d'un essai (components/message-tryon-card.tsx) : un peu plus large, elle se juge de la tête aux pieds. */
+export const MAX_TRYON_WIDTH = 236;
 const PHOTO_RATIO = 4 / 5;
 
 /** La largeur la plus grande d'un message, dans cette fenêtre. */

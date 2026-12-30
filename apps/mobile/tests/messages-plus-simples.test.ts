@@ -115,7 +115,8 @@ describe("la conversation : glisser pour répondre, et VoiceOver", () => {
   });
 
   it("VoiceOver ne glisse pas : « Répondre » reste une action de chaque bulle où l'on peut répondre", () => {
-    expect(conversation).toContain("accessibilityActions={lifted ? undefined : [...reactionActions, ...actions.map((action) => ({ name: action, label: actionLabel(action) }))]}");
+    // 30 décembre 2026 : une action par pièce d'un essai envoyé, avant les réactions.
+    expect(conversation).toContain("accessibilityActions={lifted ? undefined : [...triedPieces.map((piece, index) => ({ name: pieceActionName(index), label: triedPieceLabel(piece) })), ...reactionActions, ...actions.map((action) => ({ name: action, label: actionLabel(action) }))]}");
     expect(read("components/message-actions-sheet.tsx")).toContain("reply: t.messageActions.reply,");
     expect(fr.messageActions.reply).toBe("Répondre");
     expect(en.messageActions.reply).toBe("Reply");
