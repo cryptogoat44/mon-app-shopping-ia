@@ -137,7 +137,7 @@ Account needed: searches saved, limited per person.
 
 SPOT A PIECE (Spotter tab)
 Photo, camera or video (video stays on device; user picks the frame): circle the piece, search. "Save" > Wishlist, "I bought it" > My purchases. Also Photos > Share > the app; iOS 26: circle a piece on a screenshot, pick it.
-TikTok/Instagram links open the official embedded player (first Play = consent); nothing downloaded, by app or server. Our controls use TikTok's player commands; iOS pauses videos, a still hiding TikTok's suggestions. On Instagram, our embed-page script plays, pauses, seeks, shows media full frame (header/footer hidden; app draws Instagram glyph and @account) and taps carousel arrows. Paused image taken on device (iOS view capture, our script's canvas or user screenshot), kept there 30 days ("My videos and photos"). The phone reads Instagram's embed-page flags (playable or not). Found pieces: shown at once if from the player, else after 2 members or a confirmation; never who.
+TikTok/Instagram links open the official embedded player (first Play = consent); nothing downloaded, by app or server. Our controls use TikTok's player commands; iOS pauses videos, a still hiding TikTok's suggestions. On Instagram, our embed-page script plays, pauses, seeks, shows media full frame (header/footer hidden; app draws Instagram glyph and @account) and taps carousel arrows. Paused image taken on device (iOS view capture, our script's canvas or user screenshot), kept there 30 days ("My videos and photos"). The phone reads Instagram's embed flags (playable). Found pieces: shown at once if from the player, else after 2 members or a confirmation; never who.
 
 BUSINESS MODEL
 Free: no in-app purchase, subscription, ads or tracking. Shop links open in an in-app Safari view, none affiliated.
@@ -149,7 +149,7 @@ MESSAGES (Messages tab, or "Message" on a profile)
 Text, wish cards, posts; like, reply, delete own (kept if reported); reciprocal "Read receipts". Non-friends send ONE invitation. "Who can write to me": Everyone (default), Accounts I follow, Friends only.
 
 NOTIFICATIONS
-Optional. iOS permission is asked only after "Turn on" on an explanation sheet, or via a switch in Settings, never at launch. Switches: messages (sender only, no text), price/stock alerts (generic), 4 activity kinds; off at first.
+Optional. iOS permission is asked only after "Turn on" on an explanation sheet, or when the person turns on a switch in Settings, never at launch. Switches: messages (sender only, no text), price/stock alerts (generic), 4 activity kinds; off at first.
 
 SERVER SWITCHES TODAY
 - Push (PUSH_ENABLED): [ON/OFF] (off: never asked).
@@ -157,10 +157,10 @@ SERVER SWITCHES TODAY
 - Other shops (VOIE_C_ENABLED) [ON/OFF], AI step (VOIE_C_AI_ENABLED) [ON/OFF]: Google Shopping queries an AI (Anthropic) writes from result titles, never the image.
 - Virtual try-on (TRYON_ENABLED): [ON/OFF]. Adults, with consent: own photo + piece to FASHN (UK); AI-labelled, kept 30 days if sent to a friend, or while posted.
 - Named piece AI (NAMED_PIECE_AI_ENABLED, ANTHROPIC_PHOTO_ENABLED): [ON/OFF]; with consent, circled area + words to Anthropic, not kept.
-- Video/live try-on (TRYON_VIDEO_ENABLED, TRYON_LIVE_ENABLED): [ON/OFF]. Adults, France only, own consent; camera to Decart (US), which may keep it to train AI.
+- Video/live try-on (TRYON_VIDEO_ENABLED, TRYON_LIVE_ENABLED): [ON/OFF]. Adults in France, own consent; camera to Decart (US), which may keep it to train AI.
 
 LIMITS
-[8] searches/day, 100/month per person (Paris time), [25]/day overall, 10/hour. Zero: search disabled.
+[8] searches/day, 100/month per person (Paris time), [25]/day overall, 10/hour. Zero: search off.
 
 MODERATION (1.2)
 - Terms (EULA; at sign-up, Settings > Documents) forbid objectionable content, abuse.

@@ -27,11 +27,12 @@ enum VideoMention {
         let placed = band.transformed(by: CGAffineTransform(translationX: image.extent.minX, y: image.extent.minY))
         request.finish(with: placed.composited(over: image).cropped(to: image.extent), context: nil)
       })
-    // Le même mot dans les données du fichier.
+    // Le même mot dans les données du fichier, à la suite de celles que le prestataire y a mises : sans elles dans cette liste,
+    // la copie les perdrait. Ses marques visibles sont dans l'image, donc dans la copie.
     let note = AVMutableMetadataItem()
     note.identifier = .commonIdentifierDescription
     note.value = mention as NSString
-    export.metadata = [note]
+    export.metadata = asset.metadata + [note]
     export.outputURL = target
     export.outputFileType = .mp4
     export.exportAsynchronously { done(export.status == .completed) }
