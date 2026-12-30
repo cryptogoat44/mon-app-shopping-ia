@@ -685,25 +685,25 @@ end;
 $$;
 
 -- Les secondes à décompter pour un direct jamais commencé, ou dont la fin n'a
--- pas été annoncée. La première fois de la période : ce que le serveur a vu
--- (p_seconds), une panne arrive. Ensuite : toute la durée accordée, sinon une
--- app modifiée n'aurait qu'à se taire pour ne jamais rien décompter.
+-- pas été annoncée à temps. Les trois premières fois de la période : ce que le
+-- serveur a vu (p_seconds), une panne arrive. Ensuite : toute la durée accordée,
+-- sinon une app modifiée n'aurait qu'à se taire pour ne jamais rien décompter.
 create or replace function tryon_unreported_seconds(p_event tryon_events, p_seconds integer)
 returns integer
 language sql
 stable
 set search_path = public
 as $$
-  select case when exists (
-      select 1 from tryon_events e
+  select case when (
+      select count(*) from tryon_events e
         where e.user_id = p_event.user_id and e.mode = 'direct' and e.unreported and e.id <> p_event.id
           and e.created_at >= p_event.period_start and e.created_at < p_event.period_end
-    ) then p_event.max_seconds else least(p_seconds, p_event.max_seconds) end;
+    ) >= 3 then p_event.max_seconds else least(p_seconds, p_event.max_seconds) end;
 $$;
 
 -- Referme les essais restés en cours. Photo et vidéo : échec, jamais décompté.
 -- Direct : décompté jusqu'au dernier signe de vie de l'app (10 secondes de
--- marge) la première fois, en entier ensuite. Vidéo et direct : le prix réservé
+-- marge) les trois premières fois, en entier ensuite. Vidéo et direct : le prix réservé
 -- compte dans la dépense (le fournisseur a pu tout facturer).
 create or replace function tryon_close_stale(p_timezone text, p_at timestamptz)
 returns integer
@@ -925,12 +925,18 @@ begin
       v_seconds := 0;
     else
       v_cost := v_event.reserved_cost_usd;
-      v_unreported := v_event.live_started_at is null;
-      if v_unreported then
+      if v_event.live_started_at is null then
+        v_unreported := true;
         v_seconds := tryon_unreported_seconds(v_event, 0);
       else
         -- Un direct commencé est toujours décompté, même s'il finit par une panne.
         v_seconds := least(v_event.max_seconds, greatest(ceil(extract(epoch from (v_at - v_event.live_started_at)))::integer, 1));
+        -- Fin arrivée bien après le dernier signe de vie (envoyé toutes les
+        -- 5 secondes) : l'app était coupée, le miroir éteint. Compté jusque-là.
+        if v_event.live_beat_at < v_at - interval '30 seconds' then
+          v_unreported := true;
+          v_seconds := least(v_seconds, tryon_unreported_seconds(v_event, ceil(extract(epoch from (v_event.live_beat_at - v_event.live_started_at)))::integer + 10));
+        end if;
       end if;
       v_counted := v_seconds > 0;
       v_outcome := case when v_counted then 'succeeded' else 'failed' end;

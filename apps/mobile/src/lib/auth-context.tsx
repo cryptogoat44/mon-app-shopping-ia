@@ -15,6 +15,8 @@ import { knownMembership } from "./known-membership-store";
 import { knownProfile } from "./known-profile-store";
 import { ensureMembership, recallMembership } from "./membership";
 import { keepOwnPhotoOf } from "./tryon-own-photo";
+import { keepOpenMirror } from "./tryon-open-mirror-store";
+import { waitingVideos } from "./tryon-waiting-store";
 import { supabase } from "./supabase";
 import { isNetworkError } from "./network-error";
 
@@ -213,6 +215,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (current === null) void ensureMembership(null);
     // La photo d'essayage (iPhone, lib/tryon-own-photo.ts) : celle du compte connecté seulement ; effacée si personne.
     keepOwnPhotoOf(current);
+    // Les vidéos d'essayage qui se préparent (lib/tryon-waiting.ts, leur numéro seulement) : même règle.
+    void waitingVideos.keepOnly(current).catch(() => {});
+    // Le miroir resté ouvert (lib/tryon-open-mirror.ts, son numéro seulement) : gardé pour le retour du même compte, sa fin est
+    // encore à dire ; un AUTRE compte l'efface.
+    if (current) void keepOpenMirror(current).catch(() => {});
     previousUserRef.current = current;
   }, [userId, sessionResolved]);
 
@@ -275,6 +282,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await knownMembership.clear().catch(() => {});
     // La photo d'essayage aussi, à chaque déconnexion comme à la suppression du compte.
     keepOwnPhotoOf(null);
+    // Et les vidéos d'essayage en route : leur suivi s'arrête, leurs fichiers s'effacent (lib/tryon-video-jobs.ts).
+    await waitingVideos.clear().catch(() => {});
+    // Et la note d'un miroir resté ouvert (lib/tryon-open-mirror.ts).
+    await keepOpenMirror(null).catch(() => {});
     // Lot « durcissement des alertes » : CET appareil seulement (« local »).
     // Avant, la portée par défaut de la bibliothèque (« global ») fermait
     // aussi les sessions des autres appareils, qui restaient enregistrés.

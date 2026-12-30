@@ -210,7 +210,7 @@ begin
   select * into r from tryon_reserve_v2(b, piece, 'direct', true, false, 'd', 180, 0.02, 100, 3, 240, 'Europe/Paris', t0 + interval '7 days');
   perform tryon_live_beat(r.event_id, b, t0 + interval '7 days 5 seconds');
   perform tryon_live_beat(r.event_id, b, t0 + interval '7 days 25 seconds');
-  -- Jamais commencés ensuite : la durée accordée entière, et au bout de trois, refus jusqu'au lendemain.
+  -- Jamais commencés ensuite : rien jusqu'à la troisième panne du mois, puis la durée accordée entière ; et au bout de trois, refus jusqu'au lendemain.
   for i in 1..3 loop
     select * into r from tryon_reserve_v2(b, piece, 'direct', true, false, 'd', 180, 0.02, 100, 3, 240, 'Europe/Paris', t0 + interval '7 days' + i * interval '10 minutes');
     assert r.status = 'reserved', 'direct ' || i;
@@ -218,22 +218,27 @@ begin
   select * into r from tryon_reserve_v2(b, piece, 'direct', true, false, 'd', 180, 0.02, 100, 3, 240, 'Europe/Paris', t0 + interval '7 days 40 minutes');
   assert r.status = 'unreported', 'trop de directs jamais commencés';
   select * into r from tryon_remaining_v2(b, true, t0 + interval '7 days 41 minutes');
-  assert r.live_left = 1753 - 30 - 3 * 180, 'app disparue : 20 secondes vues, plus 10 ; puis trois directs entiers';
+  assert r.live_left = 1753 - 30 - 180, 'app disparue : 20 secondes vues, plus 10 ; deux directs sans rien, le suivant entier';
   assert (select live_cost_usd = 0.4 + 5 * 3.6 from tryon_usage_months where month = '2031-03'), 'chaque jeton donné compte en entier dans la dépense';
   -- Fin de période toute proche : le direct est réduit à ce qu'il reste.
-  update formula_settings set live_minutes = 11 where formula = 'miroir';
+  update formula_settings set live_minutes = 5 where formula = 'miroir';
   select * into r from tryon_reserve_v2(b, piece, 'direct', true, false, 'd', 180, 0.02, 100, 3, 240, 'Europe/Paris', t0 + interval '9 days');
-  assert r.status = 'reserved' and r.granted_seconds = 660 - 617, 'direct réduit à ce qu''il reste';
-  assert (select photos = 1 and videos = 0 and live_seconds = 617 and tryon_cost_usd = 0.075 + 0.4 + 5 * 3.6 from member_usage where user_id = b and period_start = t0 + interval '2 days'), 'consommation du mois';
+  assert r.status = 'reserved' and r.granted_seconds = 300 - 257, 'direct réduit à ce qu''il reste';
+  assert (select photos = 1 and videos = 0 and live_seconds = 257 and tryon_cost_usd = 0.075 + 0.4 + 5 * 3.6 from member_usage where user_id = b and period_start = t0 + interval '2 days'), 'consommation du mois';
 
   update formula_settings set live_minutes = 30 where formula = 'miroir';
-  -- Fin annoncée sans un seul signe de vie : rien la première fois, tout ensuite.
+  -- Fin bien après le dernier signe de vie, ou sans un seul : ce qui a été vu les trois premières fois, tout ensuite.
   assert subscription_apply(g, '1002', '50', 'p.miroir', 'miroir', t0, t1, null, null, null, 'Production', t0) = 'applied', 'miroir de g';
   update tryon_profiles set age_status = null, age_checked_at = null, age_minimum = null where user_id = g;
-  for i in 1..2 loop
+  select * into r from tryon_reserve_v2(g, piece, 'direct', true, false, 'd', 180, 0.02, 100, 3, 240, 'Europe/Paris', t0 + interval '9 days');
+  perform tryon_live_beat(r.event_id, g, t0 + interval '9 days 5 seconds');
+  perform tryon_live_beat(r.event_id, g, t0 + interval '9 days 25 seconds');
+  select * into q from tryon_finish(r.event_id, g, 'succeeded', null, 0, 0, null, null, 100, 0.8, 'Europe/Paris', t0 + interval '9 days 150 seconds');
+  assert q.seconds = 30 and q.counted, 'fin tardive : 20 secondes vues, plus 10';
+  for i in 1..3 loop
     select * into r from tryon_reserve_v2(g, piece, 'direct', true, false, 'd', 180, 0.02, 100, 3, 240, 'Europe/Paris', t0 + interval '10 days' + i * interval '10 minutes');
     select * into q from tryon_finish(r.event_id, g, 'succeeded', null, 0, 0, null, null, 100, 0.8, 'Europe/Paris', t0 + interval '10 days 5 seconds' + i * interval '10 minutes');
-    assert q.seconds = case when i = 1 then 0 else 180 end and q.counted = (i = 2), 'direct sans signe de vie ' || i;
+    assert q.seconds = case when i < 3 then 0 else 180 end and q.counted = (i = 3), 'direct sans signe de vie ' || i;
   end loop;
 
   -- 7. Remboursement par Apple : la formule s'arrête tout de suite.

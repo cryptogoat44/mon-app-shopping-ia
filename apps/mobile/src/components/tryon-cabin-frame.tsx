@@ -175,8 +175,9 @@ export function PhotoFrame({
   );
 }
 
-/** La soie du logo passe sur la photo, encore et encore : une bande de lumière penchée, bronze, ivoire, bronze. */
-function SilkSweep({ frame }: { frame: Room }) {
+/** La soie du logo passe sur la photo, encore et encore : une bande de lumière penchée, bronze, ivoire, bronze. La même sur la
+ * vidéo qui se prépare (components/tryon-video-frame.tsx). */
+export function SilkSweep({ frame }: { frame: Room }) {
   const gradient = `soie-${useId().replace(/:/g, "")}`;
   const [travel] = useState(() => new Animated.Value(0));
   useEffect(() => {

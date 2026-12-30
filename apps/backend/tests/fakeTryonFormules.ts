@@ -113,12 +113,12 @@ export function formulasRpc(fake: () => Fake, options: FakeFormulasOptions) {
       .sort((a, b) => time(a.expires_at) - time(b.expires_at));
   }
 
-  /** tryon_unreported_seconds : la première fois de la période, ce qui a été vu ; ensuite, tout. */
+  /** tryon_unreported_seconds : les trois premières fois de la période, ce qui a été vu ; ensuite, tout. */
   function unreportedSeconds(event: Row, seconds: number): number {
-    const again = table("tryon_events").some(
+    const before = table("tryon_events").filter(
       (row) => row.user_id === event.user_id && row.mode === "direct" && row.unreported === true && row.id !== event.id && time(row.created_at) >= time(event.period_start) && time(row.created_at) < time(event.period_end)
     );
-    return again ? Number(event.max_seconds) : Math.min(seconds, Number(event.max_seconds));
+    return before.length >= 3 ? Number(event.max_seconds) : Math.min(seconds, Number(event.max_seconds));
   }
 
   function closeStale(at: Date): void {
@@ -221,8 +221,10 @@ export function formulasRpc(fake: () => Fake, options: FakeFormulasOptions) {
         seconds = 0;
       } else if (event.mode === "direct") {
         finalCost = Number(event.reserved_cost_usd);
-        unreported = !event.live_started_at;
-        seconds = unreported ? unreportedSeconds(event, 0) : Math.min(Number(event.max_seconds), Math.max(Math.ceil((at.getTime() - time(event.live_started_at)) / 1000), 1));
+        unreported = !event.live_started_at || time(event.live_beat_at) < at.getTime() - 30_000;
+        const elapsed = event.live_started_at ? Math.min(Number(event.max_seconds), Math.max(Math.ceil((at.getTime() - time(event.live_started_at)) / 1000), 1)) : Infinity;
+        const seen = event.live_started_at ? Math.ceil((time(event.live_beat_at) - time(event.live_started_at)) / 1000) + 10 : 0;
+        seconds = unreported ? Math.min(elapsed, unreportedSeconds(event, seen)) : elapsed;
         counted = seconds > 0;
         outcome = counted ? "succeeded" : "failed";
         finalCode = "not_started";

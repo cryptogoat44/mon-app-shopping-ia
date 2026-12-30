@@ -197,8 +197,20 @@ describe("compter le temps, à la seconde, par l'horloge de la base", () => {
     const { advance } = await bench();
     const eventId = await begin();
     await beat(eventId);
-    advance(205);
+    advance(185);
+    await beat(eventId);
+    advance(5);
     expect((await end(eventId)).json()).toEqual({ seconds: 180, remainingSeconds: 1620 });
+  });
+
+  it("fin arrivée bien après le dernier signe de vie (app coupée, puis rouverte) : compté jusque-là, plus 10 secondes", async () => {
+    const { advance } = await bench();
+    const eventId = await begin();
+    await beat(eventId);
+    advance(20);
+    await beat(eventId);
+    advance(120);
+    expect((await end(eventId)).json()).toEqual({ seconds: 30, remainingSeconds: 1770 });
   });
 
   it("app disparue : le direct suivant referme l'ancien, compté jusqu'à son dernier signe de vie", async () => {
@@ -230,11 +242,15 @@ describe("compter le temps, à la seconde, par l'horloge de la base", () => {
     expect((await end(eventId)).json()).toEqual({ seconds: 0, remainingSeconds: 1800 });
   });
 
-  it("arrêtés sans avoir commencé, encore et encore : le premier est offert, le suivant compte en entier", async () => {
-    const { fake } = await bench();
-    expect((await end(await begin())).json()).toEqual({ seconds: 0, remainingSeconds: 1800 });
+  it("arrêtés sans avoir commencé, encore et encore : trois pannes ne coûtent rien, la suivante compte en entier", async () => {
+    const { fake, advance } = await bench();
+    for (let index = 0; index < 3; index += 1) {
+      expect((await end(await begin())).json()).toEqual({ seconds: 0, remainingSeconds: 1800 });
+      // Trois directs jamais commencés dans la journée : le suivant attend le lendemain.
+      advance(9 * 3600);
+    }
     expect((await end(await begin())).json()).toEqual({ seconds: 180, remainingSeconds: 1620 });
-    expect(fake.table("tryon_usage_months")[0]).toMatchObject({ live_cost_usd: 7.2 });
+    expect(fake.table("tryon_usage_months").reduce((sum, row) => sum + Number(row.live_cost_usd), 0)).toBeCloseTo(4 * 3.6);
   });
 
   it("drapeau éteint pendant un direct : il se suit et se termine quand même, mais rien de nouveau", async () => {

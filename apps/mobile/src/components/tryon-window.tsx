@@ -5,8 +5,10 @@ import { TryonAccessSheet } from "@/components/tryon-access-sheet";
 import { TryonCabin } from "@/components/tryon-cabin";
 import { afterSheetClose } from "@/lib/after-sheet-close";
 import { useAuth } from "@/lib/auth-context";
+import { openFormulas } from "@/lib/open-formulas";
 import type { TryonPiece } from "@/lib/tryon-cabin";
-import { stepForStatus } from "@/lib/tryon-flow";
+import { opensOnCabin } from "@/lib/tryon-modes";
+import { modePresent } from "@/lib/tryon-native";
 import { refreshTryonStatus, tryonStatus } from "@/lib/tryon-status";
 
 // L'essayage d'une pièce, dans l'app iPhone (site : tryon-window.web.tsx, la fenêtre d'avant). Deux fenêtres, jamais
@@ -43,6 +45,8 @@ export function TryonWindow({ openFor, piece, keep, shop, onClose }: TryonWindow
   const [next] = useState(() => afterSheetClose(Platform.OS !== "ios"));
   const owner = useRef(userId);
   const opened = openFor !== null;
+  /** La cabine rouverte après la feuille de l'accord, demandée par la photo : sur la photo. */
+  const [back, setBack] = useState(false);
 
   useEffect(() => () => next.cancel(), []);
 
@@ -51,7 +55,8 @@ export function TryonWindow({ openFor, piece, keep, shop, onClose }: TryonWindow
     if (!opened) return setView(null);
     owner.current = userId;
     // L'état connu ouvre tout de suite ; il est relu en même temps (essais restants, accord retiré ailleurs).
-    setView(stepForStatus(tryonStatus()).step === "photo" ? "cabin" : "access");
+    setBack(false);
+    setView(opensOnCabin(tryonStatus(), modePresent) ? "cabin" : "access");
     refreshTryonStatus().catch(() => {});
   }, [opened]);
 
@@ -65,12 +70,20 @@ export function TryonWindow({ openFor, piece, keep, shop, onClose }: TryonWindow
     next.schedule(() => setView(to));
   }
 
-  /** Essais utilisés, « Voir les formules » : l'écran s'ouvre une fois la cabine partie (il serait dessous). */
+  function askAccess() {
+    setBack(true);
+    follow("access");
+  }
+
+  /** « Plus tard » : la vidéo et le miroir se passent de l'accord de la photo, la cabine revient ; sinon tout se ferme. */
+  const later = () => (back && opensOnCabin(tryonStatus(), modePresent) ? follow("cabin") : onClose());
+
+  /** « Voir les formules » (essais utilisés, vidéo, miroir) : la cabine se ferme d'abord, l'écran s'ouvrirait derrière elle. */
   function seeFormulas() {
     setView(null);
     next.schedule(() => {
       onClose();
-      router.push("/formules");
+      openFormulas();
     });
   }
 
@@ -86,8 +99,8 @@ export function TryonWindow({ openFor, piece, keep, shop, onClose }: TryonWindow
   if (!item) return null;
   return (
     <>
-      <TryonAccessSheet visible={view === "access"} onClose={onClose} onDismiss={next.flush} onGranted={() => follow("cabin")} />
-      <TryonCabin visible={view === "cabin"} itemId={item} piece={piece} keep={keep} shop={shop} userId={userId} onClose={onClose} onDismiss={next.flush} onAccess={() => follow("access")} onFormulas={seeFormulas} onOpenPost={openPost} />
+      <TryonAccessSheet visible={view === "access"} onClose={later} onDismiss={next.flush} onGranted={() => follow("cabin")} />
+      <TryonCabin visible={view === "cabin"} itemId={item} piece={piece} keep={keep} shop={shop} userId={userId} mode={back ? "photo" : undefined} onClose={onClose} onDismiss={next.flush} onAccess={askAccess} onFormulas={seeFormulas} onOpenPost={openPost} />
     </>
   );
 }

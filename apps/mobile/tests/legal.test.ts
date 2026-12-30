@@ -359,7 +359,8 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
 
   it("l'essayage virtuel photo a sa section, juste après les alertes, et chaque section concernée le mentionne", () => {
     const titles = privacyPolicy.sections.map((s) => s.title);
-    expect(titles.length).toBe(baseFr.sections.length + 1);
+    // Deux sections depuis le 30 décembre 2026 : la photo, puis la vidéo et le miroir (un autre prestataire).
+    expect(titles.length).toBe(baseFr.sections.length + 2);
     expect(titles.indexOf("Essayage virtuel photo")).toBe(titles.indexOf("Alertes prix et stock") + 1);
     expect(privacyPolicyEn.sections.map((s) => s.title).indexOf("Virtual photo try-on")).toBe(titles.indexOf("Essayage virtuel photo"));
     const tryon = section(privacyPolicy, "Essayage virtuel photo");
@@ -409,6 +410,35 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
     };
     expect(withoutExtra(privacyPolicy, privacyExtraFr)).toEqual(baseFr.sections);
     expect(withoutExtra(privacyPolicyEn, privacyExtraEn)).toEqual(baseEn.sections);
+  });
+
+  it("la vidéo et le miroir ont leur section, juste après la photo : Decart et le pays nommés, ce qui part, ce qui n'est pas gardé, l'accord à part", () => {
+    const titles = privacyPolicy.sections.map((s) => s.title);
+    const at = titles.indexOf("Essayage en vidéo et miroir");
+    expect(at).toBe(titles.indexOf("Essayage virtuel photo") + 1);
+    expect(privacyPolicyEn.sections.map((s) => s.title).indexOf("Video try-on and mirror")).toBe(at);
+    const live = section(privacyPolicy, "Essayage en vidéo et miroir");
+    for (const sentence of [
+      "notre prestataire Decart, aux États-Unis",
+      "un consentement à part",
+      "sans aucun son",
+      "puis l'efface aussitôt de sa mémoire",
+      "elle va directement de votre iPhone à Decart",
+      "Decart voit alors l'adresse IP de votre connexion",
+      "aucune conservation sur nos serveurs",
+      "12 mois, puis suppression automatique",
+      "que si vous touchez « Enregistrer »",
+      "L'app n'utilise pas votre micro",
+      "Ni votre nom, ni votre adresse e-mail, ni aucun identifiant de votre compte ne lui sont transmis",
+    ])
+      expect(live).toContain(sentence);
+    // Ce que Decart garde n'est pas établi : le texte n'en promet rien.
+    expect(live).not.toMatch(/Decart (ne )?(garde|conserve|supprime|entraîne)|n'entraîn/);
+    expect(section(privacyPolicy, "En bref")).toContain("votre image est envoyée à notre prestataire Decart, aux États-Unis");
+    expect(section(privacyPolicy, "Nos prestataires et les services tiers")).toContain("Decart (États-Unis) : création de la vidéo et de l'image du miroir");
+    expect(section(privacyPolicy, "Transferts hors de l'Union européenne")).toContain("envoyées à Decart, aux États-Unis");
+    expect(section(privacyPolicy, "Vos droits")).toContain("Retirer votre consentement à l'essayage en vidéo et au miroir : Réglages, à « Essayage virtuel ».");
+    expect(section(privacyPolicyEn, "Our providers and third-party services")).toContain("Decart (United States)");
   });
 
   it("même plan en français et en anglais, anglais sans mot français, aucun champ à compléter ni note pour l'avocat", () => {
