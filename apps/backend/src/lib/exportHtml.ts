@@ -38,6 +38,7 @@ import {
   REPORT_HANDLED_LABELS,
   REPORT_REASON_LABELS,
   FEEDBACK_REASON_LABELS,
+  FORMULA_LABELS,
   COLLECTION_VISIBILITY_LABELS,
   INVITATION_LABELS,
   MESSAGE_REACTION_LABELS,
@@ -53,6 +54,7 @@ import {
   TRYON_AGE_STATUS_LABELS,
   TRYON_EVENT_STATUS_LABELS,
   TRYON_FAILURE_LABELS,
+  TRYON_MODE_LABELS,
   TRYON_QUOTA_SOURCE_LABELS,
   TRYON_REPORT_REASON_LABELS,
   VAULT_CATEGORY_LABELS,
@@ -380,7 +382,10 @@ function subsection(ctx: Ctx, title: string, intro: string | null, body: Part): 
 }
 
 /** Quotas par membre (migration 0053) : vos droits d'abonnement, puis vos
- * compteurs du mois. Rien sans 0053 (sections vides des exports d'avant). */
+ * compteurs du mois. Rien sans 0053 (sections vides des exports d'avant).
+ * Les trois formules (migration 0063) : vos périodes d'abonnement, votre
+ * consommation de chaque période (à la place des compteurs du mois), vos bonus
+ * d'achat et les mois où vos liens portaient une référence. Rien sans 0063. */
 function quotaParts(ctx: Ctx): Html[] {
   const entitlements = (ctx.data.memberEntitlements ?? []).map((row) =>
     new Card(ctx, "memberEntitlements", row)
@@ -394,6 +399,23 @@ function quotaParts(ctx: Ctx): Html[] {
   if (quota) {
     const card = new Card(ctx, "monthlyQuota", quota).field("month").field("searches_counted").field("tryon_free_used").field("tryon_bonus_remaining");
     parts.push(subsection(ctx, tr(ctx, EXPORT_TEXT.monthlyQuotaTitle), null, card.render()));
+  }
+  const usage = newestFirst(ctx.data.memberUsage ?? [], "period_start").map((row) =>
+    new Card(ctx, "memberUsage", row).use("formula").field("period_start").field("period_end").render(enumLabel(ctx, FORMULA_LABELS, row.formula))
+  );
+  const bonuses = newestFirst(ctx.data.purchaseBonuses ?? [], "granted_at").map((row) => new Card(ctx, "purchaseBonuses", row).field("granted_at").field("order_ref").render());
+  const refs = newestFirst(ctx.data.rewardRefs ?? [], "month").map((row) => new Card(ctx, "rewardRefs", row).field("month").render());
+  const paid = newestFirst(ctx.data.applePeriods ?? [], "started_at").map((row) =>
+    new Card(ctx, "applePeriods", row).use("entitlement").field("started_at").field("ends_at").render(enumLabel(ctx, ENTITLEMENT_LABELS, row.entitlement))
+  );
+  const formulaParts: [Bilingual, Bilingual, Html[]][] = [
+    [EXPORT_TEXT.applePeriodsTitle, EXPORT_TEXT.applePeriodsIntro, paid],
+    [EXPORT_TEXT.memberUsageTitle, EXPORT_TEXT.memberUsageIntro, usage],
+    [EXPORT_TEXT.purchaseBonusesTitle, EXPORT_TEXT.purchaseBonusesIntro, bonuses],
+    [EXPORT_TEXT.rewardRefsTitle, EXPORT_TEXT.rewardRefsIntro, refs],
+  ];
+  for (const [title, intro, cards] of formulaParts) {
+    if (cards.length > 0) parts.push(subsection(ctx, tr(ctx, title, { count: String(cards.length) }), tr(ctx, intro), cards));
   }
   return parts;
 }
@@ -1225,8 +1247,11 @@ function tryonSection(ctx: Ctx): Html {
   const events = newestFirst(tryonEvents, "created_at").map((row) =>
     new Card(ctx, "tryonEvents", row)
       .use("created_at")
+      .field("mode", enumLabel(ctx, TRYON_MODE_LABELS, row.mode))
       .field("status", enumLabel(ctx, TRYON_EVENT_STATUS_LABELS, row.status))
-      .field("quota_source", enumLabel(ctx, TRYON_QUOTA_SOURCE_LABELS, row.quota_source))
+      // Avec 0063, un essai compte dans la formule du membre, gratuite ou non.
+      .use("formula")
+      .field("quota_source", row.quota_source === "free" && row.formula ? enumLabel(ctx, FORMULA_LABELS, row.formula) : enumLabel(ctx, TRYON_QUOTA_SOURCE_LABELS, row.quota_source))
       .field("error_code", enumLabel(ctx, TRYON_FAILURE_LABELS, row.error_code))
       .render(tr(ctx, EXPORT_TEXT.tryonEventTitle, { date: plainDate(ctx, row.created_at) }))
   );

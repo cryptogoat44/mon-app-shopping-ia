@@ -561,8 +561,8 @@ const envSchema = z.object({
   TRYON_LIVE_PRICE_PER_SECOND_USD: z.string().optional(),
   TRYON_LIVE_SESSION_MAX_SECONDS: z.string().optional(),
   // Âge minimum de l'essayage : 18 (par défaut) ou 15, l'âge minimum de l'app.
-  // Toute autre valeur vaut 18. À 15, la date de naissance n'est plus demandée.
-  // À ne changer qu'avec l'accord de l'avocat et celui, écrit, des fournisseurs.
+  // Toute autre valeur vaut 18. À 15, la date de naissance n'est plus demandée
+  // qu'aux membres déjà refusés pour moins de 18 ans. À ne changer qu'avec l'accord de l'avocat et celui, écrit, des fournisseurs.
   TRYON_MINIMUM_AGE: z
     .string()
     .optional()

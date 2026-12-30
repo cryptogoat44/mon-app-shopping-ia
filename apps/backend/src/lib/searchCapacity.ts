@@ -21,13 +21,18 @@
 // pour un compte gratuit) et la réserve des abonnés (un compte gratuit
 // s'arrête à 70 % des plafonds globaux quand les abonnements sont allumés).
 // Sans 0053, serpapi_quota, exactement comme avant.
+// Les trois formules (migration 0063, lib/formulas/formula.ts) : avec 0063,
+// serpapi_quota_v3 trouve elle-même la formule de la personne, sa période (un
+// mois glissant) et ses parts du mois et du jour, réglées dans la table
+// formula_settings. Mêmes refus, mêmes alertes. Sans 0063, rien ne change.
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import { SEARCH_CAPACITY_ERRORS, SEARCH_MONTHLY_QUOTA_ERROR, type SearchCapacityErrorBody, type SearchCapacityLimit } from "@monapp/shared-types";
 import { env } from "../env.js";
 import { raiseAlert, type AlertLog } from "./alerts.js";
+import { FORMULAS, formulasReady } from "./formulas/formula.js";
 import { parisDayStart } from "./matchFeedback.js";
-import { reducedCap, searchTierFor, type SearchTier } from "./memberQuotas.js";
+import { memberQuotasReady, quotaSettings, reducedCap, reserveToApply, searchTierFor, type SearchTier } from "./memberQuotas.js";
 import { nextParisMonthStart } from "./searchCapacityStatus.js";
 
 /** Motifs d'un refus : ceux que toutes les apps connaissent, plus la part du
@@ -54,7 +59,8 @@ const COUNTS = {
   month_count: z.number().int().nonnegative(),
   user_day_count: z.number().int().nonnegative(),
   next_renewal: z.string().regex(DAY),
-  // serpapi_quota_v2 (0053) seulement : la part du mois prise, et le 1er du mois suivant.
+  // serpapi_quota_v2 (0053) et v3 (0063) : la part du mois prise, et le jour de
+  // la reprise (le 1er du mois suivant ; avec 0063, celui de la fin de la période).
   user_month_count: z.number().int().nonnegative().optional(),
   month_resets_on: z.string().regex(DAY).optional(),
 };
@@ -70,6 +76,21 @@ export const QUOTA_ROWS = z
   )
   .length(1);
 export type QuotaRow = z.infer<typeof QUOTA_ROWS>[number];
+
+/** Ce que serpapi_quota_v3 (0063) répond de plus : la formule, ses parts et sa période. */
+export const FORMULA_QUOTA_ROWS = z
+  .array(
+    z.object({
+      user_month_count: z.number().int().nonnegative(),
+      month_resets_on: z.string().regex(DAY),
+      formula: z.enum(FORMULAS),
+      user_month_cap: z.number().int().nonnegative(),
+      user_day_cap: z.number().int().positive(),
+      user_month_shown: z.boolean(),
+      period_end: z.string().refine((value) => !Number.isNaN(Date.parse(value))),
+    })
+  )
+  .length(1);
 
 /** Un plafond atteint : son motif et, pour le mois (du service ou de la
  * personne), le jour de la reprise (« AAAA-MM-JJ »). */
@@ -120,7 +141,9 @@ export type ReservingStep = Extract<CapacityStep, "search" | "shopping">;
 /** Champs de la ligne de journal « Plafond recherches », lue par compteurs-ia :
  * des nombres et des états, jamais de compte, d'adresse ni de contenu. Avec
  * 0053 (`tier`), aussi la part du mois déjà prise ; jamais sa limite ni la
- * réserve appliquée, qui diraient si la personne est abonnée. */
+ * réserve appliquée, qui diraient si la personne est abonnée. Avec 0063, même
+ * raison pour la part du jour, réglée formule par formule : `userCap` reste
+ * SERPAPI_USER_DAILY_CAP. */
 export function capacityLogFields(step: CapacityStep, row: QuotaRow, caps: SearchCaps, tier: SearchTier | null = null) {
   return {
     provider: CAPS_PROVIDER,
@@ -150,15 +173,24 @@ interface QuotaRequest {
 }
 
 /** Une lecture du plafond : la ligne de la base, et la formule de la
- * personne (null : base sans 0053, serpapi_quota comme avant). */
+ * personne (null : base sans 0053, serpapi_quota comme avant ; avec sa
+ * période : base avec 0063). */
 interface QuotaRead {
   row: QuotaRow;
   tier: SearchTier | null;
 }
 
-/** Un appel à serpapi_quota_v2 (avec 0053) ou à serpapi_quota (sans), sa
- * réponse lue sans lui faire confiance. */
+/** Réponse illisible : écrite au journal, et la recherche échoue proprement, sans appel. */
+function unreadable(log: FastifyBaseLogger, error: unknown): SearchCapacityError {
+  log.error({ error }, "Plafond des recherches illisible");
+  return new SearchCapacityError("Plafond des recherches illisible");
+}
+
+/** Un appel à serpapi_quota_v3 (avec 0063, qui demande 0053), à
+ * serpapi_quota_v2 (avec 0053) ou à serpapi_quota (sans), sa réponse lue sans
+ * lui faire confiance. */
 async function callQuota(fastify: FastifyInstance, log: FastifyBaseLogger, caps: SearchCaps, userId: string, reserve: boolean, searchId?: string): Promise<QuotaRead> {
+  if ((await memberQuotasReady(fastify)) && (await formulasReady(fastify))) return callFormulaQuota(fastify, log, caps, userId, reserve, searchId);
   const tier = await searchTierFor(fastify, log, userId);
   const params = {
     p_daily_cap: caps.daily,
@@ -174,11 +206,47 @@ async function callQuota(fastify: FastifyInstance, log: FastifyBaseLogger, caps:
     : await fastify.supabaseAdmin.rpc("serpapi_quota", params);
   const rows = QUOTA_ROWS.safeParse(data);
   // La part du mois n'existe qu'avec serpapi_quota_v2 : un refus « user_month » de l'autre fonction est illisible.
-  if (error || !rows.success || (!tier && rows.data[0]!.refused_by === "user_month")) {
-    log.error({ error }, "Plafond des recherches illisible");
-    throw new SearchCapacityError("Plafond des recherches illisible");
-  }
+  if (error || !rows.success || (!tier && rows.data[0]!.refused_by === "user_month")) throw unreadable(log, error);
   return { row: rows.data[0]!, tier };
+}
+
+let monthShareWarned = false;
+
+/** Avec 0063 : la base trouve la formule, la période et les deux parts de la
+ * personne ; le serveur ne donne que les plafonds du service et la réserve. */
+async function callFormulaQuota(fastify: FastifyInstance, log: FastifyBaseLogger, caps: SearchCaps, userId: string, reserve: boolean, searchId?: string): Promise<QuotaRead> {
+  const settings = quotaSettings();
+  const reservePercent = reserveToApply(settings);
+  const { data, error } = await fastify.supabaseAdmin.rpc("serpapi_quota_v3", {
+    p_daily_cap: caps.daily,
+    p_monthly_cap: caps.monthly,
+    p_renewal_day: caps.renewalDay,
+    p_user_id: userId,
+    p_reserve: reserve,
+    p_subscriptions: settings.subscriptionsEnabled,
+    p_reserve_percent: reservePercent,
+    p_exclude_search: searchId ?? null,
+  });
+  const rows = QUOTA_ROWS.safeParse(data);
+  const formulas = FORMULA_QUOTA_ROWS.safeParse(data);
+  if (error || !rows.success || !formulas.success) throw unreadable(log, error);
+  const formula = formulas.data[0]!;
+  // La base borne la part du jour (un tiers du plafond du service), pas celle du
+  // mois : promise au membre, elle ne se réduit pas en silence. Dit une fois.
+  if (!monthShareWarned && formula.user_month_cap >= caps.monthly) {
+    monthShareWarned = true;
+    log.warn({ monthlyCap: caps.monthly }, "Recherches : un seul membre peut épuiser SERPAPI_MONTHLY_CAP, à relever (SETUP.md)");
+  }
+  const subscriber = formula.formula !== "gratuit";
+  return {
+    row: rows.data[0]!,
+    tier: {
+      subscriber,
+      monthlyCap: formula.user_month_cap,
+      reservePercent: subscriber ? 0 : reservePercent,
+      period: { dayCap: formula.user_day_cap, shown: formula.user_month_shown, endsAt: new Date(formula.period_end) },
+    },
+  };
 }
 
 async function readQuota(fastify: FastifyInstance, log: FastifyBaseLogger, request: QuotaRequest): Promise<QuotaRow> {
@@ -411,7 +479,8 @@ export function capacityReachedBody(capacity: CapacityRefusal, speaksNew: boolea
 /** Réponse 429 « plafond atteint » : le plafond en cause, son message, et pour
  * le mois le jour du prochain renouvellement (l'app en fait « Réessayez à
  * partir du … ») ; pour la part du mois de la personne, le 1er du mois
- * suivant. `speaksNew` : speaksV2(request), voir capacityReachedBody. */
+ * suivant (avec 0063, le jour où sa période finit).
+ * `speaksNew` : speaksV2(request), voir capacityReachedBody. */
 export function sendCapacityReached(reply: FastifyReply, capacity: CapacityRefusal, speaksNew: boolean): FastifyReply {
   return reply.code(429).send(capacityReachedBody(capacity, speaksNew));
 }

@@ -8,8 +8,9 @@
 // - la base ne garde que des liens directs. Le lien affilié est posé au
 //   moment de répondre (replyLinks.ts) : un programme qui s'arrête ne laisse
 //   aucun lien cassé derrière lui ;
-// - rien du membre dans un lien : la référence du clic est l'empreinte de la
-//   page de la boutique, la même pour tout le monde ;
+// - rien qui dise qui est le membre dans un lien : la référence du clic est un
+//   numéro tiré au hasard, renouvelé chaque mois (rewards.ts, le seul moyen de
+//   rendre un bonus), ou à défaut l'empreinte de la page, la même pour tous ;
 // - une commission ne change jamais ni les propositions, ni leur ordre : ce
 //   fichier n'est lu par aucun classement (tests/affiliation.test.ts) ;
 // - jamais un site de « Seconde main de luxe » : sa feuille dit qu'aucun de
@@ -99,7 +100,7 @@ export function affiliateSites(now: number = Date.now()): string[] {
   return [...new Set(activeProgrammes(now).flatMap((programme) => programme.domains))].filter((domain) => !RESALE_DOMAINS.has(siteOf(domain).domain));
 }
 
-/** La référence du clic : une empreinte courte de la page, sans rien du membre. */
+/** La référence du clic quand il n'y en a pas d'autre : une empreinte courte de la page, sans rien du membre. */
 export function clickReference(page: string): string {
   return `s${createHash("sha256").update(page).digest("hex").slice(0, 16)}`;
 }
@@ -113,8 +114,9 @@ function withoutTracking(url: URL): string {
   return page.href;
 }
 
-/** Le lien affilié vers cette page de boutique, ou null : ouvrir le lien direct. */
-export function affiliateLinkFor(merchantUrl: string | null | undefined, now: number = Date.now()): string | null {
+/** Le lien affilié vers cette page de boutique, ou null : ouvrir le lien direct.
+ * `reference` : celle des récompenses du membre (rewards.ts) ; sans elle, l'empreinte de la page. */
+export function affiliateLinkFor(merchantUrl: string | null | undefined, now: number = Date.now(), reference: string | null = null): string | null {
   if (!merchantUrl) return null;
   let url: URL;
   try {
@@ -127,6 +129,6 @@ export function affiliateLinkFor(merchantUrl: string | null | undefined, now: nu
   const programme = programmeOf(url.hostname, now);
   if (!programme) return null;
   const page = withoutTracking(url);
-  const link = programme.link(page, clickReference(page));
+  const link = programme.link(page, reference ?? clickReference(page));
   return link.length <= WEB_URL_MAX_LENGTH ? link : null;
 }

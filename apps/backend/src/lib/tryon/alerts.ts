@@ -3,8 +3,11 @@
 // (« low_credits »). La base les enregistre une seule fois par période
 // (tryon_alerts, migration 0042) ; notifyTryonAlert est appelée seulement
 // pour une alerte qui vient d'apparaître.
+// Vidéo et direct (migration 0063) : leur budget est à part, leurs deux
+// alertes aussi (« live_budget_80 », « live_budget_100 »).
 
-export type TryonAlertKind = "budget_80" | "budget_100" | "low_credits";
+export type TryonLiveAlertKind = "live_budget_80" | "live_budget_100";
+export type TryonAlertKind = "budget_80" | "budget_100" | "low_credits" | TryonLiveAlertKind;
 
 interface WarnLog {
   warn(fields: Record<string, unknown>, message: string): void;

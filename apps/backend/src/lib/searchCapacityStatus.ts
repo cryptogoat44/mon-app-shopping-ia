@@ -5,6 +5,9 @@
 // Quotas par membre (lot quotas, 0053) : la part du mois de la personne
 // (monthlyQuota) et, pour un compte gratuit, les plafonds globaux réduits de
 // la réserve des abonnés, comme serpapi_quota_v2 les applique.
+// Les trois formules (0063) : la part du jour et celle du mois (glissant)
+// viennent alors de la base (tier.period), et la part du mois d'un abonné
+// compte sans être montrée.
 import type { SearchCapacityStatus, SearchMonthlyQuota } from "@monapp/shared-types";
 import { MAX_CALLS_PER_PHOTO } from "./deadline.js";
 import { reducedCap, type SearchTier } from "./memberQuotas.js";
@@ -53,12 +56,19 @@ export function nextParisMonthStart(now: Date): string {
   return month === 12 ? `${year + 1}-01-01` : `${year}-${String(month + 1).padStart(2, "0")}-01`;
 }
 
-/** La part du mois telle que l'app la lit ; null : aucune part du mois (abonné sans garde-fou). */
+/** Ce qui reste de la part du mois, montrée ou non ; null : aucune part du mois. */
+function monthRemaining(row: QuotaRow, tier: SearchTier): number | null {
+  return tier.monthlyCap === null ? null : Math.max(0, tier.monthlyCap - (row.user_month_count ?? 0));
+}
+
+/** La part du mois telle que l'app la lit ; null : aucune part du mois à
+ * montrer (abonné sans garde-fou ; avec 0063, tout abonné). Avec 0063, elle
+ * repart de zéro à la fin de la période de la personne, pas le 1er. */
 export function monthlyQuotaOf(row: QuotaRow, tier: SearchTier, now: Date): SearchMonthlyQuota | null {
-  if (tier.monthlyCap === null) return null;
-  const used = row.user_month_count ?? 0;
+  const remaining = monthRemaining(row, tier);
+  if (tier.monthlyCap === null || remaining === null || tier.period?.shown === false) return null;
   const resetsOn = row.month_resets_on ?? nextParisMonthStart(now);
-  return { limit: tier.monthlyCap, used, remaining: Math.max(0, tier.monthlyCap - used), resetsOn, resetsAt: parisMidnight(resetsOn).toISOString() };
+  return { limit: tier.monthlyCap, used: row.user_month_count ?? 0, remaining, resetsOn, resetsAt: (tier.period?.endsAt ?? parisMidnight(resetsOn)).toISOString() };
 }
 
 /** Recherches réelles qu'une photo peut coûter au plus : 1 sans la voie C ;
@@ -73,10 +83,12 @@ export function callsPerPhoto(voieCOn: boolean): number {
  * (0022, 0027, 0028), le mois d'abord : sa pause dure jusqu'au renouvellement.
  * `tier` (0053) : les plafonds du service vus par cette personne (réduits de
  * la réserve des abonnés pour un compte gratuit), et sa part du mois ; sans
- * lui (base sans 0053), la réponse d'avant, sans monthlyQuota. */
+ * lui (base sans 0053), la réponse d'avant, sans monthlyQuota. Avec 0063, la
+ * part du jour est celle de sa formule, pas SERPAPI_USER_DAILY_CAP. */
 export function capacityStatus(row: QuotaRow, caps: SearchCaps, perPhoto: number, now: Date, tier: SearchTier | null = null): SearchCapacityStatus {
   const resetsAt = nextParisMidnight(now).toISOString();
-  const userRemaining = Math.max(0, caps.userDaily - row.user_day_count);
+  const userDaily = tier?.period?.dayCap ?? caps.userDaily;
+  const userRemaining = Math.max(0, userDaily - row.user_day_count);
   const reserve = tier?.reservePercent ?? 0;
   const monthLeft = reducedCap(caps.monthly, reserve) - row.month_count;
   const dayLeft = reducedCap(caps.daily, reserve) - row.day_count;
@@ -94,16 +106,16 @@ export function capacityStatus(row: QuotaRow, caps: SearchCaps, perPhoto: number
   // personnes les prennent avant) : jamais plus que ce qui peut passer.
   const callsLeft = Math.max(0, Math.min(monthLeft, dayLeft));
   const photosLeft = Math.ceil(callsLeft / Math.max(1, perPhoto));
-  const user = { used: row.user_day_count, limit: caps.userDaily, remaining: userRemaining, resetsAt };
+  const user = { used: row.user_day_count, limit: userDaily, remaining: userRemaining, resetsAt };
   if (!tier) return { user, service, remainingToday: Math.min(userRemaining, photosLeft) };
-  // La part du mois borne aussi ce qui reste aujourd'hui.
-  const monthlyQuota = monthlyQuotaOf(row, tier, now);
-  return { user, service, remainingToday: Math.min(userRemaining, photosLeft, monthlyQuota?.remaining ?? Number.POSITIVE_INFINITY), monthlyQuota };
+  // La part du mois borne aussi ce qui reste aujourd'hui, même quand elle n'est pas montrée.
+  const remainingToday = Math.min(userRemaining, photosLeft, monthRemaining(row, tier) ?? Number.POSITIVE_INFINITY);
+  return { user, service, remainingToday, monthlyQuota: monthlyQuotaOf(row, tier, now) };
 }
 
 /** Le compteur pour une app d'avant le lot quotas (sans `v=2`) : elle ignore
  * monthlyQuota. Part du mois épuisée : elle lui est annoncée comme le
- * plafond du mois du service, jusqu'au 1er du mois suivant (ou plus tard si
+ * plafond du mois du service, jusqu'au jour où elle revient (ou plus tard si
  * le service reste fermé plus longtemps) — le même jour que son refus
  * (capacityReachedBody). L'app montre alors l'annonce et désactive
  * « Lancer » : aucune photo envoyée pour rien. */

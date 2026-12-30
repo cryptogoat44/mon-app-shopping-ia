@@ -9,6 +9,7 @@ import { collectionModerationReady, resetCollectionModerationProbe } from "../sr
 import { collectionsReady, resetCollectionsProbe } from "../src/lib/collections.js";
 import { deferredComplementReady, resetDeferredSchemaProbe } from "../src/lib/deferredComplement.js";
 import { collectExport } from "../src/lib/exportData.js";
+import { formulasReady, resetFormulasProbe } from "../src/lib/formulas/formula.js";
 import { lookPagesReady, resetLookPagesProbe } from "../src/lib/lookPages.js";
 import { memberQuotasReady, resetMemberQuotasProbe } from "../src/lib/memberQuotas.js";
 import {
@@ -55,6 +56,7 @@ const DURING_SEARCH: [string, Probe, string][] = [
   ["voie C (0028)", voieCSchemaReady, TABLE_ABSENT],
   ["effacement de l'historique (0059)", searchEraseReady, TABLE_ABSENT],
   ["quotas par membre (0053)", memberQuotasReady, FUNCTION_ABSENT],
+  ["les trois formules (0063)", formulasReady, FUNCTION_ABSENT],
 ];
 
 /** Les autres : rien n'est retenu, la demande suivante regarde de nouveau. */
@@ -79,6 +81,7 @@ function resetProbes(): void {
   resetVoieCSchemaProbe();
   resetSearchEraseProbe();
   resetMemberQuotasProbe();
+  resetFormulasProbe();
   resetMessagesProbe();
   resetMessageActionsProbe();
   resetMessageReactionKindsProbe();
@@ -109,7 +112,7 @@ function probeBase(first: Answer) {
     log: { warn: quiet, error: quiet, info: quiet },
     supabaseAdmin: {
       from: () => ({ select: () => ({ limit: () => reply([]) }) }),
-      rpc: (fn: string) => reply(fn === "member_quotas_version" ? 1 : []),
+      rpc: (fn: string) => reply(fn === "member_quotas_version" || fn === "member_formulas_version" ? 1 : []),
     },
   } as unknown as FastifyInstance;
   return { fastify, reads: () => reads, becomes: (next: Answer) => void (answer = next) };
@@ -191,7 +194,7 @@ describe("ce qui dit une panne au lieu de « rien » : état des messages, expor
   /** Tout est là (0032, 0033… et les fonctions des versions) ; `down` nomme
    * les tables et les fonctions dont la sonde n'obtient pas de réponse. */
   async function world() {
-    const versions: Record<string, number> = { wish_alerts_version: 3, tryon_version: 1, video_memory_version: 2, member_quotas_version: 1 };
+    const versions: Record<string, number> = { wish_alerts_version: 3, tryon_version: 1, video_memory_version: 2, member_quotas_version: 1, member_formulas_version: 1 };
     const down = new Set<string>();
     const fake = fakeSupabase({
       rpc: async (fn) => {
@@ -264,6 +267,7 @@ describe("ce qui dit une panne au lieu de « rien » : état des messages, expor
     ["push_tokens", "pushDevices"],
     ["shared_looks", "sharedLooks"],
     ["member_quotas_version", "memberEntitlements"],
+    ["member_formulas_version", "formulas"],
     ["wish_alerts_version", "wishAlerts"],
     ["tryon_version", "tryon"],
     ["video_memory_version", "videoMemory"],

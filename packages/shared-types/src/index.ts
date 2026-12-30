@@ -2874,6 +2874,9 @@ export type TryonStatus =
       remaining: TryonRemaining;
       /** « Avis » (migration 0064) : l'image d'un essai peut être envoyée à un ami. Absent ou faux : l'app ne propose que le partage de l'iPhone. */
       sharing?: boolean;
+      /** Vidéo et direct (30 décembre 2026) : absents tant que le serveur ne les propose pas. */
+      video?: TryonVideoStatus;
+      live?: TryonLiveStatus;
     };
 
 /** POST /api/tryon/age-gate : date de naissance AAAA-MM-JJ (jamais gardée). */
@@ -2885,9 +2888,15 @@ export interface TryonAgeGateResponse {
   ageGate: Exclude<TryonAgeGate, "unknown">;
 }
 
-/** POST /api/tryon/consent : la version lue par le membre. */
+/** Les deux consentements : « photo » (par défaut), et « live », propre à la
+ * vidéo et au direct (un autre prestataire, un autre texte). */
+export type TryonConsentMode = "photo" | "live";
+
+/** POST /api/tryon/consent : la version lue par le membre. DELETE : le mode
+ * dans l'adresse (« ?mode=live »). */
 export interface TryonConsentRequest {
   version: string;
+  mode?: TryonConsentMode;
 }
 
 /** POST et DELETE /api/tryon/consent. */
@@ -2904,6 +2913,8 @@ export interface TryonConsentReadResponse {
     /** Version du texte de consentement en vigueur sur le serveur. */
     version: string;
   };
+  /** Celui de la vidéo et du direct : absent s'il n'y a rien à accepter ni à retirer. */
+  live?: { given: boolean; version: string };
 }
 
 /** POST /api/tryon (multipart : photo, itemId, attestSelf). */
@@ -2954,6 +2965,86 @@ export type TryonErrorCode =
   | "tryon_image_unknown"
   /** « Avis » : ni un ami, ni une conversation déjà ouverte. */
   | "tryon_friends_only";
+
+// Essayage vidéo et direct (30 décembre 2026, migration 0063), éteints par
+// défaut. TYPES SEULEMENT, comme tout ce bloc.
+
+/** Essai vidéo : quota de la période en cours. */
+export interface TryonVideoStatus {
+  /** Compris dans la formule du membre (limite supérieure à 0). */
+  available: boolean;
+  limit: number;
+  remaining: number;
+  consent: TryonConsentState;
+}
+
+/** Essai en direct : mêmes champs, en SECONDES. */
+export interface TryonLiveStatus {
+  available: boolean;
+  limit: number;
+  remaining: number;
+  consent: TryonConsentState;
+}
+
+/** POST /api/tryon/video (multipart : video, itemId, attestSelf). La vidéo se
+ * prépare ensuite : relire GET /api/tryon/video/:eventId toutes les 3 à 5 s. */
+export interface TryonVideoStartResponse {
+  eventId: string;
+}
+
+/** GET /api/tryon/video/:eventId. Prête (« done ») : GET …/content la donne,
+ * en entier (sans lecture par morceaux : à télécharger, puis à lire). */
+export type TryonVideoJobResponse = { status: "pending" } | { status: "done" } | { status: "failed"; error: TryonErrorCode | TryonLiveErrorCode; message: string };
+
+/** POST /api/tryon/live et POST /api/tryon/live/:eventId/piece. */
+export interface TryonLivePieceRequest {
+  itemId: string;
+}
+export interface TryonLiveStartRequest extends TryonLivePieceRequest {
+  attestSelf: true;
+}
+
+/** L'image de la pièce (« data:image/jpeg;base64,… », ou à défaut son adresse
+ * https) et la consigne, à donner telles quelles au direct. */
+export interface TryonLivePieceResponse {
+  garmentImage: string;
+  prompt: string;
+}
+
+/** `token` : jeton d'une minute pour se connecter, valable pour un seul modèle
+ * et `maxSeconds` au plus. À demander APRÈS l'accès à la caméra : un direct
+ * accordé puis jamais commencé coûte sa durée entière au service. */
+export interface TryonLiveStartResponse extends TryonLivePieceResponse {
+  eventId: string;
+  token: string;
+  expiresAt: string;
+  maxSeconds: number;
+}
+
+/** POST /api/tryon/live/:eventId/beat : dès la connexion, puis toutes les 5 s. */
+export interface TryonLiveBeatResponse {
+  elapsedSeconds: number;
+  maxSeconds: number;
+}
+
+/** POST /api/tryon/live/:eventId/end. `remainingSeconds` null : illisible, relire le statut. */
+export interface TryonLiveEndResponse {
+  seconds: number;
+  remainingSeconds: number | null;
+}
+
+/** Codes d'erreur de la vidéo et du direct, en plus de TryonErrorCode. */
+export type TryonLiveErrorCode =
+  /** Essai inexistant, ou celui de quelqu'un d'autre. */
+  | "tryon_not_found"
+  /** La formule du membre ne comprend pas ce type d'essai. */
+  | "tryon_not_included"
+  | "tryon_video_invalid"
+  | "tryon_video_duration"
+  | "tryon_video_failed"
+  | "tryon_live_ended"
+  /** Trois directs accordés et jamais commencés en un jour. */
+  | "tryon_live_unreported";
 
 // ---- Analyse automatique d'un lien vidéo (lot « vidéo auto », novembre 2026) ----
 // Décision du fondateur (14 et 15 novembre 2026) : un lien TikTok ou Instagram
@@ -4151,6 +4242,11 @@ export interface MembershipOffer {
   /** Usage raisonnable des recherches, écrit dans les conditions. */
   fairUseSearches: number;
 }
+
+/** 422 : l'achat n'est pas un de nos abonnements, ou sa signature n'est pas celle d'Apple. */
+export const APPLE_PURCHASE_INVALID_ERROR = "apple_purchase_invalid";
+/** 409 : cet abonnement est déjà lié à un autre compte. */
+export const APPLE_PURCHASE_OTHER_MEMBER_ERROR = "apple_purchase_other_member";
 
 /** POST /api/membership/apple { transaction } : l'achat signé par Apple, tel que l'iPhone le donne. */
 export interface AppleTransactionResponse {

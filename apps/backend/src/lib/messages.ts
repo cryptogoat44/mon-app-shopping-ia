@@ -277,6 +277,7 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   "Votre âge a déjà été vérifié.": "Your age has already been verified.",
   "Indiquez d'abord votre date de naissance.": "Please enter your date of birth first.",
   "L'essayage virtuel est réservé aux personnes majeures.": "Virtual try-on is only available to adults.",
+  "L'essayage virtuel est réservé aux personnes de 15 ans et plus.": "Virtual try-on is only available to people aged 15 or over.",
   "Acceptez d'abord les conditions de l'essayage virtuel.": "Please accept the virtual try-on terms first.",
   "Les conditions de l'essayage virtuel ont changé. Relisez-les, puis acceptez-les à nouveau.":
     "The virtual try-on terms have changed. Please read them again, then accept them.",
@@ -306,6 +307,21 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   // Garde-fou de l'essayage (lib/tryon/wornPiece.ts) : pièce qui ne se porte pas sur le corps.
   "L'essayage ne fonctionne que pour les vêtements. Les chaussures, sacs, bijoux et accessoires ne peuvent pas être essayés.":
     "Try-on only works for clothes. Shoes, bags, jewellery and accessories can't be tried on.",
+  // Maillots et lingerie, essayage vidéo et direct (lib/tryon/replies.ts, migration 0063).
+  "Les maillots de bain et la lingerie ne peuvent pas être essayés.": "Swimwear and lingerie can't be tried on.",
+  "Essai introuvable.": "Try-on not found.",
+  "Cet essai n'est pas compris dans votre formule.": "This try-on isn't included in your plan.",
+  "Confirmez que cette vidéo est la vôtre.": "Please confirm that this video is of you.",
+  "Confirmez que c'est bien vous devant la caméra.": "Please confirm that you're the person in front of the camera.",
+  "Cette vidéo n'a pas pu être lue. Choisissez une vidéo MP4 ou MOV.": "This video couldn't be read. Please choose an MP4 or MOV video.",
+  "Choisissez une vidéo de 1 à 10 secondes.": "Please choose a video between 1 and 10 seconds long.",
+  "La vidéo est trop volumineuse (25 Mo maximum).": "The video is too large (25 MB maximum).",
+  "La vidéo n'a pas pu être créée. Cet essai n'est pas décompté.": "The video couldn't be created. This try-on doesn't count towards your limit.",
+  "Votre vidéo ou l'image de la pièce n'a pas pu être utilisée. Essayez une autre vidéo ou une autre pièce.":
+    "Your video or the piece's image couldn't be used. Please try another video or another piece.",
+  "L'image de cette pièce n'a pas pu être lue. Essayez une autre pièce.": "This piece's image couldn't be read. Please try another piece.",
+  "Cet essai en direct est terminé.": "This live try-on has ended.",
+  "L'essai en direct n'a pas pu démarrer plusieurs fois de suite. Réessayez demain.": "The live try-on failed to start several times in a row. Please try again tomorrow.",
   // Lot « messages, plus de confort » (migration 0044).
   "Cette action sur les messages n'est pas encore disponible.": "This action on messages isn't available yet.",
   "Message introuvable.": "Message not found.",
@@ -397,6 +413,10 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   "Cette publication est privée.": "This post is private.",
   "Cette publication n'existe plus, ou ce fichier n'est plus disponible.": "This post no longer exists, or this file is no longer available.",
   "Cette publication n'a pas pu être récupérée.": "This post couldn't be retrieved.",
+  // Abonnement Apple (migration 0063, routes/membership.ts).
+  "Cet achat n'a pas pu être vérifié.": "This purchase couldn't be verified.",
+  "Cet abonnement est déjà lié à un autre compte. Connectez-vous avec ce compte pour en profiter.":
+    "This subscription is already linked to another account. Sign in with that account to use it.",
   "Les publications sont très demandées en ce moment. Réessayez dans un instant.": "Posts are in high demand right now. Please try again in a moment.",
 };
 

@@ -32,6 +32,7 @@ import {
 import type { ExportDataKey } from "./exportData.js";
 import { BRAND } from "./brand.js";
 import type { TryonFailureCode } from "./tryon/failures.js";
+import type { FormulaName } from "./formulas/formula.js";
 
 // Textes du fichier lisible de l'export RGPD, en français et en anglais
 // (langue de l'app sur l'appareil). Vouvoiement, mots simples : le fichier
@@ -554,6 +555,11 @@ export const EXPORT_COLUMNS = {
     consent_version: shown("Version du texte accepté", "Accepted text version"),
     consent_accepted_at: shown("Consentement donné le", "Consent given on"),
     consent_withdrawn_at: shown("Consentement retiré le", "Consent withdrawn on"),
+    // Migration 0063 : l'âge demandé, et l'accord propre à la vidéo et au miroir en direct.
+    age_minimum: shown("Âge minimum demandé", "Minimum age required"),
+    live_consent_version: shown("Version du texte accepté (vidéo et direct)", "Accepted text version (video and live)"),
+    live_consent_accepted_at: shown("Consentement donné le (vidéo et direct)", "Consent given on (video and live)"),
+    live_consent_withdrawn_at: shown("Consentement retiré le (vidéo et direct)", "Consent withdrawn on (video and live)"),
   },
   // … les essais (jamais une image)…
   tryonEvents: {
@@ -568,6 +574,18 @@ export const EXPORT_COLUMNS = {
     month: technical("Mois du quota", "Quota month"),
     created_at: shown("Essayé le", "Tried on"),
     finished_at: technical("Terminé le", "Finished on"),
+    // Migration 0063 : photo, vidéo ou direct, la formule et la période où il compte.
+    mode: shown("Type d'essai", "Type of try-on"),
+    formula: shown("Formule", "Plan"),
+    period_start: technical("Début de la période", "Start of the period"),
+    period_end: technical("Fin de la période", "End of the period"),
+    max_seconds: technical("Durée réservée (secondes)", "Reserved duration (seconds)"),
+    seconds: shown("Durée décomptée (secondes)", "Duration counted (seconds)"),
+    live_started_at: technical("Direct commencé le", "Live started on"),
+    delivered_at: technical("Vidéo reçue le", "Video received on"),
+    unreported: technical("Direct sans fin annoncée", "Live whose end was not reported"),
+    offered: technical("Pris sur les essais offerts", "Taken from the free try-ons granted"),
+    cost_usd: technical("Coût estimé (dollars)", "Estimated cost (dollars)"),
   },
   // … les essais offerts…
   tryonBonusGrants: {
@@ -686,6 +704,45 @@ export const EXPORT_COLUMNS = {
     tryon_free_used: shown("Essais du mois utilisés", "Monthly try-ons used"),
     tryon_bonus_remaining: shown("Essais offerts restants", "Free try-ons remaining"),
   },
+  // Les trois formules (migration 0063) : vos périodes d'abonnement Apple…
+  applePeriods: {
+    entitlement: shown("Abonnement", "Subscription"),
+    started_at: shown("Période commencée le", "Period started on"),
+    ends_at: shown("Jusqu'au", "Until"),
+    revoked_at: shown("Remboursée ou retirée le", "Refunded or withdrawn on"),
+    will_renew: shown("Se renouvelle automatiquement", "Renews automatically"),
+    product_id: technical("Produit de l'App Store", "App Store product"),
+    environment: technical("Environnement de l'App Store", "App Store environment"),
+    signed_at: technical("Confirmé par Apple le", "Confirmed by Apple on"),
+    updated_at: technical("Mis à jour le", "Updated on"),
+  },
+  // … vos bonus d'achat…
+  purchaseBonuses: {
+    id: ID,
+    network: technical("Réseau d'affiliation", "Affiliate network"),
+    order_ref: shown("Référence de la commande", "Order reference"),
+    searches: shown("Recherches ajoutées", "Searches added"),
+    photos: shown("Essais photo ajoutés", "Photo try-ons added"),
+    granted_at: shown("Ajouté le", "Added on"),
+  },
+  // … ce que vous avez consommé, période par période…
+  memberUsage: {
+    period_start: shown("Du", "From"),
+    period_end: shown("Au", "To"),
+    formula: shown("Formule", "Plan"),
+    searches: shown("Recherches", "Searches"),
+    search_calls: technical("Appels au fournisseur des recherches", "Calls to the search provider"),
+    photos: shown("Essais photo", "Photo try-ons"),
+    videos: shown("Essais vidéo", "Video try-ons"),
+    live_seconds: shown("Miroir en direct (secondes)", "Live mirror (seconds)"),
+    tryon_cost_usd: technical("Coût estimé des essais (dollars)", "Estimated try-on cost (dollars)"),
+    updated_at: technical("Mis à jour le", "Updated on"),
+  },
+  // … et les mois où vos liens portaient une référence.
+  rewardRefs: {
+    month: shown("Mois", "Month"),
+    created_at: shown("Créée le", "Created on"),
+  },
 } as const satisfies Record<ExportDataKey, Record<string, ExportColumn>>;
 
 export type ExportColumnName<K extends ExportDataKey> = keyof (typeof EXPORT_COLUMNS)[K] & string;
@@ -699,7 +756,7 @@ export const EXPORT_SECTIONS = {
       fr: "Les informations de votre compte, ce que les autres membres voient sur votre profil, votre abonnement s'il y en a un, et vos compteurs du mois.",
       en: "Your account details, what other members see on your profile, your subscription if you have one, and your counters for the month.",
     },
-    keys: ["account", "profile", "memberEntitlements", "monthlyQuota"],
+    keys: ["account", "profile", "memberEntitlements", "monthlyQuota", "applePeriods", "memberUsage", "purchaseBonuses", "rewardRefs"],
   },
   searches: {
     title: { fr: "Vos recherches", en: "Your searches" },
@@ -996,6 +1053,19 @@ export const ENTITLEMENT_LABELS: Record<"video" | "miroir", Bilingual> = {
   miroir: { fr: `${BRAND} Miroir`, en: `${BRAND} Miroir` },
 };
 
+/** Formule d'une période ou d'un essai (migration 0063). */
+export const FORMULA_LABELS: Record<FormulaName, Bilingual> = {
+  gratuit: { fr: "Compte gratuit", en: "Free account" },
+  ...ENTITLEMENT_LABELS,
+};
+
+/** Type d'un essai (migration 0063). */
+export const TRYON_MODE_LABELS: Record<"photo" | "video" | "direct", Bilingual> = {
+  photo: { fr: "Photo", en: "Photo" },
+  video: { fr: "Vidéo", en: "Video" },
+  direct: { fr: "Miroir en direct", en: "Live mirror" },
+};
+
 export const TRYON_QUOTA_SOURCE_LABELS: Record<"free" | "bonus", Bilingual> = {
   free: { fr: "Essais gratuits du mois", en: "Free try-ons for the month" },
   bonus: { fr: "Essais offerts", en: "Free try-ons granted" },
@@ -1013,8 +1083,9 @@ const TRYON_TECHNICAL_FAILURE: Bilingual = { fr: "Incident technique", en: "Tech
 const TRYON_SERVICE_UNAVAILABLE: Bilingual = { fr: "Service momentanément indisponible", en: "Service temporarily unavailable" };
 const TRYON_SERVICE_BUSY: Bilingual = { fr: "Service très demandé", en: "Service very busy" };
 
-/** Raison d'un essai échoué (codes de lib/tryon/failures.ts). */
-export const TRYON_FAILURE_LABELS: Record<TryonFailureCode, Bilingual> = {
+/** Raison d'un essai échoué (codes de lib/tryon/failures.ts ; « not_started »
+ * est écrit par la base elle-même, migration 0063). */
+export const TRYON_FAILURE_LABELS: Record<TryonFailureCode | "not_started", Bilingual> = {
   pose_not_detected: { fr: "Silhouette non reconnue sur la photo", en: "Figure not detected in the photo" },
   moderation_blocked: { fr: "Refusé par la modération", en: "Blocked by moderation" },
   image_load: { fr: "Image de la pièce illisible", en: "Piece image unreadable" },
@@ -1035,6 +1106,10 @@ export const TRYON_FAILURE_LABELS: Record<TryonFailureCode, Bilingual> = {
   garment_unavailable: { fr: "Image de la pièce introuvable", en: "Piece image not found" },
   result_unreadable: TRYON_TECHNICAL_FAILURE,
   internal: TRYON_TECHNICAL_FAILURE,
+  job_failed: TRYON_TECHNICAL_FAILURE,
+  job_lost: TRYON_TECHNICAL_FAILURE,
+  token_failed: TRYON_SERVICE_UNAVAILABLE,
+  not_started: { fr: "Direct jamais commencé", en: "Live session never started" },
 };
 
 /** D'où venait l'image d'un spot (mémoire des vidéos). */
@@ -1403,6 +1478,27 @@ export const EXPORT_TEXT = {
   entitlementsTitle: { fr: "Votre abonnement", en: "Your subscription" },
   entitlementNoEnd: { fr: "Sans date de fin", en: "No end date" },
   monthlyQuotaTitle: { fr: "Vos compteurs du mois", en: "Your counters for the month" },
+  // Les trois formules (migration 0063).
+  applePeriodsTitle: { fr: "Vos périodes d'abonnement ({count})", en: "Your subscription periods ({count})" },
+  applePeriodsIntro: {
+    fr: "Ce qu'Apple a confirmé de chaque mois payé. Les numéros d'achat sont sur vos reçus d'Apple. Gardé 13 mois après la fin de la période.",
+    en: "What Apple confirmed about each month you paid for. The purchase numbers are on your Apple receipts. Kept for 13 months after the period ends.",
+  },
+  memberUsageTitle: { fr: "Votre consommation, période par période ({count})", en: "Your usage, period by period ({count})" },
+  memberUsageIntro: {
+    fr: "Une période dure un mois : elle commence le jour de votre inscription, ou celui de votre abonnement. Ces compteurs sont gardés 13 mois.",
+    en: "A period lasts one month: it starts on the day you signed up, or the day your subscription started. These counters are kept for 13 months.",
+  },
+  purchaseBonusesTitle: { fr: "Vos bonus d'achat ({count})", en: "Your purchase bonuses ({count})" },
+  purchaseBonusesIntro: {
+    fr: "Ce que chaque achat signalé par un réseau d'affiliation a ajouté à votre période.",
+    en: "What each purchase reported by an affiliate network added to your period.",
+  },
+  rewardRefsTitle: { fr: "Vos liens avec récompense ({count})", en: "Your links with a reward ({count})" },
+  rewardRefsIntro: {
+    fr: "Les mois où vos liens vers les boutiques portaient une référence anonyme, pour vous rendre vos bonus d'achat.",
+    en: "The months when your links to shops carried an anonymous reference, so that you get your purchase bonuses.",
+  },
   // Signalements.
   followUp: { fr: "Suivi", en: "Follow-up" },
   handledOn: { fr: "Traité le {date}", en: "Handled on {date}" },

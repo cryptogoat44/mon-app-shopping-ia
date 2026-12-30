@@ -61,3 +61,10 @@ export interface ProgrammeAffilie {
 
 /** Aucun programme rejoint pour l'instant (30 décembre 2026). */
 export const PROGRAMMES_AFFILIATION: readonly ProgrammeAffilie[] = [];
+
+/** Après un refus, au bout de combien de mois la question « Vos achats vous
+ * rapportent » peut se reposer (une seule fois à chaque fois). Décision du
+ * fondateur, 30 décembre 2026 : 1 mois.
+ * ⚠️ La CNIL recommande de garder un refus 6 mois : à trancher avec l'avocat
+ * avant d'allumer AFFILIATE_ENABLED. C'est le seul endroit à changer. */
+export const REPOSER_LA_QUESTION_APRES_MOIS = 1;

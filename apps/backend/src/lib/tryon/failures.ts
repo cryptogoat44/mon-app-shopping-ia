@@ -21,6 +21,12 @@ export const TRYON_SERVER_FAILURE_CODES = [
   "result_unreadable",
   // Erreur imprévue (détail à Sentry, sans contenu).
   "internal",
+  // Vidéo (migration 0063) : Decart annonce l'échec de la vidéo, ne la connaît
+  // plus, ou l'envoi a été coupé avant que son numéro soit rangé.
+  "job_failed",
+  "job_lost",
+  // Direct : le jeton n'a pas pu être créé (rien n'a pu être facturé).
+  "token_failed",
 ] as const;
 
 export const TRYON_FAILURE_CODES = [...TRYON_PROVIDER_ERROR_KINDS, ...TRYON_SERVER_FAILURE_CODES] as const;
