@@ -33,6 +33,8 @@ export const formulesFr = {
     videosAndPhotos: (videoCount: number, photoCount: number) => `${videos(videoCount)}, ${photos(photoCount)}`,
     /** Le nombre vient du serveur. Dessous, si les récompenses sont ouvertes : ce qu'un achat ajoute (phrase du fondateur, citée dans le document de l'avocat). */
     searches: (n: number) => `${searches(n)} par mois`,
+    /** Point 27 de l'avocat (30 décembre 2026), mot pour mot ; le nombre vient du serveur. */
+    searchesStop: (n: number) => `À ${searches(n)}, la recherche s'arrête jusqu'au renouvellement. Des limites par heure ou par jour, et des plafonds communs à tous les membres, peuvent l'arrêter plus tôt.`,
     searchesMore: (n: number) => `Si vous activez les récompenses, un achat signalé par une boutique partenaire en ajoute ${count(n)}, valables jusqu'au renouvellement.`,
     current: "Votre formule",
     /** `day` : « 14 janvier ». Les compteurs repartent à la date du membre, pas le 1er. */

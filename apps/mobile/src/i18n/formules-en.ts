@@ -27,6 +27,7 @@ export const formulesEn: FormulesCatalog = {
     live: (n: number) => `${times(n, "minute", "minutes")} of live mirror`,
     videosAndPhotos: (videoCount: number, photoCount: number) => `${videos(videoCount)}, ${photos(photoCount)}`,
     searches: (n: number) => `${searches(n)} per month`,
+    searchesStop: (n: number) => `At ${searches(n)}, searching stops until your plan renews. Hourly or daily limits, and caps shared by all members, can stop it sooner.`,
     searchesMore: (n: number) => `If you turn on rewards, a purchase reported by a partner shop adds ${count(n)} more, valid until your plan renews.`,
     current: "Your plan",
     freeNow: (searchCount: number, photoCount: number, day: string) => `Your free plan: ${searches(searchCount)} and ${photos(photoCount)}, until ${day}.`,

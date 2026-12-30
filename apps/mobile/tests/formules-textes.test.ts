@@ -173,6 +173,13 @@ describe("« Ma formule » et « Mon abonnement »", () => {
     expect(spaced(formulesEn.offers.searches(500))).toBe("500 searches per month");
     expect(formulesEn.offers.searchesMore(100)).toBe("If you turn on rewards, a purchase reported by a partner shop adds 100 more, valid until your plan renews.");
     expect(texts(formulesFr).join() + texts(formulesEn).join()).not.toMatch(/dans la journée|in one day|illimité|unlimited/i);
+    // Point 27 de l'avocat (30 décembre 2026) : où la recherche s'arrête, dit avant de payer, et la même chose dans les conditions.
+    const early = "Des limites par heure ou par jour, et des plafonds communs à tous les membres, peuvent l'arrêter plus tôt.";
+    expect(spaced(formulesFr.offers.searchesStop(500))).toBe(`À 500 recherches, la recherche s'arrête jusqu'au renouvellement. ${early}`);
+    expect(spaced(formulesEn.offers.searchesStop(500))).toBe("At 500 searches, searching stops until your plan renews. Hourly or daily limits, and caps shared by all members, can stop it sooner.");
+    expect(read("legal/conditions.ts")).toContain(early);
+    expect(read("legal/conditions.en.ts")).toContain("Hourly or daily limits, and caps shared by all members, can stop it sooner.");
+    expect(code("app/(app)/formules.tsx")).toContain("const paidSearches = (chosen ?? sold?.offers[0])?.fairUseSearches ?? 0;");
     // Ce qu'un achat ajoute ne se dit que si le serveur a ouvert les récompenses.
     expect(code("app/(app)/formules.tsx")).toContain("const gain = rewardGain(sold);");
   });
