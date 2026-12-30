@@ -106,7 +106,8 @@ describe("où l'image s'ouvre en grand (lecture du code)", () => {
       expect(source, path).toMatch(image);
     }
     // Version 6 : la photo d'une fiche (une place donnée au cadre) est toujours décodée en entier.
-    expect(read("src/components/product-frame.tsx")).toContain('const photo = <HeroPhoto hdUri={hdUri} fallbackUri={fallbackUri} edgeColor={edgeColor} frame={frame} place="single" onSize={measured} />;');
+    // 30 décembre 2026 : la photo porte aussi la marque d'un achat vérifié (components/verified-mark.tsx) ; le reste ne change pas.
+    expect(read("src/components/product-frame.tsx")).toContain('const photo = <HeroPhoto hdUri={hdUri} fallbackUri={fallbackUri} edgeColor={edgeColor} frame={frame} place="single" onSize={measured} verified={verified} />;');
     expect(read("src/components/hero-photo.tsx")).toMatch(/<SpotImage\s+hdUri=\{hdUri\}\s+fallbackUri=\{fallbackUri\}\s+fullResolution\n/);
     // La tuile et le cadre ne décodent en entier que si on le leur demande.
     expect(read("src/components/piece-tile.tsx")).toContain("fullResolution = false");
