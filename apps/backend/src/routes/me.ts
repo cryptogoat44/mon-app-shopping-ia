@@ -30,6 +30,7 @@ import { MESSAGES_UNAVAILABLE, messagesReady } from "../lib/messaging.js";
 import { READ_RECEIPTS_UNAVAILABLE, readReceiptsReady, saveReadReceipts } from "../lib/readReceipts.js";
 import { emptyUserFolder, extractOwnedStoragePath, removeOwnedFiles } from "../lib/storage.js";
 import { AVATAR_BUCKET } from "../lib/profileModeration.js";
+import { memberSeen } from "../lib/memberVisit.js";
 import { hasOwnFile, keptFiles, withOwnPhotos } from "../lib/moderationFiles.js";
 import { PROFILE_LINK_UNAVAILABLE, profileExtrasReady, profileExtrasShown } from "../lib/profileExtras.js";
 import { LINK_INVALID, LINK_TOO_LONG, bioLinkProblem, bioLinkTexts } from "../lib/bioLink.js";
@@ -261,6 +262,8 @@ const PROFILE_UNREADABLE = { error: "internal_error", message: GENERIC_SERVER_ER
 export default async function meRoutes(fastify: FastifyInstance) {
   fastify.get("/api/me", { preHandler: fastify.requireAuth }, async (request, reply) => {
     const userId = request.user!.id;
+    // Le pays du membre (0073), retenu à l'ouverture de l'app, sans faire attendre la réponse.
+    void memberSeen(fastify, request, userId);
 
     // Compte suspendu : sa photo est rangée (0069), lui la voit toujours. Lue en même temps que le reste.
     const kept = keptFiles(fastify, [userId]);

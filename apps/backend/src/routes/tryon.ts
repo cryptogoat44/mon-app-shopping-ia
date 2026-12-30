@@ -100,6 +100,8 @@ import {
 } from "../lib/tryon/replies.js";
 import { acceptConsent, hasTriedItem, insertReport, readConsentGiven, readTryonProfile, recordAgeStatus, recordAlertOnce, withdrawConsent } from "../lib/tryon/store.js";
 import { acceptConsentV2, readFormulaRemaining, readLiveProfile, recordAgeAtFifteen, withdrawLiveConsent } from "../lib/tryon/storeV2.js";
+import { tryonClosedFor } from "../lib/memberCountry.js";
+import { tryonCountryGuard } from "../lib/tryon/country.js";
 import { activeTryonConfig } from "../lib/tryon/switch.js";
 import { isWornPiece } from "../lib/tryon/wornPiece.js";
 
@@ -233,6 +235,7 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
 
   /** Les réglages si les deux interrupteurs sont allumés, sinon null. */
   const active = () => activeTryonConfig(configState, flag);
+  const countryOpen = tryonCountryGuard(fastify);
 
   /** Faut-il être majeur ? Toujours sans 0063 : les fonctions de 0042 l'exigent. */
   const adultsOnly = (formulas: boolean) => !formulas || minimumAge === 18;
@@ -405,8 +408,9 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
       reply.header("Cache-Control", "no-store");
       const off: TryonStatus = { enabled: false };
       const config = await active();
-      if (!config) return reply.send(off);
       const userId = request.user!.id;
+      // Fermé dans ce pays : l'app ne montre rien, comme si tout était éteint.
+      if (!config || (await tryonClosedFor(fastify, request, userId))) return reply.send(off);
       try {
         const formulas = await formulasReady(fastify);
         const ledger = await ledgerFor(request.log, userId, config, formulas);
@@ -438,7 +442,7 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
   // ---- Porte d'âge : la date de naissance n'est ni gardée, ni journalisée ----
   fastify.post(
     "/api/tryon/age-gate",
-    { preHandler: [fastify.requireAuth, fastify.requireActiveAccount, fastify.rateLimit("tryonAgeGate")], config: { rateLimitName: "tryonAgeGate" } },
+    { preHandler: [fastify.requireAuth, fastify.requireActiveAccount, countryOpen, fastify.rateLimit("tryonAgeGate")], config: { rateLimitName: "tryonAgeGate" } },
     async (request, reply) => {
       const config = await active();
       if (!config) return reply.code(503).send(FEATURE_DISABLED);
@@ -467,7 +471,7 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
   // ---- Consentement versionné : accepter ----
   fastify.post(
     "/api/tryon/consent",
-    { preHandler: [fastify.requireAuth, fastify.requireActiveAccount, fastify.rateLimit("tryonConsent")], config: { rateLimitName: "tryonConsent" } },
+    { preHandler: [fastify.requireAuth, fastify.requireActiveAccount, countryOpen, fastify.rateLimit("tryonConsent")], config: { rateLimitName: "tryonConsent" } },
     async (request, reply) => {
       const config = await active();
       if (!config) return reply.code(503).send(FEATURE_DISABLED);
@@ -549,7 +553,7 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
   fastify.post(
     "/api/tryon",
     {
-      preHandler: [fastify.requireAuth, fastify.requireActiveAccount, fastify.rateLimit("tryonRunUser"), fastify.rateLimit("tryonRunUserDaily"), fastify.rateLimit("tryonRunGlobal")],
+      preHandler: [fastify.requireAuth, fastify.requireActiveAccount, countryOpen, fastify.rateLimit("tryonRunUser"), fastify.rateLimit("tryonRunUserDaily"), fastify.rateLimit("tryonRunGlobal")],
       config: { rateLimitName: "tryonRunUser" },
     },
     async (request, reply) => {

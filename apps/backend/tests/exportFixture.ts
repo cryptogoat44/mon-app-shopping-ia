@@ -591,6 +591,8 @@ export function fixture(): ExportData {
     moderatedPhotos: [
       { id: "0f300000-0000-4000-8000-000000000001", url: "https://projet.supabase.co/storage/v1/object/public/post-media/u/a.jpg", reason: "removed", state: "held", purge_after: "2027-01-20T09:00:00+00:00", created_at: "2026-12-21T09:00:00+00:00", temporary_link: "https://projet.supabase.co/storage/v1/object/sign/quarantaine/u/post-media__a.jpg?token=essai" },
     ],
+    memberCountry: [{ country: "FR", seen_on: "2026-12-30" }],
+    tryonProviderJobs: [{ job: "essai-numero-1", provider: "fashn", created_at: "2026-12-30T10:00:00+00:00" }],
     usageEvents: [
       { kind: "clic_boutique", day: "2026-12-30", piece_name: "Robe portefeuille en lin", brand: "Sézane", category: "Robes", price: 140, currency: "EUR", country: "FR", source: null },
       { kind: "achat", day: "2026-12-29", piece_name: null, brand: null, category: null, price: null, currency: null, country: null, source: "reseau" },

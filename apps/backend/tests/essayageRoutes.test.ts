@@ -238,7 +238,7 @@ describe("éteint : rien n'est proposé, rien ne part", () => {
   it("le message est traduit en anglais ; retirer son consentement reste possible", async () => {
     const fake = database({ flag: false });
     const target = await tryonApp(fake);
-    const english = await target.inject({ method: "POST", url: "/api/tryon/age-gate", payload: { birthDate: "1990-01-01" }, headers: { "accept-language": "en" } });
+    const english = await target.inject({ method: "POST", url: "/api/tryon/age-gate", payload: { birthDate: "1990-01-01" }, headers: { "accept-language": "en-GB" } });
     expect(english.json()).toEqual({ error: "feature_disabled", message: "Virtual try-on isn't available." });
     const withdrawn = await target.inject({ method: "DELETE", url: "/api/tryon/consent" });
     expect(withdrawn.statusCode).toBe(200);
@@ -463,7 +463,7 @@ describe("un essai réussi", () => {
 
   it("le bandeau est dans la langue de l'app (anglais)", async () => {
     const french = await run(await tryonApp(database()));
-    const english = await run(await tryonApp(database()), {}, undefined, { "accept-language": "en" });
+    const english = await run(await tryonApp(database()), {}, undefined, { "accept-language": "en-GB" });
     expect(french.statusCode).toBe(200);
     expect(english.statusCode).toBe(200);
     expect(french.json().image).not.toBe(english.json().image);
@@ -534,7 +534,7 @@ describe("un seul délai par essai, dès la réservation (100 s, sous les 120 s 
     ]);
     const fake = database();
     const target = await tryonApp(fake, { provider, now: clock.now });
-    const response = await run(target, {}, undefined, { "accept-language": "en" });
+    const response = await run(target, {}, undefined, { "accept-language": "en-GB" });
     expect(response.statusCode).toBe(504);
     expect(response.json()).toEqual({ error: "tryon_timeout", message: "The try-on took too long. Please try again in a moment." });
     expect(download).not.toHaveBeenCalled();
@@ -690,7 +690,7 @@ describe("budget du mois", () => {
     // 100 $ à 0,075 $ le crédit : 1 333 crédits dépensés, plus de quoi payer un essai de plus.
     fake.table("tryon_usage_months").push({ month: "2026-11", credits_used: 1333, tries_succeeded: 1333 });
     const target = await tryonApp(fake);
-    for (const headers of [{}, { "accept-language": "en" }] as Record<string, string>[]) {
+    for (const headers of [{}, { "accept-language": "en-GB" }] as Record<string, string>[]) {
       const response = await run(target, {}, undefined, headers);
       expect(response.statusCode).toBe(503);
       expect(response.json().error).toBe("tryon_budget_reached");
@@ -755,7 +755,7 @@ describe("échecs du fournisseur : un message clair, jamais décompté", () => {
     it(`${failure} → ${httpStatus} ${error}`, async () => {
       const fake = database();
       const target = await tryonApp(fake, { provider: { failure } });
-      const response = await run(target, {}, undefined, { "accept-language": "en" });
+      const response = await run(target, {}, undefined, { "accept-language": "en-GB" });
       expect(response.statusCode).toBe(httpStatus);
       expect(response.json()).toEqual({ error, message: english });
       expect(events(fake)[0]).toMatchObject({ status: "failed", error_code: failure, quota_source: null, credits_used: 0 });
@@ -878,7 +878,7 @@ describe("limites par membre (rallumées le temps du test)", () => {
     for (let index = 0; index < RATE_LIMITS.tryonAgeGate.max; index += 1) {
       expect((await target.inject({ method: "POST", url: "/api/tryon/age-gate", payload: { birthDate: "pas une date" } })).statusCode).toBe(400);
     }
-    const limited = await target.inject({ method: "POST", url: "/api/tryon/age-gate", payload: { birthDate: "1990-01-01" }, headers: { "accept-language": "en" } });
+    const limited = await target.inject({ method: "POST", url: "/api/tryon/age-gate", payload: { birthDate: "1990-01-01" }, headers: { "accept-language": "en-GB" } });
     expect(limited.statusCode).toBe(429);
     expect(limited.json()).toEqual({ error: "tryon_rate_limited", message: "Too many attempts in a short time. Please try again in an hour." });
     expect(limited.headers["retry-after"]).toBeDefined();
@@ -1046,7 +1046,7 @@ describe("garde-fou : une pièce qui ne se porte pas sur le corps est refusée a
       const french = await run(target, { itemId });
       expect(french.statusCode).toBe(422);
       expect(french.json()).toEqual(NOT_WEARABLE_FR);
-      const english = await run(target, { itemId }, undefined, { "accept-language": "en" });
+      const english = await run(target, { itemId }, undefined, { "accept-language": "en-GB" });
       expect(english.statusCode).toBe(422);
       expect(english.json()).toEqual(NOT_WEARABLE_EN);
     }

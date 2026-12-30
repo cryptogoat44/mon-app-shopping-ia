@@ -21,6 +21,7 @@ import { postVisibleTo, readAudience, type Audience } from "./audience.js";
 import { memberQuotasSchemaState } from "./memberQuotas.js";
 import { formulasSchemaState } from "./formulas/formula.js";
 import { purchasesSchemaState } from "./affiliation/purchases.js";
+import { countrySchemaState } from "./memberCountry.js";
 import { moderationFilesSchemaState, withTemporaryLinks } from "./moderationFiles.js";
 
 // Export RGPD (droit d'accès et de portabilité) : lecture de TOUTES les
@@ -191,6 +192,13 @@ export interface ExportData {
    * restants. Calculés à partir des données ci-dessus ; null sans 0053, et
    * avec 0063 (rien n'est plus compté par mois civil : memberUsage). */
   monthlyQuota: ExportRow | null;
+  /** Le dernier pays connu de votre compte (migration 0073) : deux lettres et
+   * un jour ; il ferme l'essayage et les statistiques là où ils ne sont pas
+   * proposés… */
+  memberCountry?: ExportRow[];
+  /** … et le numéro de vos essais chez le prestataire qui fabrique l'image,
+   * gardé pour lui demander de les effacer. Clés absentes sans 0073. */
+  tryonProviderJobs?: ExportRow[];
   /** Statistiques sur les pièces (migration 0066), seulement pour un membre
    * qui l'a accepté : l'action, le jour (jamais l'heure), la pièce, sa marque,
    * sa catégorie, son prix, le pays. Clé absente sans 0066. */
@@ -982,6 +990,13 @@ export async function collectExport(
     none
   );
 
+  // Le pays du compte et les numéros d'essai : sans la migration 0073, aucune clé, de même.
+  const withCountry = present("memberCountry", await countrySchemaState(fastify));
+  const [memberCountry, tryonProviderJobs] = await Promise.all([
+    section("memberCountry", () => (withCountry ? listWhere(db, "member_country", "country, seen_on", "user_id", userId, ["seen_on"]) : Promise.resolve(none)), none),
+    section("tryonProviderJobs", () => (withCountry ? listWhere(db, "tryon_provider_jobs", "job, provider, created_at", "user_id", userId, ["created_at", "job"]) : Promise.resolve(none)), none),
+  ]);
+
   const data: ExportData = {
     exportedAt: new Date().toISOString(),
     account: { email },
@@ -1037,6 +1052,7 @@ export async function collectExport(
     savedPosts,
     memberEntitlements,
     monthlyQuota,
+    ...(withCountry ? { memberCountry, tryonProviderJobs } : {}),
     sharedLooks,
     tryonShares,
     tryonPosts,

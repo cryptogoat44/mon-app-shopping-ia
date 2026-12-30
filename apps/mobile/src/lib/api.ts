@@ -117,6 +117,7 @@ import type { ShopOffer } from "@monapp/shared-types";
 import { CLIENT_LEVEL, COMPLEMENT_DEFERRED, CONSENT_VERSIONS, NAMED_PIECE_AI, NAMED_PIECE_CONSENT_VERSION, parseSearchCapacity, type SearchCapacityStatus, type SearchComplementRequest } from "@monapp/shared-types";
 import { LENS_CATEGORY_FIELD, isLensCategory, type LensCategory } from "@monapp/shared-types";
 import { SEARCH_CHRONO_STEPS, type SearchChronoReply } from "@monapp/shared-types";
+import { countryHeaders } from "./app-country";
 import { CLIENT_LEVEL_QUERY, parseFollowResponse } from "./follow-state";
 import { supabase } from "./supabase";
 import { analyticsAccount, setAnalyticsConsent, track } from "./analytics";
@@ -190,6 +191,8 @@ export async function authorizedFetch(path: string, init?: RequestInit, upload?:
       ...init?.headers,
       // App iPhone : son numéro de build (mise à jour obligatoire, app-update.ts).
       ...appBuildHeaders(),
+      // La région réglée et le pays de l'App Store (essayage, âge minimum : lib/app-country.ts).
+      ...countryHeaders(),
       "Accept-Language": acceptLanguage(),
       Authorization: `Bearer ${token}`,
     },

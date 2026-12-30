@@ -17,6 +17,7 @@ import { useVisualSearchIntake } from "@/lib/visual-search-intake";
 import { clearPlayerSnapshots } from "@/lib/player-snapshot-files";
 import { useSharedItemWaitingNotice } from "@/lib/use-shared-item";
 import { useAppFonts } from "@/theme/fonts";
+import { useAppCountry } from "@/lib/use-app-country";
 import { useMinimumVersionCheck, useUpdateRequired } from "@/lib/use-app-update";
 import { UpdateRequiredScreen } from "@/components/update-required";
 import { color, getActiveScheme } from "@/theme/tokens";
@@ -77,6 +78,8 @@ function RootNavigator() {
   // App iPhone sous le build minimal réglé sur le serveur (lot « app iPhone
   // prête ») : « Mettez à jour Spotto » remplace toute l'app, connecté ou non.
   useMinimumVersionCheck();
+  // Le pays de l'App Store, transmis au serveur (essayage, statistiques, âge minimum : lot « États-Unis »).
+  useAppCountry();
   const updateRequired = useUpdateRequired();
   const showUpdate = updateRequired !== null && fontsReady;
 

@@ -43,6 +43,8 @@ import { featureFlagReader } from "../lib/tryon/featureFlag.js";
 import { readLiveConfig, type LiveConfigState } from "../lib/tryon/liveConfig.js";
 import { AGE_ALREADY_SET, BIRTH_DATE_INVALID } from "../lib/tryon/replies.js";
 import { readTryonProfile, recordAgeStatus } from "../lib/tryon/store.js";
+import { tryonClosedFor } from "../lib/memberCountry.js";
+import { memberSeen } from "../lib/memberVisit.js";
 import { activeTryonConfig } from "../lib/tryon/switch.js";
 import { parseInput } from "../lib/validation.js";
 import { ABONNEMENTS } from "../listes/abonnements.js";
@@ -125,9 +127,9 @@ export default async function membershipRoutes(fastify: FastifyInstance, options
     }
   }
 
-  /** Les essais qui restent ; rien tant que l'essayage est éteint. Vidéo et direct ont chacun leur interrupteur. */
-  async function tryonCounters(userId: string): Promise<TryonCounters> {
-    if (!(await activeTryonConfig(tryonConfig, tryonFlag))) return NO_TRYON;
+  /** Les essais qui restent ; rien tant que l'essayage est éteint, ou fermé dans le pays du membre. Vidéo et direct ont chacun leur interrupteur. */
+  async function tryonCounters(request: FastifyRequest, userId: string): Promise<TryonCounters> {
+    if (!(await activeTryonConfig(tryonConfig, tryonFlag)) || (await tryonClosedFor(fastify, request, userId))) return NO_TRYON;
     const { data, error } = await db.rpc("tryon_remaining_v2", { p_user_id: userId, p_subscriptions: env.SUBSCRIPTIONS_ENABLED });
     const rows = TRYON_LEFT.safeParse(data);
     if (error || !rows.success) throw new Error("Essais restants illisibles");
@@ -160,11 +162,13 @@ export default async function membershipRoutes(fastify: FastifyInstance, options
   fastify.get("/api/membership", { preHandler: [requireFormulas, fastify.requireAuth] }, async (request, reply) => {
     reply.header("Cache-Control", "no-store");
     const userId = request.user!.id;
+    // Lue juste après l'ouverture : cet appel porte aussi le pays de l'App Store.
+    void memberSeen(fastify, request, userId);
     try {
       const [member, searches, tryon, onSale, age] = await Promise.all([
         readMemberFormula(fastify, userId),
         memberSearchCounter(fastify, request.log, userId),
-        tryonCounters(userId),
+        tryonCounters(request, userId),
         offers(),
         env.SUBSCRIPTIONS_ENABLED ? subscriptionAge(userId) : null,
       ]);
