@@ -317,6 +317,13 @@ export interface ProductMatch {
    * sans prix, jamais « Meilleure proposition ». Absent (vraie page, doute,
    * ancien serveur) = non. Une app plus ancienne l'ignore. */
   listing?: true;
+  /** Vrai quand notre serveur a ouvert la page et reconnu à coup sûr un mauvais
+   * lien (lib/resultLinks.ts, 30 décembre 2026) : page disparue, renvoyée vers
+   * l'accueil ou une liste, qui montre une autre pièce, ou qui ne vend qu'en
+   * gros. Rangé à la fin de sa section, jamais « Meilleure proposition ».
+   * Absent (bon lien, doute, boutique qui refuse les robots, interrupteur
+   * éteint, ancien serveur) = non. Une app plus ancienne l'ignore. */
+  badLink?: true;
   /** Stock affiché (lot « stock visible », migration 0056) : ce que Google
    * disait au moment de la recherche — true « En stock », false « Épuisée ».
    * Absent : inconnu (Google n'a rien dit, recherche d'avant 0056, base

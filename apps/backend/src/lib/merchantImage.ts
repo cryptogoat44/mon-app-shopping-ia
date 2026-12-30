@@ -483,7 +483,7 @@ export function isMerchantPage(url: string | null): url is string {
 
 export type PageReadOutcome = "ok" | "refused" | "rate_limited" | "server_error" | "timeout" | "redirects" | "not_html" | "unreachable" | "paused";
 /** Qui a demandé la lecture (pour le journal). */
-export type PageNeed = "card" | "hero" | "pool" | "kept";
+export type PageNeed = "card" | "hero" | "pool" | "kept" | "link";
 
 export const HOST_PAUSE_MS = 6 * 60 * 60 * 1000;
 export const HOST_REFUSALS_WINDOW_MS = 60 * 60 * 1000;
@@ -641,11 +641,11 @@ export async function readShopPage(
   }
   const read = extractShopPage(page.html, page.url);
   // Redirigée vers une autre page du même site (produit retiré renvoyé vers
-  // un autre) : ni prix, ni stock, ni photos, ni image — jamais ceux d'un
-  // autre produit.
+  // un autre) : ni prix, ni stock, ni tailles, ni photos, ni image — jamais
+  // ceux d'un autre produit.
   const redirectedAway = redirectedToOtherPage(pageUrl, page.url);
   const shop: ShopPage = redirectedAway
-    ? { ...read, chosen: false, photos: [], mainCandidates: [], offer: null, price: "none", stock: "unknown", shopifyHandle: null }
+    ? { ...read, chosen: false, name: null, photos: [], mainCandidates: [], offer: null, price: "none", stock: "unknown", shopifyHandle: null, sizes: null }
     : read;
   if (log && !shared) logPageRead(log, need, { outcome: "ok", status: null, ms: Date.now() - started, page, shop, redirectedAway });
   return { page, shop };
@@ -653,11 +653,16 @@ export async function readShopPage(
 
 /** Lit la page, trouve la grande image et la vérifie : son adresse, ou null. */
 export async function findMerchantImage(pageUrl: string, resolver?: Resolver, log: Pick<FastifyBaseLogger, "info"> | null = null, need: PageNeed = "pool"): Promise<string | null> {
-  const { page, shop } = await readShopPage(pageUrl, need, log, resolver);
-  // Galerie (retours du build 4) et faits (build 5) : la page déjà lue
-  // remplit aussi la mémoire, sans rien lire de plus ; seulement interrupteur allumé.
-  if (merchantGalleryEnabled() || merchantPageFactsEnabled()) rememberGallery(pageUrl, galleryOfPage(pageUrl, page, shop));
-  const imageUrl = shop.mainCandidates[0];
+  // Page déjà lue pour vérifier son lien (lib/resultLinks.ts) : ses faits suffisent, la boutique n'est pas redemandée.
+  const remembered = need === "pool" ? usableRememberedGallery(pageUrl)?.facts : undefined;
+  let imageUrl = remembered?.mainCandidates[0];
+  if (!remembered) {
+    const { page, shop } = await readShopPage(pageUrl, need, log, resolver);
+    // Galerie (retours du build 4) et faits (build 5) : la page déjà lue
+    // remplit aussi la mémoire, sans rien lire de plus ; seulement interrupteur allumé.
+    if (merchantGalleryEnabled() || merchantPageFactsEnabled()) rememberGallery(pageUrl, galleryOfPage(pageUrl, page, shop));
+    imageUrl = shop.mainCandidates[0];
+  }
   if (!imageUrl) return null;
   const data = await downloadPublicImage(imageUrl, resolver);
   // Retours du build 11 : ni bandeau, ni logo sur fond blanc (measureMainImage).

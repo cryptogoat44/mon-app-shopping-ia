@@ -1,8 +1,8 @@
 import type { FastifyInstance } from "fastify";
-import { exclusionReason, isCountryOrEuSite, withoutDuplicates } from "./matchFilters.js";
+import { exclusionReason, withoutDuplicates } from "./matchFilters.js";
 import { isListingPage } from "../lib/listingPage.js";
 import { withoutDubiousOffers } from "../lib/shopTrust.js";
-import { isLocalCurrency, measureLens, type FilterCounts, type LensMeasure } from "./lensMeasure.js";
+import { measureLens, type FilterCounts, type LensMeasure } from "./lensMeasure.js";
 import { DEFAULT_LOCALE, type SearchLocale } from "./lensSettings.js";
 import { serpApiProvider } from "./serpapi.js";
 import type { ImageSearchResponse, ProviderVisualMatch, SearchProvider } from "./searchProvider.js";
@@ -36,9 +36,6 @@ export const MAX_MATCHES = 30;
 // premières s'ajoutent au plus 10 propositions avec un prix trouvées plus loin,
 // dans l'ordre de Google. Rien n'est retiré : la liste passe à 40 au plus.
 export const MAX_PRICED_ADDITIONS = 10;
-// Les 6 premières de Google restent à leur place, la moitié du premier écran :
-// la pièce exacte s'y trouve le plus souvent (supposé ; réglage à revoir avec la mesure).
-export const FIXED_TOP = 6;
 
 type UsableMatch = ProviderVisualMatch & { title: string; link: string };
 
@@ -101,26 +98,13 @@ function toVisualMatch(match: UsableMatch, index: number): VisualMatch {
   };
 }
 
-/** Groupe de proximité, pour le classement : 0 prix dans la devise du pays ;
- * 1 site du pays (.fr) ou .eu ; 2 le reste. */
-function proximityGroup(match: UsableMatch, country: string): number {
-  const { priceValue, currency } = offerPrice(match.link, match.price);
-  if (priceValue !== null && isLocalCurrency(currency, country)) return 0;
-  return isCountryOrEuSite(match.link, country) ? 1 : 2;
-}
-
-/** Les 6 premières de Google à leur place ; ensuite les prix dans la devise du
- * pays, puis les sites du pays ou .eu, puis le reste, dans l'ordre de Google à
- * l'intérieur de chaque groupe. Rien n'est retiré. */
-function byProximity(matches: UsableMatch[], country: string): UsableMatch[] {
-  const rest = matches.slice(FIXED_TOP).map((match, index) => ({ match, index, group: proximityGroup(match, country) }));
-  rest.sort((a, b) => a.group - b.group || a.index - b.index);
-  return [...matches.slice(0, FIXED_TOP), ...rest.map(({ match }) => match)];
-}
-
-/** Propositions gardées et classées, ce que chaque filtre a écarté, et le rang
- * d'origine chez Google des propositions ajoutées par la règle des prix (pour la
- * mesure). `country` : pays de la recherche, dont le site passe devant quand un
+/** Propositions gardées, DANS L'ORDRE DE GOOGLE (du plus proche au moins proche
+ * de l'image : décision du fondateur du 30 décembre 2026, « classer ces
+ * résultats, peu importe le prix, le stock, etc., du plus proche de la
+ * recherche » ; avant, un prix dans la devise du pays ou un site du pays
+ * passait devant à partir de la septième), ce que chaque filtre a écarté, et le
+ * rang d'origine chez Google des propositions ajoutées au-delà des 30 premières
+ * (pour la mesure ; elles viennent donc après elles). `country` : pays de la recherche, dont le site passe devant quand un
  * marchand propose le même article sur plusieurs sites de pays. */
 export function filterVisualMatches(
   response: Pick<ImageSearchResponse, "matches" | "received">,
@@ -138,7 +122,7 @@ export function filterVisualMatches(
   const trusted = dubious.kept;
   const added = trusted.slice(MAX_MATCHES).filter((match) => offerPrice(match.link, match.price).priceValue !== null).slice(0, MAX_PRICED_ADDITIONS);
   return {
-    matches: byProximity([...trusted.slice(0, MAX_MATCHES), ...added], country).map(toVisualMatch),
+    matches: [...trusted.slice(0, MAX_MATCHES), ...added].map(toVisualMatch),
     counts: {
       removedIncomplete: response.received - complete.length,
       // Pages sans vente : écartées comme les réseaux sociaux et comptées avec
