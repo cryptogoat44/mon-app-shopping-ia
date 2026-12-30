@@ -163,9 +163,13 @@ describe("GET /api/membership", () => {
     expect(older).not.toHaveProperty("nextFormula");
   });
 
-  it("bonus d'achat : montré seulement quand l'affiliation est allumée", async () => {
-    switches({ AFFILIATE_ENABLED: true });
+  it("bonus d'achat : montré seulement quand l'affiliation ET la récompense sont allumées", async () => {
+    switches({ AFFILIATE_ENABLED: true, PURCHASE_REWARDS_ENABLED: true });
     expect((await read(await membershipApp())).json()).toMatchObject({ purchaseBonus: { searches: 100, photos: 5 } });
+    for (const one of [{ AFFILIATE_ENABLED: true }, { PURCHASE_REWARDS_ENABLED: true }]) {
+      switches({ AFFILIATE_ENABLED: false, PURCHASE_REWARDS_ENABLED: false, ...one });
+      expect((await read(await membershipApp())).json().purchaseBonus, JSON.stringify(one)).toBeNull();
+    }
   });
 
   it("abonnements en vente : les nombres de la base, à jour sans mise en ligne", async () => {

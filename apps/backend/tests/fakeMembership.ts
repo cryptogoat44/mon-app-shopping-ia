@@ -28,7 +28,7 @@ const QUOTAS = {
 type Rpc = NonNullable<FakeDbOptions["rpc"]>;
 
 /** Les interrupteurs lus par ces routes, remis comme avant après chaque test. */
-const SWITCHES = ["SUBSCRIPTIONS_ENABLED", "SUBSCRIPTIONS_SANDBOX_ENABLED", "AFFILIATE_ENABLED"] as const;
+const SWITCHES = ["SUBSCRIPTIONS_ENABLED", "SUBSCRIPTIONS_SANDBOX_ENABLED", "AFFILIATE_ENABLED", "PURCHASE_REWARDS_ENABLED"] as const;
 const before = Object.fromEntries(SWITCHES.map((key) => [key, env[key]]));
 export function switches(values: Partial<Record<(typeof SWITCHES)[number], boolean>> = {}): void {
   Object.assign(env, Object.fromEntries(SWITCHES.map((key) => [key, false])), values);

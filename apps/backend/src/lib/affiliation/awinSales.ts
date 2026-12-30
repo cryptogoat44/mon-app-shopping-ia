@@ -1,6 +1,7 @@
 // Affiliation, réseau Awin : les achats qu'il signale, relus toutes les 10
-// minutes pour rendre leur bonus aux membres qui ont activé leurs récompenses
-// (rewards.ts), et pour ajouter la pièce achetée à Mes achats (purchases.ts).
+// minutes pour ajouter la pièce achetée à Mes achats (purchases.ts) et, si
+// PURCHASE_REWARDS_ENABLED est allumé (éteint par défaut), pour rendre leur
+// bonus aux membres (rewards.ts).
 // Les 3 derniers jours à chaque passage, le reste des 31 derniers jours une
 // fois par jour : Awin peut signaler un achat en retard. Une fois par jour
 // aussi, les réponses données par les boutiques ces 31 derniers jours, même à
@@ -20,7 +21,7 @@
 // vrai compte : chaque champ est vérifié ici, et ce qui n'est pas clair ne
 // donne rien. scripts/verifier-affiliation.ts montre ce qu'Awin répond.
 //
-// Un achat donne un bonus s'il porte une référence de récompense et un numéro,
+// Récompenses allumées, un achat donne un bonus s'il porte une référence de récompense et un numéro,
 // et si Awin le dit en attente ou accepté (jamais refusé ni effacé). Refusé
 // plus tard : le bonus reste (décision du fondateur).
 //
@@ -167,10 +168,10 @@ async function reward(fastify: Server, account: AwinAccount, period: "recent" | 
   const sales = await readAwinSales(account, period, tools);
   const orders = new Map<string, string>();
   for (const sale of sales) if (sale?.counted && sale.reference) orders.set(sale.order, sale.reference);
-  const bonuses = await giveBonuses(fastify, NETWORK, orders);
+  const bonuses = env.PURCHASE_REWARDS_ENABLED ? await giveBonuses(fastify, NETWORK, orders) : null;
   fastify.log.info(
     { period, read: sales.length, unclear: sales.filter((sale) => sale === null).length, orders: orders.size, ...bonuses },
-    "Récompenses : achats Awin relus"
+    "Achats Awin relus"
   );
   await notePurchases(fastify, sales);
 }

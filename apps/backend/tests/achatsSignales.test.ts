@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { switches } = vi.hoisted(() => ({ switches: { on: true, push: false } }));
 vi.mock("../src/env.js", async (importOriginal) => {
   const original = await importOriginal<typeof import("../src/env.js")>();
-  return { env: new Proxy(original.env, { get: (target, key) => (key === "AFFILIATE_ENABLED" ? switches.on : key === "PUSH_ENABLED" ? switches.push : target[key as keyof typeof target]) }) };
+  return { env: new Proxy(original.env, { get: (target, key) => (key === "AFFILIATE_ENABLED" || key === "PURCHASE_REWARDS_ENABLED" ? switches.on : key === "PUSH_ENABLED" ? switches.push : target[key as keyof typeof target]) }) };
 });
 
 import { CONSENT_VERSIONS, isPurchasesPushData, PURCHASES_PUSH_DATA } from "@monapp/shared-types";

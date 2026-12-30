@@ -453,6 +453,18 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => (/^[A-Za-z0-9_-]{32,100}$/.test(value?.trim() ?? "") ? value!.trim() : undefined)),
+  // Récompense d'achat (30 décembre 2026) : des recherches et des essais photo
+  // de plus pour chaque achat signalé. Un interrupteur À PART de l'affiliation,
+  // ÉTEINT par défaut : seule la valeur exacte "true" l'allume. Éteint : aucun
+  // bonus n'est donné et l'app n'en parle nulle part ; la pièce achetée s'ajoute
+  // quand même à Mes achats. À n'allumer qu'une fois l'avocat d'accord (Apple
+  // interdit de récompenser l'accord au suivi) ET les conditions et la politique
+  // de confidentialité complétées : elles ne parlent plus de récompense. Hors de
+  // la liste des variables modifiables par les outils (render-guard).
+  PURCHASE_REWARDS_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // Couleur des bords de la vignette des propositions (retours du build 3,
   // lot « couleur des bords », lib/edgeColor.ts) : le serveur télécharge la
   // petite image d'une proposition affichée, mesure la couleur unie de ses
