@@ -2188,7 +2188,7 @@ export const en: Catalog = {
     autoHidden: "Hidden automatically",
     autoHiddenHint:
       "Awaiting your decision: confirm the hiding, or dismiss to restore it.",
-    automatic: "automatic (several reports)",
+    automatic: "automatic (after a report)",
     confirmAutoHide: "Confirm hiding",
     dismissAndRestore: "Dismiss and restore",
   },

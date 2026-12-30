@@ -20,6 +20,7 @@ declare
   v_col uuid := gen_random_uuid();
   v_col2 uuid := gen_random_uuid();
   v_item uuid := gen_random_uuid();
+  v_photos uuid[] := array[gen_random_uuid(), gen_random_uuid(), gen_random_uuid()];
   v_hide uuid;
   v_suspend uuid;
   v_id uuid;
@@ -152,8 +153,53 @@ begin
   select x.outcome into r from moderation_remove_profile_part_kept(chef, a, 'avatar', 'inappropriate', null, 30) x;
   assert r.outcome = 'nothing_to_remove', 'déjà retirée';
 
-  -- 10. Le compte supprimé emporte ses lignes (le serveur vide l'espace).
+  -- 10. Le premier signalement « inapproprié » : une seule personne suffit, avec ses garde-fous.
   reset role;
+  update profiles set created_at = now() - interval '3 days' where id = b;
+  insert into posts (id, user_id, type, media_kind, media_url, privacy)
+    select x, a, 'lifestyle', 'photo', pa || x || '.jpg', 'public' from unnest(v_photos) x;
+  insert into reports (reporter_id, target_type, target_id, reason) values (b, 'post', v_photos[1], 'spam');
+  set local role service_role;
+  select x.outcome into r from moderation_first_report_hide(v_photos[1], b, 2, 1000) x;
+  assert r.outcome = 'not_eligible', 'un autre motif ne cache rien';
+  insert into reports (reporter_id, target_type, target_id, reason) select b, 'post', x, 'inappropriate' from unnest(v_photos) x;
+  select x.outcome into r from moderation_first_report_hide(v_photos[1], chef, 2, 1000) x;
+  assert r.outcome = 'not_eligible', 'seul un signalement de cette personne compte';
+  select count(*) into n from profiles;
+  select x.outcome into r from moderation_first_report_hide(v_photos[1], b, 2, n - 1) x;
+  assert r.outcome = 'too_many_members', 'un membre de trop';
+  select x.outcome, x.action_id into r from moderation_first_report_hide(v_photos[1], b, 2, n) x;
+  assert r.outcome = 'ok', 'cachée';
+  assert (select m.automatic and m.admin_id is null and m.reason = 'inappropriate' and m.target_user_id = a from moderation_actions m where m.id = r.action_id), 'au journal, sans dire qui';
+  assert (select p.hidden_at is not null from posts p where p.id = v_photos[1]), 'la publication est masquée';
+  assert (select count(*) from notifications f where f.user_id = a and f.moderation_action_id = r.action_id) = 1, 'la personne est prévenue';
+  assert (select count(*) from reports x where x.target_id = v_photos[1] and x.handled_at is null) = 2, 'les signalements restent à traiter';
+  select x.outcome into r from moderation_first_report_hide(v_photos[1], b, 2, 1000) x;
+  assert r.outcome = 'already_hidden', 'déjà cachée';
+  select x.outcome into r from moderation_first_report_hide(v_photos[2], b, 2, 1000) x;
+  assert r.outcome = 'ok', 'la deuxième du jour';
+  select x.outcome into r from moderation_first_report_hide(v_photos[3], b, 2, 1000) x;
+  assert r.outcome = 'daily_limit', 'jamais une troisième';
+  assert (select p.hidden_at is null from posts p where p.id = v_photos[3]), 'elle reste visible';
+  -- Classée sans suite : rétablie, et une seule personne ne la cache plus.
+  perform moderation_apply(chef, 'dismiss', 'post', v_photos[1], null, null);
+  assert (select p.hidden_at is null from posts p where p.id = v_photos[1]), 'rétablie';
+  insert into reports (reporter_id, target_type, target_id, reason) values (b, 'post', v_photos[1], 'inappropriate');
+  select x.outcome into r from moderation_first_report_hide(v_photos[1], b, 9, 1000) x;
+  assert r.outcome = 'already_judged', 'déjà jugée';
+  -- Compte de moins d'un jour, puis suspendu ; sa propre photo.
+  reset role;
+  update profiles set created_at = now() - interval '1 hour' where id = b;
+  select x.outcome into r from moderation_first_report_hide(v_photos[3], b, 9, 1000) x;
+  assert r.outcome = 'not_eligible', 'un compte tout neuf';
+  update profiles set created_at = now() - interval '3 days' where id = b;
+  perform moderation_apply(chef, 'suspend', 'user', b, 'spam', null);
+  select x.outcome into r from moderation_first_report_hide(v_photos[3], b, 9, 1000) x;
+  assert r.outcome = 'not_eligible', 'un compte suspendu';
+  select x.outcome into r from moderation_first_report_hide(v_photos[3], a, 9, 1000) x;
+  assert r.outcome = 'not_eligible', 'sa propre photo';
+
+  -- 11. Le compte supprimé emporte ses lignes (le serveur vide l'espace).
   delete from auth.users where id = a;
   assert (select count(*) from moderation_files) = 0, 'le compte emporte tout';
   raise notice 'ESSAI 0069 : tout est bon';

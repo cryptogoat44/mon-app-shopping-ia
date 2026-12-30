@@ -420,6 +420,17 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value === "true"),
+  // Cacher une photo dès le PREMIER signalement « inapproprié » (étape 0 du
+  // site d'administration, 30 décembre 2026, lib/autoHide.ts, migration 0069) :
+  // compte de plus d'un jour, deux par personne et par jour, jusqu'à 1 000
+  // membres. ÉTEINT par défaut (la décision est au fondateur) : seule la valeur
+  // exacte "true" l'allume ; éteint, il faut trois personnes, comme avant. Hors
+  // de la liste des variables modifiables par les outils (render-guard) : le
+  // fondateur seul la règle, à la main, dans Render.
+  MODERATION_HIDE_FIRST_REPORT: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // Affiliation (demande du fondateur, 30 décembre 2026, lib/affiliation/) :
   // les liens « Voir chez … » passent par le réseau des boutiques qui ont
   // accepté Spotto, pour les seuls membres qui ont donné leur accord. ÉTEINTE

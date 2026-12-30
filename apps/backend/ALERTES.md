@@ -18,7 +18,7 @@ Chaque alerte écrit une ligne `Alerte` dans le journal de Render et, si
 | `echecs_repetes` | 5 échecs en 15 minutes de l'IA (vidéo, voie C), de Google Shopping ou du service vidéo (`source` = `service_video` : service injoignable ou trop lent, bloqué par TikTok ou Instagram, secret différent des deux côtés, pour l'analyse des liens comme pour l'image du moment `POST /api/video-links/frame` ; pour couper l'analyse des liens : `VIDEO_LINK_ANALYSIS_ENABLED`, l'image du moment : `VIDEO_LINK_FRAME_ENABLED`) | une par heure au plus |
 | `fichier_masque` | après 3 essais (un quart d'heure environ), le stockage refuse encore de déplacer une photo : masquée mais encore à son adresse publique (`etape` = `masquage`), rétablie mais pas revenue (`retour`), ou à effacer mais encore là (`effacement`). Le serveur recommence tout seul ; regarder Supabase → Storage | une par jour au plus, par étape |
 | `signalement` | un nouveau signalement attend la modération | une par contenu signalé (les signalements suivants du même contenu se regroupent) |
-| `masquage_auto` | un contenu signalé par 3 personnes différentes vient d'être masqué | une par contenu |
+| `masquage_auto` | un contenu signalé par 3 personnes différentes vient d'être masqué (ou une photo dès le premier signalement « inapproprié », si `MODERATION_HIDE_FIRST_REPORT` est allumé) | une par contenu |
 
 Une alerte passée par la mémoire du serveur (toutes sauf `signalement` et
 `masquage_auto`) n'est pas répétée pendant la période indiquée dans la

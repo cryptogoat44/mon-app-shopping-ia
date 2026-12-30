@@ -11,6 +11,13 @@
 // moins d'un jour, un compte suspendu, une personne dont un administrateur a
 // déjà jugé un signalement du même contenu (relecture sécurité).
 //
+// Depuis le 30 décembre 2026 (étape 0 du site d'administration, migration
+// 0069), si le fondateur l'allume (MODERATION_HIDE_FIRST_REPORT, éteint par
+// défaut) : une PHOTO publiée est cachée dès le premier signalement
+// « inapproprié », avec d'autres garde-fous (fonction
+// moderation_first_report_hide). Refusé, ou panne : la règle des trois
+// personnes s'applique, comme avant.
+//
 // Sans la migration 0030 (production avant que le fondateur l'applique), la
 // fonction n'existe pas : le signalement est enregistré comme avant, rien
 // n'est masqué, un seul avertissement au journal, et la base n'est
@@ -20,6 +27,11 @@ import { z } from "zod";
 /** Personnes différentes dont les signalements, encore à traiter, masquent
  * un contenu en attendant la décision d'un administrateur. */
 export const AUTO_HIDE_DISTINCT_REPORTERS = 3;
+
+/** Premier signalement : photos cachées au plus par une même personne en 24 heures. */
+export const FIRST_REPORT_DAILY_MAX = 2;
+/** Premier signalement : au-delà de ce nombre de membres, il faut de nouveau trois personnes. */
+export const FIRST_REPORT_MEMBER_MAX = 1000;
 
 /** Contenus qui se masquent (un profil ne se masque pas : il se suspend).
  * Lot modération des collections : une collection montrée aux amis aussi
@@ -38,6 +50,11 @@ export type AutoHideRpc = (
   args: { p_target_type: AutoHideTargetType; p_target_id: string; p_threshold: number }
 ) => PromiseLike<{ data: unknown; error: { code?: string } | null }>;
 
+export type FirstReportRpc = (
+  fn: "moderation_first_report_hide",
+  args: { p_target_id: string; p_reporter_id: string; p_daily_max: number; p_member_max: number }
+) => PromiseLike<{ data: unknown; error: { code?: string } | null }>;
+
 export interface AutoHideLog {
   warn: (obj: object, msg: string) => void;
   error: (obj: object, msg: string) => void;
@@ -49,6 +66,7 @@ const RETRY_MS = 5 * 60_000;
 const OUTCOME = z.array(z.object({ outcome: z.string(), action_id: z.guid().nullable() })).length(1);
 
 let missingAt: number | null = null;
+let firstReportMissingAt: number | null = null;
 
 /** « hidden » : masqué à l'instant ; « not_hidden » : pas (encore) assez de
  * personnes, déjà masqué, ou contenu disparu ; « unavailable » : migration
@@ -93,7 +111,47 @@ export async function autoHideIfReported(
   }
 }
 
-/** Tests seulement : oublie l'absence constatée de la migration. */
+/** Premier signalement « inapproprié » d'une publication : vrai si la base
+ * vient de la cacher. Faux dans tous les autres cas (garde-fou, migration 0069
+ * absente, panne) : l'appelant passe à la règle des trois personnes. Ne lève
+ * jamais. À n'appeler que si MODERATION_HIDE_FIRST_REPORT est allumé. */
+export async function hiddenAtFirstReport(
+  rpc: FirstReportRpc,
+  log: AutoHideLog,
+  report: { targetType: string; targetId: string; reason: string; reporterId: string },
+  now: () => number = Date.now
+): Promise<boolean> {
+  if (report.targetType !== "post" || report.reason !== "inappropriate") return false;
+  if (firstReportMissingAt !== null && now() - firstReportMissingAt < RETRY_MS) return false;
+  try {
+    const { data, error } = await rpc("moderation_first_report_hide", {
+      p_target_id: report.targetId,
+      p_reporter_id: report.reporterId,
+      p_daily_max: FIRST_REPORT_DAILY_MAX,
+      p_member_max: FIRST_REPORT_MEMBER_MAX,
+    });
+    if (error) {
+      if (error.code !== undefined && MISSING_FUNCTION_CODES.has(error.code)) {
+        if (firstReportMissingAt === null) log.warn({ code: error.code }, "Masquage au premier signalement indisponible : migration 0069 absente");
+        firstReportMissingAt = now();
+      } else log.error({ code: error.code ?? null }, "Masquage au premier signalement : échec");
+      return false;
+    }
+    firstReportMissingAt = null;
+    const parsed = OUTCOME.safeParse(data);
+    if (!parsed.success) {
+      log.error({}, "Masquage au premier signalement : réponse illisible");
+      return false;
+    }
+    return parsed.data[0]!.outcome === "ok";
+  } catch {
+    log.error({}, "Masquage au premier signalement : exception");
+    return false;
+  }
+}
+
+/** Tests seulement : oublie l'absence constatée des migrations. */
 export function resetAutoHideProbe(): void {
   missingAt = null;
+  firstReportMissingAt = null;
 }

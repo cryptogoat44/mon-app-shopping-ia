@@ -2513,7 +2513,7 @@ export const fr = {
     autoHidden: "Masqué automatiquement",
     autoHiddenHint:
       "En attente de votre décision : confirmez le masquage, ou classez sans suite pour le rétablir.",
-    automatic: "automatique (plusieurs signalements)",
+    automatic: "automatique (après signalement)",
     confirmAutoHide: "Confirmer le masquage",
     dismissAndRestore: "Classer sans suite et rétablir",
   },

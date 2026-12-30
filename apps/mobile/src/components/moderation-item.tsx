@@ -289,7 +289,7 @@ function ReportDetails({ item }: { item: ModerationItem }) {
 /** Sous la décision : comment, pourquoi, par qui, quand. */
 function historyLine(entry: ModerationLogEntry, now: number): string {
   const line = [
-    // Chantier 3 : masquage automatique, après plusieurs signalements.
+    // Chantier 3 : masquage automatique, après signalement.
     entry.automatic ? t.accountSafety.automatic : null,
     entry.reason ? moderationReasonLabel(entry.reason) : null,
     entry.adminUsername ? t.moderationQueue.by(entry.adminUsername) : null,

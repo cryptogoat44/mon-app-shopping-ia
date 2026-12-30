@@ -7,7 +7,7 @@
 --     PAS public, et aucune règle d'accès ne le cite ;
 --   table_fichiers = true : moderation_files a ses douze colonnes, une ligne
 --     par adresse, effacée avec le compte ;
---   fonctions = true : les neuf fonctions sont là, pour le serveur seul ;
+--   fonctions = true : les dix fonctions sont là, pour le serveur seul ;
 --   fermee_au_public = true : RLS active, aucune règle d'accès public, aucun
 --     droit des visiteurs ni des comptes connectés ; le serveur, oui.
 with cible as (select to_regclass('public.moderation_files') as fichiers),
@@ -22,6 +22,7 @@ fonctions as (
     ('public.moderation_remove_image_kept(uuid, text, uuid, text, integer)'),
     ('public.moderation_remove_collection_image_kept(uuid, uuid, uuid, text, integer)'),
     ('public.moderation_remove_profile_part_kept(uuid, uuid, text, text, text, integer)'),
+    ('public.moderation_first_report_hide(uuid, uuid, integer, integer)'),
     ('public.moderation_files_version()')
   ) as noms(nom), lateral (select to_regprocedure(noms.nom) as oid) f
 )
@@ -42,7 +43,7 @@ select
      where oid is not null
        and has_function_privilege('service_role', oid, 'execute')
        and not has_function_privilege('anon', oid, 'execute')
-       and not has_function_privilege('authenticated', oid, 'execute')) = 9 as fonctions,
+       and not has_function_privilege('authenticated', oid, 'execute')) = 10 as fonctions,
   coalesce((select k.relrowsecurity from pg_class k, cible where k.oid = cible.fichiers), false)
     and not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'moderation_files')
     and not exists (

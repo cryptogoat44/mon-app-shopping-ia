@@ -7,6 +7,7 @@
 -- Retour en arrière (seulement si l'espace « quarantaine » est VIDE : un
 -- serveur plus ancien ne sait pas y reprendre une photo) :
 --   drop function if exists moderation_files_version();
+--   drop function if exists moderation_first_report_hide(uuid, uuid, integer, integer);
 --   drop function if exists moderation_remove_profile_part_kept(uuid, uuid, text, text, text, integer);
 --   drop function if exists moderation_remove_collection_image_kept(uuid, uuid, uuid, text, integer);
 --   drop function if exists moderation_remove_image_kept(uuid, text, uuid, text, integer);
@@ -39,6 +40,10 @@
 --      la photo de profil » d'avant, avec les fichiers notés dans la même
 --      opération, à garder 30 jours.
 --    La base ne touche jamais un fichier : c'est le serveur qui les déplace.
+-- 4. moderation_first_report_hide : cacher une photo dès le PREMIER signalement
+--    « inapproprié ». Le serveur ne l'appelle que si le fondateur l'a allumé
+--    (MODERATION_HIDE_FIRST_REPORT) ; sinon, la règle des trois personnes reste
+--    seule (moderation_auto_hide, 0034, inchangée).
 --
 -- Facultative pour le serveur : sans elle, tout se passe comme avant (sonde du
 -- schéma, lib/moderationFiles.ts). À appliquer APRÈS 0067 (vérifié ci-dessous).
@@ -367,6 +372,86 @@ end;
 $$;
 
 -- La version de cette migration, que le serveur demande avant de s'en servir.
+-- ---- Le premier signalement « inapproprié » d'une photo ----
+-- Les mêmes protections que la règle des trois personnes (0034), et quatre de
+-- plus, parce qu'une seule personne suffit ici : le motif « inapproprié »
+-- seulement, une publication avec une image seulement, `p_daily_max` masquages
+-- par personne en 24 heures, et plus rien au-delà de `p_member_max` membres.
+-- Une publication déjà jugée par un administrateur (rétablie, ou « classé sans
+-- suite ») n'est plus jamais cachée par une seule personne. Le journal ne dit
+-- pas qui a signalé.
+create or replace function moderation_first_report_hide(p_target_id uuid, p_reporter_id uuid, p_daily_max integer, p_member_max integer)
+returns table (outcome text, action_id uuid)
+language plpgsql
+set search_path = public
+as $$
+declare
+  v_user uuid;
+  v_hidden timestamptz;
+  v_image text;
+  v_action uuid;
+begin
+  perform pg_advisory_xact_lock(hashtext('spotto_moderation'));
+  if p_target_id is null or p_reporter_id is null or coalesce(p_daily_max, 0) < 1 or coalesce(p_member_max, 0) < 1 then
+    return query select 'invalid'::text, null::uuid;
+    return;
+  end if;
+  select p.user_id, p.hidden_at, p.media_url into v_user, v_hidden, v_image from posts p where p.id = p_target_id;
+  if v_user is null then
+    return query select 'target_not_found'::text, null::uuid;
+    return;
+  end if;
+  if v_hidden is not null then
+    return query select 'already_hidden'::text, null::uuid;
+    return;
+  end if;
+  if v_image is null or v_user = p_reporter_id then
+    return query select 'not_eligible'::text, null::uuid;
+    return;
+  end if;
+  if (select count(*) from (select 1 from profiles limit p_member_max + 1) m) > p_member_max then
+    return query select 'too_many_members'::text, null::uuid;
+    return;
+  end if;
+  if exists (
+    select 1 from moderation_actions m
+    where m.target_type = 'post' and m.target_id = p_target_id and m.action in ('restore', 'dismiss')
+  ) then
+    return query select 'already_judged'::text, null::uuid;
+    return;
+  end if;
+  -- Son signalement, encore à traiter, fait par un compte de plus d'un jour, non suspendu.
+  if not exists (
+    select 1 from reports r join profiles p on p.id = r.reporter_id
+    where r.target_type = 'post' and r.target_id = p_target_id and r.reporter_id = p_reporter_id
+      and r.reason = 'inappropriate' and r.handled_at is null
+      and r.created_at >= p.created_at + interval '1 day'
+      and not exists (select 1 from suspensions s where s.user_id = r.reporter_id)
+  ) then
+    return query select 'not_eligible'::text, null::uuid;
+    return;
+  end if;
+  -- Masquages automatiques qui ont suivi un de ses signalements (dans la
+  -- minute) depuis 24 heures : le journal n'a pas à garder qui a signalé.
+  if (
+    select count(distinct m.id) from moderation_actions m join reports r on r.target_type = m.target_type and r.target_id = m.target_id
+    where m.automatic and m.action = 'hide' and m.target_type = 'post' and m.created_at > now() - interval '24 hours'
+      and r.reporter_id = p_reporter_id and r.reason = 'inappropriate'
+      and m.created_at between r.created_at and r.created_at + interval '1 minute'
+  ) >= p_daily_max then
+    return query select 'daily_limit'::text, null::uuid;
+    return;
+  end if;
+
+  insert into moderation_actions (admin_id, action, target_type, target_id, target_user_id, reason, note, automatic)
+    values (null, 'hide', 'post', p_target_id, v_user, 'inappropriate', null, true)
+    returning id into v_action;
+  perform moderation_set_hidden('post', p_target_id, now());
+  insert into notifications (user_id, actor_id, type, moderation_action_id) values (v_user, null, 'moderation', v_action);
+  return query select 'ok'::text, v_action;
+end;
+$$;
+
 create or replace function moderation_files_version()
 returns integer
 language sql
@@ -383,6 +468,7 @@ revoke all on function moderation_files_keep(uuid, text[], uuid, integer) from p
 revoke all on function moderation_remove_image_kept(uuid, text, uuid, text, integer) from public, anon, authenticated;
 revoke all on function moderation_remove_collection_image_kept(uuid, uuid, uuid, text, integer) from public, anon, authenticated;
 revoke all on function moderation_remove_profile_part_kept(uuid, uuid, text, text, text, integer) from public, anon, authenticated;
+revoke all on function moderation_first_report_hide(uuid, uuid, integer, integer) from public, anon, authenticated;
 revoke all on function moderation_files_version() from public, anon, authenticated;
 grant execute on function moderation_file_owned(text, uuid) to service_role;
 grant execute on function moderation_files_sync() to service_role;
@@ -392,6 +478,7 @@ grant execute on function moderation_files_keep(uuid, text[], uuid, integer) to 
 grant execute on function moderation_remove_image_kept(uuid, text, uuid, text, integer) to service_role;
 grant execute on function moderation_remove_collection_image_kept(uuid, uuid, uuid, text, integer) to service_role;
 grant execute on function moderation_remove_profile_part_kept(uuid, uuid, text, text, text, integer) to service_role;
+grant execute on function moderation_first_report_hide(uuid, uuid, integer, integer) to service_role;
 grant execute on function moderation_files_version() to service_role;
 
 notify pgrst, 'reload schema';
