@@ -18,6 +18,13 @@ export interface TracePoint {
 export interface PieceZone {
   crop: CropRect;
   trace: readonly TracePoint[] | null;
+  /** La zone du membre où l'IA a repéré la pièce écrite (lib/named-piece-zone.ts). Absente : la zone est la sienne. */
+  from?: PieceZone;
+}
+
+/** Deux zones du même tour du doigt : la lumière passe de l'une à l'autre sans s'éteindre entre les deux. */
+export function sameCircle(a: PieceZone, b: PieceZone): boolean {
+  return a === b || (a.from ?? a) === (b.from ?? b);
 }
 
 export const WHOLE_IMAGE_ZONE: PieceZone = { crop: WHOLE_IMAGE, trace: null };

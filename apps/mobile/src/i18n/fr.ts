@@ -313,6 +313,12 @@ export const fr = {
       "Vos mots et la zone entourée sont analysés par une IA (Anthropic) pour isoler la pièce, si vous l'avez accepté. Si aucune proposition ne nomme la pièce, vos mots peuvent être envoyés à Google Shopping par notre prestataire SerpApi pour chercher la pièce, sans votre nom ni votre e-mail.",
     // Retours du build 5 (« préciser » toujours visible) : sous la question, ce qui arrive sans précision ; le texte gris du champ.
     wordsRisk: "Sans précision, la recherche peut se tromper de pièce.",
+    // La pièce écrite, montrée avant la recherche (30 décembre 2026) : à la place de la ligne ci-dessus, une ligne au plus.
+    namedPieceStatus: {
+      searching: "On cherche la pièce dans l'image…",
+      found: "C'est cette pièce qui sera recherchée.",
+      missing: "Pièce non repérée : on cherche dans toute la zone.",
+    },
     photoWordsOptional: "Facultatif · ex. le pantalon rose",
   },
   // Site (lot 4 ter) : un onglet resté ouvert propose la version en ligne.

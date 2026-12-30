@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, Image as BundledImage, Platform, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import type { PieceOutline } from "@/lib/piece-outline-types";
+import type { PieceLightState } from "@/lib/use-piece-light";
 import { BADGE, LIGHT_SECONDS, TRACE_COLORS, badgeAt, lightAt, lightSteps } from "@/lib/trace-light";
 import { duration, easing } from "@/theme/motion";
 
@@ -82,6 +83,33 @@ export const PieceLight = memo(function PieceLight({ outline, center, arriving, 
     </Animated.View>
   );
 });
+
+/** La lumière montrée ; quand elle passe sur une autre pièce du même tour (la pièce écrite), celle d'avant s'efface
+ * dessous pendant qu'elle arrive. Une lumière retirée (nouveau tracé, agrandissement) disparaît, comme avant. */
+export function PieceLights({ light, reduceMotion }: { light: PieceLightState | null; reduceMotion: boolean }) {
+  const [shown, setShown] = useState<{ now: PieceLightState | null; before: PieceLightState | null }>({ now: light, before: null });
+  if (shown.now !== light) setShown({ now: light, before: light && shown.now && light.id !== shown.now.id ? shown.now : null });
+  const all = [shown.before, shown.now].filter((item) => item !== null);
+  return all.map((item) => <Fading key={item.id} light={item} leaving={item === shown.before} reduceMotion={reduceMotion} onGone={() => setShown((last) => (last.before === item ? { ...last, before: null } : last))} />);
+}
+
+/** Son propre fondu, autour de la lumière : celle-ci n'est jamais redessinée pendant qu'elle bouge. */
+function Fading({ light, leaving, reduceMotion, onGone }: { light: PieceLightState; leaving: boolean; reduceMotion: boolean; onGone: () => void }) {
+  const [opacity] = useState(() => new Animated.Value(1));
+  const gone = useRef(onGone);
+  gone.current = onGone;
+  useEffect(() => {
+    if (!leaving) return;
+    const fade = Animated.timing(opacity, { toValue: 0, duration: duration.standard, easing: easing.standard, isInteraction: false, useNativeDriver });
+    fade.start(({ finished }) => finished && gone.current());
+    return () => fade.stop();
+  }, [leaving, opacity]);
+  return (
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity }]}>
+      <PieceLight outline={light.outline} center={light.center} arriving={light.arriving} reduceMotion={reduceMotion} />
+    </Animated.View>
+  );
+}
 
 const styles = StyleSheet.create({
   badgePlace: { position: "absolute", width: 0, height: 0 },

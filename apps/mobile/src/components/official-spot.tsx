@@ -1367,7 +1367,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
               onLoadFailure={hook.onLoadFailure}
               onCrash={hook.onCrash}
               phase={state.phase}
-              zone={state.zone}
+              zone={question.shownZone ?? state.zone}
               revealed={revealed || (rejoining && !veil.late)}
               layersShown={layersShown}
               traceAllowed={hook.frameConfirmed || posed !== null}

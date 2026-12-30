@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { pieceOutline } from "@/lib/piece-outline";
 import type { PieceOutline } from "@/lib/piece-outline-types";
-import type { PieceZone } from "@/lib/piece-trace";
+import { sameCircle, type PieceZone } from "@/lib/piece-trace";
 
 export interface PieceLightState {
   id: number;
@@ -38,6 +38,8 @@ export function usePieceLight({
   const found = useRef<PieceZone | null>(null);
   // La zone qui vient d'être tracée, tant que sa lumière n'est pas arrivée.
   const fresh = useRef<PieceZone | null>(null);
+  // La zone déjà choisie quand l'écran s'est ouvert.
+  const opened = useRef(zone);
   // Largeur au moment du calcul : la photo rétrécit ensuite, la lumière avec elle ; rien n'est recalculé.
   const width = useRef(pointsWide);
   width.current = pointsWide;
@@ -55,7 +57,11 @@ export function usePieceLight({
       count.current += 1;
       if (outline) found.current = zone;
       const { x, y, width: w, height: h } = zone.crop;
-      const next = { id: count.current, zone, outline, center: outline?.center ?? { x: x + w / 2, y: y + h / 2 }, arriving: fresh.current === zone };
+      // Elle arrive en se resserrant après un tracé, et quand elle passe sur la pièce écrite (pas au retour à l'écran).
+      const arriving = fresh.current === zone || (zone.from !== undefined && zone !== opened.current);
+      // Une seule arrivée par tracé : d'autres mots, et la lumière revient à la zone du membre déjà posée.
+      if (outline) fresh.current = null;
+      const next = { id: count.current, zone, outline, center: outline?.center ?? { x: x + w / 2, y: y + h / 2 }, arriving };
       // La pastille déjà posée seule n'est pas reposée.
       setLight((last) => (last && last.zone === zone && !last.outline && !outline ? last : next));
     };
@@ -69,7 +75,8 @@ export function usePieceLight({
     };
   }, [zone, image, prepared, measured, released]);
 
-  const shown = light !== null && light.zone === zone && !hold ? light : null;
+  // D'une zone à l'autre du même tour (la pièce écrite, repérée dedans) : celle d'avant reste le temps du calcul.
+  const shown = light !== null && zone?.trace && sameCircle(light.zone, zone) && !hold ? light : null;
   // Arrivée une fois : retirée pendant un agrandissement, elle revient posée, sans rejouer son arrivée.
   const seen = useRef(0);
   useEffect(() => {

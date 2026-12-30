@@ -291,6 +291,11 @@ export const en: Catalog = {
       "Your words and the circled area are analyzed by an AI (Anthropic) to isolate the piece, if you have accepted it. If no suggestion names the piece, your words may be sent to Google Shopping through our provider SerpApi to look for the piece, without your name or email address.",
     // Build 5 feedback ("name the piece" always visible): under the question, what happens without it; the field's grey text.
     wordsRisk: "Without it, the search may pick the wrong piece.",
+    namedPieceStatus: {
+      searching: "Looking for the piece in the image…",
+      found: "This is the piece we'll search for.",
+      missing: "Piece not found: we'll search the whole area.",
+    },
     photoWordsOptional: "Optional · e.g. the pink pants",
   },
   // Website (lot 4 ter): a tab left open offers the version now online.

@@ -299,6 +299,10 @@ export const RATE_LIMITS = {
   // sur la zone du membre, en silence (jamais de 429, aucun message).
   namedPieceAiUser: { max: 10, windowMs: DAY },
   namedPieceAiGlobal: { max: 300, windowMs: DAY, scope: "global" },
+  // La pièce écrite, repérée avant la recherche (POST /api/searches/named-piece) :
+  // compte chaque envoi d'image, même sans IA. Au-delà : 429, et l'app lance la
+  // recherche comme avant, sans rien afficher.
+  namedPieceLocate: { max: 30, windowMs: 10 * MINUTE },
 
   // Essayage virtuel photo (lot « essayage virtuel ») : chaque route a sa
   // limite par membre, au code commun « tryon_rate_limited » (contrat

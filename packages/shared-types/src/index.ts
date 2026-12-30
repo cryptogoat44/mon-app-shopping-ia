@@ -1399,8 +1399,20 @@ export const NAMED_PIECE_CONSENT_VERSIONS: readonly string[] = [NAMED_PIECE_CONS
  * POST /api/searches/:id/run, envoyé par la nouvelle app SEULEMENT quand le
  * membre a écrit la pièce dans le champ, au lancement, avec l'accord donné
  * (jamais « Entourer une autre pièce », jamais un lien analysé, jamais un
- * ancien build). Délai : au-delà, la recherche part sur la zone du membre. */
-export const NAMED_PIECE_AI = { field: "pieceAi", value: "1", timeoutMs: 8_000, imageEdge: 512 } as const;
+ * ancien build). Délai : au-delà, la recherche part sur la zone du membre.
+ * 30 décembre 2026 (demande du fondateur : voir quelle pièce sera cherchée) :
+ * l'app demande d'abord la pièce écrite (POST `locatePath`, même formulaire,
+ * réponse NamedPieceReply), passe la lumière dessus, puis lance la recherche
+ * sur cette zone avec `shown` à la place de `value` : l'IA n'est pas rappelée. */
+export const NAMED_PIECE_AI = { field: "pieceAi", value: "1", shown: "shown", locatePath: "/api/searches/named-piece", timeoutMs: 8_000, imageEdge: 512 } as const;
+
+/** Réponse de POST /api/searches/named-piece : la zone de la pièce écrite
+ * (proportions de l'image entière, dans la zone du membre), ou null (pas
+ * reconnue avec assez de certitude, éteint, sans accord, plafond, trop lent) :
+ * la recherche porte alors sur la zone du membre. Rien n'est enregistré. */
+export interface NamedPieceReply {
+  crop: CropRect | null;
+}
 
 /** Information à montrer une fois aux personnes connectées après une mise à
  * jour qui ne demande pas de nouvelle acceptation (un identifiant par

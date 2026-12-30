@@ -159,7 +159,7 @@ async function runWatched(searchId: string, draft: SpotDraft, signal: AbortSigna
     return await Promise.race([
       runSearch(
         searchId,
-        { crop: draft.crop, imageUri: draft.localImageUri, words: draft.words, zoneByAi: draft.zoneByAi, shopWords: shopWordsAllowed(draft), ...(pieceAiAllowed(draft) ? { pieceAi: true } : {}), ...(category ? { category } : {}) },
+        { crop: draft.crop, imageUri: draft.localImageUri, words: draft.words, zoneByAi: draft.zoneByAi, shopWords: shopWordsAllowed(draft), ...(pieceAiAllowed(draft) ? { pieceAi: draft.pieceAiAsked } : {}), ...(category ? { category } : {}) },
         request.signal
       ),
       recovered,

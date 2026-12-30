@@ -47,8 +47,10 @@ describe("toujours visible : plus de lien à ouvrir", () => {
   });
 
   it("les deux lignes au-dessus du champ, la question en texte courant à l'encre ; refusé : en petit texte discret", () => {
-    expect(words.indexOf("{t.launch.wordsWideQuestion}")).toBeLessThan(words.indexOf("{t.launch.wordsRisk}"));
-    expect(words.indexOf("{t.launch.wordsRisk}")).toBeLessThan(words.indexOf("<QueryInput"));
+    // 30 décembre 2026 : la seconde ligne dit aussi où en est la pièce écrite (repérée, pas repérée).
+    const second = words.indexOf("{status ?? t.launch.wordsRisk}");
+    expect(words.indexOf("{t.launch.wordsWideQuestion}")).toBeLessThan(second);
+    expect(second).toBeLessThan(words.indexOf("<QueryInput"));
     expect(styleOf("wordsQuestion")).toContain("fontSize: font.secondary");
     expect(styleOf("wordsQuestion")).toContain("color: color.encre");
     expect(styleOf("wordsQuestion")).not.toContain("font.caption");

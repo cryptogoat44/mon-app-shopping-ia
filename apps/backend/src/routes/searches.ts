@@ -14,6 +14,7 @@ import {
   type CropRect,
   type LensCategory,
   type MatchOrigin,
+  type NamedPieceReply,
   type PlatformSource,
   type ProductSearch,
   type SearchChronoReply,
@@ -435,6 +436,9 @@ interface RunForm {
    * « pieceAi » exactement NAMED_PIECE_AI.value). Toute autre valeur, ou
    * rien (apps installées) : non, sans erreur. */
   pieceAi: boolean;
+  /** La zone envoyée est déjà celle de la pièce écrite, montrée au membre
+   * avant la recherche (NAMED_PIECE_AI.shown) : l'IA n'est pas rappelée. */
+  pieceShown: boolean;
   /** Build 9, recherche précise : la catégorie de la liste fermée envoyée par l'app (champ « category »), lue
    * seulement quand LENS_CATEGORY_ENABLED est allumé ; éteint, absente ou inattendue : null, sans erreur. Jamais
    * journalisée ni enregistrée. */
@@ -477,7 +481,7 @@ async function readRunForm(request: FastifyRequest, reply: FastifyReply): Promis
   });
   // Recherche précise : interrupteur éteint, la catégorie reçue est ignorée dès ici (rien ne change pour Lens ni le cache).
   const category = lensCategoryEnabled() ? parseLensCategory(fields[LENS_CATEGORY_FIELD]) : null;
-  return input ? { input, fileBuffer, pieceAi: fields[NAMED_PIECE_AI.field] === NAMED_PIECE_AI.value, category } : null;
+  return input ? { input, fileBuffer, pieceAi: fields[NAMED_PIECE_AI.field] === NAMED_PIECE_AI.value, pieceShown: fields[NAMED_PIECE_AI.field] === NAMED_PIECE_AI.shown, category } : null;
 }
 
 /** Recherche précise (build 9) : la catégorie qui part avec l'image. Elle décrit l'image remise par iOS ; quand
@@ -540,8 +544,10 @@ function namedPieceDeps(fastify: FastifyInstance, request: FastifyRequest, userI
 
 /** La zone que la recherche visuelle recevra : resserrée par l'IA sur la
  * pièce écrite (lot 7B), sinon celle du membre, aussitôt. Journal : l'issue
- * seulement (ni mots, ni image, ni cadre). */
+ * seulement (ni mots, ni image, ni cadre). Déjà repérée et montrée au membre
+ * (pieceShown) : sa zone telle quelle, sans second appel à l'IA. */
 async function zoneForRun(fastify: FastifyInstance, request: FastifyRequest, userId: string, form: RunForm): Promise<{ form: RunForm; cropByAi: CropRect | null }> {
+  if (form.pieceShown) return { form, cropByAi: form.input.crop ?? null };
   // « Annuler » déjà touché (connexion coupée) : pas d'IA ; callLens remet ensuite la recherche en attente.
   const requested = form.pieceAi && !request.raw.socket?.destroyed;
   const named = await zoneForNamedPiece(
@@ -564,11 +570,25 @@ async function imageForRun(
   memberImage: Buffer,
   form: RunForm
 ): Promise<{ image: Buffer; form: RunForm; cropByAi: CropRect | null }> {
-  if (!zoned.cropByAi) return { image: memberImage, form, cropByAi: null };
+  // Rien de resserré, ou zone déjà resserrée à l'arrivée (pieceShown) : l'image est déjà prête.
+  if (!zoned.cropByAi || zoned.form === form) return { image: memberImage, form, cropByAi: zoned.cropByAi };
   const tightened = await prepareRunImage(zoned.form);
   if ("refusal" in tightened) return { image: memberImage, form, cropByAi: null };
   memberImage.fill(0);
   return { image: tightened.image, form: zoned.form, cropByAi: zoned.cropByAi };
+}
+
+/** La pièce écrite, repérée AVANT la recherche (demande du fondateur du 30
+ * décembre 2026) : sa zone, ou null. Mêmes garde-fous et même appel à l'IA que
+ * le lancement, qui ne la rappelle pas ensuite. Une zone trop petite pour la
+ * recherche n'est pas rendue : la lumière ne montre que ce qui sera cherché. */
+async function locateNamedPiece(fastify: FastifyInstance, request: FastifyRequest, userId: string, form: RunForm): Promise<NamedPieceReply> {
+  const zoned = await zoneForRun(fastify, request, userId, { ...form, pieceShown: false });
+  if (!zoned.cropByAi) return { crop: null };
+  const image = await prepareRunImage(zoned.form);
+  if ("refusal" in image) return { crop: null };
+  image.image.fill(0);
+  return { crop: zoned.cropByAi };
 }
 
 /** Champ facultatif de la réponse du lancement (lot 7B) : jamais enregistré. */
@@ -1955,6 +1975,24 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
     notePrepared(row.id, reply.elapsedTime, Date.now());
     return reply.send(toProductSearch(row, [], new Map(), new Map()));
   });
+
+  // La pièce écrite, montrée avant la recherche : le même formulaire que le
+  // lancement (image, zone, mots, pieceAi = 1), aucune recherche créée ni
+  // comptée, rien d'enregistré. Image illisible, IA éteinte, doute, plafond ou
+  // délai : { crop: null }, et la recherche portera sur la zone du membre.
+  fastify.post(
+    NAMED_PIECE_AI.locatePath,
+    {
+      preHandler: [fastify.requireAuth, fastify.rateLimit("namedPieceLocate")],
+      config: { rateLimitName: "namedPieceLocate" },
+    },
+    async (request, reply) => {
+      if (!request.isMultipart()) return reply.code(400).send({ error: "invalid_body", message: "Requête invalide." });
+      const form = await readRunForm(request, reply);
+      if (!form) return;
+      return reply.send(await locateNamedPiece(fastify, request, request.user!.id, form));
+    }
+  );
 
   // Temps 2 — LANCER (une seule fois par recherche ; 1 à 3 recherches par
   // photo, voir la voie C plus haut) : formulaire multipart avec l'image

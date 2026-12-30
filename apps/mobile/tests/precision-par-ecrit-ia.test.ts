@@ -95,15 +95,16 @@ describe("la demande d'accord et l'IA, selon l'état", () => {
     expect(pieceAiAllowed({ words: "pantalon rose" })).toBe(false);
     // Croquis 48 (16 décembre 2026) : l'écran où l'on entoure de nouveau lance par le bloc partagé (launchPhoto) : les
     // deux drapeaux y sont recalculés au lancement d'après les mots écrits, la note et l'accord affichés.
-    expect(code("src/lib/spot-launch.ts")).toContain("pieceAiAsked: typed !== null && pieceAi");
+    expect(code("src/lib/spot-launch.ts")).toContain("pieceAiAsked: typed === null ? false : pieceAi");
     expect(code("src/app/(app)/spot/ciblage.tsx")).toContain("useSpotQuestion({ media, params: NO_PARAMS");
     expect(code("src/app/(app)/spot/ciblage.tsx")).not.toContain("pieceAiAsked: true");
   });
 
   it("l'envoi : le champ « pieceAi » seulement demandé ET avec des mots ; le serveur revérifie tout", () => {
     const api = code("src/lib/api.ts");
-    expect(api).toContain("if (params.pieceAi === true && params.words) formData.append(NAMED_PIECE_AI.field, NAMED_PIECE_AI.value);");
-    expect(code("src/lib/spot-identify.ts")).toContain("...(pieceAiAllowed(draft) ? { pieceAi: true } : {})");
+    // 30 décembre 2026 : « shown » quand la pièce est déjà repérée et montrée (le serveur ne rappelle pas l'IA).
+    expect(api).toContain('if (params.pieceAi && params.words) formData.append(NAMED_PIECE_AI.field, params.pieceAi === "shown" ? NAMED_PIECE_AI.shown : NAMED_PIECE_AI.value);');
+    expect(code("src/lib/spot-identify.ts")).toContain("...(pieceAiAllowed(draft) ? { pieceAi: draft.pieceAiAsked } : {})");
     expect(api).toContain('consents: [{ type: "analyse_video_ia", version: NAMED_PIECE_CONSENT_VERSION, granted }]');
   });
 
@@ -111,12 +112,13 @@ describe("la demande d'accord et l'IA, selon l'état", () => {
     // Lot « socle » du build 7 : la question de « Entourez la pièce » vit dans le bloc partagé.
     const screen = code("src/lib/use-spot-question.ts");
     expect(code("src/app/(app)/spot/lancer.tsx")).not.toContain("launchPhotoWith");
-    expect(screen).toContain("stillAsking.current() && flow.launchPhotoWith(granted)");
+    // 30 décembre 2026 : « Accepter » montre d'abord la pièce écrite, puis lance (tests/piece-ecrite-montree.test.ts).
+    expect(screen).toContain("stillAsking.current() && (granted ? void launchNamed() : flow.launchPhotoWith(false))");
     expect(screen).toContain("stillAsking.current() && flow.launchPhotoWith(false)");
     // Lu au retour de l'enregistrement, pas au toucher : écran quitté entre-temps → aucune recherche.
     expect(screen).toContain("stillAsking.current = () => focused.current && canLaunchPhoto;");
     expect(screen).not.toContain("canLaunchPhoto && flow.launchPhotoWith");
-    expect(screen).toContain("pieceAi: namedPieceAiAsked(namedPieceState)");
+    expect(screen).toContain("const pieceAi = namedPieceAiAsked(namedPieceState);");
     // L'accord n'est lu qu'interrupteurs allumés.
     expect(screen).toContain("useNamedPieceAi(wordsWhenWide && limits.namedPieceAi)");
   });

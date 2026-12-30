@@ -12,7 +12,7 @@ import { usePieceLight } from "@/lib/use-piece-light";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useAnnounce } from "@/lib/accessibility";
 import { currentDevice } from "@/components/link-notice";
-import { PieceLight } from "@/components/piece-light";
+import { PieceLights } from "@/components/piece-light";
 import { TraceTrail, type TraceTrailHandle } from "@/components/trace-trail";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -325,7 +325,7 @@ export function TraceLayer({
             {/* 1. La lumière sur la pièce, et la pastille du « S ». */}
             {light ? (
               <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: lit }]}>
-                <PieceLight key={light.id} outline={light.outline} center={light.center} arriving={light.arriving} reduceMotion={reduceMotion} />
+                <PieceLights light={light} reduceMotion={reduceMotion} />
               </Animated.View>
             ) : null}
             {/* « Utiliser toute l'image » : un filet ivoire juste à l'intérieur des bords. */}
