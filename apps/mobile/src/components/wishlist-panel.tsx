@@ -1,5 +1,5 @@
 import { formatPrice } from "@/lib/format";
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Pressable, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -49,13 +49,14 @@ import { searchCountryFrom } from "@/lib/foreign-shop";
 import { usePreferences } from "@/lib/preferences-context";
 import { appendPage, loadAllPages, WISHLIST_LOAD_MAX, wishlistScope, wishlistTotalText, wishlistView, type WishlistPageOf, type WishlistSort } from "@/lib/wishlist-view";
 import { cachedWishlist, forgetWishlist, keepWishlist } from "@/lib/wishlist-cache";
-import { keepSamePage } from "@/lib/same-list";
+import { keepSameEntries, keepSamePage } from "@/lib/same-list";
 import { isWishDetail, knownWishes, wishPreviewOf } from "@/lib/known-content";
 import { WishlistSearchEmpty, WishlistTools, useWishlistSearch } from "@/components/wishlist-tools";
 import { WishAlertBell, WishAlertSheet } from "@/components/wish-alert-sheet";
 import { WishAlertNewsBanner } from "@/components/wish-alert-news-banner";
 import { bannerItems, trackNewsOpened, trackNewsShown, unseenItems } from "@/lib/wish-alert-news";
 import type { WishAlertNewsState } from "@/lib/use-wish-alert-news";
+import { useStableHandlers } from "@/lib/use-stable-handlers";
 import { useScrollTargetRef, type ScrollTopTarget } from "@/lib/use-tab-scroll-to-top";
 import { themedStyles } from "@/theme/themed-styles";
 import { TextSheet } from "@/components/text-sheet";
@@ -69,6 +70,63 @@ function displayPrice(item: Piece): string | null {
   if (item.priceFrom === null) return null;
   return formatPrice(item.priceFrom, item.currency, getActiveLocale());
 }
+
+/** La légende d'une case : le dernier prix vu (`drop`) et « Baisse de prix » quand il a baissé. */
+function captionOf(item: WishlistItem, drop: string | null): PieceCaptionText {
+  return {
+    name: item.name,
+    price: drop ?? displayPrice(item),
+    ...(drop ? { state: t.wishAlerts.priceDrop } : null),
+    action: false,
+  };
+}
+
+/** Ce que VoiceOver lit pour une envie : son nom, son prix (avec la devise), puis la baisse de prix en mots
+ * (analyse VoiceOver du 16 décembre 2026 : le prix affiché n'était pas lu, la baisse se lisait « point médian »). */
+function cellLabel(item: Piece, drop: string | null): string {
+  return [item.name, displayPrice(item), drop ? t.wishAlerts.priceDropAtSpoken(drop) : null].filter(Boolean).join(", ");
+}
+
+/** Les gestes d'une case (lib/use-stable-handlers.ts : leur identité ne change jamais). */
+type WishGestures = {
+  open: (item: WishlistItem) => void;
+  collect: (item: WishlistItem) => void;
+  alert: (item: WishlistItem) => void;
+  send: (item: WishlistItem) => void;
+  uncollect: (item: WishlistItem, collectionId: string) => void;
+  remove: (item: WishlistItem) => void;
+};
+
+/** Les actions d'une envie de la grille (appui long, VoiceOver) : les mêmes que sur sa fiche. */
+function wishActions(
+  item: WishlistItem,
+  { collectable, collectionId, bell, alertState }: Pick<WishCellCommon, "collectable" | "collectionId"> & { bell: boolean; alertState: WishAlertState | null },
+  gestures: WishGestures
+): MenuAction[] {
+  return [
+    { key: "open", label: t.wishlist.openWish, onPress: () => gestures.open(item) },
+    ...(collectable ? [{ key: "collection", label: t.collections.addToCollection, onPress: () => gestures.collect(item) }] : []),
+    ...(bell ? [{ key: "alert", label: bellButtonText(alertState), onPress: () => gestures.alert(item) }] : []),
+    {
+      key: "send",
+      label: t.sendSheet.title,
+      systemImage: "paperplane",
+      onPress: () => gestures.send(item),
+    },
+    // Croquis 41 : dans une collection, l'en retirer seulement (l'envie reste dans vos Envies), avec « Annuler ».
+    ...(collectionId !== null
+      ? [{ key: "uncollect", label: t.collections.removeFromCollection, systemImage: "minus.circle" as const, onPress: () => gestures.uncollect(item, collectionId) }]
+      : []),
+    { key: "remove", label: t.wishlistItem.remove, systemImage: "trash", destructive: true, onPress: () => gestures.remove(item) },
+  ];
+}
+
+/** Ce que la liste garde prêt autour de l'écran, en rangées de deux cases. Écrit ici pour ne pas être resserré sans mesure.
+ * Essais du 31 décembre 2026 (200 envies, version web) : une fois les cases mémorisées, une fenêtre plus petite ne rend pas le
+ * défilement plus rapide, et elle montre du blanc : à 5 et à 7, dès un grand coup de doigt ; à 11 et à 15 (ou avec un premier
+ * groupe de 6 rangées), deux à trois fois plus longtemps qu'à 21 quand on remonte d'un coup de très bas. D'où dix écrans prêts
+ * de chaque côté et 10 rangées à la fois, comme avant. */
+const GRID_WINDOW = { initialNumToRender: 10, maxToRenderPerBatch: 10, windowSize: 21 } as const;
 
 // Les Envies (Lot F) : privées, elles n'apparaissent que sur son propre profil. Le même panneau sert l'onglet Envies du
 // Profil, Pièces d'Enregistrements (croquis 40 et 57, validés par le fondateur le 16 décembre 2026) et une collection
@@ -286,7 +344,8 @@ export function WishlistPanel({
   const loadAlerts = useCallback(() => {
     fetchWishAlertsStatus()
       .then((status) => (status.available ? fetchWishAlertStates() : new Map<string, WishAlertState>()))
-      .then(setAlertStates)
+      // Sans rien de nouveau, les cloches gardent leurs objets : aucune case ne se redessine.
+      .then((read) => setAlertStates((current) => keepSameEntries(current, read)))
       .catch((e) => {
         if (isAlertsUnavailable(e)) setAlertStates(new Map());
       });
@@ -368,22 +427,6 @@ export function WishlistPanel({
   // coupé (lib/wish-alerts.ts).
   const country = searchCountryFrom(acceptLanguage());
   const drops = priceDropPrices(view.visible, alertStates, alerts, country, getActiveLocale());
-  /** La légende d'une case : le dernier prix vu et « Baisse de prix » quand il a baissé. */
-  const captionOf = (item: WishlistItem): PieceCaptionText => {
-    const drop = drops.get(item.id);
-    return {
-      name: item.name,
-      price: drop ?? displayPrice(item),
-      ...(drop ? { state: t.wishAlerts.priceDrop } : null),
-      action: false,
-    };
-  };
-  /** Ce que VoiceOver lit pour une envie : son nom, son prix (avec la devise), puis la baisse de prix en mots
-   * (analyse VoiceOver du 16 décembre 2026 : le prix affiché n'était pas lu, la baisse se lisait « point médian »). */
-  const cellLabel = (item: Piece) => {
-    const drop = drops.get(item.id);
-    return [item.name, displayPrice(item), drop ? t.wishAlerts.priceDropAtSpoken(drop) : null].filter(Boolean).join(", ");
-  };
   useEffect(() => {
     trackPriceDropsShown(drops.size);
   }, [drops.size]);
@@ -483,26 +526,18 @@ export function WishlistPanel({
     router.push({ pathname: "/envie", params: { id: item.id } });
   }
 
-  /** Les actions d'une envie de la grille (appui long, VoiceOver) : les mêmes que sur sa fiche. */
-  function wishActions(item: WishlistItem): MenuAction[] {
-    const state = alertStates.get(item.id) ?? null;
-    return [
-      { key: "open", label: t.wishlist.openWish, onPress: () => openWish(item) },
-      ...(collectionsAvailable.enabled ? [{ key: "collection", label: t.collections.addToCollection, onPress: () => setCollectionTarget(item.id) }] : []),
-      ...(bellVisible(alerts, state) ? [{ key: "alert", label: bellButtonText(state), onPress: () => setAlertTarget(item) }] : []),
-      {
-        key: "send",
-        label: t.sendSheet.title,
-        systemImage: "paperplane",
-        onPress: () => send.open({ id: item.id, title: item.name, merchantName: item.merchantName, merchantUrl: item.merchantUrl, affiliateUrl: item.affiliateUrl }),
-      },
-      // Croquis 41 : dans une collection, l'en retirer seulement (l'envie reste dans vos Envies), avec « Annuler ».
-      ...(selected && inCollection
-        ? [{ key: "uncollect", label: t.collections.removeFromCollection, systemImage: "minus.circle" as const, onPress: () => removeFromCollection(item, selected) }]
-        : []),
-      { key: "remove", label: t.wishlistItem.remove, systemImage: "trash", destructive: true, onPress: () => void askRemove(item) },
-    ];
-  }
+  /** Les gestes des cases, toujours les mêmes d'un affichage à l'autre : une case mémorisée n'est pas redessinée pour eux. */
+  const gestures = useStableHandlers<WishGestures>({
+    open: openWish,
+    collect: (item) => setCollectionTarget(item.id),
+    alert: (item) => setAlertTarget(item),
+    send: (item) => send.open({ id: item.id, title: item.name, merchantName: item.merchantName, merchantUrl: item.merchantUrl, affiliateUrl: item.affiliateUrl }),
+    uncollect: (item, collectionId) => {
+      const collection = collections?.find((each) => each.id === collectionId);
+      if (collection) removeFromCollection(item, collection);
+    },
+    remove: (item) => void askRemove(item),
+  });
 
   // La recherche ouverte : tout ce qui est au-dessus du champ s'efface, il monte en haut de l'écran, la grille filtrée
   // dessous ; « Annuler » efface les mots et rend la page (wishlist-tools.tsx).
@@ -587,54 +622,6 @@ export function WishlistPanel({
       ) : null}
     </>
   );
-
-  /** Une case de la grille ; `neighbour` : l'autre case de la rangée (les prix voisins à la même hauteur). */
-  function wishCell(item: WishlistItem, neighbour: WishlistItem | undefined) {
-    const text = captionOf(item);
-    const layout = pieceCaptionLayout(text, neighbour ? captionOf(neighbour) : null, cellWidth, fontScale);
-    return (
-      <>
-        {/* Appui long : les actions de l'envie ; la largeur calculée de la case est donnée au menu d'iOS (point 41). */}
-        <ActionContextMenu actions={wishActions(item)} width={cellWidth}>
-          {(menu) => (
-            // Croquis 33 « Transitions comme Instagram » (validé le 16 décembre 2026) : la case devait grandir jusqu'à la
-            // grande photo de l'envie. Effet COUPÉ (components/zoom-transition.tsx) : le glissement habituel.
-            <ZoomLink href={{ pathname: "/envie", params: { id: item.id } }}>
-              <Pressable {...listRowPress} onPress={() => openWish(item)} {...menu} style={withPressed()} accessibilityRole="button" accessibilityLabel={cellLabel(item)}>
-                {item.imageUrl ? (
-                  <PieceTile variant="grid" size="card" hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} edgeColor={item.edgeColor} recyclingKey={item.id} />
-                ) : (
-                  <View style={styles.noPhoto}>
-                    <ClockIcon size={24} tint={color.acier} />
-                  </View>
-                )}
-                <PieceCaption text={text} layout={layout} />
-              </Pressable>
-            </ZoomLink>
-          )}
-        </ActionContextMenu>
-        {/* Lot 2 : la cloche, au coin de la photo (version 8) : à côté du bouton de la case, jamais dedans. */}
-        {bellVisible(alerts, alertStates.get(item.id)) ? (
-          <WishAlertBell title={item.name} state={alertStates.get(item.id) ?? null} onPress={() => setAlertTarget(item)} />
-        ) : null}
-        {item.merchantUrl ? (
-          <MerchantLinkButton
-            url={item.affiliateUrl ?? item.merchantUrl}
-            pieceUrl={item.merchantUrl}
-            merchantName={item.merchantName}
-            matchId={item.productMatchId}
-            context="wishlist"
-            isAffiliate={isAffiliateLink(item)}
-            compact
-            cell
-            // La mention « Lien affilié » seule ; ce qu'elle signifie se lit sur la fiche de l'envie.
-            explain={false}
-            maxWidth={cellWidth}
-          />
-        ) : null}
-      </>
-    );
-  }
 
   return (
     <>
@@ -735,7 +722,20 @@ export function WishlistPanel({
           // Enregistrements : le filet sous sa barre quand la grille passe dessous (R32).
           {...(pinned?.scrollProps ?? scrollProps)}
           renderItem={({ item: [left, right] }) => (
-            <PieceRow width={cellWidth} left={wishCell(left!, right)} right={right ? wishCell(right, left) : undefined} />
+            <WishRow
+              left={left!}
+              right={right}
+              leftAlert={alertStates.get(left!.id) ?? null}
+              rightAlert={right ? (alertStates.get(right.id) ?? null) : null}
+              leftDrop={drops.get(left!.id) ?? null}
+              rightDrop={right ? (drops.get(right.id) ?? null) : null}
+              alertsAvailable={alerts.available}
+              collectable={collectionsAvailable.enabled}
+              collectionId={selectedKey}
+              width={cellWidth}
+              fontScale={fontScale}
+              gestures={gestures}
+            />
           )}
           ListHeaderComponent={header}
           ListEmptyComponent={
@@ -793,6 +793,7 @@ export function WishlistPanel({
           }
           onEndReached={handleLoadMore}
           onEndReachedThreshold={0.4}
+          {...GRID_WINDOW}
           ListFooterComponent={loadingMore || readingNext ? <LoadingIndicator style={styles.footerLoader} /> : null}
           showsVerticalScrollIndicator={false}
           showsHorizontalScrollIndicator={false}
@@ -801,6 +802,115 @@ export function WishlistPanel({
     </>
   );
 }
+
+/** Ce que toutes les cases reçoivent de l'écran. */
+interface WishCellCommon {
+  /** Les alertes prix et stock sont là : les cloches se voient (lib/wish-alerts.ts, bellVisible). */
+  alertsAvailable: boolean;
+  /** Les collections sont là : « Ajouter à une collection ». */
+  collectable: boolean;
+  /** La collection ouverte ; null : toutes les envies. */
+  collectionId: string | null;
+  width: number;
+  fontScale: number;
+  gestures: WishGestures;
+}
+
+/** Une rangée de la grille.
+ * Vitesse (31 décembre 2026) : mémorisée, elle ne reçoit que des valeurs comparables d'un affichage à l'autre. Avant, ses cases
+ * étaient écrites dans la liste et se redessinaient toutes ensemble, à chaque changement de l'écran (cloches, nouveautés
+ * relues) et, sur le site, à chaque groupe de rangées ajouté en défilant. Elle ne se redessine plus que si une de ses deux
+ * envies, sa cloche (`…Alert`), sa baisse de prix (`…Drop`, le prix déjà écrit), la collection ouverte, la largeur ou la
+ * taille du texte changent (langue et jour / nuit : tout l'écran est recréé, lib/preferences-context.tsx). */
+const WishRow = memo(function WishRow({
+  left,
+  right,
+  leftAlert,
+  rightAlert,
+  leftDrop,
+  rightDrop,
+  ...common
+}: WishCellCommon & {
+  left: WishlistItem;
+  right: WishlistItem | undefined;
+  leftAlert: WishAlertState | null;
+  rightAlert: WishAlertState | null;
+  leftDrop: string | null;
+  rightDrop: string | null;
+}) {
+  return (
+    <PieceRow
+      width={common.width}
+      left={<WishCell item={left} alertState={leftAlert} drop={leftDrop} neighbour={right} neighbourDrop={rightDrop} {...common} />}
+      right={right ? <WishCell item={right} alertState={rightAlert} drop={rightDrop} neighbour={left} neighbourDrop={leftDrop} {...common} /> : undefined}
+    />
+  );
+});
+
+/** Une case de la grille, mémorisée elle aussi ; `neighbour` : l'autre case de la rangée (les prix voisins à la même hauteur). */
+const WishCell = memo(function WishCell({
+  item,
+  alertState,
+  drop,
+  neighbour,
+  neighbourDrop,
+  alertsAvailable,
+  collectable,
+  collectionId,
+  width,
+  fontScale,
+  gestures,
+}: WishCellCommon & {
+  item: WishlistItem;
+  alertState: WishAlertState | null;
+  drop: string | null;
+  neighbour: WishlistItem | undefined;
+  neighbourDrop: string | null;
+}) {
+  const bell = bellVisible({ available: alertsAvailable }, alertState);
+  const text = captionOf(item, drop);
+  const layout = pieceCaptionLayout(text, neighbour ? captionOf(neighbour, neighbourDrop) : null, width, fontScale);
+  return (
+    <>
+      {/* Appui long : les actions de l'envie ; la largeur calculée de la case est donnée au menu d'iOS (point 41). */}
+      <ActionContextMenu actions={wishActions(item, { collectable, collectionId, bell, alertState }, gestures)} width={width}>
+        {(menu) => (
+          // Croquis 33 « Transitions comme Instagram » (validé le 16 décembre 2026) : la case devait grandir jusqu'à la
+          // grande photo de l'envie. Effet COUPÉ (components/zoom-transition.tsx) : le glissement habituel.
+          <ZoomLink href={{ pathname: "/envie", params: { id: item.id } }}>
+            <Pressable {...listRowPress} onPress={() => gestures.open(item)} {...menu} style={withPressed()} accessibilityRole="button" accessibilityLabel={cellLabel(item, drop)}>
+              {item.imageUrl ? (
+                <PieceTile variant="grid" size="card" hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} edgeColor={item.edgeColor} recyclingKey={item.id} />
+              ) : (
+                <View style={styles.noPhoto}>
+                  <ClockIcon size={24} tint={color.acier} />
+                </View>
+              )}
+              <PieceCaption text={text} layout={layout} />
+            </Pressable>
+          </ZoomLink>
+        )}
+      </ActionContextMenu>
+      {/* Lot 2 : la cloche, au coin de la photo (version 8) : à côté du bouton de la case, jamais dedans. */}
+      {bell ? <WishAlertBell title={item.name} state={alertState} onPress={() => gestures.alert(item)} /> : null}
+      {item.merchantUrl ? (
+        <MerchantLinkButton
+          url={item.affiliateUrl ?? item.merchantUrl}
+          pieceUrl={item.merchantUrl}
+          merchantName={item.merchantName}
+          matchId={item.productMatchId}
+          context="wishlist"
+          isAffiliate={isAffiliateLink(item)}
+          compact
+          cell
+          // La mention « Lien affilié » seule ; ce qu'elle signifie se lit sur la fiche de l'envie.
+          explain={false}
+          maxWidth={width}
+        />
+      ) : null}
+    </>
+  );
+});
 
 const styles = themedStyles(() => ({
   // En-tête du profil en haut de la liste (lot « navigation ») : sans les marges de la grille.

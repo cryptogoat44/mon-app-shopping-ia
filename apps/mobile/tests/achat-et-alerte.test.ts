@@ -317,8 +317,11 @@ describe("5. « Baisse de prix » dans l'app", () => {
   it("affichée après le prix de la vignette (lue par VoiceOver) et au-dessus du dernier prix vu sur la fiche, sans requête de plus", () => {
     const panel = code("components/wishlist-panel.tsx");
     // Version 6, la légende commune d'une case : le dernier prix vu à la place du prix gardé, « Baisse de prix » juste après.
+    // Vitesse (31 décembre 2026) : la rangée mémorisée reçoit les baisses de ses deux envies, déjà écrites.
+    expect(panel).toContain("leftDrop={drops.get(left!.id) ?? null}");
+    expect(panel).toContain("rightDrop={right ? (drops.get(right.id) ?? null) : null}");
     expect(panel).toMatch(
-      /const drop = drops\.get\(item\.id\);\s*return \{\s*name: item\.name,\s*price: drop \?\? displayPrice\(item\),\s*\.\.\.\(drop \? \{ state: t\.wishAlerts\.priceDrop \} : null\),/
+      /function captionOf\(item: WishlistItem, drop: string \| null\): PieceCaptionText \{\s*return \{\s*name: item\.name,\s*price: drop \?\? displayPrice\(item\),\s*\.\.\.\(drop \? \{ state: t\.wishAlerts\.priceDrop \} : null\),/
     );
     expect(panel).toContain("<PieceCaption text={text} layout={layout} />");
     // Plus grande taille du texte (retours du build 11, point 69) : le prix et la baisse ne grandissent que tant que leurs
@@ -328,7 +331,7 @@ describe("5. « Baisse de prix » dans l'app", () => {
     expect(caption).toContain("<Text style={styles.state} maxFontSizeMultiplier={wordSafeMaxScale(text.state, font.caption, width)}>");
     expect(caption.indexOf("{text.price}")).toBeLessThan(caption.indexOf("{text.state}"));
     // Analyse VoiceOver du 16 décembre 2026 : le nom, le prix affiché (avec sa devise), puis la baisse en mots.
-    expect(panel).toContain("accessibilityLabel={cellLabel(item)}");
+    expect(panel).toContain("accessibilityLabel={cellLabel(item, drop)}");
     expect(panel).toContain('return [item.name, displayPrice(item), drop ? t.wishAlerts.priceDropAtSpoken(drop) : null].filter(Boolean).join(", ");');
     expect(panel).toContain("const country = searchCountryFrom(acceptLanguage());");
     expect(panel).toContain("const drops = priceDropPrices(view.visible, alertStates, alerts, country, getActiveLocale());");

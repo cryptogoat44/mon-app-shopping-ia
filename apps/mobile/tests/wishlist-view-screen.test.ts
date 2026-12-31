@@ -127,7 +127,8 @@ describe("ce qui est affiché : la puce, puis la recherche, puis le tri", () => 
     expect(panel).toContain("const view = wishlistView(shownItems, { query, sort, country: searchCountryFrom(acceptLanguage()) });");
     // Version 6 : deux colonnes (la grille commune, lib/piece-grid.ts).
     expect(panel).toContain("data={loading ? [] : pieceRows(view.visible)}");
-    expect(panel).toContain("<PieceRow width={cellWidth} left={wishCell(left!, right)} right={right ? wishCell(right, left) : undefined} />");
+    // Vitesse (31 décembre 2026) : la rangée est le composant mémorisé WishRow, avec les deux mêmes envies.
+    expect(panel).toMatch(/renderItem=\{\(\{ item: \[left, right\] \}\) => \(\s*<WishRow\s+left=\{left!\}\s+right=\{right\}/);
     // Une autre puce choisie abandonne la lecture en cours.
     const choose = panel.slice(panel.indexOf("function choose("), panel.indexOf("function changeSort("));
     expect(choose).toContain("loadRun.current += 1;");

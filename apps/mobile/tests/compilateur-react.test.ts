@@ -84,7 +84,8 @@ const KEPT: Record<string, string[]> = {
   "src/components/received-pieces.tsx": ["ReceivedCell"],
   "src/components/latest-screenshots.tsx": ["useLatestScreenshots"],
   // Nouveau look (version 6) : MyWishlist est écrit dans WishlistPanel, qui ne faisait plus que l'appeler.
-  "src/components/wishlist-panel.tsx": ["WishlistPanel"],
+  // Vitesse (31 décembre 2026) : une rangée d'envies et ses cases, mémorisées.
+  "src/components/wishlist-panel.tsx": ["WishRow", "WishCell", "WishlistPanel"],
   "src/components/recent-searches.tsx": ["RecentSearchTile"],
   "src/components/history-search-mode.tsx": ["useHistorySearchMode", "CompactRow", "HistorySearchMode", "SearchOverlay"],
   "src/components/recent-search-actions.tsx": ["useRecentSearchActions"],

@@ -232,7 +232,9 @@ describe("partout où une pièce part", () => {
   it("grille des Envies : l'appui long a « Envoyer » (la même feuille que la fiche, R4), plus le sous-menu « Partager › »", () => {
     const panel = read("components/wishlist-panel.tsx");
     expect(panel).toContain("const send = useWishSendSheet();");
-    expect(panel).toContain('key: "send",\n        label: t.sendSheet.title,');
+    // Vitesse (31 décembre 2026) : la même action, écrite hors de l'écran pour la case mémorisée ; son geste ouvre la même feuille.
+    expect(panel).toContain('key: "send",\n      label: t.sendSheet.title,\n      systemImage: "paperplane",\n      onPress: () => gestures.send(item),');
+    expect(panel).toContain("send: (item) => send.open({ id: item.id, title: item.name, merchantName: item.merchantName, merchantUrl: item.merchantUrl, affiliateUrl: item.affiliateUrl }),");
     expect(panel).toContain("{send.sheet}");
     for (const gone of ["wishShareActions", "/envoyer-envie", "/choisir-conversation"]) expect(panel, gone).not.toContain(gone);
   });

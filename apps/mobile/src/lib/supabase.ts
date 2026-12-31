@@ -1,8 +1,9 @@
 import "react-native-url-polyfill/auto";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type Session } from "@supabase/supabase-js";
 import { connectivity } from "./connectivity";
 import { isNetworkError } from "./network-error";
+import { readStoredSession } from "./session-start";
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
@@ -23,6 +24,7 @@ const noopStorage = {
   setItem: async () => {},
   removeItem: async () => {},
 };
+const authStorage = typeof window === "undefined" ? noopStorage : AsyncStorage;
 
 /** Build 11 (croquis 35, lib/connectivity.ts) : les appels de Supabase (connexion, renouvellement du jeton) disent
  * aussi à la capsule « Pas de connexion » si le réseau répond. Rien d'autre ne change. */
@@ -41,7 +43,7 @@ const reportingFetch: typeof fetch = (input, init) =>
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   global: { fetch: reportingFetch },
   auth: {
-    storage: typeof window === "undefined" ? noopStorage : AsyncStorage,
+    storage: authStorage,
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,
@@ -53,3 +55,19 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     flowType: "pkce",
   },
 });
+
+/** Deux champs internes de la bibliothèque, que rien de public ne remplace. Un nom changé par une mise à jour n'aurait qu'un
+ * effet : attendre Supabase, comme avant (tests/session-au-demarrage.test.ts le verrait). */
+const authInternals = supabase.auth as unknown as { storageKey?: string; lastRefreshFailure?: unknown };
+
+/** La session enregistrée sur l'appareil, sans attendre le renouvellement de son jeton (lib/session-start.ts). */
+export function storedSession(): Promise<Session | null> {
+  const key = authInternals.storageKey;
+  return key ? readStoredSession(authStorage, key) : Promise.resolve(null);
+}
+
+/** Un renouvellement raté n'est pas retenté avant une minute : Supabase redonne le même échec. Quand le réseau revient,
+ * les écrans se relisent tout de suite : cet échec est oublié, pour qu'ils aient leur nouveau jeton au lieu d'échouer encore. */
+export function forgetRenewalFailure(): void {
+  if (authInternals.lastRefreshFailure) authInternals.lastRefreshFailure = null;
+}

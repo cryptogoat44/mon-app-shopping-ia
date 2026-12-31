@@ -114,6 +114,7 @@ import type {
   UpdateFriendShelvesRequest,
 } from "@monapp/shared-types";
 import type { CountryRules, RecordConsentsResponse, ShopOffer } from "@monapp/shared-types";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { ageDeclarationVersion, CLIENT_LEVEL, COMPLEMENT_DEFERRED, CONSENT_VERSIONS, NAMED_PIECE_AI, NAMED_PIECE_CONSENT_VERSION, parseSearchCapacity, type NamedPieceReply, type SearchCapacityStatus, type SearchComplementRequest } from "@monapp/shared-types";
 import { LENS_CATEGORY_FIELD, isLensCategory, type LensCategory } from "@monapp/shared-types";
 import { SEARCH_CHRONO_STEPS, type SearchChronoReply } from "@monapp/shared-types";
@@ -174,10 +175,14 @@ export { ApiError };
  * lib/upload-request.ts, qui suit l'envoi de la photo ; tout le reste
  * (en-têtes, mesure, erreurs, mise à jour obligatoire) est commun. */
 export async function authorizedFetch(path: string, init?: RequestInit, upload?: UploadWatch): Promise<Response> {
-  const { data } = await supabase.auth.getSession();
+  // Jeton périmé : getSession attend le nouveau (un seul renouvellement, partagé par tous les appels) ; l'écran, lui, est là.
+  const { data, error: renewalError } = await supabase.auth.getSession();
   const token = data.session?.access_token;
 
   if (!token) {
+    // Vitesse (31 décembre 2026) : pas renouvelé faute de réponse, la session est toujours là. Une coupure du réseau comme une
+    // autre (l'état connu reste affiché), jamais « Votre session a pris fin ».
+    if (isAuthRetryableFetchError(renewalError)) throw new TypeError("Network request failed");
     throw new NoSessionError();
   }
 
