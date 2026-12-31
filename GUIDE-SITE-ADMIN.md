@@ -16,7 +16,11 @@ La porte 1 seule montre quatre nombres, rien d'autre. Les trois portes ouvrent u
 
 ⓘ **À retenir.** Ce n'est pas la page qui protège : c'est le serveur. Il vérifie tout lui-même, à chaque demande. S'il ne peut pas vérifier, il refuse.
 
-**Ce que l'étape 1 sait faire** : « Aujourd'hui » (signalements, recherche, état du service), « Sécurité » (journal, sessions, mode absence), les alertes et l'arrêt d'urgence. **Pas encore** : lire un signalement, répondre à un message, traiter une demande de données. Les signalements se traitent toujours dans l'app, écran Modération.
+**Ce que l'étape 1 sait faire** : « Aujourd'hui » (signalements, recherche, état du service), « Sécurité » (journal, sessions, mode absence), les alertes et l'arrêt d'urgence. 
+
+**Ce que l'étape 2 ajoute** : « Retours », pour lire les messages envoyés depuis l'app et y répondre. Elle s'allume à part, après tout le reste : « Ouvrir les messages des membres », plus bas.
+
+**Pas encore** : lire un signalement. Ils se traitent toujours dans l'app, écran Modération.
 
 ## Ce qu'il vous faut
 
@@ -328,6 +332,32 @@ Quand Claude a changé la page : les commandes de l'étape 6, **avec le même mo
 
 **Comment vérifier** : « Sécurité » indique « Page et serveur à jour. »
 
+## Ouvrir les messages des membres
+
+« Nous écrire » dans l'app et « Retours » dans le site vont ensemble. Tant que rien n'est allumé, l'app propose l'e-mail, comme avant.
+
+Dans cet ordre :
+
+1. Le site d'administration marche déjà (étape 21).
+2. La politique de confidentialité dit que ces messages existent, qui les lit et combien de temps ils sont gardés.
+3. La migration `0078_retours.sql` : [MISE-EN-LIGNE.md](MISE-EN-LIGNE.md), section 1. Sa vérification ne rend que des `true`.
+4. La page remise en ligne (« Remettre la page en ligne »).
+5. L'app qui contient l'écran « Nous écrire » est disponible.
+6. Render, **spotto-api** : `SUPPORT_FORM_ENABLED` = `true`.
+
+**Comment vérifier** : écrivez-vous un message depuis l'app, avec un compte d'essai. Il arrive dans « Retours », « À répondre 1 ». Répondez : la réponse part dix secondes après, et s'affiche dans l'app.
+
+Ce qu'il faut savoir :
+
+- Le but est de répondre **sous 3 jours** ; l'app ne le promet à personne. Une demande sur ses données a **un mois**, c'est la loi. L'e-mail de 8 h vous dit ce qui attend, celui de 19 h ce qui expire avant le lendemain matin.
+- Une réponse s'annule pendant dix secondes. Après, elle est partie.
+- Un code est demandé quand la réponse contient une adresse, un e-mail ou un numéro, et à partir de la sixième réponse dans la même heure.
+- « Ne plus recevoir ses messages » dure 30 jours. Une demande sur ses données passe toujours.
+- Tout s'efface 12 mois après le dernier échange ; la version, l'iPhone, l'écran et l'erreur, au bout de 30 jours.
+- ⚠️ Ne copiez jamais le message d'un membre dans une conversation avec Claude : « Copier pour Claude » donne ce qu'il faut, sans son pseudo ni son texte.
+
+Pour fermer : `SUPPORT_FORM_ENABLED` = `false`. Vous pouvez toujours lire et répondre à ce qui est déjà arrivé.
+
 ## Tout éteindre
 
 Render : `ADMIN_SITE_ENABLED` = `false`. Les adresses du site n'existent plus. L'app continue, la fiche rouge aussi.
@@ -343,6 +373,7 @@ Render : `ADMIN_SITE_ENABLED` = `false`. Les adresses du site n'existent plus. L
 | « Cette page n'est pas à l'adresse réglée » | `ADMIN_ORIGIN` | Exactement l'adresse, sans `/` ni rien après |
 | « Il manque des réglages » | La page donne les noms | Étape 17 |
 | « Pas encore en service » | La migration 0070 manque | Étape 12 |
+| « Pas encore en service », dans « Retours » seulement | La migration 0078 manque | « Ouvrir les messages des membres » |
 | « Le site est éteint chez Render » | Normal avant l'étape 20 | |
 | « Votre entrée a plus d'une heure » | Normal | « Entrer de nouveau » |
 | « Cinq codes refusés » | Fermé 30 minutes | Attendez. Ce n'était pas vous ? La fiche rouge |
@@ -366,4 +397,4 @@ Le serveur, la base et la page ont été essayés ensemble, sur l'ordinateur de 
 
 # Données personnelles
 
-Le journal garde l'appareil et le pays de **vos** entrées, douze mois, puis s'efface seul. Il ne contient ni e-mail, ni pseudo, ni texte de membre. ⚠️ À dire à l'avocat : Cloudflare et Resend deviennent des prestataires. À cette étape, aucune donnée de membre ne passe par eux, seulement des nombres et vos propres alertes.
+Le journal garde l'appareil et le pays de **vos** entrées, douze mois, puis s'efface seul. Il ne contient ni e-mail, ni pseudo, ni texte de membre. ⚠️ À dire à l'avocat : Cloudflare et Resend deviennent des prestataires. À l'étape 1, aucune donnée de membre ne passe par eux, seulement des nombres et vos propres alertes. **Avec « Retours », les messages des membres et vos réponses traversent Cloudflare** (la page y est servie ; rien n'y est gardé) : la politique de confidentialité doit nommer Cloudflare avant d'allumer `SUPPORT_FORM_ENABLED`. Resend, lui, ne reçoit toujours que des nombres.

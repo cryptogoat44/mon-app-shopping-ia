@@ -648,6 +648,15 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value): 15 | 18 => (value?.trim() === "15" ? 15 : 18)),
+  // « Nous écrire » dans l'app (migration 0078), ÉTEINT par défaut : seule la
+  // valeur exacte "true" l'allume, et seulement avec le site d'administration
+  // (ADMIN_SITE_ENABLED), où se lisent les messages. Éteint : l'app propose
+  // l'e-mail, comme avant ; les conversations déjà commencées restent lisibles.
+  // À n'allumer qu'une fois la politique de confidentialité à jour.
+  SUPPORT_FORM_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // Site d'administration (étape 1, migration 0070), ÉTEINT par défaut : seule
   // la valeur exacte "true" l'allume (même règle que la voie C). Éteint, ses
   // adresses répondent « introuvable », comme n'importe quelle adresse inconnue.

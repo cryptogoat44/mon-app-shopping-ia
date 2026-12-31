@@ -348,9 +348,10 @@ export async function deleteAllPushTokens(fastify: FastifyInstance, userId: stri
 export const PUSH_TITLE = BRAND;
 /** Sortes de notifications : un message, une invitation, une alerte prix ou
  * stock, un achat signalé par la boutique (lib/affiliation/purchaseNotice.ts),
+ * une réponse de l'équipe (lib/support.ts),
  * et (migration 0051) un « j'aime », un commentaire, un abonnement, une
  * mention. */
-export type PushKind = "direct" | "invitation" | "wish_alert" | "purchase" | ActivityKind;
+export type PushKind = "direct" | "invitation" | "wish_alert" | "purchase" | "support" | ActivityKind;
 /** Les sortes de l'activité, une par réponse de l'appareil. */
 export type ActivityKind = "like" | "comment" | "follow" | "mention";
 type MessagePushKind = "direct" | "invitation";
@@ -649,6 +650,7 @@ const PUSH_FAMILY: Record<PushKind, PushFamily> = {
   wish_alert: "alerts",
   // Aux appareils qui reçoivent les messages : une alerte de prix promet « Rien d'autre ».
   purchase: "messages",
+  support: "messages",
   like: "likes",
   comment: "comments",
   follow: "follows",
@@ -693,7 +695,12 @@ const PURCHASE_LOG_MESSAGES = {
   unreadable: "Notification d'achat : réponse d'Expo illisible",
   sent: "Notification d'achat envoyée",
 };
-const logMessagesOf = (kind: PushKind) => (kind === "purchase" ? PURCHASE_LOG_MESSAGES : PUSH_LOG_MESSAGES[PUSH_FAMILY[kind]]);
+const SUPPORT_LOG_MESSAGES = {
+  refused: "Notification d'une réponse de l'équipe refusée par Expo",
+  unreadable: "Notification d'une réponse de l'équipe : réponse d'Expo illisible",
+  sent: "Notification d'une réponse de l'équipe envoyée",
+};
+const logMessagesOf = (kind: PushKind) => (kind === "purchase" ? PURCHASE_LOG_MESSAGES : kind === "support" ? SUPPORT_LOG_MESSAGES : PUSH_LOG_MESSAGES[PUSH_FAMILY[kind]]);
 
 const ADMIN_LOG_MESSAGES = {
   refused: "Alerte d'administration refusée par Expo",

@@ -4476,6 +4476,68 @@ export function isPurchasesPushData(data: unknown): boolean {
   return entries.length === 1 && entries[0]![0] === "screen" && entries[0]![1] === PURCHASES_PUSH_DATA.screen;
 }
 
+// ---- « Nous écrire » (31 décembre 2026, migration 0078) ----
+
+export const SUPPORT_TOPICS = ["problem", "wrong_result", "subscription", "decision", "data", "idea"] as const;
+export type SupportTopic = (typeof SUPPORT_TOPICS)[number];
+/** Le premier message ; une suite peut être plus courte (« Merci »). */
+export const SUPPORT_TEXT_MIN_LENGTH = 10;
+export const SUPPORT_TEXT_MAX_LENGTH = 2000;
+
+/** Ce que l'app joint, montré au membre avant l'envoi, et qu'il peut retirer. Jamais une photo ni une recherche. */
+export interface SupportDetails {
+  /** « 1.0.3 (17) » */
+  version: string | null;
+  /** « iPhone 13, iOS 26.2 » */
+  device: string | null;
+  /** Les derniers écrans : « spotter > vault-item/… » */
+  screen: string | null;
+  /** « 503 search_paused » : le code, jamais la phrase. */
+  errorCode: string | null;
+  errorAt: string | null;
+}
+
+export interface SupportThread {
+  id: string;
+  topic: SupportTopic;
+  closed: boolean;
+  lastAt: string;
+  /** Le début du dernier message. */
+  excerpt: string;
+  lastFromTeam: boolean;
+  /** Une réponse pas encore ouverte. */
+  unread: boolean;
+}
+
+/** GET /api/support. `open` faux : le formulaire est fermé, l'app propose l'e-mail. */
+export interface SupportOverview {
+  open: boolean;
+  threads: SupportThread[];
+}
+
+export interface SupportMessage {
+  id: string;
+  fromTeam: boolean;
+  body: string;
+  at: string;
+}
+
+/** GET /api/support/:id ; l'ouvrir marque les réponses comme lues. */
+export interface SupportConversation {
+  id: string;
+  topic: SupportTopic;
+  closed: boolean;
+  messages: SupportMessage[];
+}
+
+/** POST /api/support, et POST /api/support/:id/messages. */
+export interface SupportReceipt {
+  id: string;
+}
+
+/** Les données de la notification d'une réponse : ni le sujet, ni le texte. */
+export const SUPPORT_PUSH_DATA = { screen: "support" } as const;
+
 // ---- Formules (30 décembre 2026, migration 0063) ----
 
 export type MemberFormulaName = "gratuit" | "video" | "miroir";

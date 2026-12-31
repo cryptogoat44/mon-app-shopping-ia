@@ -65,7 +65,7 @@ describe("Les fichiers de la page", () => {
 
   it("n'appellent que des adresses que le serveur a, et que le relais laisse passer", () => {
     const wanted = new Set([...script.matchAll(/(?:sessionApi|api)\("(\/[a-z/-]+)"/g)].map((match) => match[1]!));
-    const routes = ["admin.ts", "adminInstallation.ts"].map((name) => readFileSync(new URL(`../src/routes/${name}`, import.meta.url), "utf8")).join("");
+    const routes = ["admin.ts", "adminInstallation.ts", "adminRetours.ts"].map((name) => readFileSync(new URL(`../src/routes/${name}`, import.meta.url), "utf8")).join("");
     const known = new Set([...routes.matchAll(/path: "(\/[a-z/-]+)"/g)].map((match) => match[1]!));
     expect([...wanted].sort()).toEqual([...known].sort());
   });
@@ -162,8 +162,10 @@ describe("Le relais", () => {
   it("ne transmet que les demandes du site d'administration", async () => {
     for (const path of ["/api/me", "/api/admin/moderation/reports", "/api/admin/v1/../../me", "/api/admin/v1/%2e%2e/me", "/api/admin/v1/etat%0d%0a", "/api/admin/v10/etat", "/api/admin/v1/"]) expect((await post(path)).status, path).toBe(404);
     expect((await ask("/api/admin/v1/etat", { "cf-access-jwt-assertion": PASS })).status).toBe(404);
-    expect((await post("/api/admin/v1/etat", {}, "x".repeat(4_097))).status).toBe(413);
+    // 8 Ko depuis l'étape 2 (31 décembre 2026), au lieu de 4 : une réponse de 2 000 caractères accentués doit passer.
+    expect((await post("/api/admin/v1/etat", {}, "x".repeat(8_193))).status).toBe(413);
     expect(calls).toEqual([]);
+    expect((await post("/api/admin/v1/retours/repondre", {}, JSON.stringify({ number: 214, text: "’".repeat(2_000), code: "123456" }))).status).toBe(200);
   });
 
   it("rend la réponse du serveur telle quelle, sans ses en-têtes", async () => {

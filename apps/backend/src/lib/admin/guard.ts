@@ -27,8 +27,9 @@ import { isStoppedInMemory } from "./stopFlag.js";
 import { AdminDbError, closeSessions, codeRight, enter, writeJournal, type Actor, type EnterAnswer } from "./store.js";
 
 export const SESSION_HEADER = "x-admin-session";
-/** Aucune demande de ce site n'est plus longue. */
-const BODY_LIMIT = 4_096;
+/** Aucune demande de ce site n'est plus longue : une réponse de 2 000 caractères,
+ * dont chacun prend trois octets au plus, et le reste de la demande. */
+const BODY_LIMIT = 8_192;
 
 /** 0 : lire des nombres ; 1 : se défait d'un geste ; 2 : un code de moins de dix
  * minutes, jamais celui de la connexion ; each_time : un code par geste. Le
@@ -61,7 +62,7 @@ export interface AdminContext<Body, Access extends AdminAccess> {
  * les deux heures d'installation des codes. */
 export type AdminAccess = "session" | "login" | "status" | "enroll";
 
-export interface AdminRouteDefinition<Body, Access extends AdminAccess> {
+export interface AdminRouteDefinition<Body, Access extends AdminAccess, Prepared = undefined> {
   /** Sous ADMIN_API_PREFIX : « /session/ouvrir ». */
   path: string;
   /** Nom du geste, dans les limites et le journal. */
@@ -79,9 +80,14 @@ export interface AdminRouteDefinition<Body, Access extends AdminAccess> {
    * si Supabase Auth ne répond pas. Refuser laisserait ouvert ce qu'on veut fermer. */
   closesOnly?: boolean;
   body: z.ZodType<Body>;
-  /** Ancienne et nouvelle valeur d'un réglage, pour la ligne du journal. */
-  note?: (context: AdminContext<Body, Access>) => { oldValue?: string | null; newValue?: string | null; reason?: string | null };
-  handler: (context: AdminContext<Body, Access>) => Promise<unknown>;
+  /** Ce que le geste vise, cherché après tous les contrôles et avant le code :
+   * introuvable (AdminRefusal), rien n'est demandé ni inscrit. */
+  prepare?: (context: AdminContext<Body, Access>) => Promise<Prepared>;
+  /** Vrai : ce geste de niveau 1 demande cette fois un code (niveau 2). */
+  raise?: (context: AdminContext<Body, Access>, prepared: Prepared) => boolean;
+  /** Ce que garde la ligne du journal : un réglage, avant et après ; le membre visé. */
+  note?: (context: AdminContext<Body, Access>, prepared: Prepared) => { oldValue?: string | null; newValue?: string | null; reason?: string | null; targetUserId?: string | null };
+  handler: (context: AdminContext<Body, Access>, prepared: Prepared) => Promise<unknown>;
 }
 
 declare module "fastify" {
@@ -115,6 +121,7 @@ export function assertAdminRoute(route: Partial<AdminRouteDefinition<never, Admi
   if (journal !== true && !(journal && ("none" in journal ? journal.none : journal.elsewhere))) fail("sans ligne de journal");
   if (typeof journal === "object" && "none" in journal && route.level !== 0) fail("un geste sans ligne de journal");
   if (route.level !== 0 && route.access !== "session") fail("un geste sans session");
+  if (route.raise && route.level !== 1) fail("ne se relève que du niveau 1");
   if (!route.body || typeof route.handler !== "function") fail("incomplète");
 }
 
@@ -169,7 +176,7 @@ function originMatches(request: FastifyRequest, origin: string): boolean {
 }
 
 /** Déclare une route du site : le seul moyen d'en ajouter une. */
-export function adminRoute<Body, Access extends AdminAccess>(fastify: FastifyInstance, route: AdminRouteDefinition<Body, Access>): void {
+export function adminRoute<Body, Access extends AdminAccess, Prepared = undefined>(fastify: FastifyInstance, route: AdminRouteDefinition<Body, Access, Prepared>): void {
   assertAdminRoute(route as unknown as Partial<AdminRouteDefinition<never, AdminAccess>>);
   known.add(route);
 
@@ -262,10 +269,12 @@ export function adminRoute<Body, Access extends AdminAccess>(fastify: FastifyIns
     const context = { request, reply, body: parsed.data, pass: gate.pass, actor, site, session, entered, databaseError } as unknown as AdminContext<Body, Access>;
 
     // 9. Le niveau, et le code.
+    if (session?.readOnly && route.level !== 0 && !route.whenReadOnly) return refuse(reply, 403, "read_only");
+    const prepared = (await route.prepare?.(context)) as Prepared;
+    const level: AdminLevel = route.raise?.(context, prepared) ? 2 : route.level;
     let codeAsked = false;
     if (session && site.kind === "on") {
-      if (session.readOnly && route.level !== 0 && !route.whenReadOnly) return refuse(reply, 403, "read_only");
-      if (route.level === "each_time" || (route.level === 2 && !entered!.code_fresh)) {
+      if (level === "each_time" || (level === 2 && !entered!.code_fresh)) {
         const { data } = CODE.safeParse(request.body ?? {});
         const code = data?.code;
         if (!code) return refuse(reply, 403, "code_needed");
@@ -278,24 +287,24 @@ export function adminRoute<Body, Access extends AdminAccess>(fastify: FastifyIns
           check: () => verifyGestureCode(hash, config, code),
         });
         if (attempt.kind !== "right") throw attemptRefusal(attempt);
-        await codeRight(fastify, session.id, route.level === 2);
+        await codeRight(fastify, session.id, level === 2);
         codeAsked = true;
       }
     }
 
     // La ligne d'abord : si elle ne s'écrit pas, le geste n'a pas lieu.
-    if (route.journal !== true) return route.handler(context);
+    if (route.journal !== true) return route.handler(context, prepared);
     const line = {
       ...actor,
       kind: "g" as const,
       action: route.action,
       accountId: site.kind === "on" || site.kind === "enroll" ? site.config.accountId : null,
-      codeAsked: codeAsked || route.level === 2,
-      ...route.note?.(context),
+      codeAsked: codeAsked || level === 2,
+      ...route.note?.(context, prepared),
     };
     const n = await writeJournal(fastify, { ...line, outcome: "done" });
     try {
-      return await route.handler(context);
+      return await route.handler(context, prepared);
     } catch (error) {
       await writeJournal(fastify, { ...line, outcome: "failed", about: n }).catch(() => undefined);
       throw error;

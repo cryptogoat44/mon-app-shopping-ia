@@ -605,15 +605,15 @@ describe("export des données : l'abonnement, les bonus, la consommation et les 
     expect(data.tryonEvents[0]).toMatchObject({ mode: "direct", formula: "miroir", seconds: 95 });
     const json = JSON.stringify(data);
     for (const secret of [...Object.values(SECRETS), "CMD-B", BRUNO]) expect(json).not.toContain(secret);
-    // Ajoutées à la suite : les anciennes clés gardent leur ordre.
-    expect(Object.keys(data).slice(-5)).toEqual(["tryonVotes", "applePeriods", "purchaseBonuses", "memberUsage", "rewardRefs"]);
+    // Ajoutées à la suite : les anciennes clés gardent leur ordre. Après elles, seulement les messages à l'équipe (0078, 31 décembre 2026).
+    expect(Object.keys(data).slice(-7)).toEqual(["tryonVotes", "applePeriods", "purchaseBonuses", "memberUsage", "rewardRefs", "supportThreads", "supportMessages"]);
   });
 
   // Avant : trois clés vides de plus. Sans 0063, le fichier est celui d'avant, à l'octet près.
   it("sans 0063 : aucune clé de plus, colonnes et compteur du mois d'avant", async () => {
     const { data, failures } = await collectExport(filled("0053").fastify, ALICE, null);
     expect(failures).toEqual([]);
-    expect(Object.keys(data).at(-1)).toBe("tryonVotes");
+    expect(Object.keys(data).slice(-3)).toEqual(["tryonVotes", "supportThreads", "supportMessages"]);
     for (const key of ["applePeriods", "purchaseBonuses", "memberUsage", "rewardRefs"]) expect(data).not.toHaveProperty(key);
     expect(Object.keys(data.memberEntitlements[0]!).sort()).toEqual(["entitlement", "expires_at", "source", "updated_at"]);
     expect(data.monthlyQuota).toMatchObject({ month: "2026-12", searches_counted: 0 });

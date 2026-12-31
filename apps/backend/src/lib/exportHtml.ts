@@ -53,6 +53,8 @@ import {
   VIDEO_SPOT_SOURCE_LABELS,
   SEARCH_STATUS_LABELS,
   STOCK_STATE_LABELS,
+  SUPPORT_STATE_LABELS,
+  SUPPORT_TOPIC_LABELS,
   SOLD_OUT_SOURCE_LABELS,
   TRYON_AGE_STATUS_LABELS,
   TRYON_EVENT_STATUS_LABELS,
@@ -1002,12 +1004,30 @@ function messagesSection(ctx: Ctx): Html {
     "created_at"
   );
   const reactions = newestFirst(ctx.data.messageReactions ?? [], "created_at");
+  const written = groupBy(ctx.data.supportMessages ?? [], "thread_id");
+  const support = newestFirst(ctx.data.supportThreads ?? [], "last_at").map((row) =>
+    new Card(ctx, "supportThreads", row)
+      .use("topic")
+      .field("number")
+      .field("state", enumLabel(ctx, SUPPORT_STATE_LABELS, row.state))
+      .render(
+        enumLabel(ctx, SUPPORT_TOPIC_LABELS, row.topic),
+        html`${oldestFirst(written.get(String(row.id)) ?? [], "at").map((message) =>
+          new Card(ctx, "supportMessages", message)
+            .field("at")
+            .field("body", multiline(message.body))
+            .field("read_at")
+            .render(tr(ctx, message.from_team === true ? EXPORT_TEXT.supportTeam : EXPORT_TEXT.supportYou))
+        )}`
+      )
+  );
   return section(ctx, "messages", [
     cards,
     orphans.length > 0 ? html`<h3 class="sub">${tr(ctx, EXPORT_TEXT.orphanMessages)}</h3>${orphans.map((row) => messageCard(ctx, row))}` : null,
     reactions.length > 0
       ? html`<h3 class="sub">${tr(ctx, EXPORT_TEXT.messageReactionsTitle, { count: String(reactions.length) })}</h3>${reactions.map((row) => messageReactionCard(ctx, row))}`
       : null,
+    support.length > 0 ? subsection(ctx, tr(ctx, EXPORT_TEXT.supportTitle, { count: String(support.length) }), tr(ctx, EXPORT_TEXT.supportIntro), support) : null,
   ]);
 }
 
@@ -1442,7 +1462,7 @@ function sectionCount(data: ExportData, id: ExportSectionId): number | null {
     blocked: data.blockedAccounts.length,
     piecesSent: data.piecesSent.length,
     piecesReceived: data.piecesReceived.length,
-    messages: data.conversations.length,
+    messages: data.conversations.length + (data.supportThreads?.length ?? 0),
     devices: data.pushDevices.length,
     notifications: data.notifications.length,
     clicks: data.affiliateClicks.length,

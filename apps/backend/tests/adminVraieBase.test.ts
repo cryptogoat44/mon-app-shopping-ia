@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-// Le même parcours, avec les VRAIES fonctions de la migration 0070 : la preuve
+// Le même parcours, avec les VRAIES fonctions des migrations 0070 et 0078 : la preuve
 // que la base imitée par tests/fakeAdminBackend.ts dit la même chose. Sauté
 // partout, sauf sur un ordinateur qui a une base d'essai locale et jetable :
 //
@@ -19,9 +19,9 @@ vi.mock("../src/env.js", async (importOriginal) => {
 import { buildApp } from "../src/app.js";
 import { REFUSAL } from "../src/lib/admin/codes.js";
 import { ADMIN_API_PREFIX } from "../src/lib/admin/config.js";
-import { ADMIN_ID, ADMIN_SETTINGS, FakeAdminBackend, makePass, ORIGIN, PASSWORD, type RealDatabase } from "./fakeAdminBackend.js";
+import { ADMIN_ID, ADMIN_SETTINGS, FakeAdminBackend, makePass, MEMBER_ID, ORIGIN, PASSWORD, type RealDatabase } from "./fakeAdminBackend.js";
 
-const ROWS = new Set(["admin_enter", "admin_attempt_failed", "admin_open_session", "admin_account_check", "admin_numbers", "admin_journal_check"]);
+const ROWS = new Set(["admin_enter", "admin_attempt_failed", "admin_open_session", "admin_account_check", "admin_numbers", "admin_journal_check", "support_list", "support_reply"]);
 
 function sql(text: string, role: "service_role" | null = null): string {
   const run = spawnSync(command[0]!, [...command.slice(1), "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1"], { input: `${role ? `set role ${role};\n` : ""}${text}`, encoding: "utf8" });
@@ -109,6 +109,36 @@ describe.skipIf(command.length === 0)("Le parcours entier sur une vraie base", (
     expect((await call("/journal", {}, again.body.token)).body).toMatchObject({ complete: true, absence: { active: false, until: null } });
     expect((await call("/session/fermer-tout", {}, again.body.token)).body).toEqual({ closed: true });
     expect((await call("/journal", {}, again.body.token)).status).toBe(401);
+  });
+
+  it("Retours : lire, répondre, annuler, laisser partir, ranger ; le membre visé n'est rangé que dans la base", async () => {
+    sql(`insert into auth.users (id, email) values ('${MEMBER_ID}', 'membre@boite-essai.example') on conflict (id) do nothing;
+      insert into profiles (id, display_name) values ('${MEMBER_ID}', 'Membre') on conflict (id) do nothing;
+      select * from support_write('${MEMBER_ID}', null, 'problem', 'fr', 'La recherche tourne et rien ne vient.', '{"errorCode":"503 search_paused"}');`);
+    sql("update admin_state set site_open = true;");
+    backend.code = "444444";
+    const session = (await call("/session/ouvrir", { password: PASSWORD, code: "444444" })).body.token as string;
+    expect((await call("/aujourdhui", {}, session)).body).toMatchObject({ messages: { count: 1, hoursLeft: 71 }, dataRequests: { count: 0 } });
+    const { items } = (await call("/retours", { state: "waiting" }, session)).body;
+    // Un compte tout neuf : la base n'a pas encore son pseudo, et la liste s'ouvre quand même.
+    expect(items).toMatchObject([{ username: null, topic: "problem" }]);
+    sql(`update profiles set username = 'membre_essai' where id = '${MEMBER_ID}';`);
+    const { number } = items[0];
+    expect((await call("/retours/ouvrir", { number }, session)).body).toMatchObject({ username: "membre_essai", state: "waiting", attached: { errorCode: "503 search_paused" }, messages: [{ fromTeam: false }] });
+    const first = (await call("/retours/repondre", { number, text: "Bonjour, tout est revenu." }, session)).body;
+    expect((await call("/retours/repondre", { number, text: "Encore" }, session)).body).toEqual({ error: "pending" });
+    expect((await call("/retours/annuler", { number, id: first.id }, session)).body).toEqual({ cancelled: true });
+    const second = (await call("/retours/repondre", { number, text: "Bonjour, tout est revenu." }, session)).body;
+    sql(`update support_messages set at = now() - interval '1 second' where id = '${second.id}';`);
+    expect(await call("/retours/annuler", { number, id: second.id }, session)).toMatchObject({ status: 409, body: { error: "already_left" } });
+    expect((await call("/retours", { state: "answered" }, session)).body.items).toHaveLength(1);
+    expect((await call("/retours/terminer", { number, closed: true }, session)).body).toEqual({ closed: true });
+    expect(sql(`select state from support_threads where number = ${number};`)).toBe("closed");
+    const journal = (await call("/journal", {}, session)).body;
+    expect(journal).toMatchObject({ complete: true });
+    expect(journal.lines[0]).toMatchObject({ action: "conversation_rangee", reason: "terminee", newValue: `conversation_${number}` });
+    expect(JSON.stringify(journal)).not.toContain(MEMBER_ID);
+    expect(Number(sql(`select count(*) from admin_journal_targets where user_id = '${MEMBER_ID}';`))).toBeGreaterThan(5);
   });
 
   it("le serveur ne peut ni modifier, ni effacer, ni vider le journal, ni l'écrire à la main", () => {

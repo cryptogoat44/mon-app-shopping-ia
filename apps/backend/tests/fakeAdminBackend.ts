@@ -134,6 +134,8 @@ export class FakeAdminBackend {
   pushTokens: Row[] = [{ user_id: MEMBER_ID, token: "ExponentPushToken[essai]", updated_at: "2027-01-01T00:00:00Z" }];
   /** Demandes de retrait d'une image (migration 0073) : l'état et la fin du délai. */
   removals: Row[] = [];
+  /** Messages à l'équipe (migration 0078) ; `null` : elle manque. */
+  support: { threads: Row[]; messages: Row[]; mutes: Row[]; decisions: Row[] } | null = { threads: [], messages: [], mutes: [], decisions: [] };
   real: RealDatabase | null = null;
 
   // ---- Ce que les tests lisent ----
@@ -259,18 +261,28 @@ export class FakeAdminBackend {
       const fn = path.slice(4);
       if (fn === this.broken) return json(500, { code: "XX000", message: "panne" });
       if (fn.startsWith("admin_") && this.migrationMissing) return json(404, { code: "PGRST202", message: "absente" });
-      const { data, error } = this.real && fn.startsWith("admin_") ? this.real.rpc(fn, body) : this.rpc(fn, body);
+      if (fn.startsWith("support_") && !this.support) return json(404, { code: "PGRST202", message: "absente" });
+      const { data, error } = this.real && /^(admin|support)_/.test(fn) ? this.real.rpc(fn, body) : this.rpc(fn, body);
       return error ? json(400, error) : json(200, data);
     }
     if (path.startsWith("admin_") && this.migrationMissing) return json(404, { code: "PGRST205", message: "absente" });
+    if (path.startsWith("support_") && !this.support) return json(404, { code: "PGRST205", message: "absente" });
+    if (path === "support_mutes" && method !== "GET" && this.support) this.support.mutes = method === "DELETE" ? [] : [body];
     if (method !== "GET") return json(201, null);
     return json(200, this.read(path, url.searchParams));
   }
 
   /** Le peu de PostgREST que ces routes emploient : eq, is, lt, gt, gte, order, limit. */
   private read(table: string, query: URLSearchParams): Row[] {
-    const tables: Record<string, Row[]> = { admin_state: [this.state], admin_sessions: this.sessions, admin_journal: this.journal, push_tokens: this.pushTokens, removal_requests: this.removals };
-    let rows = [...(this.real && table.startsWith("admin_") ? this.real.table(table) : (tables[table] ?? []))];
+    const tables: Record<string, Row[]> = { admin_state: [this.state], admin_sessions: this.sessions, admin_journal: this.journal, push_tokens: this.pushTokens,
+      removal_requests: this.removals,
+      profiles: [{ id: MEMBER_ID, username: "membre_essai", locale: "fr" }],
+      support_threads: this.support?.threads ?? [],
+      support_messages: this.support?.messages ?? [],
+      support_mutes: this.support?.mutes ?? [],
+      moderation_actions: this.support?.decisions ?? [],
+    };
+    let rows = [...(this.real && /^(admin|support)_/.test(table) ? this.real.table(table) : (tables[table] ?? []))];
     const comparable = (value: unknown) => (typeof value === "string" && !Number.isNaN(Date.parse(value)) && value.includes("T") ? Date.parse(value) : typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value) as number;
     for (const [column, condition] of query) {
       if (["select", "order", "limit", "or"].includes(column)) continue;
@@ -291,6 +303,61 @@ export class FakeAdminBackend {
     const columns = query.get("select")?.split(",").map((column) => column.trim());
     if (query.get("limit")) rows = rows.slice(0, Number(query.get("limit")));
     return columns ? rows.map((row) => Object.fromEntries(columns.map((column) => [column, row[column] ?? null]))) : rows;
+  }
+
+  // ---- Les fonctions de la migration 0078 ----
+
+  /** Un membre vient d'écrire. Rend le numéro de la conversation. */
+  memberWrote(topic: string, text: string, at = Date.now(), details: Row = {}): number {
+    const number = this.support!.threads.length + 1;
+    const id = randomUUID();
+    this.support!.threads.push({ id, number, user_id: MEMBER_ID, topic, language: "fr", state: "waiting", waiting_since: iso(at), last_at: iso(at), closed_at: null, due_at: topic === "data" ? iso(at + 31 * 24 * HOUR) : null, app_version: null, device: null, screen: null, error_code: null, error_at: null, ...details });
+    this.support!.messages.push({ id: randomUUID(), thread_id: id, from_team: false, body: text, at: iso(at), read_at: null, notified_at: null });
+    return number;
+  }
+
+  private settle(thread: Row): void {
+    const mine = this.support!.messages.filter((message) => message.thread_id === thread.id);
+    const time = (message: Row) => Date.parse(String(message.at));
+    const answered = Math.max(-Infinity, ...mine.filter((message) => message.from_team).map(time), thread.closed_at ? Date.parse(String(thread.closed_at)) : -Infinity);
+    const waiting = mine.filter((message) => !message.from_team && time(message) > answered).map(time);
+    Object.assign(thread, { state: waiting.length > 0 ? "waiting" : "answered", waiting_since: waiting.length > 0 ? iso(Math.min(...waiting)) : null, last_at: iso(Math.max(...mine.map(time))) });
+  }
+
+  private supportRpc(fn: string, p: Row, now: number): unknown {
+    const { threads, messages } = this.support!;
+    const thread = threads.find((row) => row.id === p.p_thread);
+    if (fn === "support_list") {
+      return threads
+        .filter((row) => (p.p_state === null || row.state === p.p_state) && (p.p_user === null || row.user_id === p.p_user))
+        .map((row) => {
+          const last = messages.filter((message) => message.thread_id === row.id).at(-1)!;
+          return { ...row, username: "membre_essai", last_at: last.at, excerpt: String(last.body).slice(0, 200), last_from_team: last.from_team, unread: false };
+        })
+        .slice(0, Number(p.p_limit));
+    }
+    if (fn === "support_reply") {
+      if (!thread) return [{ outcome: "not_found", message_id: null, leaves_at: null }];
+      if (messages.some((row) => row.thread_id === thread.id && row.from_team && Date.parse(String(row.at)) > now)) return [{ outcome: "pending", message_id: null, leaves_at: null }];
+      const reply = { id: randomUUID(), thread_id: thread.id, from_team: true, body: p.p_body, at: iso(now + Number(p.p_delay) * 1_000), read_at: null, notified_at: null };
+      messages.push(reply);
+      this.settle(thread);
+      return [{ outcome: "ok", message_id: reply.id, leaves_at: reply.at }];
+    }
+    if (fn === "support_cancel") {
+      const index = messages.findIndex((row) => row.id === p.p_message && row.from_team && Date.parse(String(row.at)) > now);
+      if (index < 0) return null;
+      const [gone] = messages.splice(index, 1);
+      this.settle(threads.find((row) => row.id === gone!.thread_id)!);
+      return gone!.thread_id;
+    }
+    if (fn === "support_close") {
+      if (!thread) return false;
+      Object.assign(thread, { state: "closed", waiting_since: null, closed_at: p.p_closed ? iso(now) : null });
+      if (!p.p_closed) this.settle(thread);
+      return true;
+    }
+    return undefined;
   }
 
   // ---- Les fonctions de la migration 0070 ----
@@ -319,6 +386,8 @@ export class FakeAdminBackend {
     const state = this.state;
     const ok = (data: unknown) => ({ data, error: null });
     const locked = state.locked_until !== null && Date.parse(state.locked_until) > now;
+    const support = fn.startsWith("support_") ? this.supportRpc(fn, p, now) : undefined;
+    if (support !== undefined) return ok(support);
     switch (fn) {
       case "admin_enter": {
         this.hits = this.hits.filter((hit) => hit.at > now - 24 * HOUR);
@@ -362,7 +431,7 @@ export class FakeAdminBackend {
       }
       case "admin_note":
         return ok(
-          this.note({ kind: p.p_kind, action: p.p_action, outcome: p.p_outcome, session_id: p.p_session, account_id: p.p_account, reason: p.p_reason, old_value: p.p_old, new_value: p.p_new, code_asked: p.p_code, device: p.p_device, country: p.p_country, about: p.p_about })
+          this.note({ kind: p.p_kind, action: p.p_action, outcome: p.p_outcome, session_id: p.p_session, account_id: p.p_account, reason: p.p_reason, old_value: p.p_old, new_value: p.p_new, code_asked: p.p_code, device: p.p_device, country: p.p_country, about: p.p_about, target: p.p_target ?? null })
         );
       case "admin_attempt": {
         if (!state.site_open && !p.p_even_stopped) return ok("stopped");

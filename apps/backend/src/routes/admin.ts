@@ -14,7 +14,7 @@ import { ADMIN_API_PREFIX } from "../lib/admin/config.js";
 import { countryName } from "../lib/admin/device.js";
 import { ADMIN_PREFLIGHT, adminRoute, attemptRefusal, closeForAnomaly, refuse, type AdminContext } from "../lib/admin/guard.js";
 import { codeFingerprint, findAnomaly, forgetLive, IdentityUnavailable, keepLive, newSessionToken, revoke, signIn, verifyCode, type Anomaly, type SignedIn } from "../lib/admin/identity.js";
-import { removalHoursLeft, reportHoursLeft, searchClosesInDays, searchState } from "../lib/admin/numbers.js";
+import { removalHoursLeft, reportHoursLeft, searchClosesInDays, searchState, waitingView } from "../lib/admin/numbers.js";
 import { PAGE_FINGERPRINT } from "../lib/admin/pageFingerprint.js";
 import { isStoppedInMemory } from "../lib/admin/stopFlag.js";
 import { checkJournal, closeSessions, openSession, readJournal, readLastVisit, readNumbers, sessionIsOpen, setAbsence, type AdminNumbers } from "../lib/admin/store.js";
@@ -70,15 +70,12 @@ export default async function adminRoutes(fastify: FastifyInstance) {
         ...base,
         mode: locked ? "locked" : "open",
         until: locked ? entered.locked_until : null,
-        // Les nombres. Les demandes de données et les messages arrivent à
-        // l'étape 2 : null, « Pas encore en service », jamais un zéro inventé.
         numbers: {
           reports: numbers.reports,
           reportHoursLeft: reportHoursLeft(numbers.oldest_report, now),
           removals: numbers.removals,
           removalHoursLeft: removalHoursLeft(numbers.removal_due, now),
-          dataRequests: null,
-          messages: null,
+          ...waitingView(numbers, now),
           searchClosesInDays: searchClosesInDays(numbers, env.SERPAPI_MONTHLY_CAP, now),
         },
         search: await searchState(fastify, numbers, now),
@@ -163,6 +160,7 @@ export default async function adminRoutes(fastify: FastifyInstance) {
         version: env.RENDER_GIT_COMMIT,
         reports: { count: numbers.reports, oldest: numbers.oldest_report, hoursLeft: reportHoursLeft(numbers.oldest_report, now) },
         removals: { count: numbers.removals, hoursLeft: removalHoursLeft(numbers.removal_due, now) },
+        ...waitingView(numbers, now),
         search: {
           state: await searchState(fastify, numbers, now),
           closesInDays: closes,

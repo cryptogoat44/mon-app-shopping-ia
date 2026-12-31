@@ -21,7 +21,7 @@ const layer = document.getElementById("calque");
 const notice = document.getElementById("avis");
 
 const state = {
-  /** loading, gate, today, security, enroll */
+  /** loading, gate, today, retours, retour (téléphone), security, enroll */
   screen: "loading",
   gateNotice: "",
   gateText: "",
@@ -29,6 +29,12 @@ const state = {
   today: null,
   journal: null,
   filter: null,
+  /** La liste des messages : son onglet, ses lignes, combien attendent. */
+  box: { tab: "waiting", list: null },
+  /** La conversation ouverte, et la réponse qui part dans dix secondes. */
+  talk: null,
+  /** Une réponse commencée, par conversation : en mémoire, comme le reste. */
+  drafts: {},
   token: "",
   session: null,
   lastCallAt: 0,
@@ -54,6 +60,8 @@ function h(tag, attributes = {}, ...children) {
 
 const ICONS = {
   day: ["M7 5h10a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3Z", "M4 10h16M8.5 3v4M15.5 3v4M9 15l2.2 2.2L15.5 13"],
+  bubble: ["M20 11.500c0 4.100-3.600 7.400-8 7.400-1.100 0-2.200-.2-3.100-.6L4.500 20l1.300-3.700A7 7 0 0 1 4 11.500C4 7.400 7.600 4 12 4s8 3.400 8 7.500Z"],
+  left: ["M15 5.500 8.500 12l6.500 6.500"],
   lock: ["M8 10.500h8a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-4a3 3 0 0 1 3-3Z", "M8 10.500V8a4 4 0 0 1 8 0v2.500"],
   right: ["m9 5.500 6.500 6.500L9 18.500"],
   cross: ["m6 6 12 12M18 6 6 18"],
@@ -77,12 +85,12 @@ const heading = (text, right) => h("div", { class: "partie" }, h("h2", {}, text)
 const facts = (rows) => h("dl", { class: "faits" }, rows.flatMap(([name, value]) => [h("dt", {}, name), h("dd", {}, value)]));
 const letter = () => (state.brand ? h("span", { class: "lettre", "aria-hidden": "true" }, state.brand[0]) : null);
 
-function row(title, detail, value, { late = false, soft = false, onclick = null } = {}) {
+function row(title, detail, value, { late = false, soft = false, onclick = null, short = false, arrow = true, here = false } = {}) {
   const inside = [
-    h("div", {}, h("span", { class: soft ? "t doux" : "t" }, title), detail ? h("span", { class: "d" }, detail) : null),
+    h("div", {}, h("span", { class: soft ? "t doux" : "t" }, title), detail ? h("span", { class: short ? "d extrait" : "d" }, detail) : null),
     value ? h("span", { class: `v ${late ? "bronze" : "acier"}` }, value) : null,
   ];
-  return onclick ? h("button", { type: "button", class: "ligne", onclick }, ...inside, h("span", { class: "fl" }, icon("right", true))) : h("div", { class: "ligne" }, ...inside);
+  return onclick ? h("button", { type: "button", class: here ? "ligne ici" : "ligne", onclick }, ...inside, arrow ? h("span", { class: "fl" }, icon("right", true)) : null) : h("div", { class: "ligne" }, ...inside);
 }
 
 // ---- Les mots et les dates : l'heure de Paris, toujours ----
@@ -197,7 +205,8 @@ function openSession(token, session) {
   state.lastCallAt = Date.now();
 }
 function endSession() {
-  Object.assign(state, { token: "", session: null, today: null, journal: null, filter: null, enroll: null });
+  stopLeaving();
+  Object.assign(state, { token: "", session: null, today: null, journal: null, filter: null, enroll: null, box: { tab: "waiting", list: null }, talk: null, drafts: {} });
 }
 const minutesTo = (time) => Math.ceil((time - Date.now()) / 60_000);
 /** Minutes qui restent sur l'heure ; les cinq dernières minutes sans rien faire
@@ -322,6 +331,10 @@ const screens = {
     return framed(header("Sécurité"), readOnlyNotice(), h("div", { class: "large" }, left, right));
   },
 
+  retours: () => framed(h("div", { class: "colonnes" }, h("div", { class: "page" }, ...box()), h("div", { class: "page detail seul-ordi" }, ...(state.talk ? talk() : [h("p", {}, h("strong", {}, "Choisissez une conversation.")), h("p", { class: "petit acier" }, "L’ouvrir s’inscrit au journal.")])))),
+  // Sur téléphone, la conversation prend tout l'écran.
+  retour: () => framed(...talk()),
+
   enroll: () => enrollScreen(),
 };
 
@@ -342,10 +355,21 @@ function header(title, detail = "") {
 function framed(...content) {
   const dead = state.downSince ? "mort" : "";
   const entries = [
-    ["today", "Aujourd’hui", "day"],
-    ["security", "Sécurité", "lock"],
+    ["today", "Aujourd’hui", "day", 0],
+    ["retours", "Retours", "bubble", waitingCount()],
+    ["security", "Sécurité", "lock", 0],
   ];
-  const buttons = () => entries.map(([screen, label, name]) => h("button", { type: "button", "aria-current": state.screen === screen ? "page" : null, onclick: () => go(screen) }, icon(name), h("span", {}, label)));
+  const here = state.screen === "retour" ? "retours" : state.screen;
+  const buttons = () =>
+    entries.map(([screen, label, name, count]) =>
+      h(
+        "button",
+        { type: "button", "aria-current": here === screen ? "page" : null, "aria-label": count > 0 ? `${label}, ${count} à répondre` : null, onclick: () => go(screen) },
+        icon(name),
+        h("span", {}, label),
+        count > 0 ? h("b", { "aria-hidden": "true" }, count > 99 ? "99+" : String(count)) : null
+      )
+    );
   return [
     h(
       "div",
@@ -357,7 +381,7 @@ function framed(...content) {
         ...buttons(),
         h("div", { class: "fin acier" }, state.session ? h("span", {}, "Session ouverte, ", h("span", { "data-left": "" }, `${minutesLeft()}${NBSP}min`)) : "Session fermée")
       ),
-      h("div", { class: "page" }, ...content)
+      ...(state.screen === "retours" ? content : [h("div", { class: "page" }, ...content)])
     ),
     h("nav", { class: `bas ${dead}`, "aria-label": "Écrans" }, ...buttons()),
   ];
@@ -390,8 +414,7 @@ function waiting(status, today) {
     const detail = today ? `${reports > 1 ? "Le plus ancien attend" : "Il attend"} depuis ${age < 48 ? plural(age, "heure", "heures") : plural(Math.floor(age / 24), "jour", "jours")}. Vous promettez 24 heures. À traiter dans l’app, écran Modération.` : "";
     rows.push(row(plural(reports, "signalement", "signalements"), detail, late ? `en retard de ${-left}${NBSP}h` : `reste ${left}${NBSP}h`, { late: true }));
   } else rows.push(row("Aucun signalement", "", "", { soft: true }));
-  rows.push(row("Demandes de données", "", "Pas encore en service", { soft: true }));
-  rows.push(row("Messages sans réponse", "", "Pas encore en service", { soft: true }));
+  rows.push(...retoursRows(today ?? numbers, Boolean(today)));
   const closes = today ? today.search.closesInDays : numbers.searchClosesInDays;
   const detail = today ? `${plural(today.search.used, "appel payé", "appels payés")} sur ${today.search.cap.toLocaleString("fr-FR")}, à raison de ${today.search.perDay.toLocaleString("fr-FR")} par jour. Le compteur repart le ${dayText(today.search.renewsOn)}.` : "";
   if (closes === null) rows.push(row("La recherche tient ce mois-ci", detail, "", { soft: !today }));
@@ -399,6 +422,23 @@ function waiting(status, today) {
   else rows.push(row(today ? `La recherche fermera vers le ${dayText(today.search.closesOn)}` : "La recherche fermera", detail, `dans ${plural(closes, "jour", "jours")}`, { late: true }));
   return rows;
 }
+
+/** Les demandes de données (un mois, dans la loi), puis les messages (3 jours, le but). */
+function retoursRows({ dataRequests: data, messages }, open) {
+  if (!data || !messages) return [row("Demandes de données", "", "Pas encore en service", { soft: true }), row("Messages sans réponse", "", "Pas encore en service", { soft: true })];
+  const read = open ? () => go("retours") : null;
+  const age = messages.count > 0 ? 72 - messages.hoursLeft : 0;
+  return [
+    data.count > 0
+      ? row(plural(data.count, "demande de données", "demandes de données"), open ? "La loi donne un mois pour répondre." : "", daysLeft(data.hoursLeft), { late: true, onclick: read })
+      : row("Aucune demande de données", "", "", { soft: true }),
+    messages.count > 0
+      ? row(plural(messages.count, "message sans réponse", "messages sans réponse"), open ? `${messages.count > 1 ? "Le plus ancien" : "Il"} attend depuis ${ageText(age)}. Le but : 3 jours.` : "", messages.hoursLeft < 0 ? (messages.hoursLeft > -48 ? `en retard de ${-messages.hoursLeft}${NBSP}h` : `en retard de ${ageText(-messages.hoursLeft)}`) : "", { late: true, onclick: read })
+      : row("Aucun message sans réponse", "", "", { soft: true }),
+  ];
+}
+const ageText = (hours) => (hours < 48 ? plural(Math.max(hours, 0), "heure", "heures") : plural(Math.floor(hours / 24), "jour", "jours"));
+const daysLeft = (hours) => (hours < 0 ? "délai dépassé" : `reste ${ageText(hours)}`);
 
 function service(status, today) {
   const search = today ? today.search.state : status.search;
@@ -485,7 +525,7 @@ const REASONS = {
   mot_de_passe_change: "Le mot de passe du compte a changé.",
 };
 const ANOMALIES = new Set(["autre_compte", "email_change", "generateur_inconnu", "compte_non_inscrit", "mot_de_passe_change"]);
-const ACTIONS = { connexion: "Connexion", installation: "Installation", mode_absence: "Mode absence" };
+const ACTIONS = { connexion: "Connexion", installation: "Installation", mode_absence: "Mode absence", reponse_envoyee: "Réponse à un membre" };
 
 /** Une ligne : [titre, détail, à remarquer]. */
 function journalText(line) {
@@ -493,6 +533,7 @@ function journalText(line) {
   const code = line.codeAsked ? "Code demandé : oui." : "";
   const failed = line.outcome === "failed" ? `N’a pas abouti${line.about ? `, voir n° ${line.about}` : ""}.` : "";
   const detail = (...parts) => parts.filter(Boolean).join(" ");
+  const talk = /^conversation_\d+$/.test(line.newValue ?? "") ? `${capital(line.newValue.replace("_", " "))}.` : "";
   switch (line.action) {
     case "session_ouverte":
       return ["Session ouverte", detail(where, line.newValue === "lecture_seule" && "Lecture seule : aucune alerte n’est partie."), false];
@@ -516,6 +557,16 @@ function journalText(line) {
       return ["Application de codes retirée", detail(failed, where), true];
     case "mot_de_passe_change":
       return ["Mot de passe changé", detail(failed, where), true];
+    case "conversation_ouverte":
+      return ["Conversation ouverte", detail(talk, failed), false];
+    case "reponse_envoyee":
+      return ["Réponse envoyée", detail(talk, code, failed), false];
+    case "reponse_annulee":
+      return ["Réponse annulée", detail(talk, failed), false];
+    case "conversation_rangee":
+      return [line.reason === "rouverte" ? "Conversation rouverte" : "Conversation terminée", detail(talk, failed), false];
+    case "messages_coupes":
+      return [line.reason === "retablis" ? "Messages d’un membre rétablis" : "Messages d’un membre coupés, 30 jours", detail(talk, failed), false];
     default:
       return [line.action.replaceAll("_", " "), detail(code, failed), false];
   }
@@ -583,6 +634,429 @@ function versionLine({ version }) {
   );
 }
 
+// ---- Retours : lire et répondre (étape 2) ----
+
+const TOPICS = { problem: "Un problème", wrong_result: "Un résultat faux", subscription: "Mon abonnement", decision: "Une décision sur mon compte", data: "Mes données", idea: "Une idée" };
+const TABS = [
+  ["waiting", "À répondre"],
+  ["answered", "Répondu"],
+  ["closed", "Terminé"],
+];
+/** Les écrans de l'app que l'on reconnaît ; les autres gardent leur nom. */
+const APP_SCREENS = { spotter: "Spotter", "spot/lecteur": "Lecteur vidéo", "spot/ciblage": "Choix de la pièce", "spot/analysis": "Recherche en cours", "spot/result": "Résultats", feed: "Fil", messages: "Messages", conversation: "Conversation", activite: "Activité", profile: "Profil", envie: "Une envie", "vault-item": "Un achat", publication: "Une publication", publish: "Publier", "ma-formule": "Ma formule", formules: "Formules", settings: "Réglages" };
+/** Ce que veut dire l'erreur jointe : [en deux mots, une phrase]. Un code
+ * inconnu s'affiche tel quel : jamais une explication inventée. */
+const APP_ERRORS = {
+  search_paused: ["Recherche en pause", "Le fournisseur de la recherche répondait mal. Elle reprend seule, en 15 minutes au plus. Son iPhone n’y est pour rien."],
+  server_busy: ["Serveur très demandé", "Trop de demandes au même moment. Réessayer suffit le plus souvent."],
+  internal_error: ["Panne du serveur", "Une erreur de notre côté. Si plusieurs personnes l’ont, demandez à Claude de regarder."],
+  file_too_large: ["Fichier trop lourd", "La photo ou la vidéo dépasse la taille permise."],
+  upload_failed: ["Envoi non abouti", "La photo n’a pas pu être enregistrée. Réessayer suffit le plus souvent."],
+  rate_limited: ["Trop de demandes en peu de temps", "Une limite de protection. Elle se lève seule."],
+};
+/** Fixes, dans la langue du membre. Ce qui est entre crochets se remplace avant d'envoyer. */
+const SAVED = [
+  {
+    title: "La recherche était en pause",
+    fr: "Bonjour, la recherche s’est arrêtée quelque temps : un de nos fournisseurs ne répondait plus. Tout est revenu, et votre iPhone n’y est pour rien. Désolé pour la gêne.",
+    en: "Hello, search stopped for a while: one of our providers was no longer responding. Everything is back, and your iPhone had nothing to do with it. Sorry for the trouble.",
+  },
+  {
+    title: "Prix différent en boutique",
+    fr: "Bonjour, merci de l’avoir signalé. Les prix viennent des boutiques et peuvent changer entre deux passages. Le prix affiché par la boutique est le bon.",
+    en: "Hello, thank you for letting us know. Prices come from the shops and can change between two checks. The price shown by the shop is the right one.",
+  },
+  {
+    title: "Compte rouvert",
+    fr: "Bonjour, nous avons relu la décision : c’était une erreur de notre part. Votre compte est rouvert. Désolé pour la gêne.",
+    en: "Hello, we reviewed the decision: it was a mistake on our part. Your account is open again. Sorry for the trouble.",
+  },
+  {
+    title: "Décision gardée",
+    fr: "Bonjour, nous avons relu la décision et nous la gardons, pour cette raison : [écrivez la raison]. Vous pouvez répondre à ce message.",
+    en: "Hello, we reviewed the decision and we are keeping it, for this reason: [write the reason]. You can reply to this message.",
+  },
+  {
+    title: "Merci pour l’idée",
+    fr: "Bonjour, merci pour l’idée, elle est notée. Nous ne pouvons rien promettre, mais nous lisons tout.",
+    en: "Hello, thank you for the idea, we have written it down. We can’t promise anything, but we read everything.",
+  },
+];
+const ADDRESS_WARNING = "Votre réponse contient une adresse ou un numéro : un code sera demandé.";
+/** Seulement pour prévenir avant : c'est le serveur qui décide (lib/admin/retours.ts). */
+const mayHoldAddress = (text) => /:\/\/|www\.|@|\bpoint\s+(com|fr|net|org|app|io|ai)\b|[\p{L}\p{N}-]\.\p{L}{2,}|(?:\d[\s().-]*){9,}/iu.test(text);
+const wide = matchMedia("(min-width:62.5em)");
+
+function waitingCount() {
+  if (state.box.list) return state.box.list.waiting;
+  const { messages, dataRequests } = state.today ?? state.status?.numbers ?? {};
+  return (messages?.count ?? 0) + (dataRequests?.count ?? 0);
+}
+
+function rowAge(item) {
+  if (item.dueAt && item.waitingSince) return [daysLeft(hoursTo(item.dueAt)), true];
+  if (!item.waitingSince) return [relativeDay(item.lastAt).toLowerCase(), false];
+  const hours = Math.max(0, -hoursTo(item.waitingSince));
+  return [hours < 1 ? "à l’instant" : hours < 48 ? `${hours}${NBSP}h` : `${Math.floor(hours / 24)}${NBSP}jours`, hours >= 72];
+}
+/** Heures jusqu'à une date, à l'heure du serveur ; négatif : passées. */
+const hoursTo = (date) => Math.trunc((new Date(date).getTime() - Date.now()) / 3_600_000);
+
+function box() {
+  const { tab, list } = state.box;
+  const head = [
+    header("Retours", tab === "waiting" ? "Le but : une réponse sous 3 jours." : ""),
+    readOnlyNotice(),
+    h(
+      "div",
+      { class: "seg", role: "group", "aria-label": "Conversations affichées" },
+      TABS.map(([name, label]) => h("button", { type: "button", "aria-pressed": String(tab === name), onclick: () => openBox(name) }, name === "waiting" && waitingCount() > 0 ? `${label} ${waitingCount()}` : label))
+    ),
+  ];
+  if (!list) return [...head, h("p", { class: "acier" }, "Un instant…")];
+  if (list.notReady) return [...head, h("div", { class: "bloc" }, h("div", { class: "dedans" }, h("p", {}, h("strong", {}, "Pas encore en service.")), h("p", { class: "petit acier" }, "La base de données n’a pas encore la migration 0078.")))];
+  if (list.items.length === 0) return [...head, h("div", { class: "bloc" }, h("p", { class: "vide" }, tab === "waiting" ? "Personne n’attend de réponse." : "Rien ici."))];
+  return [
+    ...head,
+    h(
+      "div",
+      { class: "bloc" },
+      ...list.items.map((item) => {
+        const [age, late] = rowAge(item);
+        const excerpt = item.excerpt === null ? `Conversation ${item.number}` : `${item.fromTeam ? "Vous" : (item.username ?? "Sans pseudo")} : ${item.excerpt}`;
+        return row(TOPICS[item.topic], excerpt, age, { late, short: true, arrow: false, here: state.talk?.number === item.number, onclick: () => openTalk(item.number) });
+      })
+    ),
+    list.more ? h("p", { class: "petit acier sous" }, "Les 100 premières. Les suivantes arrivent quand vous en rangez.") : null,
+  ].filter(Boolean);
+}
+
+async function openBox(tab = state.box.tab) {
+  const result = await sessionApi("/retours", { state: tab });
+  if (result.body?.error === "not_ready") state.box = { tab, list: { notReady: true, waiting: 0, items: [] } };
+  else {
+    if (handled(result)) return;
+    if (result.status !== 200) return say(UNVERIFIABLE);
+    state.box = { tab, list: result.body };
+  }
+  if (["retours", "retour"].includes(state.screen)) redraw();
+}
+
+async function openTalk(number) {
+  const result = await sessionApi("/retours/ouvrir", { number });
+  if (handled(result)) return;
+  if (result.status !== 200) return say(refusal(result));
+  stopLeaving();
+  state.talk = result.body;
+  state.screen = wide.matches ? "retours" : "retour";
+  const last = state.talk.messages.at(-1);
+  if (last?.fromTeam && new Date(last.at) > new Date(state.talk.now)) startLeaving(state.talk.messages.pop(), state.talk.now);
+  draw(true);
+  if (wide.matches) app.querySelector(".detail")?.scrollTo(0, 0);
+}
+
+/** Les refus propres aux conversations. */
+function refusal({ body }) {
+  if (body.error === "not_found") return "Cette conversation n’existe plus : le compte a été supprimé.";
+  if (body.error === "read_only") return "Lecture seule : aucune alerte n’a pu partir, les messages restent fermés.";
+  if (body.error === "pending") return "Une réponse part déjà. Attendez quelques secondes.";
+  if (body.error === "already_left") return "Trop tard : elle est déjà partie.";
+  return UNVERIFIABLE;
+}
+
+const bubble = (text, mine = false) => h("div", { class: mine ? "bulle moi" : "bulle" }, text);
+const when = (date) => `${relativeDay(date).toLowerCase()}, ${hour(date)}`;
+/** « 503 search_paused » : ce que cela veut dire, ou le code tel quel. */
+const errorOf = ({ errorCode }) => (errorCode ? APP_ERRORS[errorCode.replace(/^\d+ ?/, "")] ?? [errorCode, ""] : null);
+const screensOf = ({ screen }) =>
+  (screen ?? "")
+    .split(" > ")
+    .filter(Boolean)
+    .map((name) => APP_SCREENS[name] ?? APP_SCREENS[name.split("/")[0]] ?? name)
+    .join(", puis ");
+
+function talk() {
+  const open = state.talk;
+  const { attached } = open;
+  const problem = errorOf(attached);
+  const data = open.topic === "data" && open.state === "waiting" && open.dueAt ? hoursTo(open.dueAt) : null;
+  const screenNames = screensOf(attached);
+  return [
+    h("button", { type: "button", class: "retour", onclick: () => go("retours") }, icon("left", true), "Retours"),
+    h("header", { class: "tete" }, h("div", {}, h("h1", { tabindex: "-1" }, TOPICS[open.topic]), h("p", { class: "petit acier" }, `Conversation ${open.number}`))),
+    h("div", { class: "bloc" }, row(open.username ?? "Membre sans pseudo", open.language === "en" ? "Son app est en anglais : répondez en anglais." : "Son app est en français.", "")),
+    open.decision ? h("div", { class: "bloc" }, row("La décision contestée", decisionText(open.decision), "")) : null,
+    data === null
+      ? null
+      : h(
+          "div",
+          { class: "bloc" },
+          h(
+            "div",
+            { class: "dedans" },
+            h("p", {}, h("strong", { class: "bronze" }, `Réponse due avant le ${dayText(KEY.format(new Date(open.dueAt)))}`), `, un mois après sa demande. ${data < 0 ? "Ce délai est dépassé." : `Il reste ${ageText(data)}.`}`),
+            h("p", { class: "petit acier" }, "Vous n’ouvrez jamais son dossier. Dans l’app, « Exporter mes données » le lui donne tout de suite : Réglages, puis Vos données.")
+          )
+        ),
+    problem ? h("div", { class: "bloc" }, h("div", { class: "dedans" }, h("p", {}, h("strong", {}, `${problem[0]}${attached.errorAt ? `, ${when(attached.errorAt)}` : ""}.`), problem[1] ? ` ${problem[1]}` : ""))) : null,
+    h("div", { class: "fil" }, ...thread(open)),
+    answer(open),
+    heading("Joint par l’app, avec son accord"),
+    h(
+      "div",
+      { class: "bloc" },
+      h(
+        "div",
+        { class: "dedans" },
+        attached.version || attached.device || screenNames || problem
+          ? facts([
+              ["Version", attached.version ?? "Non joint"],
+              ["iPhone", attached.device ?? "Non joint"],
+              ["Écran", screenNames || "Non joint"],
+              ["Erreur", problem ? problem[0] : "Aucune"],
+            ])
+          : h("p", { class: "petit acier" }, "Rien : le membre n’a rien joint, ou 30 jours ont passé."),
+        button("Copier pour Claude", copyForClaude, "mince")
+      )
+    ),
+    h(
+      "div",
+      { class: "bloc" },
+      open.state === "closed" ? null : row("Conversation terminée", "Elle se range. Si le membre réécrit, elle revient.", "", { arrow: false, onclick: () => closeTalk(true) }),
+      open.mutedUntil
+        ? row("Ses messages sont coupés", `Jusqu’au ${dayText(KEY.format(new Date(open.mutedUntil)))}. Ses demandes sur ses données passent toujours. Toucher pour les recevoir de nouveau.`, "", { arrow: false, onclick: () => mute(false) })
+        : row("Ne plus recevoir ses messages", "Pendant 30 jours, s’il abuse.", "", { arrow: false, onclick: askMute })
+    ),
+  ].filter(Boolean);
+}
+
+const DECIDED = { hide: "Contenu masqué", suspend: "Compte suspendu" };
+const decisionText = (decision) => `${DECIDED[decision.action] ?? decision.action}, ${when(decision.at)}. Pour la revoir : dans l’app, écran Modération.`;
+
+function thread({ messages, username }) {
+  const lines = messages.flatMap((message, index) => {
+    const before = messages[index - 1];
+    return [
+      !message.fromTeam && (!before || before.fromTeam) ? h("p", { class: "quand" }, "Écrit par le membre") : null,
+      bubble(message.body, message.fromTeam),
+      h("p", { class: message.fromTeam ? "quand moi" : "quand" }, `${when(message.at)}${message.fromTeam ? (message.read ? (username ? `, lu par ${username}` : ", lu") : ", pas encore lu") : ""}`),
+    ];
+  });
+  if (leaving) {
+    lines.push(
+      bubble(leaving.body, true),
+      h("p", { class: "quand moi" }, h("span", { "data-leaves": "" }, leavesText()), h("button", { type: "button", class: "lien", onclick: holdBack }, "Annuler")),
+      h("p", { class: "quand moi" }, "Enregistrée : elle part même si vous quittez cette page.")
+    );
+  }
+  return lines;
+}
+
+function answer(open) {
+  if (leaving) return null;
+  if (open.state === "closed") return h("div", { class: "reponse" }, button("Rouvrir la conversation", () => closeTalk(false)));
+  const text = h("textarea", { class: "champ", id: "reponse", maxlength: "2000", rows: "4", lang: open.language });
+  text.value = state.drafts[open.number] ?? "";
+  const warning = h("p", { class: "petit acier", hidden: true }, ADDRESS_WARNING);
+  const missing = h("p", { class: "petit bronze", hidden: true }, "Remplacez ce qui est entre crochets avant d’envoyer.");
+  const send = button("Envoyer", () => sendReply(text.value), "fort");
+  const update = () => {
+    state.drafts[open.number] = text.value;
+    const hole = /\[[^\]]*\]/.test(text.value);
+    missing.hidden = !hole;
+    warning.hidden = !mayHoldAddress(text.value);
+    send.disabled = hole || text.value.trim() === "" || Boolean(state.session?.readOnly);
+  };
+  text.addEventListener("input", update);
+  update();
+  return h("div", { class: "reponse" }, h("label", { class: "lab", for: "reponse" }, "Votre réponse"), text, warning, missing, h("div", { class: "rang" }, send, button("Réponses enregistrées", savedReplies)), h("p", { class: "aide" }, "Elle arrive dans l’app, avec une notification si le membre les a allumées."));
+}
+
+function savedReplies() {
+  const { language, number } = state.talk;
+  openSheet(
+    "Réponses enregistrées",
+    h(
+      "div",
+      { class: "bloc" },
+      ...SAVED.map((reply) =>
+        row(reply.title, reply[language], "", {
+          short: true,
+          arrow: false,
+          onclick: () => {
+            state.drafts[number] = reply[language];
+            closeSheet();
+            redraw();
+            document.getElementById("reponse")?.focus();
+          },
+        })
+      )
+    )
+  );
+}
+
+/** La réponse écrite, en attente de ses dix secondes : { id, body, at, skew, timer }. */
+let leaving = null;
+const secondsLeft = () => Math.max(0, Math.ceil((leaving.at - Date.now()) / 1_000));
+const leavesText = () => `Part dans ${secondsLeft()}${NBSP}s`;
+
+function startLeaving({ id, body, at }, serverNow) {
+  // L'heure de départ est celle du serveur : l'horloge du téléphone peut différer.
+  leaving = { id, body, number: state.talk.number, at: Date.now() + (new Date(at) - new Date(serverNow)), timer: setInterval(tick, 500) };
+}
+function stopLeaving() {
+  if (leaving) clearInterval(leaving.timer);
+  leaving = null;
+}
+function tick() {
+  for (const element of document.querySelectorAll("[data-leaves]")) element.textContent = leavesText();
+  if (secondsLeft() > 0) return;
+  const { number, id, body, at } = leaving;
+  stopLeaving();
+  if (state.talk?.number !== number) return;
+  state.talk.messages.push({ id, fromTeam: true, body, at: new Date(at).toISOString(), read: false });
+  state.talk.state = "answered";
+  if (["retours", "retour"].includes(state.screen)) redraw();
+  say("Réponse envoyée");
+}
+
+/** Rend un message d'erreur, ou "" si c'est fait. */
+async function postReply(text, code) {
+  const { number } = state.talk;
+  const result = await sessionApi("/retours/repondre", { number, text, ...(code ? { code } : {}) });
+  if (handled(result)) return "";
+  if (result.status !== 200) {
+    if (result.body.error === "code_needed") return askReplyCode(text);
+    return ["code_wrong", "code_used"].includes(result.body.error) ? codeError(result, "Code refusé. Rien n’est parti.") : refusal(result);
+  }
+  closeSheet();
+  delete state.drafts[number];
+  startLeaving({ id: result.body.id, body: text.trim(), at: result.body.leavesAt }, result.body.now);
+  redraw();
+  document.querySelector("[data-leaves]")?.nextElementSibling?.focus({ preventScroll: true });
+  void openBox();
+  return "";
+}
+
+let sending = false;
+async function sendReply(text) {
+  if (sending) return;
+  sending = true;
+  const message = await postReply(text);
+  sending = false;
+  if (message) say(message);
+}
+
+function askReplyCode(text) {
+  const { input: code, field } = codeField();
+  openSheet(
+    "Envoyer cette réponse ?",
+    bullets(mayHoldAddress(text) ? ["Elle contient une adresse ou un numéro.", "Une session volée pourrait s’en servir pour tromper un membre."] : ["Vous avez déjà répondu cinq fois en une heure.", "Un code prouve que c’est bien vous. Il vaut ensuite dix minutes."]),
+    form({
+      fields: [field],
+      ready: () => /^\d{6}$/.test(code.value),
+      label: "Envoyer",
+      send: async () => {
+        const message = await postReply(text, code.value);
+        if (message) {
+          code.value = "";
+          code.focus();
+        }
+        return message;
+      },
+    })
+  );
+  code.focus();
+  return "";
+}
+
+async function holdBack() {
+  const { id, body, number } = leaving;
+  const result = await sessionApi("/retours/annuler", { number, id });
+  if (handled(result)) return;
+  if (result.status !== 200) return say(refusal(result));
+  stopLeaving();
+  state.drafts[number] = body;
+  redraw();
+  document.getElementById("reponse")?.focus();
+  say("Rien n’est parti");
+  void openBox();
+}
+
+async function closeTalk(closed) {
+  const { number } = state.talk;
+  const result = await sessionApi("/retours/terminer", { number, closed });
+  if (handled(result)) return;
+  if (result.status !== 200) return say(refusal(result));
+  if (!closed) return openTalk(number).then(() => openBox());
+  stopLeaving();
+  state.talk = null;
+  state.screen = "retours";
+  say("Conversation rangée");
+  await openBox();
+}
+
+function askMute() {
+  openSheet(
+    state.talk.username ? `Ne plus recevoir les messages de ${state.talk.username} ?` : "Ne plus recevoir ses messages ?",
+    bullets(["Pendant 30 jours, l’app lui dit qu’il ne peut pas nous écrire ici pour le moment.", "Ses demandes sur ses données passent toujours."]),
+    h("div", {}, button("Couper pendant 30 jours", () => mute(true), "rouge plein"), button("Annuler", closeSheet, "plein"))
+  );
+}
+async function mute(muted) {
+  const result = await sessionApi("/retours/sourdine", { number: state.talk.number, muted });
+  if (handled(result)) return;
+  closeSheet();
+  if (result.status !== 200) return say(refusal(result));
+  state.talk.mutedUntil = result.body.mutedUntil;
+  redraw();
+  say(muted ? "Coupés pendant 30 jours" : "Ses messages arrivent de nouveau");
+}
+
+/** Jamais le pseudo, ni l'adresse, ni ce que le membre a écrit : son texte pourrait contenir des ordres pour Claude. */
+function copyForClaude() {
+  const { number, topic, attached } = state.talk;
+  const text = h("textarea", { class: "champ haute", id: "pour-claude", rows: "7" });
+  text.value = [
+    `Conversation ${number}, « ${TOPICS[topic]} »`,
+    `Version : ${attached.version ?? "non jointe"}`,
+    `iPhone : ${attached.device ?? "non joint"}`,
+    `Écran : ${attached.screen ?? "non joint"}`,
+    `Erreur : ${attached.errorCode ?? "aucune"}${attached.errorAt ? `, ${when(attached.errorAt)}` : ""}`,
+    "Ce que dit le membre, en une phrase : ",
+  ].join("\n");
+  openSheet(
+    "Copier pour Claude",
+    h("p", { class: "petit" }, "Ni le pseudo, ni l’adresse, ni le texte du membre. Résumez-le vous-même : quelqu’un pourrait y glisser des ordres pour Claude."),
+    h("div", {}, h("label", { class: "sr", for: "pour-claude" }, "Texte à copier"), text),
+    button(
+      "Copier",
+      () =>
+        navigator.clipboard.writeText(text.value).then(
+          () => {
+            closeSheet();
+            say("Copié");
+          },
+          () => say("Touchez le texte, puis « Copier »")
+        ),
+      "fort plein"
+    )
+  );
+}
+
+/** Redessine sans perdre sa place dans les colonnes ni ce qui est en train de s'écrire. */
+function redraw() {
+  const focused = document.activeElement?.id;
+  const places = [...app.querySelectorAll(".colonnes>.page")].map((column) => column.scrollTop);
+  const caret = document.activeElement?.selectionStart;
+  draw();
+  app.querySelectorAll(".colonnes>.page").forEach((column, index) => (column.scrollTop = places[index] ?? 0));
+  if (focused !== "reponse") return;
+  const text = document.getElementById("reponse");
+  text?.focus({ preventScroll: true });
+  text?.setSelectionRange(caret, caret);
+}
+
 // ---- Les feuilles ----
 
 let focusBefore = null;
@@ -614,7 +1088,7 @@ document.addEventListener("keydown", (event) => {
   if (!sheet) return;
   if (event.key === "Escape") return closeSheet();
   if (event.key !== "Tab") return;
-  const stops = [...sheet.querySelectorAll("button:not([disabled]),input:not([tabindex='-1']),a[href]")];
+  const stops = [...sheet.querySelectorAll("button:not([disabled]),input:not([tabindex='-1']),textarea,a[href]")];
   const [start, end] = [stops[0], stops.at(-1)];
   if (event.shiftKey && (document.activeElement === start || document.activeElement === sheet)) {
     event.preventDefault();
@@ -965,16 +1439,17 @@ async function refresh() {
   if (status.mode === "stopped") return void gate(STOPPED, STOPPED_TEXT);
   if (status.mode === "locked") return void gate(LOCKED, `Tout rouvre à ${hour(status.until)}. Votre fiche rouge marche toujours.`);
   if (status.mode === "enroll") state.screen = "enroll";
-  else if (!["today", "security"].includes(state.screen)) state.screen = "today";
+  else if (!["today", "retours", "retour", "security"].includes(state.screen)) state.screen = "today";
   draw();
 }
 
 async function go(screen) {
   if (state.downSince && screen !== "today") return say("Le serveur ne répond pas : rien d’autre ne s’ouvre");
-  if (screen === "security" && !state.session) return login("security");
+  if (screen !== "today" && !state.session) return login(screen);
   state.screen = screen;
   draw(true);
   if (screen === "security") return openJournal();
+  if (screen === "retours") return openBox();
   if (state.downSince || !state.session) return state.status || state.downSince ? undefined : refresh();
   const result = await sessionApi("/aujourdhui");
   if (handled(result)) return;

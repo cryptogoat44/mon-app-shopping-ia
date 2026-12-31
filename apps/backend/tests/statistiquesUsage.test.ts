@@ -786,7 +786,8 @@ describe("l'export des données du membre", () => {
     expect(failures).toEqual([]);
     const { user_id: _id, piece_key: _key, ...shown } = jean;
     expect(data.usageEvents).toEqual([{ ...shown, kind: "clic_boutique" }]);
-    expect(Object.keys(data).at(-1)).toBe("usageEvents");
+    // Après elle, seulement les messages à l'équipe (0078, 31 décembre 2026).
+    expect(Object.keys(data).slice(-3)).toEqual(["usageEvents", "supportThreads", "supportMessages"]);
     const page = (await target.inject({ url: "/api/me/export?format=html", headers })).body;
     expect(page).toContain("Statistiques sur les pièces (1)");
     expect(page).toContain("Boutique ouverte");

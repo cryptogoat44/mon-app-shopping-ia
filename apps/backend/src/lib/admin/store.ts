@@ -4,12 +4,13 @@
 // « oui » : AdminDbError, donc un refus.
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { SUPPORT_TOPICS } from "@monapp/shared-types";
 import { functionAbsent, schemaAbsent } from "../schemaState.js";
 
-const TIMEOUT_MS = 6_000;
+export const TIMEOUT_MS = 6_000;
 /** Lu pendant qu'un membre signale un contenu : il n'attend pas la base. */
 const ABSENCE_TIMEOUT_MS = 1_500;
-type Db = Pick<FastifyInstance, "supabaseAdmin">;
+export type Db = Pick<FastifyInstance, "supabaseAdmin">;
 
 /** absent : la migration 0070 manque ; unavailable : la base n'a pas répondu. */
 export class AdminDbError extends Error {
@@ -18,7 +19,7 @@ export class AdminDbError extends Error {
   }
 }
 
-async function call<T>(fastify: Db, fn: string, args: Record<string, unknown>, answer: z.ZodType<T>): Promise<T> {
+export async function call<T>(fastify: Db, fn: string, args: Record<string, unknown>, answer: z.ZodType<T>): Promise<T> {
   let result: { data: unknown; error: { code?: string } | null };
   try {
     result = await fastify.supabaseAdmin.rpc(fn, args).abortSignal(AbortSignal.timeout(TIMEOUT_MS));
@@ -31,7 +32,7 @@ async function call<T>(fastify: Db, fn: string, args: Record<string, unknown>, a
   return parsed.data;
 }
 
-const TIME = z.string().refine((value) => !Number.isNaN(Date.parse(value)));
+export const TIME = z.string().refine((value) => !Number.isNaN(Date.parse(value)));
 const DAY = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const one = <T extends z.ZodRawShape>(shape: T) => z.array(z.object(shape)).length(1).transform((rows) => rows[0]!);
 
@@ -174,12 +175,38 @@ const NUMBERS = one({
   next_renewal: DAY,
 });
 const REMOVALS = z.array(z.object({ due_at: TIME }));
-/** Les nombres de la base, et les demandes de retrait d'une image qui attendent (migration 0073). */
-export type AdminNumbers = z.infer<typeof NUMBERS> & { removals: number; removal_due: string | null };
+/** Les messages des membres qui attendent une réponse (migration 0078), des
+ * dates seulement ; les demandes sur leurs données à part : la loi donne un mois. */
+export interface WaitingRetours {
+  messages: number;
+  oldest_message: string | null;
+  data: number;
+  data_due: string | null;
+}
+/** Les nombres de la base, les demandes de retrait d'une image qui attendent
+ * (migration 0073), et les messages ; null : sans 0078, « Pas encore en service ». */
+export type AdminNumbers = z.infer<typeof NUMBERS> & { removals: number; removal_due: string | null; waiting: WaitingRetours | null };
 
 export async function readNumbers(fastify: Db, renewalDay: number): Promise<AdminNumbers> {
-  const [numbers, removals] = await Promise.all([call(fastify, "admin_numbers", { p_renewal_day: renewalDay }, NUMBERS), readRemovals(fastify)]);
-  return { ...numbers, removals: removals.length, removal_due: removals[0]?.due_at ?? null };
+  const [numbers, removals, waiting] = await Promise.all([call(fastify, "admin_numbers", { p_renewal_day: renewalDay }, NUMBERS), readRemovals(fastify), readWaiting(fastify)]);
+  return { ...numbers, removals: removals.length, removal_due: removals[0]?.due_at ?? null, waiting };
+}
+
+const WAITING = z.array(z.object({ topic: z.enum(SUPPORT_TOPICS), waiting_since: TIME.nullable(), due_at: TIME.nullable() }));
+
+export async function readWaiting(fastify: Db): Promise<WaitingRetours | null> {
+  let rows: z.infer<typeof WAITING>;
+  try {
+    const query = fastify.supabaseAdmin.from("support_threads").select("topic, waiting_since, due_at").eq("state", "waiting").order("waiting_since").limit(1_000);
+    rows = await read(query.abortSignal(AbortSignal.timeout(TIMEOUT_MS)), WAITING);
+  } catch (error) {
+    if (error instanceof AdminDbError && error.why === "absent") return null;
+    throw error;
+  }
+  const messages = rows.filter((row) => row.topic !== "data");
+  const data = rows.filter((row) => row.topic === "data");
+  const due = data.flatMap((row) => (row.due_at ? [row.due_at] : [])).sort((a, b) => Date.parse(a) - Date.parse(b));
+  return { messages: messages.length, oldest_message: messages[0]?.waiting_since ?? null, data: data.length, data_due: due[0] ?? null };
 }
 
 /** Les délais des demandes ouvertes, le plus proche d'abord. Sans 0073, personne n'a pu en envoyer. */
@@ -227,7 +254,7 @@ const JOURNAL_ROWS = z.array(
 );
 export type JournalRow = z.infer<typeof JOURNAL_ROWS>[number];
 
-async function read<T>(query: PromiseLike<{ data: unknown; error: { code?: string } | null }>, answer: z.ZodType<T>): Promise<T> {
+export async function read<T>(query: PromiseLike<{ data: unknown; error: { code?: string } | null }>, answer: z.ZodType<T>): Promise<T> {
   let result: { data: unknown; error: { code?: string } | null };
   try {
     result = await query;

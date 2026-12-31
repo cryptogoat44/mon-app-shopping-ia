@@ -21,6 +21,7 @@ import { postVisibleTo, readAudience, type Audience } from "./audience.js";
 import { memberQuotasSchemaState } from "./memberQuotas.js";
 import { formulasSchemaState } from "./formulas/formula.js";
 import { purchasesSchemaState } from "./affiliation/purchases.js";
+import { supportSchemaState } from "./support.js";
 import { countrySchemaState } from "./memberCountry.js";
 import { moderationFilesSchemaState, withTemporaryLinks } from "./moderationFiles.js";
 
@@ -177,6 +178,10 @@ export interface ExportData {
   /** Vos photos masquées ou retirées par la modération (migration 0069), avec
    * une adresse qui s'ouvre un jour ; clé absente sans elle. */
   moderatedPhotos?: ExportRow[];
+  /** Ce que vous avez écrit à l'équipe et ce qu'elle a répondu (migration
+   * 0078), avec ce que l'app avait joint ; clés absentes sans elle. */
+  supportThreads?: ExportRow[];
+  supportMessages?: ExportRow[];
   /** « Avis dans le Fil » (migration 0067) : ce que vos publications d'essai
    * ont de plus qu'une photo (les pièces, l'avis demandé, quand ; l'image et le
    * texte sont dans `posts` et `postMedia`)… */
@@ -991,6 +996,26 @@ export async function collectExport(
     none
   );
 
+  // Messages à l'équipe : sans la migration 0078, aucune clé, de même. Une réponse pas encore partie n'est à personne.
+  const withSupport = present("supportThreads", await supportSchemaState(fastify));
+  const supportThreads = await section(
+    "supportThreads",
+    () =>
+      withSupport
+        ? listWhere(db, "support_threads", "id, number, topic, language, state, created_at, last_at, waiting_since, closed_at, due_at, app_version, device, screen, error_code, error_at", "user_id", userId, BY_DATE)
+        : Promise.resolve(none),
+    none
+  );
+  const supportMessages = await section(
+    "supportMessages",
+    async () => {
+      const threads = supportThreads.map((row) => String(row.id));
+      const rows = await listIn(db, "support_messages", "id, thread_id, from_team, body, at, read_at", "thread_id", threads, ["at", "id"]);
+      return rows.filter((row) => Date.parse(String(row.at)) <= Date.now());
+    },
+    none
+  );
+
   // Le pays du compte et les numéros d'essai : sans la migration 0073, aucune clé, de même.
   const withCountry = present("memberCountry", await countrySchemaState(fastify));
   const [memberCountry, tryonProviderJobs] = await Promise.all([
@@ -1062,6 +1087,7 @@ export async function collectExport(
     ...(withUsage ? { usageEvents } : {}),
     ...(withPurchases ? { reportedPurchases } : {}),
     ...(withModeratedPhotos ? { moderatedPhotos } : {}),
+    ...(withSupport ? { supportThreads, supportMessages } : {}),
   };
   return { data, failures };
 }

@@ -29,6 +29,7 @@ import searchCapacityRoutes from "./routes/searchCapacity.js";
 import appVersionRoutes from "./routes/appVersion.js";
 import countryRulesRoutes from "./routes/countryRules.js";
 import removalsRoutes from "./routes/removals.js";
+import supportRoutes from "./routes/support.js";
 import conversationsRoutes from "./routes/conversations.js";
 import collectionsRoutes from "./routes/collections.js";
 import savedPostsRoutes from "./routes/savedPosts.js";
@@ -50,6 +51,7 @@ import awinNotificationsRoutes from "./routes/awinNotifications.js";
 import membershipRoutes from "./routes/membership.js";
 import reportedPurchasesRoutes from "./routes/reportedPurchases.js";
 import adminRoutes from "./routes/admin.js";
+import adminRetoursRoutes from "./routes/adminRetours.js";
 import adminArretRoutes from "./routes/adminArret.js";
 import adminInstallationRoutes from "./routes/adminInstallation.js";
 import { watchAdminRoutes } from "./lib/admin/guard.js";
@@ -223,6 +225,7 @@ export async function buildApp(options: { logger?: LoggerOption } = {}): Promise
   await fastify.register(appVersionRoutes);
   await fastify.register(countryRulesRoutes);
   await fastify.register(removalsRoutes);
+  await fastify.register(supportRoutes);
   await fastify.register(conversationsRoutes);
   await fastify.register(collectionsRoutes);
   await fastify.register(savedPostsRoutes);
@@ -265,6 +268,7 @@ export async function buildApp(options: { logger?: LoggerOption } = {}): Promise
   // Le site d'administration (migration 0070), éteint par défaut : ADMIN_SITE_ENABLED.
   // L'adresse de la fiche rouge n'existe qu'avec ADMIN_STOP_HASH.
   await fastify.register(adminRoutes);
+  await fastify.register(adminRetoursRoutes);
   await fastify.register(adminInstallationRoutes);
   await fastify.register(adminArretRoutes);
 

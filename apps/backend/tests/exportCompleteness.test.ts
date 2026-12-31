@@ -158,6 +158,11 @@ const USAGE_SECTIONS = !usageProbe.error && usageProbe.data === 2 ? (["usageEven
 const purchasesProbe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }).rpc("reported_purchases_version");
 const PURCHASE_SECTIONS = !purchasesProbe.error && purchasesProbe.data === 2 ? (["reportedPurchases"] as const) : [];
 
+// Messages à l'équipe : une conversation, écrite par la fonction de la base, seulement une fois la
+// migration 0078 appliquée sur la base des tests (sans elle, ces clés n'existent pas).
+const supportProbe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }).from("support_mutes").select("user_id").limit(1);
+const SUPPORT_SECTIONS = supportProbe.error ? [] : (["supportThreads", "supportMessages"] as const);
+
 // Photos masquées ou retirées par la modération : une ligne, écrite directement, seulement une
 // fois la migration 0069 appliquée sur la base des tests (sans elle, la clé n'existe pas).
 const moderatedPhotosProbe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }).rpc("moderation_files_version");
@@ -255,6 +260,7 @@ const JSON_KEYS = [
   ...USAGE_SECTIONS,
   // Achats signalés (migration 0068), de même.
   ...PURCHASE_SECTIONS,
+  ...SUPPORT_SECTIONS,
   // Photos masquées ou retirées (migration 0069), de même.
   ...MODERATED_PHOTO_SECTIONS,
 ];
@@ -530,6 +536,12 @@ describe("export RGPD complet", () => {
     // Achats signalés (0068) : une ligne, écrite directement (aucune vraie boutique).
     if (PURCHASE_SECTIONS.length > 0) {
       const { error } = await app.supabaseAdmin.from("reported_purchases").insert({ user_id: user.id, network: "essai", order_ref: randomBytes(32).toString("hex"), proves: true, state: "dismissed" });
+      if (error) throw error;
+    }
+
+    // Un message à l'équipe (0078).
+    if (SUPPORT_SECTIONS.length > 0) {
+      const { error } = await app.supabaseAdmin.rpc("support_write", { p_user: user.id, p_thread: null, p_topic: "idea", p_language: "fr", p_body: "Une idée, pour l'essai de l'export.", p_details: {} });
       if (error) throw error;
     }
 

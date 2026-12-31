@@ -13,7 +13,7 @@
 
 const PASS = "cf-access-jwt-assertion";
 const API = /^\/api\/admin\/v1\/[a-z/-]{1,60}$/;
-const BODY_MAX = 4096;
+const BODY_MAX = 8192;
 /** Le serveur gratuit met jusqu'à une minute à se réveiller. */
 const SERVER_TIMEOUT_MS = 90_000;
 /** Ce qui part au serveur, et rien d'autre : ni cookie, ni adresse IP. */

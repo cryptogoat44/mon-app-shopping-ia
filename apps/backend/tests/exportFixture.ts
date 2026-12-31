@@ -591,6 +591,13 @@ export function fixture(): ExportData {
     moderatedPhotos: [
       { id: "0f300000-0000-4000-8000-000000000001", url: "https://projet.supabase.co/storage/v1/object/public/post-media/u/a.jpg", reason: "removed", state: "held", purge_after: "2027-01-20T09:00:00+00:00", created_at: "2026-12-21T09:00:00+00:00", temporary_link: "https://projet.supabase.co/storage/v1/object/sign/quarantaine/u/post-media__a.jpg?token=essai" },
     ],
+    supportThreads: [
+      { id: "0f400000-0000-4000-8000-000000000001", number: 214, topic: "problem", language: "fr", state: "answered", created_at: "2026-12-30T14:22:00+00:00", last_at: "2026-12-31T08:00:10+00:00", waiting_since: null, closed_at: null, due_at: null, app_version: "1.0.3 (17)", device: "iPhone 13, iOS 26.2", screen: "spotter > spot/result", error_code: "503 search_paused", error_at: "2026-12-30T14:21:00+00:00" },
+    ],
+    supportMessages: [
+      { id: "0f500000-0000-4000-8000-000000000001", thread_id: "0f400000-0000-4000-8000-000000000001", from_team: false, body: "La recherche tourne\net rien ne vient.", at: "2026-12-30T14:22:00+00:00", read_at: null },
+      { id: "0f500000-0000-4000-8000-000000000002", thread_id: "0f400000-0000-4000-8000-000000000001", from_team: true, body: "Bonjour, tout est revenu.", at: "2026-12-31T08:00:10+00:00", read_at: "2026-12-31T09:00:00+00:00" },
+    ],
     memberCountry: [{ country: "FR", seen_on: "2026-12-30" }],
     tryonProviderJobs: [{ job: "essai-numero-1", provider: "fashn", created_at: "2026-12-30T10:00:00+00:00" }],
     usageEvents: [

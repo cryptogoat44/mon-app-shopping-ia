@@ -7,6 +7,7 @@ import { startAwin } from "./lib/affiliation/awin.js";
 import { startModerationFiles } from "./lib/moderationFiles.js";
 import { startNightPrices } from "./lib/nightPrices.js";
 import { startRemovals } from "./lib/removals.js";
+import { startSupport } from "./lib/support.js";
 import { startUsageTrends } from "./lib/usageStats/night.js";
 import { scheduleLeaseCleanup } from "./lib/wishAlertsSend.js";
 
@@ -23,6 +24,8 @@ fastify
     startModerationFiles(fastify);
     // Demandes de retrait d'une image (0073) : rappels avant 48 h, puis effacement des coordonnées au bout d'un an.
     startRemovals(fastify);
+    // « Nous écrire » (0078) : réponses de l'équipe à annoncer, puis effacement à 30 jours et à 12 mois.
+    startSupport(fastify);
     // Vérification des prix la nuit (NIGHT_PRICE_CHECK_ENABLED, éteinte par défaut).
     startNightPrices(fastify);
     // Tendances des mois terminés (USAGE_STATS_ENABLED, éteinte par défaut).

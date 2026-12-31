@@ -23,6 +23,7 @@ import {
   type ReportTargetType,
   type SearchStatus,
   type StockState,
+  type SupportTopic,
   type VaultCategory,
   type VideoSpotSource,
   type WishAlertKind,
@@ -793,6 +794,32 @@ export const EXPORT_COLUMNS = {
     purge_after: shown("Effacée après le", "Deleted after"),
     created_at: shown("Rangée le", "Put away on"),
   },
+  // Messages à l'équipe (migration 0078).
+  supportThreads: {
+    id: ID,
+    number: shown("Numéro", "Number"),
+    topic: shown("Sujet", "Subject"),
+    language: technical("Langue de l'app", "App language"),
+    state: shown("État", "Status"),
+    created_at: shown("Commencée le", "Started on"),
+    last_at: technical("Dernier échange", "Last exchange"),
+    waiting_since: technical("Attend une réponse depuis", "Waiting for a reply since"),
+    closed_at: technical("Terminée le", "Closed on"),
+    due_at: shown("Réponse due avant le", "Reply due by"),
+    app_version: shown("Version de l'app jointe", "Attached app version"),
+    device: shown("Appareil joint", "Attached device"),
+    screen: shown("Écrans joints", "Attached screens"),
+    error_code: shown("Erreur jointe", "Attached error"),
+    error_at: shown("Heure de l'erreur", "Time of the error"),
+  },
+  supportMessages: {
+    id: ID,
+    thread_id: technical("Conversation", "Conversation"),
+    from_team: technical("Écrit par l'équipe", "Written by the team"),
+    body: shown("Texte", "Text"),
+    at: shown("Date", "Date"),
+    read_at: shown("Lue le", "Read on"),
+  },
   // Le pays du compte, et les numéros de vos essais chez le prestataire (migration 0073).
   memberCountry: {
     country: shown("Dernier pays connu", "Last known country"),
@@ -983,7 +1010,7 @@ export const EXPORT_SECTIONS = {
       fr: "Vos conversations privées avec d'autres membres : les messages que vous avez envoyés et ceux que vous avez reçus, et vos réactions aux messages. Un message supprimé par l'autre membre n'a plus de contenu ici.",
       en: "Your private conversations with other members: the messages you sent and the ones you received, and your reactions to messages. A message deleted by the other member no longer has any content here.",
     },
-    keys: ["conversations", "messages", "messageReactions"],
+    keys: ["conversations", "messages", "messageReactions", "supportThreads", "supportMessages"],
   },
   devices: {
     title: { fr: "Vos appareils pour les notifications", en: "Your devices for notifications" },
@@ -1133,6 +1160,21 @@ export const FORMULA_LABELS: Record<FormulaName, Bilingual> = {
 };
 
 /** Où en est un achat signalé par une boutique (migration 0068). */
+export const SUPPORT_TOPIC_LABELS: Record<SupportTopic, Bilingual> = {
+  problem: { fr: "Un problème", en: "A problem" },
+  wrong_result: { fr: "Un résultat faux", en: "A wrong result" },
+  subscription: { fr: "Mon abonnement", en: "My subscription" },
+  decision: { fr: "Une décision sur mon compte", en: "A decision about my account" },
+  data: { fr: "Mes données", en: "My data" },
+  idea: { fr: "Une idée", en: "An idea" },
+};
+
+export const SUPPORT_STATE_LABELS: Record<"waiting" | "answered" | "closed", Bilingual> = {
+  waiting: { fr: "Attend notre réponse", en: "Waiting for our reply" },
+  answered: { fr: "Nous avons répondu", en: "We replied" },
+  closed: { fr: "Terminée", en: "Closed" },
+};
+
 export const REPORTED_PURCHASE_LABELS: Record<"ready" | "to_confirm" | "added" | "dismissed" | "returned", Bilingual> = {
   ready: { fr: "Attend votre prochaine visite", en: "Waiting for your next visit" },
   to_confirm: { fr: "Attend votre réponse", en: "Waiting for your answer" },
@@ -1667,6 +1709,14 @@ export const EXPORT_TEXT = {
     fr: "Ce qu'une boutique partenaire nous a signalé, pour ajouter la pièce à vos achats. Ni le montant ni le numéro de la commande ne sont gardés. Effacé après 13 mois.",
     en: "What a partner shop reported to us, so that the piece is added to your purchases. Neither the amount nor the order number is kept. Deleted after 13 months.",
   },
+  // Messages à l'équipe (migration 0078).
+  supportTitle: { fr: `Vos messages à l'équipe de ${BRAND} ({count})`, en: `Your messages to the ${BRAND} team ({count})` },
+  supportIntro: {
+    fr: "Ce que vous nous avez écrit dans l'app, et nos réponses. Tout est effacé 12 mois après le dernier échange ; ce que l'app avait joint, au bout de 30 jours.",
+    en: "What you wrote to us in the app, and our replies. Everything is erased 12 months after the last exchange; what the app attached, after 30 days.",
+  },
+  supportYou: { fr: "Vous", en: "You" },
+  supportTeam: { fr: "Notre équipe", en: "Our team" },
   // Photos masquées ou retirées par la modération (migration 0069).
   moderatedPhotosTitle: { fr: "Vos photos masquées ou retirées ({count})", en: "Your hidden or removed photos ({count})" },
   moderatedPhotosIntro: {
