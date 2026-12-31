@@ -1,6 +1,7 @@
 // Dates, durées et prix selon la langue (lot 3). Une devise n'est jamais
 // convertie : seul l'affichage change (« 120 € » / « €120 »).
 // Imports relatifs : fichier testé par vitest.
+import { keptNumberFormat, localDateText } from "./intl-cache";
 import type { Locale } from "./preferences";
 import { ACCESSIBILITY_TEXT_SCALE_FROM } from "./text-fit";
 
@@ -9,7 +10,7 @@ const INTL: Record<Locale, string> = { fr: "fr-FR", en: "en-US" };
 export function formatLongDate(isoOrDay: string, locale: Locale): string {
   // « 2026-09-25 » seul est lu à midi pour ne jamais changer de jour selon le fuseau.
   const date = /^\d{4}-\d{2}-\d{2}$/.test(isoOrDay) ? new Date(`${isoOrDay}T12:00:00`) : new Date(isoOrDay);
-  return firstOfMonth(date.toLocaleDateString(INTL[locale], { day: "numeric", month: "long", year: "numeric" }), locale);
+  return firstOfMonth(localDateText(date, INTL[locale], { day: "numeric", month: "long", year: "numeric" }), locale);
 }
 
 /** « 1er novembre 2026 », jamais « 1 novembre 2026 ». */
@@ -18,20 +19,20 @@ export const firstOfMonth = (text: string, locale: Locale) => (locale === "fr" ?
 /** Date courte, mois abrégé : « 23 nov. 2026 » ; « Nov 23, 2026 ». Lue à midi,
  * comme formatLongDate (page look : prix et stock datés). */
 export function formatShortDate(isoDay: string, locale: Locale): string {
-  return firstOfMonth(new Date(`${isoDay}T12:00:00`).toLocaleDateString(INTL[locale], { day: "numeric", month: "short", year: "numeric" }), locale);
+  return firstOfMonth(localDateText(new Date(`${isoDay}T12:00:00`), INTL[locale], { day: "numeric", month: "short", year: "numeric" }), locale);
 }
 
 /** Jour et mois, sans l'année, pour une date proche : « 3 novembre », « 1er décembre » ;
  * « November 3 ». Lu à midi, comme formatLongDate, pour ne jamais changer de jour. */
 export function formatDayMonth(isoDay: string, locale: Locale): string {
   const date = new Date(`${isoDay}T12:00:00`);
-  const text = date.toLocaleDateString(INTL[locale], { day: "numeric", month: "long" });
+  const text = localDateText(date, INTL[locale], { day: "numeric", month: "long" });
   return locale === "fr" && date.getDate() === 1 ? text.replace(/^1 /, "1er ") : text;
 }
 
 /** Le mois d'une date, en toutes lettres : « novembre » ; « November ». Lu à midi. */
 export function formatMonthName(isoDay: string, locale: Locale): string {
-  return new Date(`${isoDay}T12:00:00`).toLocaleDateString(INTL[locale], { month: "long" });
+  return localDateText(new Date(`${isoDay}T12:00:00`), INTL[locale], { month: "long" });
 }
 
 /** Prix dans sa devise d'origine ; code devise inconnu : nombre suivi du code, séparés par une espace insécable
@@ -40,12 +41,12 @@ export function formatPrice(amount: number, currency: string | null, locale: Loc
   const digits = { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 };
   if (currency && /^[A-Z]{3}$/.test(currency)) {
     try {
-      return new Intl.NumberFormat(INTL[locale], { style: "currency", currency, ...digits }).format(amount);
+      return keptNumberFormat(INTL[locale], { style: "currency", currency, ...digits }).format(amount);
     } catch {
       // Code refusé par le moteur : repli ci-dessous.
     }
   }
-  return `${amount.toLocaleString(INTL[locale], digits)}\u00a0${currency ?? ""}`.trim();
+  return `${keptNumberFormat(INTL[locale], digits).format(amount)}\u00a0${currency ?? ""}`.trim();
 }
 
 const AGO: Record<Locale, { now: string; min: (n: number) => string; hour: (n: number) => string; day: (n: number) => string }> = {

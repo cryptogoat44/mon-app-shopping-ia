@@ -5,6 +5,7 @@
 // que le résultat est conservé 12 mois et se relit gratuitement.
 // Imports relatifs : fichier testé par vitest.
 import { t } from "../i18n";
+import { localDateText } from "./intl-cache";
 import type { Locale } from "./preferences";
 
 export const RECENT_SEARCHES_LIMIT = 20;
@@ -116,7 +117,7 @@ function dayLabel(iso: string, locale: Locale, now: Date, form: "long" | "short"
   if (daysAgo <= 0) return t.retrouverPieces.today;
   if (daysAgo === 1) return t.retrouverPieces.yesterday;
   const sameYear = date.getFullYear() === now.getFullYear();
-  const text = date.toLocaleDateString(INTL[locale], {
+  const text = localDateText(date, INTL[locale], {
     ...(form === "compact" ? {} : { weekday: form }),
     day: "numeric",
     month: form === "long" ? "long" : "short",

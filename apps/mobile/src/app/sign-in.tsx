@@ -57,14 +57,16 @@ export default function SignInScreen() {
     setError(null);
     setSubmitting(true);
     const { error: signInError } = await supabase.auth.signInWithPassword(withCaptchaOption({ email: email.trim(), password }, check.token));
-    setSubmitting(false);
 
     if (signInError) {
+      setSubmitting(false);
       setError(translateAuthError(signInError.message));
       setUnconfirmed(authErrorKey(signInError.message) === "emailNotConfirmed");
       return;
     }
-    // Si succès : onAuthStateChange met à jour la session, le layout racine redirige automatiquement.
+    // Si succès : onAuthStateChange met à jour la session, le layout racine redirige automatiquement et retire cet écran.
+    // La roue reste jusque-là (31 décembre 2026) : pendant un renouvellement du jeton au démarrage, Supabase garde ses
+    // annonces, et l'app s'ouvre parfois plusieurs secondes après ; arrêtée, l'écran semblait n'avoir rien fait.
     forgetEmail();
   }
 

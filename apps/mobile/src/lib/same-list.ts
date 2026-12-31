@@ -23,3 +23,16 @@ export function keepSamePage<T extends { id: string }, P extends { items: T[]; n
   const items = keepUnchanged(current.items, next.items);
   return items === current.items && current.nextCursor === next.nextCursor ? current : { ...next, items };
 }
+
+/** La même règle pour des valeurs rangées par clé (les cloches des envies) : `current` lui-même si rien n'a changé. */
+export function keepSameEntries<K, V>(current: ReadonlyMap<K, V>, next: ReadonlyMap<K, V>): ReadonlyMap<K, V> {
+  let same = current.size === next.size;
+  const kept = new Map<K, V>();
+  for (const [key, value] of next) {
+    const old = current.get(key);
+    const shown = old !== undefined && (old === value || JSON.stringify(old) === JSON.stringify(value)) ? old : value;
+    if (old !== shown) same = false;
+    kept.set(key, shown);
+  }
+  return same ? current : kept;
+}

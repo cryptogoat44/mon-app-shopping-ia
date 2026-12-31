@@ -23,6 +23,7 @@ import {
 import type { Catalog } from "../i18n/types";
 import type { Piece, SpotResult } from "../api/types";
 import { formatPrice, formatShortDate } from "./format";
+import { keptDateFormat } from "./intl-cache";
 import type { Locale } from "./preferences";
 import { photoKey } from "./photo-source";
 import { parseVerdict, verdictSentence } from "./verdict";
@@ -219,7 +220,7 @@ export function dayOf(iso: string | undefined): string | null {
   if (!Number.isFinite(time)) return null;
   const date = new Date(time);
   try {
-    const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+    const day = keptDateFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
     if (/^\d{4}-\d{2}-\d{2}$/.test(day)) return day;
   } catch {
     // Pas de fuseau « Europe/Paris » sur cet appareil : le jour local, ci-dessous.
