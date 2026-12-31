@@ -20,11 +20,12 @@ import { exportContentSecurityPolicy, renderExportHtml } from "../lib/exportHtml
 import { collectLookups } from "../lib/exportLookups.js";
 import { requestLocale } from "../lib/locale.js";
 import { isAdmin } from "../lib/moderation.js";
+import { readAll } from "../lib/pagedReads.js";
 import { deleteUserStorageFiles, removeOwnedFiles, storageLeftovers, type StorageCleanup } from "../lib/storage.js";
-import { parseDbRows, parseInput } from "../lib/validation.js";
+import { DatabaseReadError, parseDbRows, parseInput } from "../lib/validation.js";
 import { WISH_COPY_BUCKET } from "../lib/wishShare.js";
-import { messagesReady, otherMembersMessageCopies } from "../lib/messaging.js";
-import { allOwnCopies, collectionsReady } from "../lib/collections.js";
+import { messagesSchemaState, otherMembersMessageCopies } from "../lib/messaging.js";
+import { allOwnCopies, collectionsSchemaState } from "../lib/collections.js";
 import { deleteAllPushTokens, pushReady } from "../lib/push.js";
 import { LOOK_IMAGE_BUCKET, lookImagesOf, lookPagesReady, removeLookImages } from "../lib/lookPages.js";
 
@@ -275,11 +276,14 @@ export default async function accountRoutes(fastify: FastifyInstance) {
     // publications « envie ») sont dans son dossier, vidé juste après.
     let received: z.infer<typeof RECEIVED_PIECE_ROWS>;
     try {
-      received = parseDbRows(
-        RECEIVED_PIECE_ROWS,
-        await fastify.supabaseAdmin.from("piece_sends").select("sender_id, image_url, image_thumb_url").eq("recipient_id", userId),
-        "Pièces reçues avant la suppression du compte"
+      // Page après page, comme les messages et les collections : la base rend
+      // au plus 1 000 lignes à la fois, sans le dire.
+      const rows = await readAll<unknown>(
+        "Pièces reçues avant la suppression du compte",
+        () => fastify.supabaseAdmin.from("piece_sends").select("sender_id, image_url, image_thumb_url", { count: "exact" }).eq("recipient_id", userId),
+        ["id"]
       );
+      received = parseDbRows(RECEIVED_PIECE_ROWS, { data: rows, error: null }, "Pièces reçues avant la suppression du compte");
     } catch {
       request.log.error("Lecture des pièces reçues impossible avant suppression du compte");
       return reply.code(500).send({ error: "internal_error", message: "La suppression a échoué." });
@@ -287,10 +291,14 @@ export default async function accountRoutes(fastify: FastifyInstance) {
     // Lot messages : ses conversations disparaissent avec le compte (cascade
     // en base), pour les deux membres ; les copies des envies jointes par
     // l'autre membre, rangées chez lui, sont effacées ici. Sans la migration
-    // 0032, il n'y a rien à effacer.
+    // 0032, il n'y a rien à effacer. Base qui n'a pas répondu à la sonde : on
+    // ne sait pas s'il y en a, la suppression s'arrête comme pour une lecture
+    // impossible (sinon, ces copies resteraient en ligne sans compte).
     let messageCopies: { ownerId: string; url: string }[] = [];
-    if (await messagesReady(fastify)) {
+    const messagesSchema = await messagesSchemaState(fastify);
+    if (messagesSchema !== "absent") {
       try {
+        if (messagesSchema === "unknown") throw new DatabaseReadError("Schéma des messages illisible");
         messageCopies = await otherMembersMessageCopies(fastify, userId);
       } catch {
         request.log.error("Lecture des messages impossible avant suppression du compte");
@@ -300,10 +308,12 @@ export default async function accountRoutes(fastify: FastifyInstance) {
     // Lot collections : ses collections partent avec le compte (cascade en
     // base) ; les copies des images montrées à ses amis sont effacées ici
     // (elles sont aussi dans son dossier, vidé juste après). Sans la
-    // migration 0033, il n'y a rien à effacer.
+    // migration 0033, il n'y a rien à effacer ; base illisible : comme les messages.
     let collectionCopies: { ownerId: string; url: string }[] = [];
-    if (await collectionsReady(fastify)) {
+    const collectionsSchema = await collectionsSchemaState(fastify);
+    if (collectionsSchema !== "absent") {
       try {
+        if (collectionsSchema === "unknown") throw new DatabaseReadError("Schéma des collections illisible");
         collectionCopies = await allOwnCopies(fastify, userId);
       } catch {
         request.log.error("Lecture des collections impossible avant suppression du compte");

@@ -4,103 +4,22 @@
 //
 // Le modèle (étude lecteur-natif § 3.2, fiche du lot 2) :
 // - ouverture : le cadre est déjà dessiné ; une ligne fine et « Préparation de la vidéo… » à 1 s, « Encore un instant… »
-//   à 3 s ; 12 s sans lecture possible, ou une erreur du lecteur : l'appelant replie (onFailure), sans message ;
+//   à 3 s ;
 // - en pause : la vidéo est entourable en place ; un toucher la relance ;
 // - en lecture : un toucher la met en pause ;
 // - entourée : la zone choisie, la vidéo rétrécit, la question dessous ;
 // - toute lecture, tout saut efface la zone.
-// L'élément montré est un INDEX (`itemIndex`) ; le lot « photos » y ajoute le changement d'élément, la forme de la page
-// selon la publication (une vidéo, une photo, plusieurs photos, une publication mêlée) et les éléments illisibles.
-import { MEDIA_MAX_ITEMS, MEDIA_READY_TIMEOUT_MS, type LocalMedia, type LocalMediaItem, type MediaFailure } from "./spot-media";
+// L'élément montré est un INDEX (`itemIndex`) ; le lot « photos » y ajoute le changement d'élément.
+import type { LocalMediaItem } from "./spot-media";
 import type { PieceZone } from "./piece-trace";
-import { CONTROLS_HEIGHT, CONTROLS_ROW_HEIGHT, SCRUB_ZONE_HEIGHT, playerLayout, videoAspect } from "./player-state";
-import { clampIndex, stepIndex } from "./carousel";
+import { CONTROLS_ROW_HEIGHT } from "./player-state";
+import { clampIndex } from "./carousel";
 import { SMALL_SCREEN_EXTRA, SMALL_SCREEN_HEIGHT } from "./words-outcome";
 
 // ---- Ce qui est montré ----
 
-/** Où s'ouvrir : l'élément de la publication (0 par défaut) et l'instant exact (0 par défaut). */
-export interface ViewerStartAt {
-  itemIndex?: number;
-  seconds?: number;
-}
-
-/** L'élément d'ouverture (lot « photos ») : une vidéo, une photo, ou un élément d'une publication de plusieurs
- * (photos, ou photos et vidéos mêlées), de 1 à MEDIA_MAX_ITEMS éléments. `startAt.itemIndex` hors de la liste est
- * ramené dans la liste (jamais d'impasse). Refusé (« unreadable », l'appelant replie) : aucun élément, plus de
- * MEDIA_MAX_ITEMS, ou aucun élément qui ait un fichier. Un élément sans fichier au milieu d'une publication n'empêche
- * pas d'ouvrir : sa place montre la plinthe (unreadableItems). */
-export function pickItem(
-  media: Pick<LocalMedia, "items">,
-  startAt: ViewerStartAt | undefined
-): { ok: true; index: number; item: LocalMediaItem } | { ok: false; reason: MediaFailure } {
-  const count = media.items.length;
-  if (count === 0 || count > MEDIA_MAX_ITEMS) return { ok: false, reason: "unreadable" };
-  if (media.items.every((one) => !one || !one.uri)) return { ok: false, reason: "unreadable" };
-  const index = clampIndex(startAt?.itemIndex ?? 0, count);
-  const item = media.items[index]!;
-  return { ok: true, index, item };
-}
-
-/** Les éléments illisibles d'emblée : sans fichier, ou dont le fichier n'est plus sur le téléphone. */
-export function unreadableItems(items: readonly LocalMediaItem[], exists: (uri: string) => boolean): Set<number> {
-  const bad = new Set<number>();
-  items.forEach((item, index) => {
-    if (!item.uri || !exists(item.uri)) bad.add(index);
-  });
-  return bad;
-}
-
-/** Plus AUCUN élément lisible : l'appelant replie (onFailure « unreadable »). */
-export const noneReadable = (bad: ReadonlySet<number>, count: number) => count > 0 && bad.size >= count;
-
-// ---- La forme de la page selon la publication (lot « photos », étude § 3.4) ----
-
-/** Hauteur de la bande de vignettes : celle de la zone de la barre (56). */
-export const STRIP_HEIGHT = SCRUB_ZONE_HEIGHT;
 /** Hauteur de la rangée « ‹ 3 / 8 › » : celle de la rangée de la barre (52). */
 export const STEPPER_HEIGHT = CONTROLS_ROW_HEIGHT;
-
-/** - « video » : une vidéo seule (lot « lecteur ») — la barre de lecture (108) ;
- * - « photo » : une photo seule — ni bande ni compteur, l'écran « Entourez la pièce » sur la photo ;
- * - « photos » : plusieurs photos — la bande (56) et « ‹ 3 / 8 › » (52) : 108, le gabarit de la barre ;
- * - « mixed » : photos et vidéos (ou plusieurs vidéos) — la bande, puis la barre (108) pour une vidéo ou la rangée
- *   (52) pour une photo ; la place la plus haute (56 + 108) est réservée dès l'ouverture : rien ne saute. */
-export type ViewerLayout = "video" | "photo" | "photos" | "mixed";
-
-export function viewerLayout(items: readonly Pick<LocalMediaItem, "kind">[]): ViewerLayout {
-  if (items.length <= 1) return items[0]?.kind === "photo" ? "photo" : "video";
-  return items.some((item) => item.kind === "video") ? "mixed" : "photos";
-}
-
-/** La place sous le média pour la barre, la bande et la rangée, selon la forme. */
-export function controlsHeight(layout: ViewerLayout): number {
-  switch (layout) {
-    case "video":
-      return CONTROLS_HEIGHT;
-    case "photo":
-      return 0;
-    case "photos":
-      return STRIP_HEIGHT + STEPPER_HEIGHT;
-    case "mixed":
-      return STRIP_HEIGHT + CONTROLS_HEIGHT;
-  }
-}
-
-/** Le format du cadre d'une publication de plusieurs éléments : le plus haut des formats connus (le cadre garde sa
- * taille d'une photo à l'autre ; chaque élément y est montré en entier, à son format). Aucun connu : null (9:16). */
-export function galleryAspect(items: readonly Pick<LocalMediaItem, "width" | "height">[]): number | null {
-  let tallest: number | null = null;
-  for (const item of items) {
-    if (!item.width || !item.height || item.width <= 0 || item.height <= 0) continue;
-    const aspect = item.width / item.height;
-    if (tallest === null || aspect < tallest) tallest = aspect;
-  }
-  return tallest;
-}
-
-/** Élément suivant (+1) ou précédent (−1), sans sortir de la liste (rien ne boucle, rien ne se bloque). */
-export const stepItem = (index: number, delta: 1 | -1, count: number) => stepIndex(index, delta, count);
 
 /** Le compteur sous la photo : « 3 / 8 » (chiffres seulement, le même dans les deux langues). */
 export function positionText(index: number, count: number): string {
@@ -236,67 +155,15 @@ export function driftFraction(elapsedMs: number): number {
   return LOADING_DRIFT_TOP * (1 - (1 - x) * (1 - x));
 }
 
-/** Le repli est-il dû ? Une erreur du lecteur : tout de suite ; pas encore prête après 12 s (MEDIA_READY_TIMEOUT_MS) : délai. */
-export function fallbackDue(elapsedMs: number, status: "idle" | "loading" | "readyToPlay" | "error"): MediaFailure | null {
-  if (status === "error") return "unreadable";
-  if (status !== "readyToPlay" && elapsedMs >= MEDIA_READY_TIMEOUT_MS) return "timeout";
-  return null;
-}
-
 // ---- L'image cherchée ----
 
-/** Cadence supposée quand la vidéo ne la donne pas. */
-export const DEFAULT_FRAME_RATE = 30;
 /** Marge d'arrondi des horloges (CMTime → secondes). */
 const CLOCK_SLACK_S = 0.002;
-
-/** L'instant à demander : l'instant du lecteur, jamais au-delà de la dernière image (à la toute fin, le générateur
- * d'iOS n'est plus réglé « à l'image près »). */
-export function captureSeconds(currentTime: number, duration: number | null): number {
-  const t = Number.isFinite(currentTime) ? Math.max(0, currentTime) : 0;
-  if (duration === null || !Number.isFinite(duration) || duration <= 0) return t;
-  return Math.min(t, Math.max(0, duration - 0.001));
-}
-
-/** Fin de la vidéo : la piste du son dépasse souvent la dernière image (une trame AAC ≈ 23 ms, parfois plus). La durée
- * du lecteur est celle de la piste la plus longue : dans cet écart, l'image affichée est la DERNIÈRE image, qui commence
- * plus tôt que l'instant demandé. */
-export const END_AUDIO_GAP_S = 0.25;
-
-/** L'image rendue est-elle celle de l'écran ? Le générateur réglé à tolérance zéro rend l'image AFFICHÉE à l'instant
- * demandé : celle qui commence au plus une image plus tôt, jamais une image plus tard. Au-delà : ce n'est pas la même
- * image (secours). Deux bords où l'image affichée commence ailleurs (correction après relecture) :
- * - la fin (`duration` connue, instant demandé à moins de END_AUDIO_GAP_S) : la dernière image, plus tôt, est admise ;
- * - le début (instant demandé avant la fin de la première image) : la première image, si elle commence un peu après 0. */
-export function frameMatches(
-  requested: number,
-  actual: number | null | undefined,
-  frameRate: number | null | undefined,
-  duration?: number | null
-): boolean {
-  if (typeof actual !== "number" || !Number.isFinite(actual) || !Number.isFinite(requested)) return false;
-  const rate = typeof frameRate === "number" && Number.isFinite(frameRate) && frameRate > 0 ? frameRate : DEFAULT_FRAME_RATE;
-  const frame = 1 / rate;
-  const nearEnd = typeof duration === "number" && Number.isFinite(duration) && duration > 0 && requested >= duration - END_AUDIO_GAP_S;
-  const latest = Math.max(requested, requested < frame ? frame : 0) + CLOCK_SLACK_S;
-  const earliest = requested - frame - CLOCK_SLACK_S - (nearEnd ? END_AUDIO_GAP_S : 0);
-  return actual <= latest && actual >= earliest;
-}
 
 /** L'instant noté avec la recherche (« Associée à la vidéo · 0:03 ») : les secondes entières de l'image prise. */
 export const momentOfFrame = (actualTime: number) => Math.max(0, Math.floor(actualTime + CLOCK_SLACK_S));
 
 // ---- Les hauteurs ----
-
-/** Sous la vidéo à l'ouverture : la barre et sa rangée (108), 4, la ligne du compte (36), 8, « Utiliser toute l'image » (44). */
-export const OPEN_ACTIONS_HEIGHT = CONTROLS_HEIGHT + 4 + 36 + 8 + 44;
-
-/** Le cadre de la vidéo à l'ouverture, en lecture et en pause : la plus grande place au-dessus des commandes (comme le
- * lecteur du build 6), au format de la vidéo borné entre 9:16 et 1:1. */
-export function openFrame(safeWidth: number, safeHeight: number, aspect: number | null, controls: number = CONTROLS_HEIGHT): { width: number; height: number } {
-  // Lot « photos » : `controls` = la place de la barre, de la bande et de la rangée selon la forme (controlsHeight).
-  return playerLayout(safeWidth, safeHeight, OPEN_ACTIONS_HEIGHT - CONTROLS_HEIGHT + Math.max(0, controls), videoAspect(aspect ?? 0));
-}
 
 /** Au-dessus de la photo de « Entourez la pièce », ce que cet écran n'a pas : le titre (34), 2, la consigne (18), 12.
  * La hauteur de photo calculée par le bloc « question » (useSpotQuestion) les compte : la vidéo les reprend. */

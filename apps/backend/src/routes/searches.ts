@@ -14,6 +14,7 @@ import {
   type CropRect,
   type LensCategory,
   type MatchOrigin,
+  type NamedPieceReply,
   type PlatformSource,
   type ProductSearch,
   type SearchChronoReply,
@@ -55,7 +56,8 @@ import {
   type MeasureColumns,
 } from "../lib/searchMeasure.js";
 import { fetchFeedbackReasons } from "../lib/matchFeedback.js";
-import { keptMatchIds } from "../lib/keptPieces.js";
+import { keptMatchIds, NOTHING_OWNED, readOwnedPieces, shownProposal, type OwnedPieces } from "../lib/keptPieces.js";
+import { readKeptMatchAlerts } from "../lib/wishAlerts.js";
 import { isFileTooLargeError } from "../lib/multipartErrors.js";
 import { purgeExpiredSearches } from "../lib/searchRetention.js";
 import { launchDating } from "../lib/launchDating.js";
@@ -434,6 +436,9 @@ interface RunForm {
    * « pieceAi » exactement NAMED_PIECE_AI.value). Toute autre valeur, ou
    * rien (apps installées) : non, sans erreur. */
   pieceAi: boolean;
+  /** La zone envoyée est déjà celle de la pièce écrite, montrée au membre
+   * avant la recherche (NAMED_PIECE_AI.shown) : l'IA n'est pas rappelée. */
+  pieceShown: boolean;
   /** Build 9, recherche précise : la catégorie de la liste fermée envoyée par l'app (champ « category »), lue
    * seulement quand LENS_CATEGORY_ENABLED est allumé ; éteint, absente ou inattendue : null, sans erreur. Jamais
    * journalisée ni enregistrée. */
@@ -476,7 +481,7 @@ async function readRunForm(request: FastifyRequest, reply: FastifyReply): Promis
   });
   // Recherche précise : interrupteur éteint, la catégorie reçue est ignorée dès ici (rien ne change pour Lens ni le cache).
   const category = lensCategoryEnabled() ? parseLensCategory(fields[LENS_CATEGORY_FIELD]) : null;
-  return input ? { input, fileBuffer, pieceAi: fields[NAMED_PIECE_AI.field] === NAMED_PIECE_AI.value, category } : null;
+  return input ? { input, fileBuffer, pieceAi: fields[NAMED_PIECE_AI.field] === NAMED_PIECE_AI.value, pieceShown: fields[NAMED_PIECE_AI.field] === NAMED_PIECE_AI.shown, category } : null;
 }
 
 /** Recherche précise (build 9) : la catégorie qui part avec l'image. Elle décrit l'image remise par iOS ; quand
@@ -539,8 +544,10 @@ function namedPieceDeps(fastify: FastifyInstance, request: FastifyRequest, userI
 
 /** La zone que la recherche visuelle recevra : resserrée par l'IA sur la
  * pièce écrite (lot 7B), sinon celle du membre, aussitôt. Journal : l'issue
- * seulement (ni mots, ni image, ni cadre). */
+ * seulement (ni mots, ni image, ni cadre). Déjà repérée et montrée au membre
+ * (pieceShown) : sa zone telle quelle, sans second appel à l'IA. */
 async function zoneForRun(fastify: FastifyInstance, request: FastifyRequest, userId: string, form: RunForm): Promise<{ form: RunForm; cropByAi: CropRect | null }> {
+  if (form.pieceShown) return { form, cropByAi: form.input.crop ?? null };
   // « Annuler » déjà touché (connexion coupée) : pas d'IA ; callLens remet ensuite la recherche en attente.
   const requested = form.pieceAi && !request.raw.socket?.destroyed;
   const named = await zoneForNamedPiece(
@@ -563,11 +570,25 @@ async function imageForRun(
   memberImage: Buffer,
   form: RunForm
 ): Promise<{ image: Buffer; form: RunForm; cropByAi: CropRect | null }> {
-  if (!zoned.cropByAi) return { image: memberImage, form, cropByAi: null };
+  // Rien de resserré, ou zone déjà resserrée à l'arrivée (pieceShown) : l'image est déjà prête.
+  if (!zoned.cropByAi || zoned.form === form) return { image: memberImage, form, cropByAi: zoned.cropByAi };
   const tightened = await prepareRunImage(zoned.form);
   if ("refusal" in tightened) return { image: memberImage, form, cropByAi: null };
   memberImage.fill(0);
   return { image: tightened.image, form: zoned.form, cropByAi: zoned.cropByAi };
+}
+
+/** La pièce écrite, repérée AVANT la recherche (demande du fondateur du 30
+ * décembre 2026) : sa zone, ou null. Mêmes garde-fous et même appel à l'IA que
+ * le lancement, qui ne la rappelle pas ensuite. Une zone trop petite pour la
+ * recherche n'est pas rendue : la lumière ne montre que ce qui sera cherché. */
+async function locateNamedPiece(fastify: FastifyInstance, request: FastifyRequest, userId: string, form: RunForm): Promise<NamedPieceReply> {
+  const zoned = await zoneForRun(fastify, request, userId, { ...form, pieceShown: false });
+  if (!zoned.cropByAi) return { crop: null };
+  const image = await prepareRunImage(zoned.form);
+  if ("refusal" in image) return { crop: null };
+  image.image.fill(0);
+  return { crop: zoned.cropByAi };
 }
 
 /** Champ facultatif de la réponse du lancement (lot 7B) : jamais enregistré. */
@@ -858,37 +879,29 @@ interface LaunchTrack {
   early: (() => void) | null;
 }
 
-/** Croquis 44 « Un historique qui raconte » (validé par le fondateur le 16 décembre 2026) : parmi les propositions
- * montrées sur les cases de l'historique, celles que la personne a gardées (Envies) ou achetées (Mes achats). Deux
- * lectures de plus par page (20 propositions au plus, par paquets : lib/keptPieces.ts) ; un échec n'empêche jamais
- * l'historique de s'afficher (aucune mention, rien d'autre). */
-async function shownOwnership(fastify: FastifyInstance, userId: string, shownIds: readonly string[]): Promise<{ kept: ReadonlySet<string>; bought: ReadonlySet<string> }> {
-  if (shownIds.length === 0) return { kept: new Set(), bought: new Set() };
-  const [kept, bought] = await Promise.all([keptMatchIds(fastify, "wishlist_items", userId, shownIds), keptMatchIds(fastify, "vault_items", userId, shownIds)]);
-  return { kept: new Set(kept), bought: new Set(bought) };
-}
-
-/** Ce qui accompagne les cases de l'historique (les deux chemins de GET /api/searches) : liens affiliés, signalements,
- * « Que cherchez-vous ? » (voie C) et mentions « Gardée » / « Achetée ». Quatre lectures indépendantes, lancées ENSEMBLE
- * (lot 7 « fluidité », audit du 18 décembre 2026 : elles partaient l'une après l'autre). Aucune ne lève d'erreur pour
- * une lecture impossible (chacune répond « rien » et le journalise) : mêmes réponses qu'avant. */
+/** Ce qui accompagne les cases de l'historique (les deux chemins de GET /api/searches) : liens affiliés, signalements et
+ * « Que cherchez-vous ? » (voie C). Trois lectures indépendantes, lancées ENSEMBLE (lot 7 « fluidité », audit du
+ * 18 décembre 2026 : elles partaient l'une après l'autre). Aucune ne lève d'erreur pour une lecture impossible
+ * (chacune répond « rien » et le journalise) : mêmes réponses qu'avant. */
 async function historyExtras(fastify: FastifyInstance, userId: string, shownIds: string[]) {
-  const [affiliateUrls, feedback, textSearchOn, owned] = await Promise.all([
+  const [affiliateUrls, feedback, textSearchOn] = await Promise.all([
     fetchAffiliateUrls(fastify, shownIds),
     fetchFeedbackReasons(fastify, userId, shownIds),
     // « Que cherchez-vous ? » annoncé seulement si la voie C est en service (coupée : jamais sondée).
     voieCActive(fastify),
-    shownOwnership(fastify, userId, shownIds),
   ]);
-  return { affiliateUrls, feedback, textSearchOn, owned };
+  return { affiliateUrls, feedback, textSearchOn };
 }
 
-/** La case de l'historique : `wishlistMatchIds` / `vaultMatchIds` seulement quand sa proposition y est (ajout
- * compatible : une app plus ancienne les ignore, et une case sans rien garde exactement la forme d'avant). */
-function withShownOwnership(search: ProductSearch, shownId: string, owned: { kept: ReadonlySet<string>; bought: ReadonlySet<string> }): ProductSearch {
+/** Croquis 44 « Un historique qui raconte » (validé par le fondateur le 16 décembre 2026) : la case dit si SA proposition
+ * est gardée (Envies), si son alerte est allumée (la petite cloche, retour sur le build 15 du 29 décembre 2026) ou si elle
+ * est achetée (Mes achats). `wishlistMatchIds`, `alertMatchIds`, `vaultMatchIds` seulement quand elle y est (ajouts
+ * compatibles : une app plus ancienne les ignore, et une case sans rien garde exactement la forme d'avant). */
+function withShownOwnership(search: ProductSearch, shownId: string, owned: OwnedPieces): ProductSearch {
   return {
     ...search,
     ...(owned.kept.has(shownId) ? { wishlistMatchIds: [shownId] } : {}),
+    ...(owned.alerted.has(shownId) ? { alertMatchIds: [shownId] } : {}),
     ...(owned.bought.has(shownId) ? { vaultMatchIds: [shownId] } : {}),
   };
 }
@@ -1260,8 +1273,8 @@ async function readSearchForReply(fastify: FastifyInstance, request: FastifyRequ
     return null;
   }
   const matchIds = matches.map((m) => m.id);
-  const affiliateUrlByMatchId = await fetchAffiliateUrls(fastify, matchIds);
-  const feedbackByMatchId = await fetchFeedbackReasons(fastify, userId, matchIds);
+  // Deux lectures indépendantes, lancées ensemble (comme historyExtras).
+  const [affiliateUrlByMatchId, feedbackByMatchId] = await Promise.all([fetchAffiliateUrls(fastify, matchIds), fetchFeedbackReasons(fastify, userId, matchIds)]);
   const full = toProductSearch(row, matches, affiliateUrlByMatchId, feedbackByMatchId, true, { verdict: await verdictColumnReady(fastify), luxuryResale: true, shopOffers: searchLocaleFor(request).country, brandShopFirst: brandShopFirstEnabled() });
   // Couleur des bords des 12 premières vignettes, après la réponse (lib/edgeColor.ts, éteint par défaut) ;
   // edgeColorsPending (facultatif) seulement si une vignette vient d'être mise en file : l'app relira.
@@ -1800,8 +1813,9 @@ const RECENT_SEARCHES_MAX_LIMIT = 20;
 export default async function searchesRoutes(fastify: FastifyInstance) {
   // Alimente "Récemment spottées" (Spotter et le sélecteur de pièces de
   // Publier) : les recherches réussies les plus récentes, avec seulement
-  // leur meilleur résultat (plus petit rang) — le mobile n'affiche qu'une vignette
-  // par recherche, pas la liste complète des correspondances.
+  // la proposition à montrer (lib/keptPieces.ts, shownProposal : celle que la
+  // personne a rangée, sinon le plus petit rang) — le mobile n'affiche qu'une
+  // vignette par recherche, pas la liste complète des correspondances.
   // Lot « historique » : `before` (la suite) et `q` (une recherche dans
   // l'historique), facultatifs, passent par lib/searchHistory.ts ; sans eux,
   // l'ancien chemin ci-dessous, inchangé (apps déjà installées).
@@ -1813,11 +1827,16 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
     });
     if (!query) return;
     const limit = Math.min(query.limit ?? RECENT_SEARCHES_DEFAULT_LIMIT, RECENT_SEARCHES_MAX_LIMIT);
+    // Les pièces rangées, lues en même temps que les recherches (jamais d'erreur : au pire, rien).
+    const mine = readOwnedPieces(fastify, userId).catch((error: unknown) => {
+      request.log.error({ error }, "Échec de lecture des pièces déjà gardées");
+      return NOTHING_OWNED;
+    });
 
     if (query.before !== undefined || query.q !== undefined) {
       let entries: HistoryEntry[];
       try {
-        entries = await readHistory(fastify, userId, { limit, before: query.before, q: query.q });
+        entries = await readHistory(fastify, userId, { limit, before: query.before, q: query.q }, mine);
       } catch (error) {
         // Jamais les mots tapés dans le journal : seulement la nature de la panne.
         if (!(error instanceof DatabaseReadError) && !(error instanceof IncompleteReadError)) throw error;
@@ -1825,7 +1844,7 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
         return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue." });
       }
       const shownIds = entries.map((entry) => entry.match.id);
-      const { affiliateUrls, feedback, textSearchOn, owned } = await historyExtras(fastify, userId, shownIds);
+      const [owned, { affiliateUrls, feedback, textSearchOn }] = await Promise.all([mine, historyExtras(fastify, userId, shownIds)]);
       return reply.send(entries.map((entry) => withShownOwnership(toProductSearch(entry.row, [entry.match], affiliateUrls, feedback, textSearchOn), entry.match.id, owned)));
     }
 
@@ -1866,6 +1885,8 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
     // filtrage des réseaux sociaux, et une recherche dont le 1ᵉʳ résultat
     // était un TikTok disparaissait de « Récemment spottées » et du
     // sélecteur de pièces de Publier (audit Lot Q, ROB-04).
+    // Retour du fondateur sur le build 15 (29 décembre 2026) : la pièce gardée
+    // passe devant (la page s'ouvrait dessus, pas sur celle de la case).
     const matches = parseMatchRows(matchRows);
     if (!matches) {
       request.log.error("Meilleurs résultats de l'historique illisibles");
@@ -1876,13 +1897,14 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
     const matchesBySearch = new Map<string, MatchRow[]>();
     for (const match of matches) matchesBySearch.set(match.search_id, [...(matchesBySearch.get(match.search_id) ?? []), match]);
     const topMatchBySearch = new Map<string, MatchRow>();
+    const owned = await mine;
     for (const [searchId, searchMatches] of matchesBySearch) {
-      const top = keptMatchRows(searchMatches)[0];
+      const top = shownProposal(keptMatchRows(searchMatches), owned);
       if (top) topMatchBySearch.set(searchId, top);
     }
 
     const topMatchIds = Array.from(topMatchBySearch.values()).map((m) => m.id);
-    const { affiliateUrls: affiliateUrlByMatchId, feedback: feedbackByMatchId, textSearchOn, owned } = await historyExtras(fastify, userId, topMatchIds);
+    const { affiliateUrls: affiliateUrlByMatchId, feedback: feedbackByMatchId, textSearchOn } = await historyExtras(fastify, userId, topMatchIds);
 
     return reply.send(
       rows
@@ -1953,6 +1975,24 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
     notePrepared(row.id, reply.elapsedTime, Date.now());
     return reply.send(toProductSearch(row, [], new Map(), new Map()));
   });
+
+  // La pièce écrite, montrée avant la recherche : le même formulaire que le
+  // lancement (image, zone, mots, pieceAi = 1), aucune recherche créée ni
+  // comptée, rien d'enregistré. Image illisible, IA éteinte, doute, plafond ou
+  // délai : { crop: null }, et la recherche portera sur la zone du membre.
+  fastify.post(
+    NAMED_PIECE_AI.locatePath,
+    {
+      preHandler: [fastify.requireAuth, fastify.rateLimit("namedPieceLocate")],
+      config: { rateLimitName: "namedPieceLocate" },
+    },
+    async (request, reply) => {
+      if (!request.isMultipart()) return reply.code(400).send({ error: "invalid_body", message: "Requête invalide." });
+      const form = await readRunForm(request, reply);
+      if (!form) return;
+      return reply.send(await locateNamedPiece(fastify, request, request.user!.id, form));
+    }
+  );
 
   // Temps 2 — LANCER (une seule fois par recherche ; 1 à 3 recherches par
   // photo, voir la voie C plus haut) : formulaire multipart avec l'image
@@ -2205,7 +2245,12 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       .eq("user_id", userId)
       .single();
 
-    if (error || !search || isErasedRow(search)) {
+    // « Introuvable » seulement si la ligne n'existe pas (PGRST116) ou est effacée ; une panne est une erreur à réessayer.
+    if (error && error.code !== "PGRST116") {
+      request.log.error({ error }, "Échec de relecture d'une recherche");
+      return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue." });
+    }
+    if (!search || isErasedRow(search)) {
       return reply.code(404).send({ error: "search_not_found", message: "Recherche introuvable." });
     }
 
@@ -2218,20 +2263,28 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue." });
     }
     const matchIds = matches.map((m) => m.id);
-    const affiliateUrlByMatchId = await fetchAffiliateUrls(fastify, matchIds);
-    const feedbackByMatchId = await fetchFeedbackReasons(fastify, userId, matchIds);
-    // Voie C coupée depuis l'enregistrement : l'issue et les sections restent,
-    // l'invitation « Que cherchez-vous ? » n'est plus annoncée (la route répondrait 404).
-    const textSearchOn = await voieCActive(fastify);
-    // Résultat rouvert (historique, rechargement) : « Gardée » et « Ajoutée
-    // au Vault » sur les propositions que la personne a déjà rangées.
-    const [wishlistMatchIds, vaultMatchIds] = await Promise.all([
+    // Quatre lectures indépendantes, lancées ensemble (comme historyExtras) :
+    // aucune ne lève d'erreur, chacune répond « rien » si elle est impossible.
+    const [affiliateUrlByMatchId, feedbackByMatchId, wishlistMatchIds, vaultMatchIds] = await Promise.all([
+      fetchAffiliateUrls(fastify, matchIds),
+      fetchFeedbackReasons(fastify, userId, matchIds),
+      // Résultat rouvert (historique, rechargement) : « Gardée » et « Ajoutée
+      // au Vault » sur les propositions que la personne a déjà rangées.
       keptMatchIds(fastify, "wishlist_items", userId, matchIds),
       keptMatchIds(fastify, "vault_items", userId, matchIds),
     ]);
+    // Voie C coupée depuis l'enregistrement : l'issue et les sections restent,
+    // l'invitation « Que cherchez-vous ? » n'est plus annoncée (la route répondrait 404).
+    const textSearchOn = await voieCActive(fastify);
+    // L'alerte de ces propositions gardées, pour la ligne sous la pièce. Un repère, comme « Gardée » : illisible, le
+    // résultat s'affiche sans elle (la ligne se propose alors comme avant), jamais une erreur.
+    const wishlistAlerts = await readKeptMatchAlerts(fastify, userId, wishlistMatchIds, vaultMatchIds, searchLocaleFor(request).country).catch((alertsError: unknown) => {
+      request.log.error({ error: alertsError }, "Alertes prix : cloches d'une recherche relue illisibles");
+      return [];
+    });
     // Le verdict (lib/verdict.ts), seulement sur une base qui a 0055 ; la seconde main de luxe (lib/luxuryResale.ts), toujours.
     const verdict = await verdictColumnReady(fastify);
-    const reread: ProductSearch = { ...toProductSearch(row, matches, affiliateUrlByMatchId, feedbackByMatchId, textSearchOn, { verdict, luxuryResale: true, shopOffers: searchLocaleFor(request).country, brandShopFirst: brandShopFirstEnabled() }), wishlistMatchIds, vaultMatchIds };
+    const reread: ProductSearch = { ...toProductSearch(row, matches, affiliateUrlByMatchId, feedbackByMatchId, textSearchOn, { verdict, luxuryResale: true, shopOffers: searchLocaleFor(request).country, brandShopFirst: brandShopFirstEnabled() }), wishlistMatchIds, vaultMatchIds, ...(wishlistAlerts.length > 0 ? { wishlistAlerts } : {}) };
 
     // Couleur des bords des 12 premières vignettes, après la réponse (lib/edgeColor.ts, éteint par défaut) ;
     // edgeColorsPending (facultatif) seulement si une vignette vient d'être mise en file : l'app relira.

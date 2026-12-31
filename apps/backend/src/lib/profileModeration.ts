@@ -14,12 +14,8 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { suspendedAmong } from "./moderation.js";
+import { functionAbsent, type SchemaState } from "./schemaState.js";
 import { extractOwnedStoragePath } from "./storage.js";
-
-export const PROFILE_MODERATION_UNAVAILABLE = {
-  error: "profile_moderation_unavailable",
-  message: "Le retrait d'une bio ou d'une photo de profil n'est pas encore disponible.",
-} as const;
 
 /** Bucket public des photos de profil (migration 0009). */
 export const AVATAR_BUCKET = "avatars";
@@ -35,7 +31,8 @@ let schemaProbe: Promise<boolean> | null = null;
 
 /** La fonction de 0037 répond-elle ? Appelée sans administrateur : elle
  * refuse (« not_admin ») avant tout verrou et toute écriture. */
-async function probeSchema(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">): Promise<boolean> {
+async function probeSchema(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">): Promise<SchemaState> {
+  let code: string | null = null;
   try {
     const { data, error } = await fastify.supabaseAdmin.rpc("moderation_remove_profile_part", {
       p_admin_id: NOBODY,
@@ -44,25 +41,31 @@ async function probeSchema(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log
       p_reason: null,
       p_note: null,
     });
-    if (!error && Array.isArray(data)) return true;
-    fastify.log.warn({ code: (error as { code?: string } | null)?.code ?? null }, "Modération des profils coupée : migration 0037 absente");
+    if (!error && Array.isArray(data)) return "ready";
+    code = (error as { code?: string } | null)?.code ?? null;
+    if (functionAbsent(error)) {
+      fastify.log.warn({ code }, "Modération des profils coupée : migration 0037 absente");
+      return "absent";
+    }
   } catch {
-    fastify.log.warn({ code: null }, "Modération des profils coupée : base illisible");
+    // Base injoignable : dit juste après.
   }
-  return false;
+  fastify.log.warn({ code }, "Modération des profils coupée : base illisible");
+  return "unknown";
 }
 
 /** La base a-t-elle la migration 0037 ? Mémorisé une fois vu ; absente, un
- * avertissement, puis la sonde n'est refaite qu'au bout de 5 minutes (comme
+ * avertissement, puis la sonde n'est refaite qu'au bout de 5 minutes ; base
+ * illisible : non aussi, mais rien n'est retenu (comme
  * collectionModerationReady). */
 export async function profileModerationReady(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, now: () => number = Date.now): Promise<boolean> {
   if (schemaReadyAt !== null) return true;
   if (schemaMissingAt !== null && now() - schemaMissingAt < SCHEMA_RETRY_MS) return false;
   schemaProbe ??= probeSchema(fastify)
-    .then((ready) => {
-      if (ready) schemaReadyAt = now();
-      else schemaMissingAt = now();
-      return ready;
+    .then((state) => {
+      if (state === "ready") schemaReadyAt = now();
+      else if (state === "absent") schemaMissingAt = now();
+      return state === "ready";
     })
     .finally(() => {
       schemaProbe = null;

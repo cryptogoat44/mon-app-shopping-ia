@@ -47,7 +47,6 @@ import {
 } from "@monapp/shared-types";
 import { instagramEmbed } from "../lib/instagramEmbed.js";
 import { GENERIC_SERVER_ERROR } from "../lib/messages.js";
-import { RATE_LIMITED_MESSAGE } from "../plugins/rateLimit.js";
 import { DatabaseReadError, parseInput, webUrlOrNull } from "../lib/validation.js";
 import { resolveVideoLink, type ResolvedVideoLink } from "../lib/videoLinks.js";
 import { confirmVideoProduct, recordVideoSpot, removeVideoProduct, videoMemoryReady } from "../lib/videoMemory.js";
@@ -58,7 +57,7 @@ import { trackNewWish } from "../lib/wishAlerts.js";
 import { toWishlistItem, WISHLIST_FULL, wishlistFull, type WishlistItemRow } from "./wishlist.js";
 import { videoPlayers } from "../lib/videoPlayers.js";
 import { attestVideoPiece, readFoundPiece, readFoundPieces, videoFoundPiecesEnabled } from "../lib/videoFoundPieces.js";
-import { consumeRateLimit, retryAfterSeconds, takeRateLimit } from "../plugins/rateLimit.js";
+import { consumeRateLimit } from "../plugins/rateLimit.js";
 
 const INVALID_LINK = { error: "invalid_link", message: "Lien invalide." } as const;
 const INVALID_BODY = { error: "invalid_body", message: "Requête invalide." } as const;
@@ -72,7 +71,6 @@ const NO_PRODUCTS = { error: "no_products", message: "Cette recherche n'a donné
 const PRODUCT_NOT_FOUND = { error: "video_product_not_found", message: "Cette pièce n'a pas été repérée dans cette vidéo." } as const;
 const PLAYER_OFF = { error: "player_off", message: "Le lecteur Instagram est désactivé." } as const;
 const EMBED_UNAVAILABLE = { error: "embed_unavailable", message: "Cette publication ne peut pas être affichée ici." } as const;
-const EMBED_BUSY = { error: "embed_busy", message: "Le lecteur Instagram est momentanément indisponible." } as const;
 const SEARCH_TOO_OLD = { error: "search_too_old", message: "Cette recherche est trop ancienne pour être associée à une vidéo." } as const;
 const FOUND_PIECES_OFF = { error: "found_pieces_off", message: "Les pièces trouvées depuis une vidéo ne sont pas disponibles." } as const;
 const INVALID_PIECE = { error: "invalid_query", message: "Requête invalide." } as const;
@@ -150,11 +148,13 @@ export default async function videoLinksRoutes(fastify: FastifyInstance) {
   // Le code d'intégration officiel d'une publication Instagram, pour le
   // lecteur de l'app. Lecteur coupé : 404 « player_off », aucun appel à Meta.
   // Une demande qui part vraiment vers Meta (vidéo absente de la mémoire)
-  // compte en plus pour videoEmbedFetch ; au-delà : 429, aucun appel.
-  // Build 11 (décision du fondateur du 15 décembre 2026) : ce 429 dit aussi
-  // quand réessayer (Retry-After, comme les autres limites) : l'app affiche
-  // « Réessayez dans N min » et « Réessayer ». Une réponse de Meta en échec
-  // est journalisée : statut HTTP et code d'erreur, jamais l'adresse.
+  // compte en plus pour videoEmbedFetch ; au-delà : aucun appel, et le code
+  // écrit par lib/instagramEmbed.ts (standardEmbed), comme quand Meta est muet
+  // ou limite nos demandes. Retour du fondateur sur le build 15 (29 décembre
+  // 2026 : « que toutes les vidéos sans limite puissent être exploitées ») :
+  // avant, ces trois cas donnaient 503 ou 429 et « Réessayer ». Une réponse de
+  // Meta en échec est journalisée : statut HTTP et code d'erreur, jamais
+  // l'adresse.
   fastify.get(
     "/api/video-links/instagram-embed",
     { preHandler: [fastify.requireAuth, fastify.requireActiveAccount, fastify.rateLimit("videoEmbed")], config: { rateLimitName: "videoEmbed" as const } },
@@ -165,20 +165,15 @@ export default async function videoLinksRoutes(fastify: FastifyInstance) {
       const link = await videoOf(request, reply, query.url);
       if (!link) return;
       if (link.platform !== "instagram") return reply.code(422).send(NOT_A_VIDEO);
-      let waitMs = 0;
       const embed = await instagramEmbed(link, Date.now, {
-        beforeFetch: () => {
-          const hit = takeRateLimit(request, "videoEmbedFetch");
-          waitMs = hit.retryAfterMs;
-          return hit.allowed;
-        },
+        beforeFetch: () => consumeRateLimit(request, "videoEmbedFetch"),
         onMetaFailure: (failure) => request.log.warn(failure, "Liens vidéo : Meta (oEmbed) a répondu en échec"),
       });
       if (!embed.ok) {
         request.log.info({ issue: embed.issue }, "Liens vidéo : code d'intégration Instagram indisponible");
-        if (embed.issue === "rate_limited") return reply.code(429).header("Retry-After", retryAfterSeconds(waitMs)).send({ error: "rate_limited", message: RATE_LIMITED_MESSAGE });
-        return embed.issue === "unavailable" ? reply.code(404).send(EMBED_UNAVAILABLE) : reply.code(503).send(EMBED_BUSY);
+        return reply.code(404).send(EMBED_UNAVAILABLE);
       }
+      if (embed.standard) request.log.info({ reason: embed.standard }, "Liens vidéo : code d'intégration Instagram écrit par le serveur");
       const response: InstagramEmbedResponse = { html: embed.html, creatorHandle: embed.creatorHandle };
       return reply.send(response);
     }

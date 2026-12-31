@@ -1,4 +1,4 @@
-import type { ComplementStatus, LuxuryResale, MatchFeedbackReason, MatchOrigin, OfferMark, SearchVerdict, ShopOffer, TextSearchStatus } from "@monapp/shared-types";
+import type { ComplementStatus, KeptMatchAlert, LuxuryResale, MatchFeedbackReason, MatchOrigin, OfferMark, SearchVerdict, ShopOffer, TextSearchStatus } from "@monapp/shared-types";
 import type { CapacityFailReason } from "../lib/spot-capacity";
 
 export interface Piece {
@@ -109,7 +109,7 @@ export interface SpotResult {
   complement?: SpotComplement;
   /** Résultat relu sur le serveur seulement : propositions déjà gardées
    * (Envies) ou achetées (Vault) par la personne (lib/owned-marks.ts). */
-  owned?: { kept: string[]; bought: string[] };
+  owned?: { kept: string[]; bought: string[]; alerts?: KeptMatchAlert[] };
   /** Date de la recherche (réponse du serveur) : la page look ne se crée que
    * pour une recherche de moins de 30 jours (lib/look-page.ts). Absente :
    * bouton « Partager le look » caché. */
@@ -180,37 +180,8 @@ export interface SpotComplement {
   fromWords?: true;
 }
 
-export type VaultVerificationState = "pending" | "verified" | "refused";
-
-export interface VaultItem extends Piece {
-  verificationState: VaultVerificationState;
-  addedAt: string;
-}
-
 export interface WishlistItem extends Piece {
   addedAt: string;
   /** Pièce identifiée d'origine (suivi du clic marchand), si elle existe. */
   productMatchId: string | null;
-}
-
-export interface Profile {
-  id: string;
-  name: string;
-  handle: string;
-  bio: string | null;
-  avatarUrl: string | null;
-  followersCount: number;
-  followingCount: number;
-  isFollowing: boolean;
-}
-
-export type PostType = "lifestyle" | "purchase";
-
-export interface Post {
-  id: string;
-  type: PostType;
-  mediaUrl: string;
-  caption: string | null;
-  taggedPieces: Pick<Piece, "id" | "name" | "imageUrl">[];
-  createdAt: string;
 }

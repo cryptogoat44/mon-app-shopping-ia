@@ -85,11 +85,5 @@ export function historyRowTextWidth(windowWidth: number): number {
   return Math.max(0, historyRowWidth(windowWidth) - HISTORY_ROW.thumb - HISTORY_ROW.chevron - 2 * HISTORY_ROW.gap);
 }
 
-/** Les grilles de trois cases du profil et des Envies (Mes achats, Lifestyle, Envies : « 31% » ; le profil d'un ami et
- * les publications enregistrées : « 32% ») : marges de 16 pt, contenu de 640 pt au plus. */
+/** Les grilles du profil et des Envies (leurs cases : lib/piece-grid.ts) : marges de 16 pt, contenu de 640 pt au plus. */
 export const PROFILE_GRID_MAX_WIDTH = 640;
-
-/** Une case d'une grille de trois du profil ou des Envies, `fraction` de la rangée. */
-export function profileGridCellWidth(windowWidth: number, fraction: 0.31 | 0.32): number {
-  return fractionCellWidth(windowWidth, { fraction, maxWidth: PROFILE_GRID_MAX_WIDTH });
-}

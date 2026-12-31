@@ -48,6 +48,8 @@ describe("normalizeVideoLink : vidéos Instagram", () => {
     ["« reels » (au pluriel) devient « reel »", "https://www.instagram.com/reels/C8abcDEF123/", instagram("C8abcDEF123", "reel")],
     ["publication, lien copié sur le web", "https://www.instagram.com/p/CxYz_-12345/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA==", instagram("CxYz_-12345", "p")],
     ["vidéo longue (« tv »)", "https://www.instagram.com/tv/B9xyzABC123/", instagram("B9xyzABC123", "tv")],
+    ["lien d'un commentaire : la publication s'ouvre", "https://www.instagram.com/reel/C8abcDEF123/c/17900000000000000/?igsh=xyz", instagram("C8abcDEF123", "reel")],
+    ["lien d'un commentaire, avec le pseudo", "https://www.instagram.com/mode.paris/reel/C8abcDEF123/c/17900000000000000", instagram("C8abcDEF123", "reel", "mode.paris")],
     ["avec le pseudo dans l'adresse", "https://www.instagram.com/Mode.Paris/reel/C8abcDEF123/?igsh=xyz", instagram("C8abcDEF123", "reel", "mode.paris")],
     ["publication avec le pseudo", "https://www.instagram.com/mode_paris/p/CxYz_-12345/", instagram("CxYz_-12345", "p", "mode_paris")],
     ["sans « www », sans barre finale", "https://instagram.com/reel/C8abcDEF123", instagram("C8abcDEF123", "reel")],

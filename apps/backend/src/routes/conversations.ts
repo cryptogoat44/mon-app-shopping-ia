@@ -24,13 +24,15 @@ import {
   DEFAULT_MESSAGE_REACTION,
   DEFAULT_MESSAGES_FROM,
   MESSAGE_MAX_LENGTH,
-  MESSAGE_REACTION_KINDS,
   MESSAGES_FROM,
+  isMessageReaction,
+  isMessageReactionEmoji,
   type ConversationLastMessage,
   type ConversationSummary,
   type ConversationThread,
   type ConversationsPage,
   type ExchangedPiecesPage,
+  type MessageReaction,
   type MessageReactionResponse,
   type MessagesStatus,
   type PostAuthor,
@@ -62,8 +64,10 @@ import {
   matchCard,
   messageActionsReady,
   messageColumns,
+  messageReactionEmojisReady,
   messageReactionKindsReady,
   messagesReady,
+  messagesSchemaState,
   needsRelation,
   orderedPair,
   planSend,
@@ -90,7 +94,7 @@ import { openBothWays, readReceiptsAfterSend, readReceiptsFor, readStamp } from 
 import { withoutSuspendedFaces } from "../lib/profileModeration.js";
 import { speaksV2 } from "../lib/clientLevel.js";
 import { requestLocale } from "../lib/locale.js";
-import { isDeleted, previewOf, reactionKindOf, toShownMessages, type MessageReader, type ShownOptions } from "../lib/messageActions.js";
+import { isDeleted, previewOf, reactionColumns, reactionOfRow, toShownMessages, type MessageReader, type ShownOptions } from "../lib/messageActions.js";
 
 /** Messages par page d'une conversation. */
 const THREAD_PAGE_SIZE = 50;
@@ -139,11 +143,12 @@ const sendSchema = z
   })
   // Une seule carte par message.
   .refine((body) => [body.wishId, body.collectionItemId, body.matchId, body.postId].filter(Boolean).length <= 1);
-// `kind` (lot réactions, 0060) : une des six clés, jamais un émoji ni une
-// autre valeur (400). Absente (app du build 10 et d'avant) : un cœur.
-const reactionSchema = z.object({ liked: z.boolean(), kind: z.enum(MESSAGE_REACTION_KINDS).optional() });
-// La réaction déjà posée par la personne (`kind` absente d'une base sans 0060).
-const REACTION_ROWS = z.array(z.object({ message_id: ID, kind: z.string().nullable().optional() }));
+// `kind` (lot réactions, 0060) : une des six clés, ou un émoji de la grille du
+// « + » (0061) ; jamais une autre valeur (400). Absente (app du build 10 et
+// d'avant) : un cœur.
+const reactionSchema = z.object({ liked: z.boolean(), kind: z.custom<MessageReaction>(isMessageReaction).optional() });
+// La réaction déjà posée par la personne (`kind` absente d'une base sans 0060, `emoji` sans 0061).
+const REACTION_ROWS = z.array(z.object({ message_id: ID, kind: z.string().nullable().optional(), emoji: z.string().nullable().optional() }));
 
 const INVALID_QUERY = { error: "invalid_query", message: "Paramètre de liste invalide." } as const;
 const WISH_NOT_FOUND = { error: "wishlist_item_not_found", message: "Envie introuvable." } as const;
@@ -208,7 +213,8 @@ async function ensureActions(fastify: FastifyInstance, reply: FastifyReply): Pro
  * langue des phrases de repli. */
 async function shownOptions(fastify: FastifyInstance, request: FastifyRequest): Promise<ShownOptions> {
   const actions = await messageActionsReady(fastify);
-  return { actions, v2: speaksV2(request), kinds: actions && (await messageReactionKindsReady(fastify)), locale: requestLocale(request) };
+  const kinds = actions && (await messageReactionKindsReady(fastify));
+  return { actions, v2: speaksV2(request), kinds, emojis: kinds && (await messageReactionEmojisReady(fastify)), locale: requestLocale(request) };
 }
 
 const readerOf = (side: Pick<Side, "user_id" | "cleared_at">): MessageReader => ({ id: side.user_id, clearedAt: side.cleared_at });
@@ -419,8 +425,12 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
   // leurs quatre interrupteurs et ne les propose pas.
   fastify.get("/api/messages/status", auth, async (request, reply) => {
     reply.header("Cache-Control", "no-store");
-    if (!(await messagesReady(fastify))) {
-      return reply.send({ enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, activityPush: await activityPushAvailable(fastify) } satisfies MessagesStatus);
+    // Base illisible : une erreur, jamais « enabled: false ». L'app retient ce
+    // « non » et cache l'onglet Messages ; devant une erreur, elle ne change rien.
+    const schema = await messagesSchemaState(fastify);
+    if (schema === "unknown") return reply.code(500).send(SERVER_ERROR);
+    if (schema === "absent") {
+      return reply.send({ enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, reactionEmojis: false, activityPush: await activityPushAvailable(fastify) } satisfies MessagesStatus);
     }
     const userId = request.user!.id;
     const blocked = blockedFilter(await fetchBlockedUserIds(fastify, userId));
@@ -439,14 +449,17 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
     // `actions` (lot « messages, plus de confort ») : la base a la migration 0044 ;
     // sinon, l'app ne propose ni « Aimer », ni « Répondre », ni « Supprimer »,
     // ni l'envoi d'une publication. `reactions` (lot réactions) : elle a aussi
-    // 0060 ; sinon, l'app ne propose que « Aimer » (un cœur).
+    // 0060 ; sinon, l'app ne propose que « Aimer » (un cœur). `reactionEmojis` :
+    // et 0061 ; sinon, l'app garde les six réactions, sans le « + ».
     const actions = await messageActionsReady(fastify);
+    const reactions = actions && (await messageReactionKindsReady(fastify));
     return reply.send({
       enabled: true,
       unreadCount: count ?? 0,
       push: await pushAvailable(fastify),
       actions,
-      reactions: actions && (await messageReactionKindsReady(fastify)),
+      reactions,
+      reactionEmojis: reactions && (await messageReactionEmojisReady(fastify)),
       activityPush: await activityPushAvailable(fastify),
     } satisfies MessagesStatus);
   });
@@ -787,7 +800,7 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
         parseDbRows(MESSAGE_ROWS, { data: [data], error: null }, "Message envoyé"),
         { id: userId, clearedAt: plan.clearMine ? null : (mine?.cleared_at ?? null) },
         // Un message qui vient de partir n'a encore aucune réaction : la base n'est pas sondée pour lui.
-        { actions, v2: speaksV2(request), kinds: false, locale: requestLocale(request) }
+        { actions, v2: speaksV2(request), kinds: false, emojis: false, locale: requestLocale(request) }
       );
       // Jamais le titre ni le lien de la carte : sa nature seulement.
       request.log.info(
@@ -818,7 +831,8 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
   // ancienne) : un cœur pour un message pas encore aimé, sinon la réaction
   // déjà posée ne change pas (elle « aime » déjà). `liked: false` retire la
   // réaction, quelle qu'elle soit. Mêmes vérifications et même limite pour
-  // toutes les réactions.
+  // toutes les réactions. Le « + » (0061) : `kind` peut aussi être un émoji de
+  // la grille.
   fastify.put(
     "/api/messages/:id/reaction",
     {
@@ -837,6 +851,9 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
       if (body.liked && body.kind !== undefined && body.kind !== DEFAULT_MESSAGE_REACTION && !kinds) {
         return reply.code(404).send(MESSAGE_REACTIONS_UNAVAILABLE);
       }
+      // Sans 0061, seulement les six : un autre émoji n'est pas changé non plus.
+      const emojis = kinds && (await messageReactionEmojisReady(fastify));
+      if (body.liked && isMessageReactionEmoji(body.kind) && !emojis) return reply.code(404).send(MESSAGE_REACTIONS_UNAVAILABLE);
       const userId = request.user!.id;
       const found = await visibleMessage(fastify, request, params.id, userId);
       if (!found || isDeleted(found.row)) return reply.code(404).send(MESSAGE_NOT_FOUND);
@@ -846,7 +863,7 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
       const db = fastify.supabaseAdmin;
       const existing = await db
         .from("message_reactions")
-        .select(kinds ? "message_id, kind" : "message_id")
+        .select(emojis ? "message_id, kind, emoji" : kinds ? "message_id, kind" : "message_id")
         .eq("message_id", params.id)
         .eq("user_id", userId)
         .limit(1);
@@ -855,7 +872,7 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
         request.log.error({ error: existing.error }, "Échec de lecture d'un « j'aime » de message");
         return reply.code(500).send(SERVER_ERROR);
       }
-      const current = rows.data[0] ? reactionKindOf(rows.data[0].kind) : null;
+      const current = rows.data[0] ? reactionOfRow(rows.data[0]) : null;
       const wanted = body.liked ? (body.kind ?? current ?? DEFAULT_MESSAGE_REACTION) : null;
       if (wanted !== current) {
         // Une seule ligne par membre et par message (clé de 0044). Avec 0060,
@@ -865,7 +882,7 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
           wanted === null
             ? await db.from("message_reactions").delete().eq("message_id", params.id).eq("user_id", userId)
             : kinds
-              ? await db.from("message_reactions").upsert({ message_id: params.id, user_id: userId, kind: wanted }, { onConflict: "message_id,user_id" })
+              ? await db.from("message_reactions").upsert({ message_id: params.id, user_id: userId, ...(emojis ? reactionColumns(wanted) : { kind: wanted }) }, { onConflict: "message_id,user_id" })
               : await db.from("message_reactions").insert({ message_id: params.id, user_id: userId });
         // Deux demandes en même temps (sans 0060) : la seconde trouve le « j'aime » déjà là.
         if (written.error && written.error.code !== "23505") {
@@ -876,7 +893,7 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
         const touched = await db.from("messages").update({ updated_at: new Date().toISOString() }).eq("id", params.id);
         if (touched.error) request.log.warn({ code: touched.error.code ?? null }, "« J'aime » enregistré, date de changement non écrite");
       }
-      const [message] = await toShownMessages(fastify, request.log, [found.row], readerOf(found.side), { actions: true, v2: true, kinds, locale: requestLocale(request) });
+      const [message] = await toShownMessages(fastify, request.log, [found.row], readerOf(found.side), { actions: true, v2: true, kinds, emojis, locale: requestLocale(request) });
       return reply.send({ message: message! } satisfies MessageReactionResponse);
     }
   );

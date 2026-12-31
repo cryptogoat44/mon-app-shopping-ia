@@ -273,8 +273,11 @@ describe("les écrans, lus comme du texte", () => {
     expect(conversation).toContain('headerFloating: { position: "absolute", top: 0, left: 0, right: 0 },');
     expect(conversation).toContain('footer: { position: "absolute", left: 0, right: 0, bottom: 0,');
     // Le clavier qui s'ouvre garde la fin de la conversation en vue ; le défilement suit toujours `stickToEnd`.
-    expect(conversation).toContain("onLayout={scrollToEndIfStuck}");
-    expect(conversation).toContain("onContentSizeChange={scrollToEndIfStuck}");
+    // 29 décembre 2026 : à la hauteur qu'elle aura une fois le clavier monté, pas à celle du moment (threadEndOffset).
+    expect(conversation).toMatch(/onLayout=\{\(event\) => \{\s*threadSize\.current\.view = event\.nativeEvent\.layout\.height;\s*scrollToEndIfStuck\(\);/);
+    expect(conversation).toMatch(/onContentSizeChange=\{\(_width, height\) => \{\s*threadSize\.current\.content = height;\s*scrollToEndIfStuck\(\);/);
+    expect(conversation).toContain("scrollToOverflowEnabled");
+    expect(conversation).toContain("else scrollRef.current?.scrollTo({ y: end, animated });");
     expect(conversation).toContain("if (!stickToEnd.current) return;");
     // Analyse « mouvement » du 16 décembre 2026 : la conversation GLISSE jusqu'à la fin (clavier, nouveau message) au
     // lieu de sauter ; d'un coup juste après le chargement et sous « Réduire les animations ».
@@ -329,11 +332,13 @@ describe("les écrans, lus comme du texte", () => {
     expect(conversation).toContain("const layout = threadLayout(messages, getActiveLocale(), new Date(dayStart));");
     expect(conversation).toMatch(/\{separator && !lifted \? \(\s*<Text style=\{styles\.separator\} accessibilityRole="header">/);
     // Le cœur d'un message aimé : une pastille au coin de la bulle, lue par VoiceOver.
-    expect(conversation).toMatch(/<View style=\{\[styles\.liked, message\.mine \? styles\.likedMine : styles\.likedTheirs\]\} accessible accessibilityLabel=\{liked\}/);
+    // (29 décembre 2026 : sa largeur est donnée, un smiley était coupé en deux sous « ? » ; l'étiquette lue n'a pas changé.)
+    expect(conversation).toMatch(/styles\.liked,\n[^\n]*reactionPillWidth[^\n]*\n\s*message\.mine \? styles\.likedMine : styles\.likedTheirs,\n\s*\]\}\n\s*accessible\n\s*accessibilityLabel=\{liked\}/);
   });
 
   it("le menu en verre : sur le voile, le message soulevé, un menu plein avec « Réduire la transparence », un fondu", () => {
-    expect(sheet).toContain('<Modal visible={visible} animationType="fade" transparent onRequestClose={onClose} onDismiss={onDismissed}>');
+    // 29 décembre 2026 : une fenêtre reste ouverte tant qu'une autre est par-dessus (lib/windows-above.ts).
+    expect(sheet).toContain('<Modal visible={visible || held} animationType="fade" transparent onRequestClose={dismiss} onDismiss={onDismissed}>');
     expect(sheet).toContain("const glass = useMessageGlass();");
     // Derrière : le voile des feuilles, jamais un second verre plein écran (un verre sur un verre ne le dépolit pas).
     // Build 11 (croquis 12 « Réactions ») : deux verres côte à côte, jamais l'un sur l'autre : la capsule des réactions
@@ -372,8 +377,8 @@ describe("les écrans, lus comme du texte", () => {
     // l'écran une fois le menu fermé) : le menu ne change plus de taille ni de côté.
     expect(sheet).not.toContain("confirmDelete");
     // Toucher à côté ferme ; VoiceOver : « Annuler », ou le geste d'échappement.
-    expect(sheet).toContain('<Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.moderation.cancel} />');
-    expect(sheet).toContain("onAccessibilityEscape={onClose}");
+    expect(sheet).toContain('<Pressable style={StyleSheet.absoluteFill} onPress={dismiss} accessibilityRole="button" accessibilityLabel={t.moderation.cancel} />');
+    expect(sheet).toContain("onAccessibilityEscape={dismiss}");
     // Le message soulevé : sa copie, que VoiceOver et le doigt ignorent.
     expect(sheet).toMatch(/pointerEvents="none"\s+accessibilityElementsHidden\s+importantForAccessibility="no-hide-descendants"/);
     // Les réactions (croquis 12, build 11) : leur capsule avant le menu, lue avant lui par VoiceOver (à l'écran, au-dessus

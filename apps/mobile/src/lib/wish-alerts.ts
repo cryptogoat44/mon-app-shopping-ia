@@ -27,6 +27,7 @@ import {
   SOLD_OUT_ALERTS_VISIBLE,
   STOCK_STATES,
   WISH_ALERT_ERRORS,
+  type KeptMatchAlert,
   type StockReportRequest,
   type StockState,
   type UpdateWishAlertRequest,
@@ -102,10 +103,27 @@ export function readWishAlertStates(body: unknown): Map<string, WishAlertState> 
   return states;
 }
 
+/** GET /api/searches/:id (`wishlistAlerts`) : la cloche de chaque proposition gardée d'un résultat rouvert. Un ancien
+ * serveur n'en envoie pas : aucune, la ligne de l'alerte se propose comme avant. */
+export function readKeptMatchAlerts(items: unknown): KeptMatchAlert[] {
+  if (!Array.isArray(items)) return [];
+  return items.flatMap((item: unknown) => {
+    const state = readWishAlertState(item);
+    const productMatchId = (item as { productMatchId?: unknown } | null)?.productMatchId;
+    return state && typeof productMatchId === "string" ? [{ ...state, productMatchId }] : [];
+  });
+}
+
 /** Le serveur dit les alertes indisponibles (404 « alerts_unavailable ») :
  * l'app cache tout, comme sans 0036. */
 export function isAlertsUnavailable(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404 && error.body.error === WISH_ALERT_ERRORS.unavailable;
+}
+
+/** La cloche de l'envie `wishId` après une relecture ratée : celle qu'on connaît reste (jamais celle d'une autre envie) ;
+ * le serveur qui dit les alertes indisponibles l'efface. */
+export function alertAfterFailure(error: unknown, current: WishAlertState | null, wishId: string): WishAlertState | null {
+  return current?.wishlistItemId === wishId && !isAlertsUnavailable(error) ? current : null;
 }
 
 // ---- La cloche ----
@@ -181,13 +199,10 @@ export function parseTargetPrice(text: string): number | null | "invalid" {
   return value > 0 && value <= MAX_TARGET_PRICE ? value : "invalid";
 }
 
-/** Les choix tout prêts du seuil (retour du fondateur sur le build 13) : dès que le prix de la boutique baisse, ou 10 % et
- * 20 % de moins. */
-export const TARGET_DISCOUNTS = [0, 10, 20] as const;
-/** À partir de ce prix, le seuil d'un choix est un montant rond. */
+/** À partir de ce prix, un seuil proposé est un montant rond. */
 const ROUND_TARGET_FROM = 20;
 
-/** Le seuil d'un choix tout prêt, depuis le dernier prix vu : ce prix lui-même (0 %), sinon un montant rond (au centime
+/** Un seuil proposé, depuis le dernier prix vu (la réglette, lib/price-ruler.ts) : ce prix lui-même (0 %), sinon un montant rond (au centime
  * pour un petit prix), toujours sous le prix de la boutique. */
 export function discountedTarget(lastPrice: number, percent: number): number {
   if (percent === 0) return lastPrice;

@@ -23,7 +23,6 @@ import {
 } from "../src/lib/conversations";
 import { SHEET_CLOSE_FALLBACK_MS, afterSheetClose } from "../src/lib/after-sheet-close";
 import { lastOwnMessage, receiptMention } from "../src/lib/read-receipts";
-import { sendPostHref } from "../src/lib/send-post";
 import { privacyPolicy } from "../src/legal/confidentialite";
 import { privacyPolicyEn } from "../src/legal/confidentialite.en";
 
@@ -266,7 +265,7 @@ describe("ouvrir le menu « Signaler / Bloquer » après la feuille des actions 
     expect(handle).toContain("afterSheet.schedule(() => {");
     // Aucune ouverture directe du menu hors de cette attente.
     expect(handle.slice(0, handle.indexOf("afterSheet.schedule("))).not.toContain("setMenuFor(");
-    expect(sheet).toContain("onRequestClose={onClose} onDismiss={onDismissed}>");
+    expect(sheet).toContain("onRequestClose={dismiss} onDismiss={onDismissed}>");
     // « Voir la publication » ouvre la même page que la carte.
     expect(handle).toContain("if (message.post?.available) openPost(message.post.id);");
     expect(screen).toContain("onOpenPost={openPost}");
@@ -302,8 +301,9 @@ describe("envoyer une publication", () => {
     expect(attachedLabels({ title: "Publication de Lou", kind: "post" })).toEqual({ title: "Publication de Lou", remove: "Retirer la publication" });
   });
 
-  it("du fil au choix de la conversation : seul l'identifiant de la publication voyage", () => {
-    expect(sendPostHref("post-42")).toEqual({ pathname: "/choisir-conversation", params: { postId: "post-42" } });
+  // Ménage avant le build 16 : lib/send-post.ts, que plus aucun écran n'appelait (la feuille « Envoyer » l'a remplacé),
+  // est retiré ; le choix d'une conversation lit toujours `postId`.
+  it("du choix de la conversation à la conversation : seul l'identifiant de la publication voyage", () => {
     const choose = read("app/(app)/choisir-conversation.tsx");
     expect(choose).toContain("const attached = wishId ? { wishId } : matchId ? { matchId } : postId ? { postId } : {};");
     const conversation = read("app/(app)/conversation.tsx");
@@ -416,9 +416,13 @@ describe("les écrans, lus comme du texte", () => {
 
   it("« Signaler » passe par le menu existant (règle 1.2 d'Apple), ouvert à l'étape des raisons ; « Bloquer » reste dans l'en-tête", () => {
     const menu = read("components/report-block-menu.tsx");
-    // Charte d'homogénéité (16 décembre 2026, R3) : « Signaler » ouvre la feuille sur ses motifs ; « Bloquer », l'alerte
-    // au centre seule.
-    expect(menu).toContain('const asking = visible && initialStep === "confirmBlock";');
+    // Charte d'homogénéité (16 décembre 2026, R3) : « Signaler » ouvre la feuille sur ses motifs.
+    // Ménage d'avant le build 16 : l'ouverture sur « Bloquer » (« confirmBlock ») n'était plus demandée par aucun écran.
+    // La feuille ouverte entière (message sans autre action que « Signaler ») garde « Bloquer », avec le nom de la
+    // personne, comme le « ••• » de l'en-tête.
+    expect(menu).toContain("reportBlock.actionsFor(target, { name, onBlocked, onReported })");
+    expect(screen).toMatch(/<ReportBlockMenu\s[\s\S]*?name=\{other\.displayName\}[\s\S]*?initialStep=\{menuStep\}/);
+    expect(screen).toContain('setMenuStep("root");');
     expect(menu).toContain('const reportOnly = initialStep === "report";');
     expect(menu).toContain("await reportContent(reportRequest(target, reason));");
     expect(screen).toContain('setMenuStep("report");');
@@ -530,7 +534,8 @@ describe("textes FR / EN (fiche)", () => {
     }
     expect(Object.keys(en.messageActions).sort()).toEqual(Object.keys(fr.messageActions).sort());
     for (const value of Object.values(fr.messageActions)) {
-      const text = typeof value === "function" ? (value as (...args: string[]) => string)("Alexis", "Rire") : value;
+      // Les titres de la grille du « + » (`pickGroups`) sont une liste.
+      const text = typeof value === "function" ? (value as (...args: string[]) => string)("Alexis", "Rire") : typeof value === "object" ? Object.values(value).join(" ") : value;
       expect(text).not.toMatch(/\b(tu|toi|ton|ta|tes)\b/i);
     }
   });

@@ -53,8 +53,6 @@ describe("croquis 58 : deux onglets sous la recherche, « Principal » et « Dem
     // Version 6 : le mot de l'onglet, son nombre à côté ; VoiceOver lit la phrase entière.
     expect([fr.messages.requests, en.messages.requests]).toEqual(["Demandes", "Requests"]);
     expect(fr.messages.requestsLabel(2)).toBe("Demandes, 2 en attente");
-    expect(fr.messages.requestsCount(2)).toBe("Demandes · 2");
-    expect(en.messages.requestsCount(2)).toBe("Requests · 2");
     expect(fr.messages.invitations).toBe("Demandes");
     expect(fr.messages.invitationsHint).toBe("Ces personnes ne font pas partie de vos amis. Elles ne savent pas que vous avez lu leur message tant que vous ne l'acceptez pas.");
     expect(en.messages.invitationsHint).toContain("won't know you've read their message");

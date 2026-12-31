@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Animated, Platform } from "react-native";
+import { Animated, Platform, View } from "react-native";
 import { HeroPhoto } from "@/components/hero-photo";
 import { EnlargeableImage, type ZoomState } from "@/components/image-viewer";
 import { PieceTile } from "@/components/piece-tile";
@@ -18,7 +18,8 @@ import { themedStyles } from "@/theme/themed-styles";
 //   (components/piece-tile.tsx), aussi large que le texte ;
 // - la fiche d'une envie et celle d'un achat (`place`, lib/piece-photo.ts) :
 //   version 6, la photo seule du Résultat (components/hero-photo.tsx). Sa
-//   taille connue, le cadre prend sa forme, calé sur la marge gauche, sans
+//   taille connue, le cadre prend sa forme, au milieu de la page (retour du
+//   fondateur sur le build 15, 29 décembre 2026 : « elle va à gauche »), sans
 //   retrait. La grande photo de la boutique a une autre forme que sa
 //   vignette : le cadre la prend, elle reste entière, et la page suit.
 // `enlargeable` (les fiches seulement) : depuis les retours du
@@ -87,11 +88,11 @@ export function ProductFrame({
   return (
     <>
       {enlargeable ? (
-        <EnlargeableImage hdUri={hdUri} fallbackUri={fallbackUri} label={accessibilityLabel ?? ""} style={frame} onZoomStateChange={onZoomStateChange}>
+        <EnlargeableImage hdUri={hdUri} fallbackUri={fallbackUri} label={accessibilityLabel ?? ""} style={[frame, styles.middle]} onZoomStateChange={onZoomStateChange}>
           {photo}
         </EnlargeableImage>
       ) : (
-        photo
+        <View style={styles.middle}>{photo}</View>
       )}
       {room ? <ClosingRoom key={room.id} height={room.height} /> : null}
     </>
@@ -117,4 +118,5 @@ function ClosingRoom({ height }: { height: number }) {
 
 const styles = themedStyles(() => ({
   frame: { maxWidth: size.contentMaxWidth, alignSelf: "center" },
+  middle: { alignSelf: "center" },
 }));

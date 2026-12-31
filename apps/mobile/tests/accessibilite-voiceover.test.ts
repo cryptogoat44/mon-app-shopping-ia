@@ -99,7 +99,7 @@ describe("ce qui change sur place est dit aussi sur l'iPhone", () => {
   it("le menu en verre d'un message commence par la première réaction ou action, pas par « Annuler »", () => {
     const menu = read("components/message-actions-sheet.tsx");
     expect(menu).toContain("return moveAccessibilityFocus(firstChoice, MENU_FOCUS_DELAY_MS);");
-    expect(menu).toContain("ref={kind === MESSAGE_REACTION_KINDS[0] ? firstChoice : undefined}");
+    expect(menu).toContain("ref={index === 0 ? firstChoice : undefined}");
   });
 });
 
@@ -136,7 +136,10 @@ describe("une ligne, une phrase qui dit tout (qui, quand, prix, non lu)", () => 
     // à la ligne) ; il reste dans le « ••• », nommé pour VoiceOver, et dans l'appui long, avec l'alerte au centre.
     expect(comments).toContain('if (comment.canDelete) actions.push({ key: "delete", label: t.comments.delete, systemImage: "trash", destructive: true, onPress: () => askDelete(comment) });');
     expect(comments).toContain("<ActionMenu label={t.comments.more} actions={actions} style={styles.more}>");
-    const meta = comments.slice(comments.indexOf("<View style={styles.commentMeta}>"), comments.indexOf("</ActionContextMenu>"));
+    // Ménage avant le build 16 : la rangée a pris un second style (aux grandes tailles) ; l'ancien repère n'existait plus,
+    // le morceau était vide et ne vérifiait rien. Il doit contenir « Répondre ».
+    const meta = comments.slice(comments.indexOf("<View style={[styles.commentMeta, "), comments.indexOf("</ActionContextMenu>"));
+    expect(meta).toContain('testID="repondre-commentaire"');
     expect(meta).not.toContain("askDelete");
     expect(fr.commentThreads.replyLabel("Marie")).toBe("Répondre à Marie");
     expect(read("app/(app)/spot/result.tsx")).toContain("label={t.result.heroPhotoLabel}");

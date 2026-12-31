@@ -38,6 +38,24 @@ declare module "fastify" {
 // anti-abus, pas un dispositif de sécurité critique.
 const hits = new Map<string, { count: number; resetAt: number }>();
 
+/** Au-delà, les entrées échues sont retirées (mémoire bornée, comme dans
+ * lib/push.ts), une fois par minute au plus. Une entrée échue est déjà
+ * traitée comme absente : aucune limite ne change. */
+const HITS_PRUNE_AT = 5_000;
+const HITS_PRUNE_EVERY_MS = 60_000;
+let lastPruneAt = 0;
+
+function pruneExpiredHits(now: number): void {
+  if (hits.size < HITS_PRUNE_AT || now - lastPruneAt < HITS_PRUNE_EVERY_MS) return;
+  lastPruneAt = now;
+  for (const [key, entry] of hits) if (entry.resetAt <= now) hits.delete(key);
+}
+
+/** Tests seulement : le nombre de compteurs en mémoire. */
+export function rateLimitEntries(): number {
+  return hits.size;
+}
+
 function ruleFor(name: RateLimitName): RateLimitRule {
   return RATE_LIMITS[name];
 }
@@ -59,6 +77,7 @@ export function registerHit(
   const entry = hits.get(key);
 
   if (!entry || entry.resetAt <= now) {
+    pruneExpiredHits(now);
     hits.set(key, { count: 1, resetAt: now + rule.windowMs });
     return { allowed: true, retryAfterMs: 0 };
   }

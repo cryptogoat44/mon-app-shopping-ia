@@ -7,7 +7,7 @@ import { t } from "@/i18n";
 import { Button } from "@/components/button";
 import { AboutResultsContext } from "@/components/about-results";
 import { VerifiedIcon } from "@/components/icons";
-import { Sheet, type SheetHandle } from "@/components/sheet";
+import { Sheet, SheetScroll, type SheetHandle } from "@/components/sheet";
 import { withPressed } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -75,7 +75,9 @@ function OfferMarkSheet({ title, body, onClose }: { title: string; body: string;
   const sheet = useRef<SheetHandle>(null);
   return (
     <Sheet ref={sheet} visible onClose={onClose} style={styles.sheet} title={title} footer={<Button label={t.result.offerMark.close} onPress={() => sheet.current?.close()} fullWidth testID="mention-offre-fermer" />}>
-      <Text style={styles.body}>{body}</Text>
+      <SheetScroll>
+        <Text style={styles.body}>{body}</Text>
+      </SheetScroll>
     </Sheet>
   );
 }

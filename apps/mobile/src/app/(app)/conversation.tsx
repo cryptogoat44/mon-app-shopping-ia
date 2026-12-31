@@ -27,11 +27,10 @@ import {
   MESSAGE_ACTIONS_ERRORS,
   MESSAGE_COUNTER_FROM,
   MESSAGE_MAX_LENGTH,
-  MESSAGE_REACTION_KINDS,
   type ChatMessage,
   type ConversationThread,
   type MessageQuote,
-  type MessageReactionKind,
+  type MessageReaction,
 } from "@monapp/shared-types";
 import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { pressedStyle } from "@/theme/pressed";
@@ -58,10 +57,12 @@ import {
   attachedLabels,
   attachmentFor,
   canReact,
+  capsuleReactions,
   canSend,
   canWrite,
   composerNotice,
   copyableText,
+  draftAfterSend,
   forwardedContent,
   hasNewFromOther,
   hasReactionBadge,
@@ -86,7 +87,7 @@ import {
   type MessageAction,
   type ReplyTarget,
 } from "@/lib/conversations";
-import { bubbleCorners, joinedAbove, REACTION_BADGE_OVERHANG, threadLayout, type BubblePosition, type ThreadSlot } from "@/lib/message-thread";
+import { bubbleCorners, joinedAbove, REACTION_BADGE_OVERHANG, REACTION_GLYPH_ROOM, REACTION_HEART, reactionPillWidth, threadEndOffset, threadLayout, type BubblePosition, type ThreadSlot } from "@/lib/message-thread";
 import { useDayStart } from "@/lib/use-clock";
 import { keepMarksTogether } from "@/lib/format";
 import { frameInnerWidth } from "@/lib/cell-width";
@@ -404,7 +405,7 @@ function Bubble({
   /** Lot réactions : le serveur a les six réactions (migration 0060) ; la pastille montre leurs émojis. */
   reactionKinds?: boolean;
   /** Une réaction choisie par VoiceOver sur la bulle ; absent : pas de réaction possible (le cœur d'avant, ou rien). */
-  onReact?: (kind: MessageReactionKind) => void;
+  onReact?: (kind: MessageReaction) => void;
   /** Croquis 43 : la bulle glissée vers la droite au-delà du seuil ; absent : elle ne glisse pas (pas de réponse
    * possible, le site, la copie soulevée au-dessus du menu). */
   onSwipeReply?: () => void;
@@ -483,7 +484,7 @@ function Bubble({
   const longPress = actions.length > 0 && !lifted ? handleLongPress : undefined;
 
   // Lot réactions : une action de VoiceOver par réaction, avant celles du menu (la capsule est au-dessus de lui).
-  const reactionActions = onReact ? MESSAGE_REACTION_KINDS.map((kind) => ({ name: reactionActionName(kind), label: reactionActionLabel(kind, mineReaction) })) : [];
+  const reactionActions = onReact ? capsuleReactions(mineReaction).map((kind) => ({ name: reactionActionName(kind), label: reactionActionLabel(kind, mineReaction) })) : [];
 
   function handleAccessibilityAction(event: AccessibilityActionEvent) {
     const action = actions.find((entry) => entry === event.nativeEvent.actionName);
@@ -570,7 +571,16 @@ function Bubble({
               {/* Au coin tourné vers le milieu de l'écran ; sur une bulle très courte (« Oui »), ce vide se ferme et la
                   pastille déborde vers le milieu, jamais dans la marge. */}
               {onPhoto ? null : <View style={styles.likedSpring} />}
-              <View style={[styles.liked, message.mine ? styles.likedMine : styles.likedTheirs]} accessible accessibilityLabel={liked} testID={`message-aime-${message.id}`}>
+              <View
+                style={[
+                  styles.liked,
+                  reactionKinds ? { width: reactionPillWidth(reactionGlyphs(message).length), gap: 1 } : { width: reactionPillWidth(message.liked?.mine && message.liked.theirs ? 2 : 1, "heart") },
+                  message.mine ? styles.likedMine : styles.likedTheirs,
+                ]}
+                accessible
+                accessibilityLabel={liked}
+                testID={`message-aime-${message.id}`}
+              >
                 {reactionKinds ? (
                   reactionGlyphs(message).map((glyph, index) => (
                     <Text key={`${index}-${glyph}`} style={styles.likedGlyph} allowFontScaling={false}>
@@ -579,8 +589,8 @@ function Bubble({
                   ))
                 ) : (
                   <>
-                    <HeartIcon size={13} tint={color.signeMot} filled />
-                    {message.liked?.mine && message.liked.theirs ? <HeartIcon size={13} tint={color.signeMot} filled /> : null}
+                    <HeartIcon size={REACTION_HEART} tint={color.signeMot} filled />
+                    {message.liked?.mine && message.liked.theirs ? <HeartIcon size={REACTION_HEART} tint={color.signeMot} filled /> : null}
                   </>
                 )}
               </View>
@@ -622,8 +632,8 @@ function Bubble({
 // fondateur le 14 décembre 2026) : l'en-tête et la zone d'écriture sont en
 // verre (components/message-glass.tsx), la conversation défile dessous ;
 // pleins quand le verre n'est pas là. La zone d'écriture : un « + » rond, puis
-// une capsule avec, dedans, le rond de la flèche d'envoi (pâle tant qu'il n'y
-// a rien à envoyer). Le clavier prend le thème de l'app, pas celui du téléphone.
+// une capsule avec, dedans, le rond de la flèche d'envoi (invisible tant qu'il
+// n'y a rien à envoyer, SendRise). Le clavier prend le thème de l'app, pas celui du téléphone.
 // Lot réactions (migration 0060 ; croquis 12, validé par le fondateur le 14
 // décembre 2026, après « on ne peut pas react aux msg » d'une personne qui
 // teste l'app) : six réactions dans une capsule de verre au-dessus du message
@@ -662,11 +672,28 @@ export default function ConversationScreen() {
   // Le brouillon gardé de cette conversation (R6), repris à l'ouverture.
   const draftFor = draftKey(owner, id ?? userId);
   const [draft, setDraftText] = useState(() => (draftFor ? (drafts.get(draftFor) ?? "") : ""));
+  // Essai du build 16 : quand le message parti quitte le champ, iOS peut laisser le curseur avant la dernière lettre de la
+  // suite. Il se remet à la fin, sauf si une lettre est tapée entre-temps (setDraft l'annule, et React Native ignore un
+  // placement en retard sur la frappe).
+  const caretToEnd = useRef(false);
   /** Le champ, et le brouillon gardé avec lui (vide : oublié). */
   function setDraft(text: string) {
+    caretToEnd.current = false;
     setDraftText(text);
     if (!draftFor) return;
     if (text) drafts.set(draftFor, text);
+    else drafts.delete(draftFor);
+  }
+  // Message parti : seul son texte quitte le champ et le brouillon gardé ; ce qui a été écrit pendant l'envoi reste
+  // (lib/conversations.ts, draftAfterSend).
+  function removeSentText(sent: string) {
+    caretToEnd.current = true;
+    setDraftText((current) => draftAfterSend(current, sent));
+  }
+  function removeSentDraft(sent: string) {
+    if (!draftFor) return;
+    const left = draftAfterSend(drafts.get(draftFor) ?? "", sent);
+    if (left) drafts.set(draftFor, left);
     else drafts.delete(draftFor);
   }
   const [wish, setWish] = useState<PickedWish | null>(null);
@@ -682,7 +709,7 @@ export default function ConversationScreen() {
   const [menuView, setMenuView] = useState<MenuView | null>(null);
   // La copie du message est posée au-dessus du menu : l'original s'efface dessous, le temps du menu.
   const [covered, setCovered] = useState(false);
-  const [menuStep, setMenuStep] = useState<"root" | "report" | "confirmBlock">("root");
+  const [menuStep, setMenuStep] = useState<"root" | "report">("root");
   // Croquis 59 : le message transféré (la feuille « Envoyer », titrée « Transférer ») ; gardé affiché pendant qu'elle
   // redescend.
   const [forwardOf, setForwardOf] = useState<ChatMessage | null>(null);
@@ -692,9 +719,16 @@ export default function ConversationScreen() {
   const [swiping, setSwiping] = useState(false);
   // Le champ, qui prend le clavier après un glissé pour répondre.
   const inputRef = useRef<TextInput>(null);
+  useEffect(() => {
+    if (!caretToEnd.current) return;
+    caretToEnd.current = false;
+    if (Platform.OS !== "web" && draft && inputRef.current?.isFocused()) inputRef.current.setSelection(draft.length, draft.length);
+  }, [draft]);
   const actionsEnabled = useMessagesStatus().actions === true;
   // Lot réactions (migration 0060) : les six réactions ; absentes, « Aimer » comme avant.
   const reactionsEnabled = useMessagesStatus().reactions === true;
+  // Le « + » de la capsule (migration 0061) : les autres émojis.
+  const emojisEnabled = useMessagesStatus().reactionEmojis === true;
   // Lot 7 (fluidité) : le jour de cet affichage (« Aujourd'hui », « Hier » des lignes de date, lib/message-thread.ts) ;
   // point 74 : celui de l'horloge commune (lib/use-clock.ts), qui prévient l'écran à minuit et au retour.
   const dayStart = useDayStart();
@@ -721,6 +755,8 @@ export default function ConversationScreen() {
   const { scrolled, scrollProps } = useScrolledUnder();
   const { below, follow } = useMoreBelow();
   const stickToEnd = useRef(true);
+  // La conversation et sa place à l'écran, telles que les annonce la mise en page (lib/message-thread.ts, threadEndOffset).
+  const threadSize = useRef({ content: 0, view: 0 });
   // Site : la zone d'écriture qui change de hauteur n'y prévient pas la conversation ; sa fin reste en vue quand même.
   useEffect(() => {
     if (Platform.OS === "web" && stickToEnd.current) scrollRef.current?.scrollToEnd({ animated: false });
@@ -863,8 +899,8 @@ export default function ConversationScreen() {
         await poll().catch(() => "same");
         if (landedMessage(messagesRef.current, uncertain)) {
           uncertainSend.current = null;
-          if (draftFor) drafts.delete(draftFor);
-          setDraft("");
+          removeSentDraft(draft);
+          removeSentText(draft);
           setReplyTo(null);
           return;
         }
@@ -873,7 +909,7 @@ export default function ConversationScreen() {
       const sent = await sendMessage({ recipientId: thread.other.id, ...(text ? { text } : {}), ...(replyTo ? { replyToId: replyTo.id } : {}), ...attachmentFor(wish) });
       // Charte (R17) : plus de vibration à chaque message envoyé (seulement aux changements de choix, et pour « enregistré »
       // ou « supprimé »). Le message est parti : son brouillon gardé aussi (R6).
-      if (draftFor) drafts.delete(draftFor);
+      removeSentDraft(draft);
       if (wish?.kind === "match") {
         // Statistiques : d'où la pièce est partie, rien d'autre (liste fermée, consentement).
         track("piece_sent_to_friend", { from: pieceToSend(wish.id)?.from });
@@ -889,7 +925,7 @@ export default function ConversationScreen() {
       setRisingId(sent.message.id);
       setMessages((current) => mergeMessages(current, [sent.message]));
       setThread((current) => (current ? threadAfterSend(current, sent) : current));
-      setDraft("");
+      removeSentText(draft);
       setWish(null);
       setReplyTo(null);
       kick();
@@ -977,7 +1013,7 @@ export default function ConversationScreen() {
   /** Lot réactions : votre réaction est montrée tout de suite (la même une
    * seconde fois la retire, une autre la remplace) ; si le serveur refuse,
    * l'ancienne revient, avec un message. */
-  async function react(message: ChatMessage, chosen: MessageReactionKind) {
+  async function react(message: ChatMessage, chosen: MessageReaction) {
     // Le message tel qu'il est à l'écran (le menu a pu s'ouvrir sur une version plus ancienne).
     const shown = messagesRef.current.find((entry) => entry.id === message.id) ?? message;
     const before = reactionsOf(shown).mine;
@@ -992,7 +1028,8 @@ export default function ConversationScreen() {
     } catch (e) {
       setMessages((current) => current.map((entry) => (entry.id === message.id ? withReaction(entry, before) : entry)));
       showToast(e instanceof ApiError ? e.message : t.messageActions.reactionError);
-      // Le serveur n'a plus les six réactions (0060) : l'état est relu ; la capsule disparaît, « Aimer » revient.
+      // Le serveur n'a plus les six réactions (0060), ou les autres émojis (0061) : l'état est relu ; la capsule disparaît
+      // et « Aimer » revient, ou le « + » s'en va.
       if (e instanceof ApiError && e.body.error === MESSAGE_ACTIONS_ERRORS.reactionsUnavailable) fetchMessagesStatus().catch(() => {});
     }
   }
@@ -1184,7 +1221,9 @@ export default function ConversationScreen() {
   function scrollToEndIfStuck() {
     if (!stickToEnd.current) return;
     const animated = Date.now() - loadedAt.current > OPENING_SETTLE_MS && !reduceMotionNow();
-    scrollRef.current?.scrollToEnd({ animated });
+    const end = threadEndOffset(threadSize.current.content, threadSize.current.view);
+    if (end === null) scrollRef.current?.scrollToEnd({ animated });
+    else scrollRef.current?.scrollTo({ y: end, animated });
   }
 
   const other = thread?.other;
@@ -1318,9 +1357,17 @@ export default function ConversationScreen() {
               follow(event);
             }}
             scrollEventThrottle={scrollProps.scrollEventThrottle}
-            // Le clavier qui s'ouvre rétrécit la conversation : la fin reste en vue, en glissant avec lui.
-            onLayout={scrollToEndIfStuck}
-            onContentSizeChange={scrollToEndIfStuck}
+            // Le clavier qui s'ouvre rétrécit la conversation : la fin reste en vue, en glissant avec lui. Demandée dès le
+            // début de son mouvement, elle est encore au-delà de la limite de défilement (`scrollToOverflowEnabled`, iOS).
+            scrollToOverflowEnabled
+            onLayout={(event) => {
+              threadSize.current.view = event.nativeEvent.layout.height;
+              scrollToEndIfStuck();
+            }}
+            onContentSizeChange={(_width, height) => {
+              threadSize.current.content = height;
+              scrollToEndIfStuck();
+            }}
             showsVerticalScrollIndicator={false}
             showsHorizontalScrollIndicator={false}
           >
@@ -1513,6 +1560,7 @@ export default function ConversationScreen() {
         onClose={() => setMenuFor(null)}
         userId={other.id}
         messageId={menuFor?.id}
+        name={other.displayName}
         initialStep={menuStep}
         onBlocked={() => goBack()}
         onReported={() => {
@@ -1556,7 +1604,7 @@ export default function ConversationScreen() {
               )
             : null
         }
-        reactions={menuView?.reacting ? { mine: reactionsOf(menuView.message).mine } : null}
+        reactions={menuView?.reacting ? { mine: reactionsOf(menuView.message).mine, more: emojisEnabled } : null}
         onReact={(kind) => {
           if (sheetFor) void react(sheetFor, kind);
         }}
@@ -1685,9 +1733,8 @@ const styles = themedStyles(() => ({
   likedPhoto: { position: "absolute", justifyContent: "flex-end", padding: space.sm },
   liked: {
     flexShrink: 0,
-    minWidth: 28,
     height: 24,
-    paddingHorizontal: 5,
+    paddingHorizontal: 4,
     borderRadius: radius.full,
     flexDirection: "row",
     alignItems: "center",
@@ -1700,7 +1747,8 @@ const styles = themedStyles(() => ({
   likedMine: { alignSelf: "flex-start" },
   likedTheirs: { alignSelf: "flex-end" },
   // Lot réactions : l'émoji d'une réaction dans la pastille (le croquis : 14 points).
-  likedGlyph: { fontSize: 14, lineHeight: 18 },
+  // Sa largeur est donnée (REACTION_GLYPH_ROOM) : mesuré dans une bulle d'un caractère, il était coupé en deux.
+  likedGlyph: { width: REACTION_GLYPH_ROOM, textAlign: "center", fontSize: 14, lineHeight: 18 },
   // Le « ••• » du site, centré sur la bulle, à côté d'elle (24 points au moins à viser, règle du site).
   webOptions: { minWidth: 28, minHeight: 28, marginHorizontal: 2, alignSelf: "center", alignItems: "center", justifyContent: "center", borderRadius: radius.full },
   replyBar: { width: 2, alignSelf: "stretch", marginVertical: 4, borderRadius: 1, backgroundColor: color.encre },

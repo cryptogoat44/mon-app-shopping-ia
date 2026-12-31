@@ -340,8 +340,18 @@ async function readPostExtras(fastify: FastifyInstance, rows: PostRow[], viewerI
  * les connaît déjà. Les deux créations (publication, republication d'une
  * envie) passent un ensemble vide : une publication toute neuve n'a ni
  * « j'aime » ni commentaire, et une panne de lecture des blocages ne doit pas
- * répondre « erreur » pour une publication déjà enregistrée. */
-export async function hydratePosts(fastify: FastifyInstance, rows: PostRow[], viewerId: string, knownBlocked?: ReadonlySet<string>): Promise<Post[]> {
+ * répondre « erreur » pour une publication déjà enregistrée.
+ * `afterWrite` : appelé juste après une écriture (les deux créations, et la
+ * visibilité modifiée). Auteurs illisibles : la réponse reste un succès, sans
+ * leur nom (la personne recommencerait, et publierait deux fois). Partout
+ * ailleurs : une erreur à réessayer, jamais une page d'auteurs sans nom. */
+export async function hydratePosts(
+  fastify: FastifyInstance,
+  rows: PostRow[],
+  viewerId: string,
+  knownBlocked?: ReadonlySet<string>,
+  afterWrite = knownBlocked !== undefined
+): Promise<Post[]> {
   if (rows.length === 0) return [];
 
   const authorIds = [...new Set(rows.map((r) => r.user_id))];
@@ -362,7 +372,7 @@ export async function hydratePosts(fastify: FastifyInstance, rows: PostRow[], vi
   // commentaire : la sonde n'est pas interrogée.
   const threads = knownBlocked === undefined && (await commentThreadsReady(fastify));
   const blockedRead = knownBlocked !== undefined ? Promise.resolve(knownBlocked) : fetchBlockedUserIds(fastify, viewerId);
-  const [{ data: storedProfiles }, { data: vaultItems }, counts, { data: tagRows }] = await Promise.all([
+  const [{ data: storedProfiles, error: profilesError }, { data: vaultItems }, counts, { data: tagRows }] = await Promise.all([
     fastify.supabaseAdmin.from("profiles").select("id, username, display_name, avatar_url").in("id", authorIds),
     vaultItemIds.length > 0
       ? fastify.supabaseAdmin.from("vault_items").select("id, title, verified, image_url, product_match_id").in("id", vaultItemIds)
@@ -374,6 +384,7 @@ export async function hydratePosts(fastify: FastifyInstance, rows: PostRow[], vi
       .in("post_id", postIds)
       .order("position", { ascending: true }),
   ]);
+  if (profilesError && !afterWrite) throw new DatabaseReadError("Auteurs des publications : lecture impossible");
 
   // Lot « conformité Apple » : la photo d'un auteur suspendu n'est plus montrée aux autres.
   const profiles = await withoutSuspendedFaces(fastify, (storedProfiles as ProfileRow[]) ?? [], viewerId);
@@ -497,6 +508,7 @@ export async function hydratePosts(fastify: FastifyInstance, rows: PostRow[], vi
       taggedPieces: taggedPiecesByPost.get(row.id) ?? [],
       reactionCount: counts.reactionCount.get(row.id) ?? 0,
       viewerHasReacted: counts.viewerReacted.has(row.id),
+      ...(counts.likesUnread ? { likesUnread: true as const } : {}),
       commentCount: counts.commentCount.get(row.id) ?? 0,
       ...(media ? { media } : {}),
       ...(people && people.length > 0 ? { people } : {}),
@@ -545,10 +557,12 @@ export default async function postsRoutes(fastify: FastifyInstance) {
     if (!pageQuery) return;
     const cursorDate = pageQuery.cursor;
 
-    const { data: follows } = await fastify.supabaseAdmin
+    const { data: follows, error: followsError } = await fastify.supabaseAdmin
       .from("follows")
       .select("followee_id")
       .eq("follower_id", userId);
+    // Abonnements illisibles : une erreur à réessayer, jamais un fil réduit à ses propres publications.
+    if (followsError) throw new DatabaseReadError("Abonnements du fil : lecture impossible");
 
     // Lot F (décision du fondateur) : le fil montre AUSSI ses propres
     // publications (toutes, même privées), mêlées à celles des comptes suivis
@@ -724,6 +738,20 @@ export default async function postsRoutes(fastify: FastifyInstance) {
       );
       if (!optionalFields) return;
 
+      // Visibilité par défaut (l'app envoie toujours la sienne) : lue AVANT
+      // l'envoi de la photo. Illisible : une erreur, rien n'est publié — jamais
+      // « abonnés » pour qui avait choisi « privé ».
+      let privacy = optionalFields.privacy;
+      if (!privacy) {
+        const { data: profile, error: profileError } = await fastify.supabaseAdmin
+          .from("profiles")
+          .select("default_privacy")
+          .eq("id", userId)
+          .single();
+        if (profileError && profileError.code !== "PGRST116") throw new DatabaseReadError("Visibilité par défaut : lecture impossible");
+        privacy = (profile?.default_privacy as PrivacyLevel | undefined) ?? "followers";
+      }
+
       if (type === "purchase") {
         vaultItemId = optionalFields.vaultItemId ?? null;
         if (!vaultItemId) {
@@ -800,16 +828,6 @@ export default async function postsRoutes(fastify: FastifyInstance) {
 
         mediaUrl = bucket.getPublicUrl(`${base}.jpg`).data.publicUrl;
         mediaThumbUrl = bucket.getPublicUrl(`${base}-mini.jpg`).data.publicUrl;
-      }
-
-      let privacy = optionalFields.privacy;
-      if (!privacy) {
-        const { data: profile } = await fastify.supabaseAdmin
-          .from("profiles")
-          .select("default_privacy")
-          .eq("id", userId)
-          .single();
-        privacy = (profile?.default_privacy as PrivacyLevel | undefined) ?? "followers";
       }
 
       const { data: inserted, error: insertError } = await fastify.supabaseAdmin
@@ -929,7 +947,8 @@ export default async function postsRoutes(fastify: FastifyInstance) {
         request.log.warn("Visibilité réduite : identifications non relues");
       });
     }
-    const [hydrated] = await hydratePosts(fastify, [parsePostRow(updated)], userId);
+    // La visibilité est déjà changée : l'auteur illisible ne doit pas répondre « erreur ».
+    const [hydrated] = await hydratePosts(fastify, [parsePostRow(updated)], userId, undefined, true);
     return reply.send(hydrated);
   });
 

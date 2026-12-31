@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Platform } from "react-native";
-import { fetchConsentStatus } from "@/lib/api";
+import { fetchLaunchConsents, forgetLaunchConsents } from "@/lib/api";
 import { setAnalyticsPlatform, setAnalyticsUser } from "@/lib/analytics";
 import { setErrorTrackingUser } from "@/lib/error-tracking";
 import { useAuth } from "@/lib/auth-context";
@@ -28,7 +28,7 @@ export function AnalyticsSession() {
     setErrorTrackingUser(userId);
     if (!userId) return;
     let cancelled = false;
-    fetchConsentStatus()
+    fetchLaunchConsents(userId)
       .then((statuses) => {
         if (cancelled) return;
         setAnalyticsUser(userId, hasAnalyticsConsent(statuses));
@@ -49,6 +49,7 @@ export function AnalyticsSession() {
       // « price_drop_shown » : une fois par ouverture et par compte.
       forgetPriceDropsShown();
       setErrorTrackingUser(null);
+      forgetLaunchConsents();
     };
   }, [userId]);
 

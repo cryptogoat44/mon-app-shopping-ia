@@ -34,6 +34,7 @@ import {
 } from "@monapp/shared-types";
 import { fetchAffiliateUrls, isAffiliateLink } from "./affiliateLinks.js";
 import { chunks, readAll } from "./pagedReads.js";
+import { probeError, schemaAbsent, type SchemaState } from "./schemaState.js";
 import { extractOwnedStoragePath } from "./storage.js";
 import { DatabaseReadError, parseDbRows, webUrlOrNull } from "./validation.js";
 import { isFollowing } from "./visibility.js";
@@ -564,9 +565,10 @@ const SCHEMA_RETRY_MS = 5 * 60_000;
 
 let schemaReadyAt: number | null = null;
 let schemaMissingAt: number | null = null;
-let schemaProbe: Promise<boolean> | null = null;
+let schemaProbe: Promise<SchemaState> | null = null;
 
-async function probeSchema(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">): Promise<boolean> {
+async function probeSchema(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">): Promise<SchemaState> {
+  let code: string | null = null;
   try {
     const db = fastify.supabaseAdmin;
     const checks = await Promise.all([
@@ -574,27 +576,40 @@ async function probeSchema(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log
       db.from("collection_items").select("id, wishlist_item_id").limit(0),
       db.from("collection_image_copies").select("wishlist_item_id, image_url").limit(0),
     ]);
-    const failed = checks.find((check) => check.error);
-    if (!failed) return true;
-    fastify.log.warn({ code: failed.error?.code ?? null }, "Collections coupées : migration 0033 absente");
+    const error = probeError(checks);
+    if (!error) return "ready";
+    code = error.code ?? null;
+    if (schemaAbsent(error)) {
+      fastify.log.warn({ code }, "Collections coupées : migration 0033 absente");
+      return "absent";
+    }
   } catch {
-    fastify.log.warn({ code: null }, "Collections coupées : schéma illisible");
+    // Base injoignable : dit juste après.
   }
-  return false;
+  fastify.log.warn({ code }, "Collections coupées : schéma illisible");
+  return "unknown";
 }
 
 /** La base a-t-elle la migration 0033 ? Mémorisé une fois vu ; absente, un
- * avertissement, puis la sonde n'est refaite qu'au bout de 5 minutes. Sans
- * elle : routes des collections « indisponibles », export et suppression de
- * compte sans collections. */
+ * avertissement, puis la sonde n'est refaite qu'au bout de 5 minutes ; base
+ * illisible : non aussi, mais rien n'est retenu, la demande suivante regarde
+ * de nouveau. Sans elle : routes des collections « indisponibles », export et
+ * suppression de compte sans collections. */
 export async function collectionsReady(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, now: () => number = Date.now): Promise<boolean> {
-  if (schemaReadyAt !== null) return true;
-  if (schemaMissingAt !== null && now() - schemaMissingAt < SCHEMA_RETRY_MS) return false;
+  return (await collectionsSchemaState(fastify, now)) === "ready";
+}
+
+/** Comme collectionsReady, mais dit aussi « inconnue » quand la base n'a pas
+ * répondu : l'export et la suppression du compte répondent alors une erreur,
+ * jamais « aucune collection ». */
+export async function collectionsSchemaState(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, now: () => number = Date.now): Promise<SchemaState> {
+  if (schemaReadyAt !== null) return "ready";
+  if (schemaMissingAt !== null && now() - schemaMissingAt < SCHEMA_RETRY_MS) return "absent";
   schemaProbe ??= probeSchema(fastify)
-    .then((ready) => {
-      if (ready) schemaReadyAt = now();
-      else schemaMissingAt = now();
-      return ready;
+    .then((state) => {
+      if (state === "ready") schemaReadyAt = now();
+      else if (state === "absent") schemaMissingAt = now();
+      return state;
     })
     .finally(() => {
       schemaProbe = null;

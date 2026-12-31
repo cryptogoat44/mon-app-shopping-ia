@@ -9,7 +9,9 @@ import { ErrorMessage } from "@/components/error-message";
 import { SearchLimitsNotice } from "@/components/search-limits-notice";
 import { FieldSilk } from "@/components/silk";
 import { PieceTracer } from "@/components/piece-tracer";
+import { useAnnounce } from "@/lib/accessibility";
 import { zoneLooksWide, type Size } from "@/lib/crop-geometry";
+import type { NamedStatus } from "@/lib/named-piece-zone";
 import { placeholderFor } from "@/lib/text-fit";
 import { WHOLE_IMAGE_ZONE, type PieceZone } from "@/lib/piece-trace";
 import { SPOT_WORDS_FIELD } from "@/lib/spot-flags";
@@ -251,6 +253,8 @@ export function QueryInput({
 function PhotoWords({ prompt, ask }: { prompt: PhotoWordsPrompt; ask: AskProps }) {
   const announced = useRef(false);
   const lines = !ask.linkWords;
+  const status = prompt.status ? t.launch.namedPieceStatus[prompt.status] : null;
+  useAnnounce(prompt.status === "searching" ? null : status);
   // La zone du membre devient large : la question, déjà à l'écran, est annoncée une fois à VoiceOver (sans prendre le focus).
   useEffect(() => {
     if (!lines || !prompt.wide || announced.current) return;
@@ -264,7 +268,9 @@ function PhotoWords({ prompt, ask }: { prompt: PhotoWordsPrompt; ask: AskProps }
           <Text style={styles.wordsQuestion} testID="spot-words-question">
             {t.launch.wordsWideQuestion}
           </Text>
-          <Text style={styles.wordsRisk}>{t.launch.wordsRisk}</Text>
+          <Text style={styles.wordsRisk} accessibilityLiveRegion="polite">
+            {status ?? t.launch.wordsRisk}
+          </Text>
         </View>
       ) : null}
       <QueryInput
@@ -353,6 +359,8 @@ export interface AskProps {
   onLaunch: () => void;
   launchLabel: string;
   canLaunch: boolean;
+  /** Le bouton touché : la pièce écrite est repérée puis montrée, la recherche va partir. */
+  launching?: boolean;
   /** Photo : la pastille de la vidéo associée (et sa phrase), entre « Utiliser toute l'image » et le champ — donc avant le bouton. */
   context?: ReactNode;
   /** Photo : hauteurs mesurées de la pastille, de la note des mots, des deux lignes « Plusieurs pièces… » et de la
@@ -382,6 +390,8 @@ export interface PhotoWordsPrompt {
   shopsNote: boolean;
   /** Lot 7B : le serveur annonce la précision par écrit avec l'IA : sa note, à la place de celle de l'avocat. */
   aiNote?: boolean;
+  /** Où en est la pièce écrite : repérée (la lumière est dessus), pas repérée, ou en train d'être cherchée dans l'image. */
+  status?: NamedStatus | null;
   /** Lot 7B : la demande d'accord, sous le champ (mots écrits, fonction allumée, accord à demander). */
   consent?: { onAccept: () => void; onDecline: () => void; saving: boolean } | null;
 }
@@ -449,7 +459,7 @@ export function AskView(p: AskProps) {
       ) : null}
       {/* Le bouton principal commun (R9) ; la vue autour garde la référence que l'écran mesure. */}
       <View ref={p.buttonRef} style={[styles.primary, styles.primaryPhoto]}>
-        <Button label={p.launchLabel} onPress={p.onLaunch} disabled={!p.canLaunch} fullWidth />
+        <Button label={p.launchLabel} onPress={p.onLaunch} disabled={!p.canLaunch} loading={p.launching} fullWidth />
       </View>
       {/* Le conseil de cadrage, sous le bouton (le bouton reste grisé tant que rien n'est entouré). */}
       {p.frameHint ? (
@@ -483,7 +493,6 @@ const INPUT_PADDING = 14;
 
 const styles = themedStyles(() => ({
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title, marginTop: space.lg },
-  fieldLabel: { fontSize: font.secondary, color: color.encre, fontWeight: "600", marginTop: space.lg },
   frameTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title },
   caption: { fontSize: font.caption, color: color.acier, marginTop: 2, lineHeight: lineHeight.caption },
   captionInBar: { marginTop: 0, textAlign: "center" },

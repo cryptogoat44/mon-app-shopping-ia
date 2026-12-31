@@ -10,7 +10,7 @@ import { showsPrivateShell } from "../src/lib/follow-state";
 import {
   MAX_EMPTY_PAGES_IN_A_ROW,
   MEMBER_NAME_MIN_WIDTH,
-  actionsWrapUnderName,
+  MEMBER_ROW_GAP,
   isOwnMemberList,
   loadsWithoutTap,
   memberListEmptyText,
@@ -277,7 +277,6 @@ describe("textes", () => {
       followingEmpty: "Vous ne suivez encore personne",
       followingEmptyOther: "Ce compte ne suit encore personne",
       remove: "Retirer",
-      removeNotePublic: "Votre compte est public : cette personne pourra se réabonner. Pour l'en empêcher, bloquez-la.",
       removed: "Abonné retiré",
       loadMore: "Afficher la suite",
       findPeople: "Rechercher des profils",
@@ -290,7 +289,6 @@ describe("textes", () => {
       followingEmpty: "You aren't following anyone yet",
       followingEmptyOther: "This account isn't following anyone yet",
       remove: "Remove",
-      removeNotePublic: "Your account is public: this person can follow you again. To prevent it, block them.",
       removed: "Follower removed",
       loadMore: "Show more",
       findPeople: "Search for profiles",
@@ -344,6 +342,9 @@ describe("bouton d'abonnement d'une ligne : l'état vit dans la liste", () => {
 
 describe("ligne de membre étroite : les boutons passent sous le nom", () => {
   it("375 pt et plus, texte normal : tout tient sur une ligne ; 320 pt ou texte agrandi : dessous", () => {
+    // La ligne revient à la ligne toute seule (flexWrap, vérifié dessous) dès que le nom, l'écart et les boutons ne tiennent
+    // plus : le calcul est refait ici sur les deux mesures que lisent les écrans (la fonction, que rien n'appelait, est partie).
+    const actionsWrapUnderName = (rowWidth: number, actionsWidth: number) => MEMBER_NAME_MIN_WIDTH + MEMBER_ROW_GAP + actionsWidth > rowWidth;
     // Largeur de la ligne : l'écran moins deux marges de 24. « Suivi(e) » + « Retirer » : environ 170.
     expect(actionsWrapUnderName(375 - 48, 170)).toBe(false);
     expect(actionsWrapUnderName(320 - 48, 170)).toBe(true);

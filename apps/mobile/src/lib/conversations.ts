@@ -4,16 +4,20 @@
 // rien ne bouge ou que le réseau échoue.
 import {
   DEFAULT_MESSAGE_REACTION,
+  MESSAGE_REACTION_GLYPHS,
+  MESSAGE_REACTION_KINDS,
+  isMessageReaction,
   isMessageReactionKind,
   type ChatMessage,
   type ConversationSendMode,
   type ConversationSummary,
   type ConversationThread,
   type MessageQuote,
+  type MessageReaction,
   type MessageReactionKind,
   type MessageReactions,
-  type MessagesStatus,
   type MessageWishCard,
+  type MessagesStatus,
   type SendMessageRequest,
 } from "@monapp/shared-types";
 import { t } from "../i18n";
@@ -133,18 +137,29 @@ export function likeLabel(message: Pick<ChatMessage, "liked">, otherName: string
 // Sans la migration 0060 (`reactions` de l'état de la messagerie faux ou
 // absent), seul le cœur, comme avant : « Aimer » dans le menu.
 
-/** L'émoji de chaque réaction, dans l'ordre de la capsule (le croquis). */
-export const REACTION_GLYPHS: Readonly<Record<MessageReactionKind, string>> = {
-  heart: "❤️",
-  laugh: "😂",
-  wow: "😮",
-  sad: "😢",
-  angry: "😡",
-  thumbs: "👍",
-};
+// Le petit « + » (migration 0061, retour du fondateur sur le build 15, 28
+// décembre 2026) : un autre émoji de la grille partagée avec le serveur est sa
+// propre clé (MESSAGE_REACTION_EMOJI_GROUPS). Sans 0061 (`reactionEmojis` faux
+// ou absent) : les six, sans « + ».
 
-/** Le nom d'une réaction (catalogues), lu à l'affichage : la langue peut changer pendant que l'app est ouverte. */
-export function reactionName(kind: MessageReactionKind): string {
+/** L'émoji de chaque réaction, dans l'ordre de la capsule (le croquis). */
+export const REACTION_GLYPHS: Readonly<Record<MessageReactionKind, string>> = MESSAGE_REACTION_GLYPHS;
+
+/** Le dessin d'une réaction : l'émoji de l'une des six, ou l'émoji choisi avec le « + ». */
+export function reactionGlyph(reaction: MessageReaction): string {
+  return isMessageReactionKind(reaction) ? REACTION_GLYPHS[reaction] : reaction;
+}
+
+/** Les six places de la capsule, à gauche du « + » : les six réactions ; si la vôtre est un autre émoji, il prend la
+ * dernière (le pouce reste dans la grille du « + ») : vous le voyez, et le toucher le retire. */
+export function capsuleReactions(mine: MessageReaction | null): readonly MessageReaction[] {
+  return mine === null || isMessageReactionKind(mine) ? MESSAGE_REACTION_KINDS : [...MESSAGE_REACTION_KINDS.slice(0, -1), mine];
+}
+
+/** Le nom d'une réaction (catalogues), lu à l'affichage : la langue peut changer pendant que l'app est ouverte. Un autre
+ * émoji : lui-même, que VoiceOver nomme dans la langue du téléphone. */
+export function reactionName(kind: MessageReaction): string {
+  if (!isMessageReactionKind(kind)) return kind;
   const names: Record<MessageReactionKind, string> = {
     heart: t.messageActions.reactionHeart,
     laugh: t.messageActions.reactionLaugh,
@@ -159,10 +174,10 @@ export function reactionName(kind: MessageReactionKind): string {
 /** Une réaction lue sur un message : absente du message (serveur plus ancien),
  * ses « j'aime », qui sont des cœurs ; une clé inconnue (ajoutée plus tard) :
  * un cœur, comme le serveur (le message est aimé). */
-function reactionOfSide(kind: unknown, liked: boolean | undefined): MessageReactionKind | null {
+function reactionOfSide(kind: unknown, liked: boolean | undefined): MessageReaction | null {
   if (kind === undefined) return liked === true ? DEFAULT_MESSAGE_REACTION : null;
   if (kind === null) return null;
-  return isMessageReactionKind(kind) ? kind : DEFAULT_MESSAGE_REACTION;
+  return isMessageReaction(kind) ? kind : DEFAULT_MESSAGE_REACTION;
 }
 
 /** Votre réaction et celle de l'autre membre (null : aucune). */
@@ -174,14 +189,14 @@ export function reactionsOf(message: Pick<ChatMessage, "liked" | "reactions">): 
 /** Un message avec votre réaction posée, changée ou retirée (null), en
  * attendant la réponse du serveur ; celle de l'autre membre ne bouge pas.
  * `liked` suit (vrai pour n'importe quelle réaction, comme le serveur). */
-export function withReaction(message: ChatMessage, kind: MessageReactionKind | null): ChatMessage {
+export function withReaction(message: ChatMessage, kind: MessageReaction | null): ChatMessage {
   const { theirs } = reactionsOf(message);
   return { ...message, liked: { mine: kind !== null, theirs: theirs !== null }, reactions: { mine: kind, theirs } };
 }
 
 /** La réaction choisie (capsule, action de VoiceOver, ou le cœur des deux
  * appuis) : la vôtre une seconde fois la retire (null) ; une autre la remplace. */
-export function nextReaction(current: MessageReactionKind | null, chosen: MessageReactionKind): MessageReactionKind | null {
+export function nextReaction(current: MessageReaction | null, chosen: MessageReaction): MessageReaction | null {
   return current === chosen ? null : chosen;
 }
 
@@ -193,28 +208,28 @@ export function canReact(message: Pick<ChatMessage, "deleted">, context: { actio
 }
 
 /** Le bouton de la capsule et l'action de VoiceOver d'une réaction : « Réagir : Rire » ; la vôtre, « Retirer votre réaction : Rire ». */
-export function reactionActionLabel(kind: MessageReactionKind, mine: MessageReactionKind | null): string {
+export function reactionActionLabel(kind: MessageReaction, mine: MessageReaction | null): string {
   return mine === kind ? t.messageActions.removeReaction(reactionName(kind)) : t.messageActions.reactWith(reactionName(kind));
 }
 
 /** Nom des actions de VoiceOver des réactions, sur la bulle (à côté de celles du menu). */
 const REACTION_ACTION_PREFIX = "reaction-";
 
-export function reactionActionName(kind: MessageReactionKind): string {
+export function reactionActionName(kind: MessageReaction): string {
   return `${REACTION_ACTION_PREFIX}${kind}`;
 }
 
 /** La réaction d'une action de VoiceOver ; null : une autre action. */
-export function reactionOfAction(name: string): MessageReactionKind | null {
+export function reactionOfAction(name: string): MessageReaction | null {
   if (!name.startsWith(REACTION_ACTION_PREFIX)) return null;
   const kind = name.slice(REACTION_ACTION_PREFIX.length);
-  return isMessageReactionKind(kind) ? kind : null;
+  return isMessageReaction(kind) ? kind : null;
 }
 
 /** Les émojis de la pastille au coin de la bulle : la réaction de l'autre membre, puis la vôtre (les deux membres). */
 export function reactionGlyphs(message: Pick<ChatMessage, "liked" | "reactions">): string[] {
   const { mine, theirs } = reactionsOf(message);
-  return [theirs, mine].filter((kind): kind is MessageReactionKind => kind !== null).map((kind) => REACTION_GLYPHS[kind]);
+  return [theirs, mine].filter((kind): kind is MessageReaction => kind !== null).map(reactionGlyph);
 }
 
 /** Ce que VoiceOver lit pour la pastille des réactions ; null : aucune. */
@@ -358,17 +373,18 @@ export function hasNewFromOther(before: readonly ChatMessage[], after: readonly 
  * exactement ; absent (serveur plus ancien) ou illisible, les notifications
  * ne sont jamais proposées. */
 export function readMessagesStatus(body: unknown): MessagesStatus {
-  if (typeof body !== "object" || body === null) return { enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, activityPush: false };
-  const { enabled, unreadCount, push, actions, reactions, activityPush } = body as Record<string, unknown>;
+  if (typeof body !== "object" || body === null) return { enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, reactionEmojis: false, activityPush: false };
+  const { enabled, unreadCount, push, actions, reactions, reactionEmojis, activityPush } = body as Record<string, unknown>;
   const count = typeof unreadCount === "number" && Number.isInteger(unreadCount) && unreadCount > 0 ? unreadCount : 0;
   // `activityPush` (lot « découverte ») : vrai seulement si le serveur le dit exactement, avec ou sans la messagerie.
   const activity = activityPush === true;
   // `actions` (lot « messages, plus de confort ») : comme `push`, vrai seulement si le serveur le dit exactement.
   // `reactions` (lot réactions, 0060) : de même, et seulement avec les actions (la route des réactions en fait partie) ;
-  // absent ou faux, seul le cœur est proposé, comme avant.
+  // absent ou faux, seul le cœur est proposé, comme avant. `reactionEmojis` (le « + », 0061) : de même, avec les six.
+  const six = actions === true && reactions === true;
   return enabled === true
-    ? { enabled: true, unreadCount: count, push: push === true, actions: actions === true, reactions: actions === true && reactions === true, activityPush: activity }
-    : { enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, activityPush: activity };
+    ? { enabled: true, unreadCount: count, push: push === true, actions: actions === true, reactions: six, reactionEmojis: six && reactionEmojis === true, activityPush: activity }
+    : { enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, reactionEmojis: false, activityPush: activity };
 }
 
 /** Pastille de l'onglet Activité : les notifications non lues seulement.
@@ -439,6 +455,25 @@ export function canSend(text: string, wishId: string | null, maxLength: number):
   return (trimmed.length > 0 || wishId !== null) && trimmed.length <= maxLength;
 }
 
+/** Ce qui reste du champ (`current`) quand le message `sent` est parti : rien s'il n'a pas changé ; la suite seule s'il
+ * commence par ce message ; tel quel s'il dit autre chose. Ce qui a été écrit pendant l'envoi n'est jamais perdu.
+ * La suite collée au dernier mot (« tu viens » parti, « tu viensheu » dans le champ) en est une aussi : « heu » reste
+ * (essai du build 16 : elle passait pour une correction). Un seul mot change, le dernier, sans le prolonger : c'est la
+ * correction automatique qu'iOS pose en fermant le clavier, le message est parti (sinon son texte restait dans le champ,
+ * prêt à partir deux fois). Un message d'un seul mot n'en profite pas : « Non » écrit à la place d'« Oui » reste. Une
+ * correction qui ajoute seulement une lettre à la fin ne se distingue pas d'une suite : elle reste, plutôt que de perdre
+ * un texte. */
+export function draftAfterSend(current: string, sent: string): string {
+  const text = sent.trim();
+  if (current.trim() === text) return "";
+  const written = current.trimStart();
+  if (text !== "" && written.startsWith(text)) return written.slice(text.length).trimStart();
+  const [before, now] = [text.split(/\s+/), current.trim().split(/\s+/)];
+  if (before.length < 2 || now.length !== before.length || !now.slice(0, -1).every((word, i) => word === before[i])) return current;
+  const [last, lastNow] = [before[before.length - 1], now[now.length - 1]];
+  return lastNow.startsWith(last) ? lastNow.slice(last.length) : "";
+}
+
 /** Nature de la carte jointe au message en cours : une de vos Envies (par
  * défaut), une envie d'une collection de la personne (« En parler »), ou une
  * proposition d'une de vos recherches (« Envoyer à un ami », écran Résultat). */
@@ -469,7 +504,7 @@ export function wishCardPrice(card: Pick<MessageWishCard, "priceMin" | "currency
 
 // ---- Disponibilité et non-lus, partagés entre les écrans ----
 
-let current: MessagesStatus = { enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, activityPush: false };
+let current: MessagesStatus = { enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, reactionEmojis: false, activityPush: false };
 const listeners = new Set<(status: MessagesStatus) => void>();
 
 export function messagesStatus(): MessagesStatus {
@@ -484,6 +519,7 @@ export function setMessagesStatus(next: MessagesStatus): void {
     (next.push === true) === (current.push === true) &&
     (next.actions === true) === (current.actions === true) &&
     (next.reactions === true) === (current.reactions === true) &&
+    (next.reactionEmojis === true) === (current.reactionEmojis === true) &&
     (next.activityPush === true) === (current.activityPush === true)
   )
     return;

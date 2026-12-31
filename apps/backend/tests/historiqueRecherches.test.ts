@@ -17,6 +17,7 @@ import {
 } from "../src/lib/searchHistory.js";
 import { keptMatchRows, parseMatchRows, parseSearchRows, type MatchRow } from "../src/lib/searchRows.js";
 import { DatabaseReadError } from "../src/lib/validation.js";
+import { resetWishAlertsProbe } from "../src/lib/wishAlertsSchema.js";
 import { fakeSupabase, type FakeDbOptions, type Row } from "./fakeSupabase.js";
 
 // Retours du build 2, lot « historique » : GET /api/searches reçoit `before`
@@ -164,13 +165,23 @@ describe("ancien chemin : une app qui n'envoie que `limit` reçoit la réponse d
 
 // Croquis 44 « Un historique qui raconte » (validé par le fondateur le 16 décembre 2026) : chaque case dit si SA
 // proposition (la seule montrée) est gardée (Envies) ou achetée (Mes achats). Ajout compatible : une case sans rien
-// garde exactement la forme d'avant ; jamais ce qu'une autre personne a rangé, ni les autres propositions.
+// garde exactement la forme d'avant ; jamais ce qu'une autre personne a rangé.
+// Retour du fondateur sur le build 15 (29 décembre 2026 : « la pièce qui est affichée dans l'historique est en réalité pas
+// la bonne quand je clique dessus ») : la case montre la pièce rangée, celle sur laquelle la page s'ouvre, et dit si son
+// alerte est allumée (la petite cloche). Avant : toujours la première proposition, jamais dite gardée quand une autre l'était.
 describe("les mentions « Gardée » et « Achetée » des cases", () => {
-  type Owned = Listed & { wishlistMatchIds?: string[]; vaultMatchIds?: string[] };
+  type Owned = Listed & { wishlistMatchIds?: string[]; alertMatchIds?: string[]; vaultMatchIds?: string[] };
+  const URLS = ["/api/searches?limit=20", qs({ limit: "20", before: new Date(BASE + 60_000).toISOString() }), qs({ limit: "20", q: "pièce" })];
+  async function tiles(target: FastifyInstance, url: string) {
+    const res = await target.inject({ method: "GET", url, headers: { "x-compte": ALICE } });
+    expect(res.statusCode, url).toBe(200);
+    const body = res.json() as Owned[];
+    return (i: number) => body.find((search) => search.id === searchId(ALICE, i))!;
+  }
   function owned(fake: ReturnType<typeof seeded>) {
     fake.table("wishlist_items").push(
       { id: "e0000000-0000-4000-8000-000000000001", user_id: ALICE, product_match_id: matchId(ALICE, 0, 1) },
-      // La deuxième proposition de la recherche 1 : jamais montrée sur la case, jamais dite.
+      // La deuxième proposition de la recherche 1 : c'est elle que la case montre.
       { id: "e0000000-0000-4000-8000-000000000002", user_id: ALICE, product_match_id: matchId(ALICE, 1, 2) },
       // Rangée par une autre personne : jamais dite.
       { id: "e0000000-0000-4000-8000-000000000003", user_id: BOB, product_match_id: matchId(ALICE, 2, 1) },
@@ -179,21 +190,100 @@ describe("les mentions « Gardée » et « Achetée » des cases", () => {
     return fake;
   }
 
-  it("ancien chemin (`limit` seul) et suite (`before`) : la proposition montrée, gardée ou achetée ; rien d'autre", async () => {
+  it("les trois chemins (`limit` seul, `before`, `q`) : la proposition montrée, gardée ou achetée ; rien d'autre", async () => {
     const target = await buildApp(owned(seeded(5)).db);
-    for (const url of ["/api/searches?limit=20", qs({ limit: "20", before: new Date(BASE + 60_000).toISOString() })]) {
-      const res = await target.inject({ method: "GET", url, headers: { "x-compte": ALICE } });
-      expect(res.statusCode, url).toBe(200);
-      const body = res.json() as Owned[];
-      const entry = (i: number) => body.find((search) => search.id === searchId(ALICE, i))!;
+    for (const url of URLS) {
+      const entry = await tiles(target, url);
       expect(entry(0).wishlistMatchIds, url).toEqual([matchId(ALICE, 0, 1)]);
       expect(entry(0), url).not.toHaveProperty("vaultMatchIds");
+      expect(entry(1).matches.map((match) => match.id), url).toEqual([matchId(ALICE, 1, 2)]);
+      expect(entry(1).wishlistMatchIds, url).toEqual([matchId(ALICE, 1, 2)]);
       expect(entry(3).vaultMatchIds, url).toEqual([matchId(ALICE, 3, 1)]);
-      for (const i of [1, 2, 4]) {
+      for (const i of [2, 4]) {
+        expect(entry(i).matches.map((match) => match.id), `${url} ${i}`).toEqual([matchId(ALICE, i, 1)]);
         expect(entry(i), `${url} ${i}`).not.toHaveProperty("wishlistMatchIds");
         expect(entry(i), `${url} ${i}`).not.toHaveProperty("vaultMatchIds");
       }
     }
+  });
+
+  /** Une base avec les alertes (0036, 0040, 0041) ; `keep` : la proposition `rank` de la recherche `i` dans les Envies. */
+  function withAlerts(count: number, { version = 3 as number | null, ranks = 3 } = {}) {
+    resetWishAlertsProbe();
+    const fake = seeded(count, {
+      rpc: async (fn) => (fn === "wish_alerts_version" && version !== null ? { data: version, error: null } : { data: null, error: { code: "PGRST202", message: "absente" } }),
+    });
+    for (let i = 0; i < count; i += 1) for (let rank = 3; rank <= ranks; rank += 1) fake.table("product_matches").push(matchRow(ALICE, i, rank));
+    let n = 0;
+    const keep = (i: number, rank: number, { owner = ALICE, watch, boughtOn = null }: { owner?: string; watch?: Row; boughtOn?: string | null } = {}) => {
+      const id = `e1000000-0000-4000-8000-${String((n += 1)).padStart(12, "0")}`;
+      fake.table("wishlist_items").push({ id, user_id: owner, product_match_id: matchId(ALICE, i, rank), created_at: at(0) });
+      fake.table("wish_tracking").push({ wishlist_item_id: id, user_id: owner, bought_on: boughtOn });
+      if (watch) fake.table("wish_watches").push({ wishlist_item_id: id, user_id: owner, notify_price_drop: false, notify_restock: false, notify_sold_out: false, ...watch });
+    };
+    const buy = (i: number, rank: number) => fake.table("vault_items").push({ id: `f2000000-0000-4000-8000-${String((n += 1)).padStart(12, "0")}`, user_id: ALICE, product_match_id: matchId(ALICE, i, rank), created_at: at(0) });
+    return { fake, keep, buy };
+  }
+
+  it("l'ordre : l'alerte allumée, puis une pièce gardée, puis une achetée, puis la première ; la cloche seulement pour une alerte qui peut partir", async () => {
+    const { fake, keep, buy } = withAlerts(9);
+    // 0 : gardées 2 et 3, l'alerte sur la 3. 1 : gardées 2 et 3 sans alerte. 2 : la 1 achetée, la 3 gardée. 3 : la 2 achetée.
+    keep(0, 2);
+    keep(0, 3, { watch: { notify_price_drop: true } });
+    keep(1, 2);
+    keep(1, 3);
+    buy(2, 1);
+    keep(2, 3, { watch: { notify_restock: true } });
+    buy(3, 2);
+    // 4 : gardée puis achetée. 5 : la même pièce achetée depuis un autre résultat. 6 : « Épuisé » seul, caché dans l'app.
+    keep(4, 2, { watch: { notify_price_drop: true } });
+    buy(4, 2);
+    keep(5, 2, { watch: { notify_price_drop: true }, boughtOn: "2026-11-20" });
+    keep(6, 2, { watch: { notify_sold_out: true } });
+    // 7 : l'alerte d'une autre personne sur la même proposition. 8 : rien.
+    keep(7, 2, { owner: BOB, watch: { notify_price_drop: true } });
+    const target = await buildApp(fake.db);
+    for (const url of URLS) {
+      const entry = await tiles(target, url);
+      const shown = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => entry(i).matches.map((match) => match.id));
+      expect(shown, url).toEqual([[0, 3], [1, 2], [2, 3], [3, 2], [4, 2], [5, 2], [6, 2], [7, 1], [8, 1]].map(([i, rank]) => [matchId(ALICE, i!, rank!)]));
+      expect([0, 1, 2, 3, 4, 5, 6, 7, 8].filter((i) => entry(i).alertMatchIds !== undefined), url).toEqual([0, 2]);
+      expect(entry(0).alertMatchIds, url).toEqual([matchId(ALICE, 0, 3)]);
+      expect([0, 1, 2, 3, 4, 5, 6, 7, 8].filter((i) => entry(i).wishlistMatchIds !== undefined), url).toEqual([0, 1, 2, 4, 5, 6]);
+      expect([0, 1, 2, 3, 4, 5, 6, 7, 8].filter((i) => entry(i).vaultMatchIds !== undefined), url).toEqual([3, 4]);
+    }
+  });
+
+  it("refusé : une pièce gardée chez une boutique masquée depuis, ou qui ne correspond pas aux mots cherchés ; base sans les alertes : gardée, sans cloche", async () => {
+    const hidden = withAlerts(2);
+    hidden.keep(0, 2, { watch: { notify_price_drop: true } });
+    hidden.keep(1, 2, { watch: { notify_price_drop: true } });
+    hidden.fake.table("product_matches").find((row) => row.id === matchId(ALICE, 0, 2))!.merchant_url = "https://replica-exemple.test/0";
+    const entry = await tiles(await buildApp(hidden.fake.db), URLS[0]!);
+    expect(entry(0).matches[0]!.id).toBe(matchId(ALICE, 0, 1));
+    expect(entry(0)).not.toHaveProperty("alertMatchIds");
+    // « Pièce 1-3 » : la proposition gardée (1-2) ne porte pas ces mots, la case reste celle qui les porte.
+    const words = await tiles(await buildApp(hidden.fake.db), qs({ limit: "20", q: "pièce 1-3" }));
+    expect(words(1).matches[0]!.id).toBe(matchId(ALICE, 1, 3));
+    expect(words(1)).not.toHaveProperty("wishlistMatchIds");
+
+    const without = withAlerts(1, { version: null });
+    without.keep(0, 2, { watch: { notify_price_drop: true } });
+    const old = await tiles(await buildApp(without.fake.db), URLS[0]!);
+    expect(old(0).wishlistMatchIds).toEqual([matchId(ALICE, 0, 2)]);
+    expect(old(0)).not.toHaveProperty("alertMatchIds");
+  });
+
+  it("alertes illisibles : la pièce gardée reste sur la case, sans cloche ; le journal ne dit ni compte ni pièce", async () => {
+    const { fake, keep } = withAlerts(1);
+    keep(0, 2, { watch: { notify_price_drop: "oui" } });
+    const lines: string[] = [];
+    const entry = await tiles(await buildApp(fake.db, lines), URLS[0]!);
+    expect(entry(0).wishlistMatchIds).toEqual([matchId(ALICE, 0, 2)]);
+    expect(entry(0)).not.toHaveProperty("alertMatchIds");
+    const failures = lines.filter((line) => line.includes("Échec de lecture des pièces déjà gardées"));
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).not.toMatch(new RegExp(`${ALICE}|Pièce`));
   });
 
   it("lecture des Envies impossible : l'historique s'affiche quand même, sans mention", async () => {
@@ -321,7 +411,8 @@ describe("vie privée : les mots tapés ne sont ni gardés ni écrits dans le jo
     expect(lines.length).toBeGreaterThan(0);
     expect(lines.join("\n")).not.toMatch(/zéphyrine|z%C3%A9phyrine|Robe/i);
     expect(lines.join("\n")).toContain("/api/searches");
-    expect(JSON.stringify([...fake.tables])).toBe(before);
+    // Les Envies et les achats, lus en même temps (29 décembre 2026), restent vides : seules les tables remplies comptent.
+    expect(JSON.stringify([...fake.tables].filter(([, rows]) => rows.length > 0))).toBe(before);
   });
 
   it("refusé : aucun mot tapé ne part vers la base (ni `ilike`, ni dans une valeur de filtre) ; permis : la recherche trouve quand même", async () => {
@@ -693,21 +784,24 @@ describe("lot 7 : mêmes réponses qu'avant, lectures en même temps", () => {
     expect(lines.join("\n")).not.toMatch(/zéphyrine|z%C3%A9phyrine|Robe/i);
   });
 
-  it("permis : liens affiliés, signalements, « Gardée » et « Achetée » lus ensemble à la fin, sur les deux chemins de l'historique, mêmes cases", async () => {
+  it("permis : « Gardée » et « Achetée » lues dès le début, avec les recherches ; liens affiliés et signalements ensemble à la fin, sur les deux chemins de l'historique, mêmes cases", async () => {
     const fake = seeded(5);
     fake.table("affiliate_links").push({ id: "c1000000-0000-4000-8000-000000000001", product_match_id: matchId(ALICE, 1, 1), affiliate_url: "https://lien-affilie.example.test/1" });
     fake.table("match_feedback").push({ id: "c2000000-0000-4000-8000-000000000001", user_id: ALICE, match_id: matchId(ALICE, 2, 1), reason: "wrong_item" });
     fake.table("wishlist_items").push({ id: "c3000000-0000-4000-8000-000000000001", user_id: ALICE, product_match_id: matchId(ALICE, 3, 1) });
     fake.table("vault_items").push({ id: "c4000000-0000-4000-8000-000000000001", user_id: ALICE, product_match_id: matchId(ALICE, 4, 1) });
-    const extras = ["affiliate_links", "match_feedback", "wishlist_items", "vault_items"];
+    const extras = ["affiliate_links", "match_feedback", "wishlist_items", "vault_items", "product_searches"];
     for (const url of ["/api/searches?limit=20", qs({ limit: "20", before: new Date(BASE + 60_000).toISOString() }), qs({ q: "pièce", limit: "20" })]) {
       const { db, stats } = slowReads(fake.db, extras);
       const target = await buildApp(db);
       const res = await target.inject({ method: "GET", url, headers: { "x-compte": ALICE } });
       expect(res.statusCode, url).toBe(200);
-      // Les quatre lectures en cours en même temps (avant : l'une après l'autre).
-      expect(stats.max, url).toBe(4);
-      expect(stats.events.slice(0, 4).every((event) => event.startsWith("début")), url).toBe(true);
+      // Choisir la case demande de savoir ce qui est rangé (29 décembre 2026) : lu sans rien attendre, avant même la réponse
+      // des recherches ; aucune attente de plus.
+      const at = (event: string) => stats.events.indexOf(event);
+      for (const table of ["wishlist_items", "vault_items"]) expect(at(`début ${table}`), `${url} ${table}`).toBeLessThan(at("fin product_searches"));
+      const end = Math.max(at("début affiliate_links"), at("début match_feedback"));
+      expect(end, url).toBeLessThan(Math.min(at("fin affiliate_links"), at("fin match_feedback")));
       const body = res.json() as (Listed & { matches: { affiliateUrl: string; feedbackReason: string | null }[]; wishlistMatchIds?: string[]; vaultMatchIds?: string[] })[];
       const entry = (i: number) => body.find((search) => search.id === searchId(ALICE, i))!;
       expect(entry(1).matches[0]!.affiliateUrl, url).toBe("https://lien-affilie.example.test/1");
@@ -718,5 +812,24 @@ describe("lot 7 : mêmes réponses qu'avant, lectures en même temps", () => {
       await app?.close();
       app = null;
     }
+  });
+
+  it("permis : un résultat rouvert lit ensemble ses liens affiliés, ses signalements et ce qui est rangé (ménage avant le build 16 : l'un après l'autre avant), même réponse", async () => {
+    const fake = seeded(1);
+    fake.table("affiliate_links").push({ id: "c1000000-0000-4000-8000-000000000001", product_match_id: matchId(ALICE, 0, 1), affiliate_url: "https://lien-affilie.example.test/1" });
+    fake.table("match_feedback").push({ id: "c2000000-0000-4000-8000-000000000001", user_id: ALICE, match_id: matchId(ALICE, 0, 2), reason: "wrong_item" });
+    fake.table("vault_items").push({ id: "c4000000-0000-4000-8000-000000000001", user_id: ALICE, product_match_id: matchId(ALICE, 0, 1) });
+    const extras = ["affiliate_links", "match_feedback", "wishlist_items", "vault_items"];
+    const { db, stats } = slowReads(fake.db, extras);
+    const target = await buildApp(db);
+    const res = await target.inject({ method: "GET", url: `/api/searches/${searchId(ALICE, 0)}`, headers: { "x-compte": ALICE } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({
+      wishlistMatchIds: [],
+      vaultMatchIds: [matchId(ALICE, 0, 1)],
+      matches: [{ id: matchId(ALICE, 0, 1), affiliateUrl: "https://lien-affilie.example.test/1" }, { id: matchId(ALICE, 0, 2), feedbackReason: "wrong_item" }],
+    });
+    expect(stats.max).toBe(extras.length);
+    expect(stats.reads).toHaveLength(extras.length);
   });
 });

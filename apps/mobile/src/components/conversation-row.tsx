@@ -1,7 +1,7 @@
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import type { ConversationSummary } from "@monapp/shared-types";
 import { NoticeDot } from "@/components/notice-fill";
-import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, space, weight } from "@/theme/tokens";
 import { listRowPress, pressedStyle } from "@/theme/pressed";
 import { getActiveLocale, t } from "@/i18n";
 import { conversationTime, conversationTimeSpoken } from "@/lib/message-thread";

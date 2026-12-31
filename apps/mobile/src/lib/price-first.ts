@@ -182,23 +182,29 @@ export interface StartOptions {
   /** Pays de la recherche (bestProposalIndex). */
   country?: string;
   /** Proposition touchée dans « Récemment spottées » (accueil ou « Tout
-   * voir ») : la vignette de la recherche, celle de plus petit rang. */
+   * voir ») : la vignette de la recherche, celle que la personne a rangée,
+   * sinon celle de plus petit rang (choisie par le serveur). */
   matchId?: string | null;
 }
 
 /** La grande carte à l'ouverture de l'écran, tant que la personne n'en a
  * choisi aucune :
  * - rouvert depuis « Récemment spottées » : la proposition de la vignette
- *   touchée, pas une autre, la vignette étant repliée tout en bas (relecture, F2) ;
- * - sinon, la règle « prix d'abord » (bestProposalIndex) ;
- * - dans les deux cas, sur un résultat relu qui dit ce que la personne a déjà
- *   gardé ou acheté (lib/owned-marks.ts) : si la carte retenue n'en est pas
- *   une, la mieux classée de ces propositions, avec « Gardée » ou « Ajoutée
- *   au Vault » — elle ne doit pas croire sa pièce perdue (relecture, ORD-3). */
+ *   touchée, toujours, la vignette étant repliée tout en bas (relecture, F2).
+ *   Retour du fondateur sur le build 15 (29 décembre 2026 : « la pièce qui est
+ *   affichée dans l'historique est en réalité pas la bonne quand je clique
+ *   dessus ») : une pièce gardée d'un autre rang passait devant elle ; c'est
+ *   maintenant la vignette qui montre la pièce gardée (GET /api/searches) ;
+ * - sinon, la règle « prix d'abord » (bestProposalIndex) ; sur un résultat
+ *   relu qui dit ce que la personne a déjà gardé ou acheté
+ *   (lib/owned-marks.ts), si la carte retenue n'en est pas une, la mieux
+ *   classée de ces propositions, avec « Gardée » ou « Ajoutée au Vault » —
+ *   elle ne doit pas croire sa pièce perdue (relecture, ORD-3). */
 export function startProposalIndex(result: ResultLists & Pick<SpotResult, "owned">, options: StartOptions = {}): number {
   const pieces = allPieces(result);
   const fromHistory = options.matchId ? pieces.findIndex((piece) => piece.id === options.matchId) : -1;
-  const base = fromHistory !== -1 ? fromHistory : bestProposalIndex(result, options.country);
+  if (fromHistory !== -1) return fromHistory;
+  const base = bestProposalIndex(result, options.country);
   const owned = new Set([...(result.owned?.kept ?? []), ...(result.owned?.bought ?? [])]);
   if (owned.size === 0 || owned.has(pieces[base]?.id ?? "")) return base;
   const firstOwned = pieces.findIndex((piece) => owned.has(piece.id));

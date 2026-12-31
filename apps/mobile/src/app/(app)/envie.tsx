@@ -11,10 +11,12 @@ import { useUndoableRemoval } from "@/lib/use-undo-removal";
 import { useAuth } from "@/lib/auth-context";
 import { wishShareHint } from "@/lib/friend-shelves";
 import { useCollectionsStatus } from "@/lib/use-collections-status";
+import { useLineReveal } from "@/lib/use-line-reveal";
 import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
-import { alertDetails, bellOn, bellVisible, canReportWish, priceDropNow, type StockReportTarget } from "@/lib/wish-alerts";
+import { alertAfterFailure, alertDetails, bellOn, bellVisible, canReportWish, priceDropNow, watchErrorMessage, type StockReportTarget } from "@/lib/wish-alerts";
 import { searchCountryFrom } from "@/lib/foreign-shop";
-import { keepAlertAllowed, turnOffKeepAlert, turnOnKeepAlert } from "@/lib/keep-alert";
+import { alertLineState, keepAlertAllowed, turnOffKeepAlert, turnOnKeepAlert, type AlertLineChoice } from "@/lib/keep-alert";
+import { useAlertLine } from "@/lib/use-alert-line";
 import { addToVaultFromQuestion, noStepFor, targetOfWish } from "@/lib/purchase-question";
 import { ShopWatchContext, usePurchaseQuestion } from "@/lib/use-purchase-question";
 import { vaultChanged } from "@/lib/vault-changes";
@@ -36,6 +38,8 @@ import { WishBoughtButton } from "@/components/wish-bought-button";
 import { PieceExtraActions } from "@/components/piece-extra-actions";
 import { AddToCollectionSheet } from "@/components/add-to-collection-sheet";
 import { WishAlertButton, WishAlertSheet } from "@/components/wish-alert-sheet";
+import { PriceAlertCard } from "@/components/price-alert-card";
+import { usePushOffer } from "@/components/push-offer-sheet";
 import { ActionLine, ActionLines } from "@/components/action-line";
 import { StockReportLink, StockReportSheet } from "@/components/stock-report-sheet";
 import { PurchaseQuestionSheet, type PurchaseQuestionActions } from "@/components/purchase-question-sheet";
@@ -91,7 +95,7 @@ function displayPrice(item: WishlistItemDetail): string | null {
 //   la vibration de réussite accompagne le retrait, comme les autres suppressions ;
 // - croquis 41 « Annuler plutôt que confirmer » (validé par le fondateur le 16 décembre 2026 ; analyse « expérience »
 //   n° 11) : sans publication, l'envie se retire tout de suite, sans question ; l'écran revient aux Envies avec
-//   « Retirée de vos Envies · Annuler » pendant 5 s (lib/use-undo-removal.ts : l'envie est cachée, et le serveur ne
+//   « Retirée de vos Envies · Annuler » pendant 4 s (lib/use-undo-removal.ts : l'envie est cachée, et le serveur ne
 //   l'efface qu'à la fin du message — « Annuler » la rend telle quelle, alerte et collections comprises).
 // Version 6 : le dessin de Résultat. La photo, le nom, le prix et sa boutique sur une ligne ; une baisse passe devant
 // (« Baisse de prix, gardée à 129 € » dessous, jamais un prix barré : lib/wish-alert-news.ts) ; les faits en 13 (« Ajoutée à
@@ -124,13 +128,19 @@ export default function WishlistItemScreen() {
   const alerts = useWishAlertsStatus();
   const [alertState, setAlertState] = useState<WishAlertState | null>(null);
   const [alertSheet, setAlertSheet] = useState(false);
+  // Sa ligne, dans la page (components/price-alert-card.tsx), et l'explication des notifications, une seule fois.
+  const alertsPushOffer = usePushOffer("alerts");
+  const saveAlertLine = useAlertLine(alertsPushOffer.offer);
   const [stockReport, setStockReport] = useState<StockReportTarget | null>(null);
   // Zoom à deux doigts sur place (retours du build 3) : la page ne défile pas pendant le pincement.
   const [zoomState, setZoomState] = useState<ZoomState>("idle");
   // Relecture finale du lot 6 (point 66 : revenir en glissant n'importe où, à partir d'iOS 26) : sauf tant que l'image
   // est pincée ou tenue agrandie (le doigt resté posé la déplace, de côté aussi), jusqu'à son retour en place.
   useBackGesture(zoomState === "idle");
-  const { scrolled, scrollProps } = useScrolledUnder();
+  const { scrolled, scrollProps: underHeader } = useScrolledUnder();
+  // La ligne de l'alerte repliée sur le choix enregistré reste en vue (texte très agrandi).
+  const { scrollRef, onScroll, revealFoldedLine } = useLineReveal(underHeader.onScroll);
+  const scrollProps = { ...underHeader, onScroll, ref: scrollRef };
   // Parcours 3 : « Vous l'avez achetée ? » au retour de la boutique, depuis le
   // bouton principal d'une Envie qui a sa proposition d'origine
   // (lib/use-purchase-question.ts) ; jamais pour une pièce déjà au Vault
@@ -149,9 +159,10 @@ export default function WishlistItemScreen() {
     try {
       const status = await fetchWishAlertsStatus();
       setAlertState(status.available ? await fetchWishAlert(id) : null);
-    } catch {
-      // Sans réponse : ni cloche ni « Plus disponible », l'envie reste affichée.
-      setAlertState(null);
+    } catch (e) {
+      // Sans réponse : la cloche déjà connue reste (une relecture ratée ne vide rien) ; aucune encore : ni cloche ni
+      // « Plus disponible », l'envie reste affichée.
+      setAlertState((current) => alertAfterFailure(e, current, id));
     }
   }, [id]);
 
@@ -199,7 +210,7 @@ export default function WishlistItemScreen() {
   }
 
   /** « Retirer de mes Envies ». Sa publication partirait aussi (définitif) : l'alerte au centre d'abord (R3), avec sa
-   * ligne. Sinon (croquis 41) : retirée tout de suite, « Annuler » 5 s sur l'écran d'où l'on venait. */
+   * ligne. Sinon (croquis 41) : retirée tout de suite, « Annuler » 4 s sur l'écran d'où l'on venait. */
   function askRemove(wish: WishlistItemDetail) {
     if (wish.sharedPost) {
       confirmDestructive({
@@ -219,6 +230,16 @@ export default function WishlistItemScreen() {
       failedMessage: (e) => (e instanceof ApiError ? e.message : t.wishlistItem.removeError),
     });
     goBack();
+  }
+
+  /** L'alerte choisie sur la ligne de la pièce : null une fois enregistrée, ou la phrase de l'erreur. */
+  async function setAlertFromPage(wishId: string, choice: AlertLineChoice): Promise<string | null> {
+    try {
+      setAlertState(await saveAlertLine(wishId, choice, alertState));
+      return null;
+    } catch (failure) {
+      return watchErrorMessage(failure);
+    }
   }
 
   /** Parcours 3 : ce que « Vous l'avez achetée ? » fait pour cette Envie
@@ -398,6 +419,19 @@ export default function WishlistItemScreen() {
               testID="envoyer-envie"
             />
           </ActionRow>
+          {/* Retour du fondateur sur le build 15 (point 10 ; croquis validé le 28 décembre 2026) : l'alerte, sur une ligne qui ne
+              s'ouvre que si on la touche (« il doit pouvoir l'ignorer »). La cloche garde sa feuille, au-dessus. */}
+          {alertState && alertState.lastPrice !== null && bellVisible(alerts, alertState, item.inVault) ? (
+            <PriceAlertCard
+              price={alertState.lastPrice}
+              currency={alertState.lastCurrency}
+              soldOut={alertState.stock === "sold_out"}
+              state={alertLineState(alertState, alertState.lastPrice, alertState.stock === "sold_out")}
+              onChoose={(choice) => setAlertFromPage(item.id, choice)}
+              onFolded={revealFoldedLine}
+              style={styles.alertCard}
+            />
+          ) : null}
           {/* Les lignes : la publication de cette envie (croquis 39 : son état réel, jamais un choix reproposé). */}
           <ActionLines style={styles.lines}>
             {canReportWish(alerts, alertState) ? (
@@ -433,6 +467,7 @@ export default function WishlistItemScreen() {
       {/* Croquis 39 « Un seul Envoyer » : la feuille commune pour cette envie (toujours posée : ce qui la suit attend la
           fin de sa fermeture). */}
       {send.sheet}
+      {alertsPushOffer.sheet}
       {/* Parcours 3 : « Vous l'avez achetée ? » au retour de la boutique. */}
       <PurchaseQuestionSheet
         question={purchase.question}
@@ -454,7 +489,7 @@ const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   state: { flex: 1, justifyContent: "center" },
   content: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  skeletonImage: { borderRadius: radius.photo },
+  skeletonImage: { borderRadius: radius.photo, alignSelf: "center" },
   skeletonTitle: { width: "70%", height: 22, marginTop: space.md },
   skeletonMeta: { width: "45%", height: 13, marginTop: space.sm },
   skeletonButton: { width: "100%", height: size.button, borderRadius: radius.button, marginTop: space.md },
@@ -472,6 +507,7 @@ const styles = themedStyles(() => ({
   firstDrop: { color: color.signeMot },
   merchant: { marginTop: space.md, marginBottom: 0 },
   extraActions: { marginTop: space.sm },
+  alertCard: { marginTop: space.md },
   actions: { marginTop: space.sm },
   lines: { marginTop: space.sm },
   last: { marginTop: space.section },

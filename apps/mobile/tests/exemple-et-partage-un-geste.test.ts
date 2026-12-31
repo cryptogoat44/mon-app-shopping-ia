@@ -191,13 +191,18 @@ describe("croquis 50 : la carte du partage en un geste, une fois, après la prem
     // Les autres apps de la feuille dessinée : des tuiles neutres sans nom (aucune app réelle nommée).
     const card = code("components/share-gesture-card.tsx");
     expect(card).not.toMatch(/Messages|Mail|Notes|WhatsApp|TikTok|Instagram/);
-    // Retours du fondateur sur le build 11 (point 32, simulateur) : notre app a sa vraie icône (le « S » doré sur le vert),
+    // Retours du fondateur sur le build 11 (point 32, simulateur) : notre app a sa vraie icône (le « S » ivoire sur l'eau noire),
     // plus un rond noir ; la seule image de ces cartes, et la seule permise : l'icône de Spotto.
     expect(card).toContain("<AppIcon size={TILE} />");
     expect(card).toContain("<AppIcon size={20} />");
     expect(code("components/visual-search-tip.tsx")).toContain("<AppIcon size={40} />");
     const icon = code("components/app-icon.tsx");
-    expect([...icon.matchAll(/require\("([^"]+)"\)/g)].map((match) => match[1])).toEqual(["../../assets/images/icon.png"]);
+    expect([...icon.matchAll(/require\("([^"]+)"\)/g)].map((match) => match[1])).toEqual(["../../assets/images/icon-petite.png"]);
+    // Ménage avant le build 16 : une copie de 180 pixels au lieu de la grande icône de 1024 (317 Ko), que l'app embarquait
+    // pour la montrer à 48 points au plus. Nette sur un écran ×3 : sa largeur, lue dans l'en-tête du PNG, couvre 48 × 3.
+    const picture = readFileSync(join(__dirname, "../assets/images/icon-petite.png"));
+    expect(picture.readUInt32BE(16)).toBeGreaterThanOrEqual(3 * 48);
+    expect(picture.readUInt32BE(20)).toBe(picture.readUInt32BE(16));
     expect(icon).not.toMatch(/https?:\/\//);
     expect(icon).toContain('accessibilityElementsHidden importantForAccessibility="no-hide-descendants"');
     for (const file of ["components/share-gesture-card.tsx", "components/visual-search-tip.tsx", "components/example-art.tsx"]) {

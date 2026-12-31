@@ -254,7 +254,9 @@ describe("la pastille d'un onglet part de l'icône", () => {
 
   it("nulle part ailleurs un côté n'est posé en pourcentage (le « 1 » d'un prix qui baisse, à la largeur juste, excepté)", () => {
     const sides = appSources().flatMap(({ name, code }) => [...code.matchAll(/\b(?:left|right|start|end): ?["`](?!\$\{number\})[^"`]*%/g)].map((match) => `${name} ${match[0]}`));
-    expect(sides.sort()).toEqual(['components/rolling-price.tsx right: "100%', "lib/piece-image.ts left: `${(100 - width) / 2}%"]);
+    // La pastille du « S » : sa place est un point (0 × 0) dans une vue qui remplit le cadre de la photo, mesuré en points ;
+    // la photo rétrécit au lâcher, la pastille la suit sans calcul.
+    expect(sides.sort()).toEqual(["components/piece-light.tsx left: `${center.x * 100}%", 'components/rolling-price.tsx right: "100%', "lib/piece-image.ts left: `${(100 - width) / 2}%"]);
   });
 });
 

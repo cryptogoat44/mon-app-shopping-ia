@@ -408,6 +408,16 @@ export interface ProductSearch {
    * compatible, sans migration. Absents d'un ancien serveur (aucune mention). */
   wishlistMatchIds?: string[];
   vaultMatchIds?: string[];
+  /** Historique (GET /api/searches) : la proposition montrée sur la case, gardée, a une alerte allumée (prix ou stock) :
+   * la case porte une petite cloche (retour du fondateur sur le build 15, 29 décembre 2026). Ajout compatible, sans
+   * migration ; absent sans alerte, ou d'un ancien serveur. */
+  alertMatchIds?: string[];
+  /** Relecture d'une recherche (GET /api/searches/:id) : l'alerte de chacune de ces propositions gardées, pour que la
+   * ligne de l'alerte, sous la pièce, dise encore « On vous prévient sous … » quand le résultat est rouvert (essai dans
+   * le simulateur du 28 décembre 2026 : elle reproposait « Fixez votre prix », comme si l'alerte avait disparu). Ajout
+   * compatible, sans migration ; absent sans pièce gardée, sans les alertes, ou d'un ancien serveur (la ligne se
+   * propose alors comme avant). */
+  wishlistAlerts?: KeptMatchAlert[];
   /** Le verdict (lot « verdict », migration facultative 0055) : la phrase de
    * tête de l'écran Résultat, calculée par le serveur à chaque relecture à
    * partir des propositions réellement montrées (apps/backend/src/lib/verdict.ts).
@@ -1194,6 +1204,9 @@ export interface Post {
   taggedPieces: PostTaggedPiece[];
   reactionCount: number;
   viewerHasReacted: boolean;
+  /** Les « j'aime » n'ont pas pu être lus : les deux valeurs au-dessus (0, non) ne veulent rien dire, l'app garde ce
+   * qu'elle affiche. Absent sinon. */
+  likesUnread?: true;
   /** Commentaires visibles (Lot F). */
   commentCount: number;
   /** Toutes les photos, la première comprise, quand il y en a au moins deux (migration 0047). */
@@ -1386,8 +1399,20 @@ export const NAMED_PIECE_CONSENT_VERSIONS: readonly string[] = [NAMED_PIECE_CONS
  * POST /api/searches/:id/run, envoyé par la nouvelle app SEULEMENT quand le
  * membre a écrit la pièce dans le champ, au lancement, avec l'accord donné
  * (jamais « Entourer une autre pièce », jamais un lien analysé, jamais un
- * ancien build). Délai : au-delà, la recherche part sur la zone du membre. */
-export const NAMED_PIECE_AI = { field: "pieceAi", value: "1", timeoutMs: 8_000, imageEdge: 512 } as const;
+ * ancien build). Délai : au-delà, la recherche part sur la zone du membre.
+ * 30 décembre 2026 (demande du fondateur : voir quelle pièce sera cherchée) :
+ * l'app demande d'abord la pièce écrite (POST `locatePath`, même formulaire,
+ * réponse NamedPieceReply), passe la lumière dessus, puis lance la recherche
+ * sur cette zone avec `shown` à la place de `value` : l'IA n'est pas rappelée. */
+export const NAMED_PIECE_AI = { field: "pieceAi", value: "1", shown: "shown", locatePath: "/api/searches/named-piece", timeoutMs: 8_000, imageEdge: 512 } as const;
+
+/** Réponse de POST /api/searches/named-piece : la zone de la pièce écrite
+ * (proportions de l'image entière, dans la zone du membre), ou null (pas
+ * reconnue avec assez de certitude, éteint, sans accord, plafond, trop lent) :
+ * la recherche porte alors sur la zone du membre. Rien n'est enregistré. */
+export interface NamedPieceReply {
+  crop: CropRect | null;
+}
 
 /** Information à montrer une fois aux personnes connectées après une mise à
  * jour qui ne demande pas de nouvelle acceptation (un identifiant par
@@ -1782,6 +1807,8 @@ export interface MessagesStatus {
   actions?: boolean;
   /** Lot réactions (migration 0060) : les six réactions sont possibles. Absent chez un serveur plus ancien, ou faux sans 0060 : l'app ne propose que le cœur (« Aimer »). */
   reactions?: boolean;
+  /** Le petit « + » (migration 0061) : les autres émojis de la grille sont possibles. Absent chez un serveur plus ancien, ou faux sans 0061 : l'app garde les six réactions, sans « + ». */
+  reactionEmojis?: boolean;
   /** Lot « découverte » (migration 0051) : les notifications d'activité sur le téléphone sont possibles (PUSH_ENABLED et 0051), même sans la messagerie. Absent chez un serveur plus ancien (lu comme faux) : l'app cache leurs quatre interrupteurs. */
   activityPush?: boolean;
 }
@@ -2293,6 +2320,11 @@ export interface WishAlertState {
   lastCurrency: string | null;
 }
 
+/** La cloche d'une proposition gardée d'une recherche relue (`wishlistAlerts`). */
+export interface KeptMatchAlert extends WishAlertState {
+  productMatchId: string;
+}
+
 /** GET /api/alerts/wishes : la cloche de chacune de vos envies suivies. */
 export interface WishAlertStatesList {
   items: WishAlertState[];
@@ -2501,6 +2533,9 @@ function parseTikTok(host: string, segments: string[]): ParsedVideoLink | null {
 
 function parseInstagram(host: string, segments: string[]): ParsedVideoLink | null {
   if (!INSTAGRAM_HOSTS.has(host)) return null;
+  // …/p/CODE/c/ID : le lien d'un commentaire ; c'est la publication qui s'ouvre.
+  const comment = segments.indexOf("c", 2);
+  if (comment >= 2) segments = segments.slice(0, comment);
   // instagram.com/reel/CODE/ ou, depuis 2024, instagram.com/pseudo/reel/CODE/.
   const withHandle = segments.length === 3;
   if (segments.length !== 2 && !withHandle) return null;
@@ -3234,10 +3269,58 @@ export function isMessageReactionKind(value: unknown): value is MessageReactionK
   return typeof value === "string" && (MESSAGE_REACTION_KINDS as readonly string[]).includes(value);
 }
 
+// ---- Le petit « + » (migration 0061) ----
+// Retour du fondateur sur le build 15 (28 décembre 2026) : « je ne vois pas la
+// possibilité de choisir d'autres smileys comme sur Instagram […] avec le
+// petit (+) ». Les six réactions restent à portée du doigt ; le « + » ouvre
+// cette grille. Les émojis sont ceux du téléphone (du texte) : ni image, ni
+// bibliothèque. Une liste fermée : le serveur refuse tout autre texte.
+
+/** L'émoji de chacune des six réactions. */
+export const MESSAGE_REACTION_GLYPHS: Readonly<Record<MessageReactionKind, string>> = {
+  heart: "❤️",
+  laugh: "😂",
+  wow: "😮",
+  sad: "😢",
+  angry: "😡",
+  thumbs: "👍",
+};
+
+/** La grille du « + », par thème, dans l'ordre affiché (les six y sont aussi, à leur place). */
+export const MESSAGE_REACTION_EMOJI_GROUPS = [
+  { group: "faces", emojis: "😀 😁 😆 😅 🤣 😂 🙂 😉 😊 😇 🥰 😍 🤩 😘 😋 😜 🤪 🤗 🤭 🤫 🤔 😐 😏 🙄 😌 😴 🥳 😎 🤓 🧐 🙁 😮 😲 😳 🥺 🥹 😢 😭 😱 😤 😡 🤯".split(" ") },
+  { group: "hands", emojis: "👍 👎 👌 ✌️ 🤞 🫶 🙌 👏 🤝 🙏 💪 👋 🤙 👀".split(" ") },
+  { group: "hearts", emojis: "❤️ 🧡 💛 💚 💙 💜 🤎 🖤 🤍 💔 💕 💖 💘 💋".split(" ") },
+  { group: "style", emojis: "👗 👚 👕 👖 🧥 👔 👠 👡 👢 👞 👟 👜 👛 👝 🎒 🕶️ 👓 🧣 🧤 👒 🎩 💍 💎 ⌚ 💄".split(" ") },
+  { group: "party", emojis: "✨ 🔥 🎉 🎁 🎂 🥂 ⭐ 🌟 💫 🌹 🌸 🌷 💐 🌈 ☀️ 🌙 ❄️ 🦋 💯 ✅".split(" ") },
+] as const satisfies readonly { group: string; emojis: readonly string[] }[];
+export type MessageReactionEmojiGroup = (typeof MESSAGE_REACTION_EMOJI_GROUPS)[number]["group"];
+
+/** Un émoji de la grille qui n'est pas l'une des six réactions : lui-même est sa clé. */
+export type MessageReactionEmoji = string & { readonly __emoji: true };
+/** Une réaction : l'une des six (sa clé), ou un autre émoji de la grille. */
+export type MessageReaction = MessageReactionKind | MessageReactionEmoji;
+
+const SIX_GLYPHS = new Map<string, MessageReactionKind>(MESSAGE_REACTION_KINDS.map((kind) => [MESSAGE_REACTION_GLYPHS[kind], kind]));
+const OTHER_EMOJIS: ReadonlySet<string> = new Set(MESSAGE_REACTION_EMOJI_GROUPS.flatMap(({ emojis }) => emojis).filter((emoji) => !SIX_GLYPHS.has(emoji)));
+
+export function isMessageReactionEmoji(value: unknown): value is MessageReactionEmoji {
+  return typeof value === "string" && OTHER_EMOJIS.has(value);
+}
+
+export function isMessageReaction(value: unknown): value is MessageReaction {
+  return isMessageReactionKind(value) || isMessageReactionEmoji(value);
+}
+
+/** La réaction d'un émoji touché dans la grille (😂 est « laugh ») ; null : pas dans la grille. */
+export function reactionOfEmoji(emoji: string): MessageReaction | null {
+  return SIX_GLYPHS.get(emoji) ?? (isMessageReactionEmoji(emoji) ? emoji : null);
+}
+
 /** La réaction de chacun des deux membres sur un message ; null : aucune. */
 export interface MessageReactions {
-  mine: MessageReactionKind | null;
-  theirs: MessageReactionKind | null;
+  mine: MessageReaction | null;
+  theirs: MessageReaction | null;
 }
 
 /** Le message auquel un message répond, tel que la personne qui lit peut le
@@ -3269,11 +3352,13 @@ export type MessagePostCard =
  *   n'aviez pas encore réagi, sinon votre réaction ne change pas ;
  * - `liked: false` : votre réaction est retirée, quelle qu'elle soit
  *   (`kind` est vérifié, puis ignoré).
- * Une clé hors de MESSAGE_REACTION_KINDS : 400. Une autre réaction que le
- * cœur sur un serveur sans 0060 : 404 `message_reactions_unavailable`. */
+ * `kind` : l'une des six clés, ou un émoji de la grille du « + » (0061).
+ * Toute autre valeur : 400. Une autre réaction que le cœur sur un serveur
+ * sans 0060, ou un émoji de la grille sans 0061 : 404
+ * `message_reactions_unavailable`. */
 export interface MessageReactionRequest {
   liked: boolean;
-  kind?: MessageReactionKind;
+  kind?: MessageReaction;
 }
 
 /** Réponse : le message, tel que la personne qui lit le voit maintenant. */

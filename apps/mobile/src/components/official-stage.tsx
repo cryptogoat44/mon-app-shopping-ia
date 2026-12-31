@@ -207,6 +207,7 @@ export function OfficialStage(p: OfficialStageProps) {
             accessibilityRole={p.isPhoto ? undefined : "button"}
             accessibilityLabel={p.isPhoto ? undefined : t.player.native.pausedAt(formatPlayerTime(p.currentTime))}
             accessibilityHint={p.isPhoto ? undefined : circled ? t.player.native.resumeClearsHint : t.player.native.playHint}
+            image={p.posed?.uri ?? null}
             zoomed={p.posed ? <Image source={{ uri: p.posed.uri }} style={StyleSheet.absoluteFill} contentFit="fill" cachePolicy="none" accessible={false} /> : null}
             restHidden={heldVisual && !covering}
             restZone={p.restZone}

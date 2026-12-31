@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { color, font, lineHeight, size, space, weight } from "@/theme/tokens";
 import { pressedStyle } from "@/theme/pressed";

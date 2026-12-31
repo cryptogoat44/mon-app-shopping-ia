@@ -20,11 +20,6 @@ export const APP_SCHEME: string = marque.schemaLiens;
 /** Groupe d'apps partagé entre l'app et son extension de partage (iOS). */
 export const APP_GROUP: string = marque.groupeApple;
 
-export const LEGAL_LINKS = {
-  terms: null as string | null,
-  privacy: null as string | null,
-};
-
 // Adresse publique du site : sert aux liens partagés vers une publication
 // (Lot F). Sur le web, l'adresse du site en cours est utilisée à la place.
 export const PUBLIC_WEB_URL = process.env.EXPO_PUBLIC_WEB_URL ?? marque.adresseSite;

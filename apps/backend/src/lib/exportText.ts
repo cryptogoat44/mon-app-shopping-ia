@@ -446,7 +446,7 @@ export const EXPORT_COLUMNS = {
     updated_at: technical("Aimé ou supprimé pour la dernière fois le", "Last liked or deleted on"),
   },
   // … et vos réactions aux messages (« j'aime », migration 0044 ; lot
-  // réactions, migration 0060 : laquelle des six).
+  // réactions, migration 0060 : laquelle des six ; 0061 : ou l'émoji du « + »).
   messageReactions: {
     message_id: technical("Message", "Message"),
     conversation_id: technical("Conversation", "Conversation"),
@@ -1046,7 +1046,8 @@ export const PUSH_PLATFORM_LABELS: Record<PushPlatform, Bilingual> = {
 };
 
 /** Votre réaction à un message (lot réactions, migration 0060) : des mots,
- * jamais l'émoji, que l'app peut dessiner à sa façon. */
+ * jamais l'émoji, que l'app peut dessiner à sa façon. Un autre émoji, choisi
+ * avec le « + » (migration 0061), n'est pas ici : l'export le montre tel quel. */
 export const MESSAGE_REACTION_LABELS: Record<MessageReactionKind, Bilingual> = {
   heart: { fr: "J'aime (cœur)", en: "Like (heart)" },
   laugh: { fr: "Rire", en: "Laugh" },

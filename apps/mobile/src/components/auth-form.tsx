@@ -123,9 +123,8 @@ export function AuthSwitch({ question, action, onPress }: { question: string; ac
 // components/text-field.tsx. `AuthField` reste son nom ici, pour les écrans de connexion.
 export { TextField as AuthField } from "@/components/text-field";
 
-/** Hauteur d'un champ et des boutons de ces écrans (croquis : 52 et 50 pt) : celles de toute l'app (theme/tokens.ts). */
+/** Hauteur d'un champ de ces écrans (croquis : 52 pt) : celle de toute l'app (theme/tokens.ts). */
 export const AUTH_FIELD_HEIGHT = size.field;
-export const AUTH_BUTTON_HEIGHT = size.button;
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },

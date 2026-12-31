@@ -30,7 +30,7 @@ export function PieceTracer({ uri, zone, onChange, onImageSize, onDragChange, he
   const source = useMemo(() => ({ uri }), [uri]);
 
   return (
-    <TraceLayer mediaSize={imageSize} zone={zone} onChange={onChange} onDragChange={onDragChange} height={height} onTap={onTap}>
+    <TraceLayer mediaSize={imageSize} zone={zone} onChange={onChange} onDragChange={onDragChange} height={height} onTap={onTap} image={uri}>
       <Image
         source={source}
         style={StyleSheet.absoluteFill}

@@ -2,21 +2,9 @@ import type { WishlistItem as RemoteWishlistItem } from "@monapp/shared-types";
 import { addWishlistItem, fetchCollectionWishlist, fetchSearch, fetchWishlist, listRecentSearches } from "@/lib/api";
 import { matchToPiece, pieceTitle, toSpotResult } from "@/lib/spot-result";
 import { ownedMarks } from "@/lib/owned-marks";
+import { readKeptMatchAlerts } from "@/lib/wish-alerts";
 import { HISTORY_PAGE_SIZE, matchesHistoryQuery } from "@/lib/recent-searches";
-import * as mock from "./mock";
-import type { Piece, Profile, SpotResult, VaultItem, WishlistItem } from "./types";
-
-// Un seul paramètre bascule tout l'app entre données fictives et vraies
-// données. Tant que le nouveau design n'est pas validé, on reste sur le
-// mock — le vrai backend (déjà construit et déployé) sera rebranché écran
-// par écran, une fois chaque écran validé.
-const USE_MOCK = true;
-
-function notImplemented(): never {
-  throw new Error(
-    "Le vrai backend n'est pas encore branché pour ce nouveau design (USE_MOCK=false). Voir src/api/client.ts."
-  );
-}
+import type { Piece, SpotResult, WishlistItem } from "./types";
 
 function wishlistRowToItem(row: RemoteWishlistItem): WishlistItem {
   return {
@@ -42,10 +30,10 @@ function wishlistRowToItem(row: RemoteWishlistItem): WishlistItem {
 
 // Relit une recherche déjà faite (écran Résultat rouvert ou rechargé) —
 // aucun nouvel appel SerpApi, seulement la lecture de ce qui est en base.
-// Avec ce que la personne en a déjà gardé ou acheté.
+// Avec ce que la personne en a déjà gardé ou acheté, et l'alerte de ce qu'elle garde.
 export async function loadSpotResult(searchId: string): Promise<SpotResult> {
   const search = await fetchSearch(searchId);
-  return { ...toSpotResult(search), owned: ownedMarks(search) };
+  return { ...toSpotResult(search), owned: { ...ownedMarks(search), alerts: readKeptMatchAlerts(search.wishlistAlerts) } };
 }
 
 // Branché sur le vrai historique de recherches (table product_searches) —
@@ -73,7 +61,7 @@ export class HistorySearchUnavailableError extends Error {}
  * correspond, et c'est CETTE pièce qui est renvoyée (rouverte en grand). Un
  * serveur qui renverrait une pièce qui ne correspond pas ignore `q` :
  * HistorySearchUnavailableError, jamais un résultat faux à l'écran. */
-export async function getHistoryPage(options: { before?: string | null; q?: string | null }): Promise<{ searchId: string; createdAt: string; piece: Piece; kept?: true; bought?: true; links?: true }[]> {
+export async function getHistoryPage(options: { before?: string | null; q?: string | null }): Promise<{ searchId: string; createdAt: string; piece: Piece; kept?: true; alerted?: true; bought?: true; links?: true }[]> {
   const searches = await listRecentSearches(HISTORY_PAGE_SIZE, options);
   const q = options.q;
   if (q && searches.some((search) => search.matches[0] !== undefined && !matchesHistoryQuery(search.matches[0], q))) throw new HistorySearchUnavailableError();
@@ -86,10 +74,10 @@ export async function getHistoryPage(options: { before?: string | null; q?: stri
 }
 
 /** Les mentions de la case : seulement un vrai « oui » du serveur pour SA proposition (jamais `false` écrit : une case sans
- * mention garde exactement la forme d'avant). */
-function shownOwnership(search: { wishlistMatchIds?: unknown; vaultMatchIds?: unknown }, shownId: string): { kept?: true; bought?: true } {
+ * mention garde exactement la forme d'avant). `alerted` : son alerte est allumée (la petite cloche). */
+function shownOwnership(search: { wishlistMatchIds?: unknown; alertMatchIds?: unknown; vaultMatchIds?: unknown }, shownId: string): { kept?: true; alerted?: true; bought?: true } {
   const has = (ids: unknown) => Array.isArray(ids) && ids.includes(shownId);
-  return { ...(has(search.wishlistMatchIds) ? { kept: true as const } : {}), ...(has(search.vaultMatchIds) ? { bought: true as const } : {}) };
+  return { ...(has(search.wishlistMatchIds) ? { kept: true as const } : {}), ...(has(search.vaultMatchIds) ? { bought: true as const } : {}), ...(has(search.alertMatchIds) ? { alerted: true as const } : {}) };
 }
 
 // Branché sur le vrai backend (table wishlist_items) — "Garder" persiste
@@ -106,26 +94,12 @@ export async function getCollectionWishlist(collectionId: string, cursor?: strin
   return { items: page.items.map(wishlistRowToItem), nextCursor: page.nextCursor };
 }
 
-export async function getVaultItems(): Promise<VaultItem[]> {
-  if (USE_MOCK) return mock.getVaultItems();
-  notImplemented();
-}
-
-export async function getMyProfile(): Promise<Profile> {
-  if (USE_MOCK) return mock.getMyProfile();
-  notImplemented();
-}
-
 // Parcours 3 : l'Envie créée est rendue (son identifiant sert à allumer son
 // alerte de baisse de prix, lib/keep-alert.ts) ; null pour une pièce de
 // démonstration, qui n'en a pas.
 export async function addToWishlist(piece: Piece): Promise<RemoteWishlistItem | null> {
-  if (!piece.real) {
-    // Pièce de démonstration (catalogue mock) : pas de vraie pièce à
-    // référencer, l'ajout reste local/factice.
-    await mock.addToWishlist(piece);
-    return null;
-  }
+  // Pièce de démonstration : pas de vraie pièce à référencer, rien n'est gardé.
+  if (!piece.real) return null;
   return await addWishlistItem({
     title: pieceTitle(piece.name),
     imageUrl: piece.imageUrl,
@@ -136,9 +110,4 @@ export async function addToWishlist(piece: Piece): Promise<RemoteWishlistItem | 
     merchantUrl: piece.merchantUrl,
     productMatchId: piece.id,
   });
-}
-
-export async function addToVaultFromPiece(piece: Piece): Promise<void> {
-  if (USE_MOCK) return mock.addToVaultFromPiece(piece);
-  notImplemented();
 }

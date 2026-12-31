@@ -31,6 +31,7 @@ import { Avatar } from "@/components/avatar";
 import { PostCarousel } from "@/components/post-carousel";
 import { TaggedPeopleSheet } from "@/components/tagged-people-sheet";
 import { peopleShown, photosOf } from "@/lib/post-extras";
+import { likeReducer, likeStateOf } from "@/lib/post-like";
 import { useAuth } from "@/lib/auth-context";
 import { SavePostSheet } from "@/components/save-post-sheet";
 import { SendSheet } from "@/components/send-sheet";
@@ -131,8 +132,8 @@ export function PostCard({
   // seulement (un fil a beaucoup de cartes), puis gardée : ce qui la suit attend la fin de sa fermeture.
   const [sendMounted, setSendMounted] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
-  const [reactionCount, setReactionCount] = useState(post.reactionCount);
-  const [reacted, setReacted] = useState(post.viewerHasReacted);
+  const [likes, dispatchLikes] = useReducer(likeReducer, post, likeStateOf);
+  const { reacted, count: reactionCount } = likes;
   const [busy, setBusy] = useState(false);
   const lastTapRef = useRef(0);
   // Lot 7 (fluidité, audit du 18 décembre 2026) : gardée par useState (la même valeur pour toute la vie de la carte), plus
@@ -166,6 +167,12 @@ export function PostCard({
     // 2026) : sans consigne pour l'outil de relecture, que le compilateur React refuse ; le comportement ne change pas.
   }, [post.viewerHasSaved, post.viewerSavedCollectionId]);
 
+  // Le cœur aussi : aimée sur l'écran de la publication, la carte du Fil le montre au retour (lib/post-like.ts ; pendant
+  // une demande, sa réponse fait foi). Le serveur n'a pas pu lire les « j'aime » : son 0 ne vide pas un vrai cœur.
+  useEffect(() => {
+    if (!post.likesUnread) dispatchLikes({ type: "synced", post });
+  }, [post.viewerHasReacted, post.reactionCount, post.likesUnread]);
+
   /** Trop de « j'aime » en peu de temps (429) : le serveur le dit, l'app le répète. Build 11 (erreurs, R26) : tout
    * autre échec (réseau, panne) le dit aussi ; avant, le cœur revenait en arrière sans un mot. */
   function likeFailed(e: unknown) {
@@ -176,30 +183,24 @@ export function PostCard({
   // Aimer : affiché tout de suite, confirmé par le serveur, annulé s'il refuse (R26) ; sans vibration (R17).
   async function like() {
     if (reacted) return;
-    setReacted(true);
-    setReactionCount((c) => c + 1);
+    const before = likes;
+    dispatchLikes({ type: "toggled" });
     try {
-      const result = await reactToPost(post.id);
-      setReacted(result.viewerHasReacted);
-      setReactionCount(result.reactionCount);
+      dispatchLikes({ type: "confirmed", post: await reactToPost(post.id) });
     } catch (e) {
-      setReacted(false);
-      setReactionCount((c) => c - 1);
+      dispatchLikes({ type: "rollback", before });
       likeFailed(e);
     }
   }
 
   async function handleReactButton() {
+    const before = likes;
     setBusy(true);
-    setReacted((r) => !r);
-    setReactionCount((c) => c + (reacted ? -1 : 1));
+    dispatchLikes({ type: "toggled" });
     try {
-      const result = await reactToPost(post.id);
-      setReacted(result.viewerHasReacted);
-      setReactionCount(result.reactionCount);
+      dispatchLikes({ type: "confirmed", post: await reactToPost(post.id) });
     } catch (e) {
-      setReacted(post.viewerHasReacted);
-      setReactionCount(post.reactionCount);
+      dispatchLikes({ type: "rollback", before });
       likeFailed(e);
     }
     // Lot 7 (fluidité, audit du 18 décembre 2026) : plus de `finally`, que le compilateur React refuse (la carte entière

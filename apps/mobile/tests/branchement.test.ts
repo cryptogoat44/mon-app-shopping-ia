@@ -68,7 +68,8 @@ describe("OfficialGate : accord, décision, écran, erreurs, guide de capture", 
   const gate = read("src/components/official-gate.tsx");
 
   it("les lectures ensemble : le lien sur notre serveur (gratuit), l'accord, la trace de la recherche rouverte", () => {
-    expect(gate).toContain("void lookupVideoLink(url)");
+    // Retour du fondateur sur le build 15 (29 décembre 2026) : relancée toute seule si la panne est passagère.
+    expect(gate).toContain("void lookupPatiently(() => lookupVideoLink(url), { isCancelled: () => !live })");
     expect(gate).toContain("void readPlayerConsent().then((value) => live && setConsent(!PLAYER_CONSENT_GATE || value[platform]));");
     expect(gate).toContain("const start = useTraceStart(search);");
     expect(gate).toContain('if (stage.kind !== "checking" || lookup === undefined || consent === null || start.pending) return;');
@@ -92,7 +93,7 @@ describe("OfficialGate : accord, décision, écran, erreurs, guide de capture", 
   });
 
   it("Instagram : le code d'intégration officiel, la pré-lecture en même temps, nos commandes sauf si le serveur les coupe", () => {
-    expect(gate).toContain("void fetchInstagramEmbed(igCanonical)");
+    expect(gate).toContain("void patiently(() => fetchInstagramEmbed(igCanonical), { isCancelled: () => !live })");
     expect(gate).toContain("const html = instagramHostPage(embed.html, title);");
     expect(gate).toContain("<InstagramPrecheckGate url={stage.canonicalUrl} unplayable={stage.unplayable}>");
     expect(gate).toContain("controlsAllowed={lookup?.players.instagramControls !== false}");
@@ -107,7 +108,7 @@ describe("OfficialGate : accord, décision, écran, erreurs, guide de capture", 
     // Build 11 : le délai de nos limites par membre (« Réessayez dans N min ») passe à la phrase ; elles ont « Réessayer ».
     expect(gate).toContain("<VideoFallback post={post} lead={fallbackLead(stage.reason, platformName, post, stage.waitMinutes ?? null)}");
     expect(gate).toContain("void pendingVideoLinks.hold({ url: canonicalUrl, platform, creatorHandle: handle });");
-    expect(gate).toContain('const TRANSIENT: readonly FallbackReason[] = ["server_unknown", "embed_busy", "no_answer", "embed_limited"];');
+    expect(gate).toContain('const TRANSIENT: readonly FallbackReason[] = ["server_unknown", "embed_busy", "no_answer", "embed_limited", "webview_error"];');
     expect(gate).toContain("{TRANSIENT.includes(stage.reason) ? (");
     // Refusé : un repli vers le lecteur du build 6 ou vers un téléchargement.
     expect(gate).not.toMatch(/SharedVideo|renderBuild6|acquireMedia|importMedia/);

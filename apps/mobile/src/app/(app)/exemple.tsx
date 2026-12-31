@@ -5,6 +5,7 @@ import { useRouter } from "expo-router";
 import { getActiveLocale, t } from "@/i18n";
 import { Button } from "@/components/button";
 import { ExampleBagArt, ExampleLookArt } from "@/components/example-art";
+import { EXAMPLE_LIGHT } from "@/components/example-light";
 import { currentDevice } from "@/components/link-notice";
 import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { TraceLayer } from "@/components/trace-layer";
@@ -15,7 +16,7 @@ import type { PieceZone } from "@/lib/piece-trace";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { duration, easing } from "@/theme/motion";
 import { surtitre } from "@/theme/surtitre";
-import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
+import { color, font, getActiveScheme, lineHeight, radius, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
 import { contentWidth, overlineMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -24,7 +25,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // (components/first-run-guide.tsx). Le nouveau membre voit ce que fait l'app sans la quitter ni dépenser une recherche :
 // 1. « Essayez sur cet exemple » : le look dessiné par l'app (components/example-art.tsx ; aucune photo, aucune image
 //    d'un tiers), dans la couche commune où l'on entoure une pièce (components/trace-layer.tsx : le même geste, la même
-//    poudre, la même consigne que pour une vraie recherche). Un tracé qui manque le sac le dit, sans bloquer ;
+//    lumière, la même consigne que pour une vraie recherche). Un tracé qui manque le sac le dit, sans bloquer ;
 //    « Voir le résultat » reste toujours touchable (VoiceOver, clavier du site : jamais d'impasse) ; « Passer » revient.
 // 2. Le résultat PRÉPARÉ, rangé dans l'app (lib/example-guide.json) : aucune demande au serveur, aucune recherche
 //    comptée, aucun lien (les lignes des boutiques ne s'ouvrent pas : ni boutique réelle, ni lien affilié). L'écran dit
@@ -106,6 +107,7 @@ export default function ExampleScreen() {
                 onChange={setZone}
                 onDragChange={setTracing}
                 height={frameHeight}
+                prepared={zone !== null && !missed ? EXAMPLE_LIGHT[getActiveScheme()] : null}
                 accessibilityLabel={t.exampleGuide.imageLabel}
                 accessibilityHint={t.exampleGuide.imageHint}
               >

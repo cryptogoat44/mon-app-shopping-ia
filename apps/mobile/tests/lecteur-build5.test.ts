@@ -24,10 +24,13 @@ const code = (path: string) =>
 const SCREEN = "src/app/(app)/spot/lecteur.tsx";
 const CONTROLS = "src/components/player-controls.tsx";
 const screen = code(SCREEN);
+/** Le morceau de `start` à `end`. Les deux repères doivent exister : sans la fin, on lirait jusqu'au bout du fichier. */
 const between = (text: string, start: string, end: string) => {
   const from = text.indexOf(start);
   expect(from, start).toBeGreaterThanOrEqual(0);
-  return text.slice(from, text.indexOf(end, from + start.length));
+  const to = text.indexOf(end, from + start.length);
+  expect(to, end).toBeGreaterThanOrEqual(0);
+  return text.slice(from, to);
 };
 const firstPlayBranch = () => between(screen, '} else if (stage.kind === "firstPlay") {', "} else {");
 const playerBranch = () => {
@@ -261,7 +264,8 @@ describe("« Spotter ce moment » : l'instant du doigt, figé tout de suite", ()
     expect(guard).toBeLessThan(fn.indexOf("beginFromPhoto("));
     // Build 9 : plus aucune demande au serveur ; l'instantané contrôlé part.
     expect(fn).toContain("const choice = chooseSpotImage({ snapshot: shot, snapshotError });");
-    const useScreen = between(screen, "function continueWithScreen()", "/** Retours du build 3 : le premier appui");
+    // Fin du morceau : la fonction qui suit (`screen` n'a pas les commentaires, l'ancien repère n'y était jamais).
+    const useScreen = between(screen, "function continueWithScreen()", "async function firstPlay()");
     expect(useScreen).toContain("if (!moment?.thumb) return;");
     expect(useScreen.indexOf('stopReason.current = "use_screen";')).toBeLessThan(useScreen.indexOf("spotAbort.current?.abort();"));
     const cancel = between(screen, "function cancelMoment()", "function continueWithScreen()");
@@ -333,7 +337,8 @@ describe("« Spotter ce moment » : l'instant du doigt, figé tout de suite", ()
   });
 
   it("« Faire une capture à la place » pendant un moment (carte Instagram) : le moment est arrêté comme par « Annuler » ; refusé : laissé en route", () => {
-    const fn = between(screen, "function showCapture() {", "function backToAuto()");
+    // Fin du morceau : la fonction qui suit (backToAuto est partie avec l'analyse d'un lien, build 9).
+    const fn = between(screen, "function showCapture() {", "function noticeText(");
     const stop = fn.indexOf("if (spotAbort.current) {");
     expect(stop).toBeGreaterThan(0);
     expect(fn.indexOf('stopReason.current = "cancel";')).toBeGreaterThan(stop);
@@ -483,10 +488,8 @@ describe("textes du lot 4b (FR et EN, mêmes clés)", () => {
     expect(fr.player.moment.announce("0:07")).toBe("Moment 0:07 choisi.");
     expect(en.player.moment.announce("0:07")).toBe("Moment 0:07 chosen.");
     // Jamais « nette » : l'app ne sait pas si la règle de l'image nette est allumée sur le service vidéo.
-    expect(fr.player.moment.preparing).toBe("Image du moment en préparation…");
-    expect(en.player.moment.preparing).toBe("Preparing the image of this moment…");
-    for (const text of [fr.player.moment.preparing, fr.player.moment.button, fr.player.moment.slow]) expect(text).not.toMatch(/nette/i);
-    for (const text of [en.player.moment.preparing, en.player.moment.button, en.player.moment.slow]) expect(text).not.toMatch(/sharp/i);
+    for (const text of [fr.player.moment.button, fr.player.moment.slow]) expect(text).not.toMatch(/nette/i);
+    for (const text of [en.player.moment.button, en.player.moment.slow]) expect(text).not.toMatch(/sharp/i);
     expect(fr.player.moment.blurry).toBe("Image floue à ce moment. Essayez un peu avant ou après.");
     expect(en.player.moment.useScreen).toBe("Continue with the on-screen image");
     expect(fr.player.instagramHelp).toBe("Mettez la vidéo en pause au bon moment, puis touchez « Spotter ce moment ».");

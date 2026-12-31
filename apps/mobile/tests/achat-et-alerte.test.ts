@@ -58,7 +58,14 @@ const code = (path: string) =>
   read(path)
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/^\s*\/\/.*$/gm, "");
-const body = (source: string, from: string, to: string) => source.slice(source.indexOf(from), source.indexOf(to, source.indexOf(from)));
+/** Le morceau de `from` à `to`. Les deux repères doivent exister : sans la fin, on lirait jusqu'au bout du fichier. */
+const body = (source: string, from: string, to: string) => {
+  const start = source.indexOf(from);
+  expect(start, from).toBeGreaterThanOrEqual(0);
+  const end = source.indexOf(to, start);
+  expect(end, to).toBeGreaterThan(start);
+  return source.slice(start, end);
+};
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -155,14 +162,15 @@ describe("1. « Garder » allume l'alerte de baisse de prix", () => {
 
   it("l'écran garde l'Envie et l'état de son alerte, par proposition ; « Garder » passe toujours par addToWishlist", () => {
     const screen = code("app/(app)/spot/result.tsx");
-    const keep = body(screen, "async function handleKeep()", "function openCategory()");
+    // Fin du morceau : la fonction qui suit keepPiece (openCategory n'existe plus).
+    const keep = body(screen, "async function handleKeep()", "function startKeep(");
     expect(keep).toContain("await addToWishlist(piece);");
     expect(keep).toContain('if (!(await keepPiece(piece, "save"))) setActionError(t.result.keepError);');
     expect(keep).toContain("turnOnKeepAlert(wish.id, piece, { country: keepAlertCountry, bought: bought.has(piece.id) }, origin).catch(() => null)");
     expect(keep).toContain("setKeptWishes((prev) => new Map(prev).set(piece.id, saved));");
     // Charte d'homogénéité (16 décembre 2026) : la case commune de la rangée (components/action-row.tsx).
     // Retours du fondateur sur le build 11 (16 décembre 2026, point 7) : « Gardée » n'est plus éteinte : touchée, elle
-    // retire la pièce des Envies (« Annuler » 5 s, lib/use-unkeep-piece.ts) ; occupée le temps de retrouver son Envie.
+    // retire la pièce des Envies (« Annuler » 4 s, lib/use-unkeep-piece.ts) ; occupée le temps de retrouver son Envie.
     expect(screen).toMatch(/label=\{kept\.has\(piece\.id\) \? t\.result\.kept : t\.result\.keep\}\s+about=\{piece\.id\}\s+onPress=\{handleKeep\}/);
     expect(screen).toContain("busy={unkeepBusy === piece.id}\n                selected={kept.has(piece.id)}\n                accessibilityHint={kept.has(piece.id) ? t.result.keptRemoveHint : undefined}");
     expect(screen).not.toContain("disabled={kept.has(piece.id)}");
@@ -239,7 +247,7 @@ describe("3. Un refus de l'alerte ne défait jamais « Garder »", () => {
     expect(await turnOnKeepAlert(WISH, piece(), FR_CONTEXT, "save")).toBeNull();
     expect(track).not.toHaveBeenCalled();
     // L'Envie reste gardée : « none », le message d'avant, sans erreur.
-    const keep = body(code("app/(app)/spot/result.tsx"), "async function keepPiece(", "function openCategory()");
+    const keep = body(code("app/(app)/spot/result.tsx"), "async function keepPiece(", "function startKeep(");
     expect(keep).toContain('const saved: KeptWish = { wishId: wish?.id ?? null, alert: alert ? "on" : "none" };');
     expect(keep.indexOf("setKeptSaved")).toBeLessThan(keep.indexOf("} catch {"));
     expect(fr.firstTry.kept).toBe("Ajoutée à vos Envies");
@@ -281,8 +289,9 @@ describe("5. « Baisse de prix » dans l'app", () => {
     expect(priceDropNow(AVAILABLE_SWITCH_OFF, state(), { priceFrom: 50, currency: "$" }, opts)).toBe(true);
     const drops = priceDropPrices([{ id: WISH, ...wish }], new Map([[WISH, state()]]), AVAILABLE_SWITCH_OFF, "fr", "fr");
     expect([...drops.keys()]).toEqual([WISH]);
-    expect(fr.wishAlerts.priceDropAt(drops.get(WISH)!)).toMatch(/^Baisse de prix : 89\s€$/);
-    expect(en.wishAlerts.priceDropAt("€89")).toBe("Price drop: €89");
+    // La phrase lue par VoiceOver (l'ancienne, écrite, n'était plus affichée : retirée au ménage avant le build 16).
+    expect(fr.wishAlerts.priceDropAtSpoken(drops.get(WISH)!)).toMatch(/^baisse de prix\s: 89\s€$/);
+    expect(en.wishAlerts.priceDropAtSpoken("€89")).toBe("price drop: €89");
   });
 
   it("refusé, un critère à la fois : autre devise, prix au seuil ou au-dessus, au-dessus du prix gardé, épuisée, achetée, cloche éteinte, alertes indisponibles", () => {
@@ -792,7 +801,8 @@ describe("18. Relecture : le message sous la grande carte", () => {
     expect(keptNoticeAlert({ wishId: WISH, alert: "off" }, true)).toBe("none");
     // L'écran passe par cette décision, avec les pièces achetées pendant la visite (les deux chemins remplissent `bought`).
     const screen = code("app/(app)/spot/result.tsx");
-    expect(screen).toContain("alert={keptNoticeAlert(keptWishes.get(piece.id), bought.has(piece.id))}");
+    // Retour du build 15 (point 10) : en stock, l'alerte se lit sur sa ligne, juste dessous ; « Ajoutée à vos Envies » ne la redit pas.
+    expect(screen).toContain('alert={alertLine && !alertLine.soldOut ? "none" : keptNoticeAlert(keptWishes.get(piece.id), bought.has(piece.id))}');
     expect(screen).not.toContain('alert={keptWishes.get(piece.id)?.alert ?? "none"}');
     expect(body(screen, "async function handleBought(", "async function turnOnAlertFor(")).toContain("setBought((prev) => new Set(prev).add(target.id));");
     expect(body(screen, "addToVault: async (category) => {", "noStep: () =>")).toContain('if (outcome.kind === "added") {\n          setBought((prev) => new Set(prev).add(touched.id));');
@@ -822,15 +832,22 @@ describe("19. Relecture : le message sous la grande carte ne se relit pas", () =
 });
 
 describe("20. Relecture : « Vous l'avez achetée ? » défile sur un petit écran", () => {
-  /** La feuille est plafonnée et toutes ses étapes (pièce, question, catégories…) sont dans une zone qui défile. */
+  /** La feuille est plafonnée et toutes ses étapes (pièce, question, catégories…) sont dans une zone qui défile, sous la
+   * poignée : depuis le build 11, la feuille commune (components/sheet.tsx) la dessine au-dessus de ce qu'on lui donne. */
   const scrolls = (source: string) => {
+    const common = code("components/sheet.tsx");
+    const grabber = common.indexOf("<View style={styles.grabber} />");
+    const sheet = source.indexOf("<Sheet visible=");
     const open = source.indexOf("<ScrollView");
     const close = source.indexOf("</ScrollView>");
     const sheetStyle = body(source, "  sheet: {", "},");
     return (
       /maxHeight: "\d+%"/.test(sheetStyle) &&
       open !== -1 &&
-      open > source.indexOf("<View style={styles.grab} />") &&
+      grabber !== -1 &&
+      grabber < common.indexOf("{children}") &&
+      sheet !== -1 &&
+      open > sheet &&
       ['{target ? (', '{step.kind === "ask" ? (', '{step.kind === "category" ? (', '{step.kind === "done" ? ('].every((part) => {
         const at = source.indexOf(part);
         return at > open && at < close;
@@ -908,7 +925,8 @@ describe("22. Relecture : « price_drop_shown » vu avant l'accord part quand la
     expect(track.mock.calls).toEqual([["price_drop_shown", { count: 2 }]]);
     const session = code("components/analytics-session.tsx");
     // Juste après avoir allumé la collecte, dans la lecture de l'accord (commentaires retirés par code()).
-    const consentRead = body(session, "fetchConsentStatus()", ".catch(");
+    // Ménage d'avant le build 16 : la même lecture, partagée avec les avis de l'ouverture (tests/accords-au-lancement.test.ts).
+    const consentRead = body(session, "fetchLaunchConsents(userId)", ".catch(");
     expect(consentRead.indexOf("sendPendingPriceDrops();")).toBeGreaterThan(consentRead.indexOf("setAnalyticsUser(userId, hasAnalyticsConsent(statuses));"));
     expect(consentRead.indexOf("setAnalyticsUser(userId, hasAnalyticsConsent(statuses));")).toBeGreaterThan(-1);
   });

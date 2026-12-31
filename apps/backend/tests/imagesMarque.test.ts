@@ -316,8 +316,8 @@ describe("images de la marque enregistrées (apps/mobile) : celles que le script
     expect(ecartMoyen(icone, await pixels(await image(ICONE, { opaque: true })))).toBeLessThan(1);
   });
 
-  it("site : icône d'onglet (48), icône de l'écran d'accueil (180) et aperçu d'un lien (600), opaques, le même dessin", async () => {
-    for (const [fichier, cote] of [[join(ASSETS, "images/favicon.png"), 48], [join(PUBLIC, "apple-touch-icon.png"), 180], [join(PUBLIC, "apercu.png"), 600]] as const) {
+  it("app : petite icône (180) ; site : icône d'onglet (48), icône de l'écran d'accueil (180) et aperçu d'un lien (600), opaques, le même dessin", async () => {
+    for (const [fichier, cote] of [[join(ASSETS, "images/icon-petite.png"), 180], [join(ASSETS, "images/favicon.png"), 48], [join(PUBLIC, "apple-touch-icon.png"), 180], [join(PUBLIC, "apercu.png"), 600]] as const) {
       expect(await sharp(fichier).metadata(), fichier).toMatchObject({ format: "png", width: cote, height: cote, hasAlpha: false });
       expect(ecartMoyen(await pixels(fichier), await pixels(await image(ICONE, { cote, opaque: true }))), fichier).toBeLessThan(2);
     }

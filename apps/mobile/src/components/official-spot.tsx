@@ -67,7 +67,7 @@ import { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useSta
 import { AccessibilityInfo, Animated, AppState, Easing, Keyboard, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useIsFocused, useRouter } from "expo-router";
-import { color, font, lineHeight, radius, size as sizes, space } from "@/theme/tokens";
+import { color, font, lineHeight, size as sizes, space } from "@/theme/tokens";
 import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { PUBLIC_WEB_URL } from "@/constants/brand";
@@ -77,6 +77,7 @@ import { zoneFromCrop, type PieceZone } from "@/lib/piece-trace";
 import { FINE_STEP_SECONDS, arrowTarget, itemArrows } from "@/lib/circled-row";
 import { playerBaseUrl, videoOpenUrl, type PlayerPlatform } from "@/lib/player-link";
 import type { FallbackReason } from "@/lib/player-decision";
+import { REOPEN_AFTER_NO_VIDEO_MS, worthReopening } from "@/lib/player-patience";
 import { captureFrame, createPlayerCapturer, freezeFrame, holdFrame, releaseHeldFrame } from "@/lib/player-capture";
 import { captureAllowed, stillWantsImage } from "@/lib/player-capture-rules";
 import { OFFICIAL_GAP, OFFICIAL_LINE_HEIGHT, OFFICIAL_LINE_LIFT, officialFrame, photoPositionText, type OfficialKind } from "@/lib/official-layout";
@@ -148,6 +149,8 @@ interface CommonProps {
   /** Appelé une seule fois, sans rien afficher : l'appelant rend le guide de capture (avec la raison, si elle est
    * connue : l'image n'a pas pu être prise, le lecteur ne répond pas). */
   onFallback: (reason?: FallbackReason) => void;
+  /** « Réessayer » sous la carte d'Instagram telle quelle : l'appelant rouvre tout. */
+  onRetry?: () => void;
   /** « ‹ Retour » ; par défaut, l'écran d'avant. */
   onBack?: () => void;
   /** L'image cherchée, à chaque recherche lancée (la trace de « Mes vidéos »). */
@@ -181,6 +184,8 @@ export interface OfficialInstagramSpotProps extends CommonProps {
   controlsAllowed: boolean;
   /** Instagram dit que la vidéo ne se lit pas ici (filet du script) : la carte « À voir dans Instagram ». */
   onUnplayable: () => void;
+  /** La page d'Instagram est arrivée sans la vidéo : l'appelant la rouvre une fois, sous le même voile (absent : déjà fait). */
+  onReopen?: () => void;
   /** La vue web arrêtée par iOS : l'appelant rouvre le lecteur à l'instant montré. */
   onCrash?: (seconds: number) => void;
 }
@@ -275,7 +280,7 @@ export function OfficialSpot({ videoId, kind, startAt, onFallback, ...rest }: Of
 }
 
 /** La carte officielle d'Instagram, son en-tête gardé, pilotée par nos commandes, dans l'écran commun. */
-export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, onFallback, onUnplayable, onCrash, ...rest }: OfficialInstagramSpotProps) {
+export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, onFallback, onUnplayable, onReopen, onCrash, ...rest }: OfficialInstagramSpotProps) {
   const fallback = useOnce(onFallback);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -292,10 +297,22 @@ export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, on
   // Instagram ne laisse pas lire cette vidéo ici (relu par le script, ou aucune vidéo dans la page) : jamais une carte
   // morte, la carte « À voir dans Instagram » de l'appelant.
   const unplayable = useOnce(onUnplayable);
+  const reopen = useOnce(onReopen ?? noop);
+  // Retour du fondateur sur le build 15 (« quand on tape réessayer, la plupart du temps ça refonctionne ») : avant toute carte,
+  // la page est rouverte une fois toute seule ; le voile reste baissé jusqu'à la page suivante.
+  const reopening = onReopen !== undefined && driver.card && worthReopening(driver.cardReason);
   useEffect(() => {
-    if (driver.card && (driver.cardReason === "not_playable" || driver.cardReason === "no_video")) unplayable();
-  }, [driver.card, driver.cardReason, unplayable]);
-  return <OfficialSpotView driver={driver} openKind={kind} startAt={startAt} onFallback={fallback} {...rest} />;
+    if (reopening) {
+      const timer = setTimeout(reopen, driver.cardReason === "no_video" ? REOPEN_AFTER_NO_VIDEO_MS : 0);
+      return () => clearTimeout(timer);
+    }
+    if (!driver.card) return;
+    // « Que dans son app » seulement quand la page le dit elle-même ; une page vide ou muette est passagère : « Réessayer ».
+    if (driver.cardReason === "not_playable") unplayable();
+    else if (driver.cardReason === "no_video") fallback("embed_busy");
+    else if (driver.cardReason === "no_answer") fallback("no_answer");
+  }, [reopening, reopen, driver.card, driver.cardReason, unplayable, fallback]);
+  return <OfficialSpotView driver={reopening ? { ...driver, card: false, revealed: false, layersShown: true } : driver} openKind={kind} startAt={startAt} onFallback={fallback} {...rest} />;
 }
 
 interface ViewProps extends CommonProps {
@@ -304,7 +321,7 @@ interface ViewProps extends CommonProps {
   openKind: OfficialKind;
 }
 
-function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momentImage, playWhenReady, onFallback, onBack, onShot, onKind, found = null, onOpenOwn = noop, nothingFound, waitingSince }: ViewProps) {
+function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momentImage, playWhenReady, onFallback, onRetry, onBack, onShot, onKind, found = null, onOpenOwn = noop, nothingFound, waitingSince }: ViewProps) {
   const router = useRouter();
   const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -1359,7 +1376,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
               onLoadFailure={hook.onLoadFailure}
               onCrash={hook.onCrash}
               phase={state.phase}
-              zone={state.zone}
+              zone={question.shownZone ?? state.zone}
               revealed={revealed || (rejoining && !veil.late)}
               layersShown={layersShown}
               traceAllowed={hook.frameConfirmed || posed !== null}
@@ -1543,6 +1560,11 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                   ) : (
                     <Button variant="secondary" label={t.player.officialCard.freeze} onPress={() => void freeze()} accessibilityHint={t.player.officialCard.freezeHint} fullWidth />
                   )}
+                  {!frozen && onRetry ? (
+                    <Pressable onPress={onRetry} style={styles.inlineAction} accessibilityRole="button">
+                      <Text style={styles.link}>{t.videoLink.retry}</Text>
+                    </Pressable>
+                  ) : null}
                   <Pressable onPress={openInApp} style={styles.inlineAction} accessibilityRole="link" accessibilityLabel={`${t.videoLink.elsewhere.notStartingLead} ${t.videoLink.elsewhere.notStartingLink}`}>
                     <Text style={styles.noticeText}>
                       {t.videoLink.elsewhere.notStartingLead} <Text style={styles.sentenceLink}>{t.videoLink.elsewhere.notStartingLink}</Text>

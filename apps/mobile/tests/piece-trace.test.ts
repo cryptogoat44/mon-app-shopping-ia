@@ -649,7 +649,7 @@ describe("le geste au lever du doigt (lot « socle » du build 7) : toucher, bou
     const move = layer.slice(layer.indexOf("onPanResponderMove:"), layer.indexOf("onPanResponderRelease:"));
     expect(move).toContain("current.travel = Math.max(current.travel, Math.hypot(gesture.dx, gesture.dy));");
     expect(move.indexOf("current.travel = Math.max(")).toBeLessThan(move.indexOf("if (trace === current.trace) return;"));
-    expect(layer).toContain("trace: [toTracePoint(start.x, start.y, box)], travel: 0 };");
+    expect(layer).toContain("trace: [toTracePoint(start.x, start.y, box)], travel: 0, shown: false };");
   });
 
   it("un toucher n'est jamais une boucle : aucune zone sous les seuils du toucher", () => {
@@ -667,7 +667,7 @@ describe("la couche de tracé sortie de « Entourez la pièce » (lot « socle �
   const tracer = strip(readFileSync(join(__dirname, "../src/components/piece-tracer.tsx"), "utf8"));
 
   it("PieceTracer = l'image + TraceLayer ; refusé : un second calque de geste, ou un toucher qui compterait avant d'avoir entouré", () => {
-    expect(tracer).toContain("<TraceLayer mediaSize={imageSize} zone={zone} onChange={onChange} onDragChange={onDragChange} height={height} onTap={onTap}>");
+    expect(tracer).toContain("<TraceLayer mediaSize={imageSize} zone={zone} onChange={onChange} onDragChange={onDragChange} height={height} onTap={onTap} image={uri}>");
     expect(tracer.indexOf("<Image")).toBeGreaterThan(tracer.indexOf("<TraceLayer"));
     expect(tracer.indexOf("<Image")).toBeLessThan(tracer.indexOf("</TraceLayer>"));
     expect(tracer).not.toMatch(/active=|PanResponder|react-native-svg/);
@@ -697,8 +697,9 @@ describe("la couche de tracé sortie de « Entourez la pièce » (lot « socle �
   it("onTap : un toucher appelé sans traînée ni message ; sans onTap, le toucher reste un tracé refusé (comme avant)", () => {
     expect(layer).toContain("classifyStroke({ trace: current.trace, durationMs: Date.now() - current.startedAt, display: box, travel: current.travel })");
     expect(layer).toContain('const crop = current && box && kind === "loop" ? zoneFromTrace(current.trace, box) : null;');
-    const tap = layer.slice(layer.indexOf('if (kind === "tap" && tap) {'), layer.indexOf("if (!current || current.trace.length <= 1)"));
-    expect(tap).toContain("glow.setValue(0);");
+    const tap = layer.slice(layer.indexOf('if (kind === "tap" && tap) {'), layer.indexOf("if (current?.shown) trail.current?.end(!keep);"));
+    // Un toucher qui a un peu bougé (4 points) a pu allumer le trait : il s'efface aussitôt.
+    expect(tap).toContain("if (current?.shown) trail.current?.end(true);");
     // Build 9 (zoom ×2 par deux touchers) : le toucher donne sa place, dans le cadre de l'image.
     expect(tap).toContain("tap(current && box ? { x: current.start.x - box.left, y: current.start.y - box.top } : { x: 0, y: 0 });");
     expect(tap).toContain("return;");
@@ -709,19 +710,19 @@ describe("la couche de tracé sortie de « Entourez la pièce » (lot « socle �
   });
 });
 
-describe("le dessin du tracé : poudre de lumière, la lumière suit la forme", () => {
-  // Lot « socle » du build 7 : le dessin a déménagé de piece-tracer.tsx dans la couche trace-layer.tsx.
+describe("le dessin du tracé : un trait de lumière, puis la lumière sur la pièce (croquis n° 3, 29 décembre 2026)", () => {
+  // Lot « socle » du build 7 : le dessin a déménagé de piece-tracer.tsx dans la couche trace-layer.tsx. Le trait et la
+  // lumière ont chacun leur fichier (tests/trace-light.test.ts), le contour aussi (tests/piece-contour.test.ts).
   const source = readFileSync(join(__dirname, "../src/components/trace-layer.tsx"), "utf8");
   // Le code seul, sans les commentaires (ils citent ce qui a été retiré).
   const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 
-  it("masque à la forme, lueur de la tête, identifiant unique, vibration au lâcher, « Réduire les animations »", () => {
-    for (const needle of ["<Mask", "RadialGradient", "useId()", "Haptics.selectionAsync().catch(() => {})", "useReduceMotion()", "smoothPath(shape, true)", "traceShape("]) {
-      expect(code).toContain(needle);
-    }
-    // Sans « : » ni autre signe que url(#…) refuse sur le site.
-    expect(code).toMatch(/useId\(\)\.replace\(/);
+  it("vibration au lâcher sur l'iPhone, « Réduire les animations », le trait commandé sans rendu de React", () => {
+    for (const needle of ["Haptics.selectionAsync().catch(() => {})", "useReduceMotion()", "<TraceTrail ref={trail} />", "<PieceLights light={light} reduceMotion={reduceMotion} />"]) expect(code).toContain(needle);
     expect(code).toMatch(/Platform\.OS !== "web"\) Haptics/);
+    // Pendant le geste, un seul état change (le trait a commencé) ; le reste passe par la poignée.
+    const move = code.slice(code.indexOf("onPanResponderMove:"), code.indexOf("onPanResponderRelease:"));
+    expect([...move.matchAll(/\bset[A-Z]\w*\(/g)].map((match) => match[0])).toEqual(["setDrawing("]);
   });
 
   it("refusé : le rectangle qui s'éclaire (outsidePath, evenodd), un filtre de flou, gesture-handler ou Reanimated", () => {
@@ -731,20 +732,23 @@ describe("le dessin du tracé : poudre de lumière, la lumière suit la forme", 
     expect(code).not.toMatch(/react-native-gesture-handler|react-native-reanimated/);
     // Plus le trait d'accent sur liseré.
     expect(code).not.toMatch(/color\.vert|color\.blanc|color\.voileImage|STROKE|HALO/);
+    // Ni la poudre, ni le voile sombre, ni l'onde d'avant.
+    expect(code).not.toMatch(/react-native-svg|powder|MASK|SHAPE_EDGE|TraceRipple/i);
   });
 
   it("le cadre prend la forme de l'image : coins de 14 pt, plus de bandes", () => {
     // Assemblage : le jeton radius.piece (14) de theme/tokens.ts, plus de constante locale.
     expect(code).not.toMatch(/IMAGE_RADIUS|borderRadius: 14\b|rx=\{14\}/);
     expect(code).toMatch(/frame: \{ position: "absolute", borderRadius: radius\.piece, overflow: "hidden"/);
-    expect(code).toContain("rx={radius.piece}");
+    expect(code).toMatch(/whole: \{ borderWidth: WHOLE_LINE\.width, borderColor: WHOLE_LINE\.color, borderRadius: radius\.piece/);
     expect(code).toContain("left: imageBox.left, top: imageBox.top, width: imageBox.width, height: imageBox.height");
   });
 
-  it("un simple toucher éteint la lueur d'un coup ; un tracé refusé la laisse s'effacer en fondu", () => {
-    expect(code).toContain("if (!current || current.trace.length <= 1) glow.setValue(0);\n      else fade(glow, 0);");
-    // Refusé : le fondu sans condition, qui ferait luire le bout de l'ancien tracé.
-    expect(code).not.toMatch(/\n\s*fade\(glow, 0\);/);
+  it("un simple toucher n'allume rien ; un tracé refusé s'éteint seul et la lumière d'avant revient", () => {
+    expect(code).toContain("const TRAIL_FROM = 4;");
+    expect(code).toContain("else if (current.travel >= TRAIL_FROM && trail.current) {");
+    expect(code).toContain("if (current?.shown) light(1);");
+    expect(code).toContain("if (current?.shown) trail.current?.end(!keep);\n      if (current && box && keep) setRejected(true);");
   });
 
   it("la pastille ne grossit pas au-delà de 1,6 fois (grand texte, photo en largeur)", () => {
@@ -760,17 +764,17 @@ describe("le dessin du tracé : poudre de lumière, la lumière suit la forme", 
     expect(views).not.toMatch(/wholeImage: \{ alignSelf: "flex-end"/);
   });
 
-  it("après le lâcher : la poudre retombe, le dedans s'éclaire en douceur, un bord lumineux suit la forme", () => {
-    // La poudre du tracé retenu retombe ; celle du geste en cours, jamais (refusé : un geste assombri).
-    expect(code).toContain("powderTrail(framePoints(zoneTrace, frame), POWDER.settledShare)");
-    expect(code).toContain("powderTrail(framePoints(liveTrace, frame))");
-    expect(code).not.toMatch(/powderTrail\(framePoints\(liveTrace, frame\), /);
-    // Les deux masques suivent les mêmes anneaux ; le voile ivoire passe par le second (refusé : un voile au bord net).
-    expect(code.match(/MASK\.rings\.map/g)).toHaveLength(2);
-    expect(code).toContain("fill={INSIDE_VEIL.color} opacity={INSIDE_VEIL.opacity} mask={`url(#${litId})`}");
-    expect(code).not.toContain("<Path d={shapePath} fill={INSIDE_VEIL.color}");
-    // Le bord lumineux : pour un tracé seulement ; le cadre de l'IA garde son filet.
-    expect(code).toMatch(/aiFrame \? \(\s*<Path d=\{shapePath\} fill="none" stroke=\{FRAME_LINE\.color\}[\s\S]*?\) : \(\s*SHAPE_EDGE\.lines\.map/);
+  it("après le lâcher : la lumière de la zone retenue, calculée sur l'image montrée ; une nouvelle zone oublie l'ancienne", () => {
+    expect(code).toContain("usePieceLight({ zone, image, prepared, hold: holdLight, pointsWide: frameWidth, released })");
+    const hook = readFileSync(join(__dirname, "../src/lib/use-piece-light.ts"), "utf8");
+    expect(hook).toContain("if (!current) return;");
+    // 30 décembre 2026 : ou la même zone, resserrée sur la pièce écrite (tests/piece-ecrite-montree.test.ts).
+    expect(hook).toContain("light !== null && zone?.trace && sameCircle(light.zone, zone) && !hold ? light : null");
+    // Photo, lecteurs TikTok et Instagram, exemple guidé : chacun donne son image, ou sa lumière déjà prête.
+    const given = (path: string) => readFileSync(join(__dirname, "../src", path), "utf8");
+    expect(given("components/piece-tracer.tsx")).toContain("image={uri}");
+    expect(given("components/official-stage.tsx")).toContain("image={p.posed?.uri ?? null}");
+    expect(given("app/(app)/exemple.tsx")).toContain("prepared={zone !== null && !missed ? EXAMPLE_LIGHT[getActiveScheme()] : null}");
   });
 
   it("ce que le composant remonte ne change pas : la zone de zoneFromTrace et le tracé", () => {

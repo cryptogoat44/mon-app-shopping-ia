@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { POLICY_UPDATE_NOTICE } from "@monapp/shared-types";
-import { fetchConsentStatus, recordAnalyticsChoice } from "@/lib/api";
+import { fetchLaunchConsents, recordAnalyticsChoice } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { parseSeenNotices, seenNoticesKey, shouldAskAnalytics, shouldShowNotice } from "@/lib/policy-notice";
 import { t } from "@/i18n";
@@ -32,7 +32,7 @@ export function AppNotices() {
     let cancelled = false;
     (async () => {
       try {
-        const statuses = await fetchConsentStatus();
+        const statuses = await fetchLaunchConsents(userId);
         if (cancelled) return;
         const next: Notice[] = [];
         const seen = parseSeenNotices(await AsyncStorage.getItem(seenNoticesKey(userId)).catch(() => null));

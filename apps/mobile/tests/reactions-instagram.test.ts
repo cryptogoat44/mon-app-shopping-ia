@@ -6,7 +6,7 @@ import { setActiveLocale } from "../src/i18n";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 import { canForward, copyableText, forwardedContent, hasReactionBadge, messageActionsFor } from "../src/lib/conversations";
-import { REACTION_BADGE_OVERHANG, menuPlacement, messageMenuDate, previewFitFor } from "../src/lib/message-thread";
+import { REACTION_BADGE_OVERHANG, REACTION_GLYPH_ROOM, reactionPillWidth, menuPlacement, messageMenuDate, previewFitFor } from "../src/lib/message-thread";
 
 // Croquis 59 « Réactions comme Instagram » (ReactionsInstagram.dc.html), validé par le fondateur le 18 décembre 2026
 // (« Croquis 59 validé ») : le menu d'un message, comme sur Instagram.
@@ -154,6 +154,19 @@ describe("la capsule, la bulle soulevée et le menu ne se touchent jamais", () =
     expect(place).toEqual({ side: "above", previewTop: anchorTop, previewHeight: 40, menuTop: anchorTop - 10 - 52 - 10 - 198 });
   });
 
+  it("sa largeur est donnée, jamais mesurée dans la bulle : sur « ? », le smiley était coupé en deux", () => {
+    // Autour des émojis : 2 de cerne et 4 de marge de chaque côté. Un émoji de 14 occupe 18 points sur iPhone.
+    expect(REACTION_GLYPH_ROOM).toBeGreaterThanOrEqual(19);
+    expect(reactionPillWidth(1)).toBe(32);
+    expect(reactionPillWidth(2)).toBe(53);
+    expect(reactionPillWidth(1, "heart")).toBe(28);
+    expect(reactionPillWidth(2, "heart")).toBe(41);
+    expect(reactionPillWidth(0)).toBe(32);
+    const screen = readFileSync(new URL("../src/app/(app)/conversation.tsx", import.meta.url), "utf8");
+    expect(screen).toContain("{ width: reactionPillWidth(reactionGlyphs(message).length), gap: 1 }");
+    expect(screen).toContain('likedGlyph: { width: REACTION_GLYPH_ROOM, textAlign: "center"');
+  });
+
   it("l'écran donne la pastille au menu ; la conversation lui garde la même place sous la bulle", () => {
     expect(REACTION_BADGE_OVERHANG).toBe(16);
     expect(sheet).toContain("overhang: previewOverhang,");
@@ -215,7 +228,7 @@ describe("le menu (components/message-actions-sheet.tsx)", () => {
     expect(sheet).toContain("backgroundColor: color.filet,");
     expect(sheet).toContain('style={[styles.reactionHover, { opacity: lift.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: "clamp" }) }]}');
     // « Réduire les animations » : comme avant, le rond seul, sans élan.
-    expect(sheet).toContain("const toValue = hovered === kind && !reduceMotion ? 1 : 0;");
+    expect(sheet).toContain("const toValue = hoveredAt === index && !reduceMotion ? 1 : 0;");
     expect(sheet).toContain("hovered === kind && reduceMotion ? styles.reactionChosen : null");
   });
 });

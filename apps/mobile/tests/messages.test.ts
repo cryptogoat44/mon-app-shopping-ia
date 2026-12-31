@@ -12,6 +12,7 @@ import {
   POLL_IDLE_MAX_MS,
   activityUnread,
   canSend,
+  draftAfterSend,
   canWrite,
   composerNotice,
   conversationPreview,
@@ -59,7 +60,7 @@ describe("l'onglet Messages de la barre du bas (avant : l'icône en haut du Fil 
   it("cachée quand la messagerie n'est pas disponible (serveur sans 0032, ancien serveur, réponse illisible)", () => {
     for (const body of [{ enabled: false, unreadCount: 3 }, null, "Not Found", { error: "messages_unavailable" }, { enabled: "oui", unreadCount: 2 }]) {
       const status = readMessagesStatus(body);
-      expect(status).toEqual({ enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, activityPush: false });
+      expect(status).toEqual({ enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, reactionEmojis: false, activityPush: false });
       expect(messagesEntry(status)).toBeNull();
     }
   });
@@ -69,7 +70,7 @@ describe("l'onglet Messages de la barre du bas (avant : l'icône en haut du Fil 
     expect(messagesEntry(readMessagesStatus({ enabled: true, unreadCount: 3 }))).toEqual({ label: "Messages, 3\u00a0non lus", badge: "3" });
     expect(messagesEntry(readMessagesStatus({ enabled: true, unreadCount: 1 }))?.label).toBe("Messages, 1\u00a0non lu");
     expect(unreadBadge(120)).toBe("99+");
-    expect(readMessagesStatus({ enabled: true, unreadCount: -2 })).toEqual({ enabled: true, unreadCount: 0, push: false, actions: false, reactions: false, activityPush: false });
+    expect(readMessagesStatus({ enabled: true, unreadCount: -2 })).toEqual({ enabled: true, unreadCount: 0, push: false, actions: false, reactions: false, reactionEmojis: false, activityPush: false });
   });
 
   it("la pastille de l'onglet Activité ne compte plus les messages (ils ont leur compteur sur l'onglet Messages) ; les notifications toujours", () => {
@@ -293,6 +294,52 @@ describe("envoi et envie jointe", () => {
     expect(canSend(" Bonjour ", null, MESSAGE_MAX_LENGTH)).toBe(true);
     expect(canSend("a".repeat(MESSAGE_MAX_LENGTH + 1), null, MESSAGE_MAX_LENGTH)).toBe(false);
     expect(canSend(` ${"a".repeat(MESSAGE_MAX_LENGTH)} `, null, MESSAGE_MAX_LENGTH)).toBe(true);
+  });
+
+  // Ménage d'avant le build 16 (erreurs-4) : le champ se vidait en entier à la réponse du serveur ; sur un réseau lent, le
+  // message suivant, déjà commencé, était perdu.
+  it("message parti : seul son texte quitte le champ, ce qui a été écrit pendant l'envoi reste", () => {
+    // Rien d'écrit pendant l'envoi : vidé, comme avant.
+    expect(draftAfterSend("Bonjour", "Bonjour")).toBe("");
+    expect(draftAfterSend("Bonjour ", "Bonjour ")).toBe("");
+    expect(draftAfterSend("Bonjour", " Bonjour ")).toBe("");
+    // La suite, sans l'espace ni le retour à la ligne qui la séparait du message parti.
+    expect(draftAfterSend("Bonjour tu viens", "Bonjour")).toBe("tu viens");
+    expect(draftAfterSend("Bonjour \ntu viens ? ", "Bonjour ")).toBe("tu viens ? ");
+    // Effacé puis remplacé pendant l'envoi : rien n'est retiré.
+    expect(draftAfterSend("Tu viens ?", "Bonjour")).toBe("Tu viens ?");
+    expect(draftAfterSend("", "Bonjour")).toBe("");
+    // Relecture du ménage : iOS pose sa correction automatique en fermant le clavier, le dernier mot change ; le message est
+    // parti, son texte ne doit pas rester dans le champ. Un seul mot, ou autre chose qui change : gardé.
+    expect(draftAfterSend("à demain pour le bonjour", "à demain pour le bonjout")).toBe("");
+    expect(draftAfterSend("à demain pour le bonjour ", "à demain  pour le bonjout")).toBe("");
+    expect(draftAfterSend("Non", "Oui")).toBe("Non");
+    expect(draftAfterSend("à lundi pour le bonjour", "à demain pour le bonjour")).toBe("à lundi pour le bonjour");
+    // Essai du build 16 (4 fois sur 4) : la suite collée au dernier mot passait pour une correction d'iOS, et se perdait.
+    expect(draftAfterSend("tu viensheu", "tu viens")).toBe("heu");
+    expect(draftAfterSend("tu viens heu", "tu viens")).toBe("heu");
+    expect(draftAfterSend("tu viensheu tu ", "tu viens")).toBe("heu tu ");
+    expect(draftAfterSend("tu viens?", "tu  viens")).toBe("?");
+    expect(draftAfterSend("tu viens", "tu  viens")).toBe("");
+    expect(draftAfterSend("tu viensheu", " tu viens ")).toBe("heu");
+    // Une pièce envoyée sans un mot : ce qui a été écrit pendant l'envoi reste tel quel ; des espaces seuls, non.
+    expect(draftAfterSend(" Regarde", "")).toBe(" Regarde");
+    expect(draftAfterSend("  ", "")).toBe("");
+  });
+
+  it("l'écran : le champ et le brouillon gardé suivent cette règle, à l'envoi comme pour un message déjà arrivé", () => {
+    const screen = readFileSync(join(__dirname, "../src/app/(app)/conversation.tsx"), "utf8");
+    const send = screen.slice(screen.indexOf("async function handleSend("), screen.indexOf("// ---- Lot « messages, plus de confort » ----"));
+    // Le curseur suit la fin de ce qui reste ; une lettre tapée entre-temps l'annule.
+    expect(screen).toContain("caretToEnd.current = false;\n    setDraftText(text);");
+    expect(screen).toContain("inputRef.current.setSelection(draft.length, draft.length)");
+    // Le texte ACTUEL du champ (et non celui du début de l'envoi).
+    expect(screen).toContain("setDraftText((current) => draftAfterSend(current, sent));");
+    expect(screen).toContain('const left = draftAfterSend(drafts.get(draftFor) ?? "", sent);');
+    expect(send.match(/removeSentDraft\(draft\);/g)).toHaveLength(2);
+    expect(send.match(/removeSentText\(draft\);/g)).toHaveLength(2);
+    expect(send).not.toContain('setDraft("")');
+    expect(send).not.toContain("drafts.delete(");
   });
 
   it("prix de la carte de l'envie, dans la langue de l'app", () => {

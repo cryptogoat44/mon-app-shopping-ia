@@ -17,6 +17,7 @@
 import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { z } from "zod";
 import { env } from "../env.js";
+import { functionAbsent, SCHEMA_UNKNOWN_RETRY_MS, type SchemaState } from "./schemaState.js";
 
 /** Recherches par mois civil d'un compte gratuit (décision 1 du fondateur). */
 export const FREE_MONTHLY_SEARCH_CAP = 100;
@@ -89,41 +90,49 @@ export function reducedCap(cap: number, reservePercent: number): number {
 // ---- Sonde de la migration 0053 ----
 
 const SCHEMA_RETRY_MS = 5 * 60_000;
-const FUNCTION_MISSING_CODES = new Set(["PGRST202", "42883"]);
 type Database = Pick<FastifyInstance, "supabaseAdmin" | "log">;
 
 let readyAt: number | null = null;
 let missingAt: number | null = null;
+let unknownAt: number | null = null;
 let absenceLogged = false;
-let probe: Promise<boolean> | null = null;
+let probe: Promise<SchemaState> | null = null;
 
-async function probeSchema(fastify: Database): Promise<boolean> {
+async function probeSchema(fastify: Database): Promise<SchemaState> {
   try {
     const { data, error } = await fastify.supabaseAdmin.rpc("member_quotas_version");
-    if (!error && typeof data === "number" && data >= 1) return true;
-    const missing = error !== null && FUNCTION_MISSING_CODES.has(error.code ?? "");
-    // Absente : dit une seule fois (le serveur fonctionne alors comme avant).
-    if (!missing) fastify.log.warn({ code: error?.code ?? null }, "Quotas par membre : schéma inconnu, recherches comme avant");
-    else if (!absenceLogged) {
+    if (!error && typeof data === "number" && data >= 1) return "ready";
+    if (functionAbsent(error)) {
+      // Absente : dit une seule fois (le serveur fonctionne alors comme avant).
+      if (!absenceLogged) fastify.log.warn({ code: error?.code ?? null }, "Quotas par membre coupés : migration 0053 absente, recherches comme avant");
       absenceLogged = true;
-      fastify.log.warn({ code: error.code ?? null }, "Quotas par membre coupés : migration 0053 absente, recherches comme avant");
+      return "absent";
     }
+    fastify.log.warn({ code: error?.code ?? null }, "Quotas par membre : schéma inconnu, recherches comme avant");
   } catch {
     fastify.log.warn({ code: null }, "Quotas par membre : base injoignable, recherches comme avant");
   }
-  return false;
+  return "unknown";
 }
 
-/** La base a-t-elle la migration 0053 ? Mémorisé une fois vu ; sinon, la
- * sonde n'est refaite qu'au bout de 5 minutes. */
+/** La base a-t-elle la migration 0053 ? Mémorisé une fois vu ; absente, la
+ * sonde n'est refaite qu'au bout de 5 minutes ; base illisible : non aussi
+ * (jamais une recherche refusée pour cela), mais seulement 30 secondes. */
 export async function memberQuotasReady(fastify: Database, now: () => number = Date.now): Promise<boolean> {
-  if (readyAt !== null) return true;
-  if (missingAt !== null && now() - missingAt < SCHEMA_RETRY_MS) return false;
+  return (await memberQuotasSchemaState(fastify, now)) === "ready";
+}
+
+/** Comme memberQuotasReady, mais « inconnue » quand la base n'a pas répondu (export des données). */
+export async function memberQuotasSchemaState(fastify: Database, now: () => number = Date.now): Promise<SchemaState> {
+  if (readyAt !== null) return "ready";
+  if (missingAt !== null && now() - missingAt < SCHEMA_RETRY_MS) return "absent";
+  if (unknownAt !== null && now() - unknownAt < SCHEMA_UNKNOWN_RETRY_MS) return "unknown";
   probe ??= probeSchema(fastify)
-    .then((ready) => {
-      if (ready) readyAt = now();
-      else missingAt = now();
-      return ready;
+    .then((state) => {
+      if (state === "ready") readyAt = now();
+      else if (state === "absent") missingAt = now();
+      else unknownAt = now();
+      return state;
     })
     .finally(() => {
       probe = null;
@@ -135,6 +144,7 @@ export async function memberQuotasReady(fastify: Database, now: () => number = D
 export function resetMemberQuotasProbe(): void {
   readyAt = null;
   missingAt = null;
+  unknownAt = null;
   absenceLogged = false;
   probe = null;
 }

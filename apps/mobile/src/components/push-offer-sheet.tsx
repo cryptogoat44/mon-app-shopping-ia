@@ -13,7 +13,7 @@ import { useToast } from "@/lib/toast-context";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/button";
 import { themedStyles } from "@/theme/themed-styles";
-import { Sheet } from "@/components/sheet";
+import { Sheet, SheetScroll } from "@/components/sheet";
 
 // Lot notifications : la feuille qui explique, AVANT la fenêtre d'iOS, à quoi
 // servent les notifications et ce qu'elles montrent (qui écrit, jamais le
@@ -47,8 +47,10 @@ export interface PushOfferTexts {
 export function PushOfferSheet({ visible, onClose, kind = "messages", texts }: { visible: boolean; onClose: (enabled: boolean) => void; kind?: PushOfferKind; texts?: PushOfferTexts }) {
   const offer = usePushOfferAnswer(kind, onClose, visible);
   return (
-    <Sheet visible={visible} onClose={offer.dismiss} closeLabel={t.push.offerClose} style={styles.sheet}>
-      <PushOfferPanel kind={kind} offer={offer} texts={texts} />
+    <Sheet visible={visible} onClose={offer.dismiss} closeLabel={t.push.offerClose}>
+      <SheetScroll contentStyle={styles.sheet}>
+        <PushOfferPanel kind={kind} offer={offer} texts={texts} />
+      </SheetScroll>
     </Sheet>
   );
 }

@@ -13,7 +13,7 @@ import { getSpotVideo } from "@/lib/spot-video";
 import { returnToVideo, routeBelow, videoStepBelow } from "@/lib/spot-navigation";
 import { useVideoImport } from "@/lib/use-video-import";
 import { themedStyles } from "@/theme/themed-styles";
-import { Sheet, SheetRow, SheetRows } from "@/components/sheet";
+import { Sheet, SheetRow, SheetRows, SheetScroll } from "@/components/sheet";
 
 /** Ce qui peut être corrigé sur l'écran Résultat, et comment (lot 4 ter). */
 export function useCorrections(result: SpotResult | null, onMessage: (message: string | null) => void) {
@@ -124,27 +124,29 @@ export function CorrectionsSheet({
   // gauche, ce que coûte la solution à droite ; VoiceOver lit les trois d'un seul tenant.
   return (
     <Sheet visible={visible} onClose={onClose} onDismiss={onDismiss} style={styles.sheet} title={t.result.notRight}>
-      {options.length > 0 ? (
-        <SheetRows>
-          {options.map((option) => {
-            const cost = option.cost === "free" ? t.result.notRightFree : t.result.notRightOneSearch;
-            return (
-              <SheetRow
-                key={option.key}
-                label={option.label}
-                detail={option.detail}
-                onPress={option.onPress}
-                disabled={option.busy}
-                trailing={option.busy ? <ActivityIndicator color={color.acier} /> : <Text style={styles.cost}>{cost}</Text>}
-                // VoiceOver : la solution, sa précision et ce qu'elle coûte, d'un seul tenant.
-                accessibilityLabel={[option.label, option.detail, cost].filter(Boolean).join(", ")}
-                testID={`mauvais-resultat-${option.key}`}
-              />
-            );
-          })}
-        </SheetRows>
-      ) : null}
-      {children ? <View style={styles.sheetExtra}>{children}</View> : null}
+      <SheetScroll>
+        {options.length > 0 ? (
+          <SheetRows>
+            {options.map((option) => {
+              const cost = option.cost === "free" ? t.result.notRightFree : t.result.notRightOneSearch;
+              return (
+                <SheetRow
+                  key={option.key}
+                  label={option.label}
+                  detail={option.detail}
+                  onPress={option.onPress}
+                  disabled={option.busy}
+                  trailing={option.busy ? <ActivityIndicator color={color.acier} /> : <Text style={styles.cost}>{cost}</Text>}
+                  // VoiceOver : la solution, sa précision et ce qu'elle coûte, d'un seul tenant.
+                  accessibilityLabel={[option.label, option.detail, cost].filter(Boolean).join(", ")}
+                  testID={`mauvais-resultat-${option.key}`}
+                />
+              );
+            })}
+          </SheetRows>
+        ) : null}
+        {children ? <View style={styles.sheetExtra}>{children}</View> : null}
+      </SheetScroll>
     </Sheet>
   );
 }

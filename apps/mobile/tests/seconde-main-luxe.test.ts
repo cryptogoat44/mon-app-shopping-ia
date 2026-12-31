@@ -146,7 +146,10 @@ describe("l'écran : l'entrée sous la grande carte, ou sous « Ce n'est pas la 
     expect(withCard).toBeGreaterThan(screen.indexOf("<StockReportLink"));
     expect(withCard).toBeLessThan(screen.indexOf("{kept.has(piece.id) && keptSaved.has(piece.id) ? ("));
     const withoutCard = screen.indexOf("{!showBigCard ? <LuxuryResaleEntry style={styles.luxuryResaleTop} resale={result.luxuryResale} /> : null}");
-    expect(withoutCard).toBeGreaterThan(screen.indexOf("{!showBigCard && sheetActions.length > 0 ? <CorrectionsLink"));
+    // Retours du build 5 : le lien des corrections est en haut dans les trois tris, il ne dépend plus de la grande carte.
+    const corrections = screen.indexOf("{sheetActions.length > 0 ? <CorrectionsLink");
+    expect(corrections).toBeGreaterThan(-1);
+    expect(withoutCard).toBeGreaterThan(corrections);
     expect(withoutCard).toBeLessThan(screen.indexOf("{priceSort ? ("));
     expect(screen.match(/<LuxuryResaleEntry /g)).toHaveLength(2);
   });
@@ -218,7 +221,8 @@ describe("la feuille", () => {
     // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) porte VoiceOver
     // confiné dans la feuille et « Réduire les animations » (un fondu).
     for (const part of ["<Sheet ref={sheet} visible onClose={onClose} closeLabel={texts.close} style={styles.sheet} title={texts.sheetTitle}>", "selectable", '"80%"', "<ScrollView"]) expect(component, part).toContain(part);
-    expect(read("src/components/sheet.tsx")).toContain('<Text ref={titleRef} style={styles.title} accessibilityRole="header">');
+    // Depuis le 28 décembre 2026, plafonné au texte très agrandi (lib/text-fit.ts, SHEET_TITLE_MAX_SCALE).
+    expect(read("src/components/sheet.tsx")).toContain('<Text ref={titleRef} style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={SHEET_TITLE_MAX_SCALE}>');
     for (const part of ["accessibilityViewIsModal", "if (reduceMotionNow()) {"]) expect(read("src/components/sheet.tsx"), part).toContain(part);
     // Ni hauteur fixe ni nombre de lignes : tout passe à la ligne (320 points, grand texte).
     expect(component).not.toMatch(/numberOfLines|adjustsFontSizeToFit/);

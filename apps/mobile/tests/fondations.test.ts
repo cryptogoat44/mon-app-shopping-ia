@@ -396,7 +396,8 @@ describe("la feuille type (components/sheet.tsx, croquis 27)", () => {
   const sheet = read("components/sheet.tsx");
 
   it("titre centré de 17 pt demi-gras sous la poignée ; au plus un bouton en bas ; aucun « Fermer » ajouté", () => {
-    expect(sheet).toContain('<Text ref={titleRef} style={styles.title} accessibilityRole="header">');
+    // Depuis le 28 décembre 2026, plafonné au texte très agrandi (lib/text-fit.ts, SHEET_TITLE_MAX_SCALE).
+    expect(sheet).toContain('<Text ref={titleRef} style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={SHEET_TITLE_MAX_SCALE}>');
     expect(sheet).toMatch(/title: \{ fontSize: font\.body, lineHeight: lineHeight\.body, fontWeight: weight\.semibold, color: color\.encre, textAlign: "center",/);
     const panel = sheet.slice(sheet.indexOf('testID="feuille-poignee"'), sheet.indexOf("</Animated.View>", sheet.indexOf('testID="feuille-poignee"')));
     expect(panel.indexOf("{title ? (")).toBeLessThan(panel.indexOf("{children}"));

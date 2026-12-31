@@ -79,7 +79,7 @@ describe("le clavier de l'iPhone ne cache plus les feuilles où l'on écrit", ()
     // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) monte au-dessus du
     // clavier (avoidKeyboard) : son KeyboardAvoidingView porte la feuille, le voile reste derrière, en plein écran.
     for (const [name, source, inside] of [
-      ["nouvelle collection", nameSheet, 'testID="creer-collection"'],
+      ["nouvelle collection", nameSheet, "<CollectionWriteBar onCreated={onCreated} onSaving={setSaving} />"],
       ["gérer", settingsSheet, "<CollectionNameField value={name} onChange={setName} onSubmit={handleRename} />"],
     ] as const) {
       // L'ouverture de la feuille peut tenir sur plusieurs lignes (titre et bouton du bas, croquis 27).
@@ -185,10 +185,8 @@ describe("Fil : la loupe « Rechercher un profil » à la place du lien « Profi
     expect(en.feed.emptyFind).toBe("Search for profiles");
     expect(fr.memberLists.findPeople).toBe(fr.feed.emptyFind);
     expect(en.memberLists.findPeople).toBe(en.feed.emptyFind);
-    expect(fr.peopleSearch.title).toBe("Rechercher un profil");
-    expect(en.peopleSearch.title).toBe("Search for a profile");
-    expect(fr.peopleSearch.placeholder).toBe("Rechercher un profil");
-    expect(en.peopleSearch.placeholder).toBe("Search for a profile");
+    expect(fr.peopleSearch.label).toBe("Rechercher un profil");
+    expect(en.peopleSearch.label).toBe("Search for a profile");
     expect("profiles" in fr.feed).toBe(false);
     expect("profiles" in en.feed).toBe(false);
     expect(Object.keys(en.feed).sort()).toEqual(Object.keys(fr.feed).sort());

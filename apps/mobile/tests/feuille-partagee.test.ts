@@ -76,7 +76,8 @@ describe("le mouvement (lib/sheet-motion.ts)", () => {
 
 describe("la feuille partagée (components/sheet.tsx)", () => {
   it("la fenêtre s'ouvre sans animation : plus jamais un voile qui monte avec la feuille", () => {
-    expect(sheet).toContain('<Modal visible={shown} transparent animationType="none" onRequestClose={dismissByMember} onDismiss={onDismiss}>');
+    // 29 décembre 2026 : une fenêtre reste ouverte tant qu'une autre est par-dessus (lib/windows-above.ts).
+    expect(sheet).toMatch(/<Modal\s+visible=\{shown \|\| held\}\s+transparent\s+animationType="none"\s+onRequestClose=\{dismissByMember\}\s+onDismiss=\{\(\) => \{\s*windowGone\(\);\s*onDismiss\?\.\(\);\s*\}\}\s*>/);
     expect(code(sheet)).not.toContain('animationType="slide"');
   });
 
@@ -96,7 +97,7 @@ describe("la feuille partagée (components/sheet.tsx)", () => {
     expect(sheet).toContain("Animated.timing(backdrop, { toValue: 1, duration: SHEET_TIMING.backdropIn");
     expect(sheet).toContain("Animated.spring(offset, { toValue: 0, ...SHEET_SPRING, useNativeDriver })");
     // Coins hauts arrondis (16 au moins), au thème de l'app.
-    expect(sheet).toMatch(/panel: \{\s*backgroundColor: color\.porcelaine,\s*borderTopLeftRadius: radius\.lg,\s*borderTopRightRadius: radius\.lg,/);
+    expect(sheet).toMatch(/panel: \{\s*(?:\/\/[^\n]*\s*)*flexShrink: 1,\s*backgroundColor: color\.porcelaine,\s*borderTopLeftRadius: radius\.lg,\s*borderTopRightRadius: radius\.lg,/);
   });
 
   it("« Réduire les animations » : ni montée ni descente, un fondu de la feuille et du voile, suivi en direct", () => {
@@ -213,7 +214,7 @@ describe("toutes les feuilles de l'app passent par elle", () => {
 
   it("chaque feuille garde ses fermetures, sa suite et ses repères", () => {
     for (const [file, opening] of [
-      ["components/push-offer-sheet.tsx", "<Sheet visible={visible} onClose={offer.dismiss} closeLabel={t.push.offerClose} style={styles.sheet}>"],
+      ["components/push-offer-sheet.tsx", "<Sheet visible={visible} onClose={offer.dismiss} closeLabel={t.push.offerClose}>"],
       // Charte d'homogénéité (R2, 16 décembre 2026) : la feuille d'options de la collection choisie (« ••• » des Envies)
       // est devenue le menu d'iOS (components/wishlist-panel.tsx) : components/collection-options-sheet.tsx n'existe plus.
       // Charte d'homogénéité (croquis 27) : le titre de la feuille passé à la feuille commune.
@@ -228,14 +229,21 @@ describe("toutes les feuilles de l'app passent par elle", () => {
     expect(read("components/wish-alert-sheet.tsx")).toMatch(/<Sheet\s+visible=\{visible\}\s+onClose=\{dismiss\}\s+dismissible=\{!saving\}\s+closeViaVisible\s+avoidKeyboard\s+style=\{styles\.sheet\}\s+title=\{choosing \? t\.wishAlerts\.sheetTitle : undefined\}\s+footer=\{/);
     // Charte d'homogénéité (16 décembre 2026, R2 et R3) : « Signaler / Bloquer » est la feuille commune des menus
     // (components/action-menu.tsx, ActionSheet, une feuille partagée) ; « Bloquer » y est confirmé par l'alerte au centre.
-    expect(read("components/report-block-menu.tsx")).toContain("<ActionSheet visible={visible && !asking} onClose={onClose}");
-    // « Nouvelle collection » s'ouvre par-dessus « Ajouter à une collection », dans la même fenêtre.
-    expect(read("components/add-to-collection-sheet.tsx")).toMatch(/nested=\{\s*<CollectionNameSheet/);
+    // Ménage d'avant le build 16 : plus d'ouverture sur « Bloquer » seul (aucun écran ne la demandait).
+    expect(read("components/report-block-menu.tsx")).toContain("<ActionSheet visible={visible} onClose={onClose}");
+    // Retour du build 15 (point 9 ; croquis validé le 28 décembre 2026) : « Nouvelle collection » n'ouvre plus une seconde
+    // feuille ; « Ajouter à une collection » devient la barre où l'on écrit, et la quitter ramène à la liste.
+    const adding = read("components/add-to-collection-sheet.tsx");
+    expect(adding).not.toContain("nested=");
+    expect(adding).toMatch(/\{creating \? \(\s*<CollectionWriteBar/);
+    expect(adding).toContain("onClose={creating ? () => setCreating(false) : onClose}");
+    expect(adding).toContain("closeViaVisible={creating}");
     // Croquis 27 : les deux feuilles des collections, leur titre centré et UN bouton principal en bas, sans « Fermer ».
-    expect(read("components/add-to-collection-sheet.tsx")).toMatch(/title=\{t\.collections\.sheetTitle\}\s+footer=\{/);
-    expect(read("components/collection-name-sheet.tsx")).toMatch(/title=\{t\.collections\.newCollection\}\s+footer=\{<Button label=\{t\.collections\.create\}/);
+    expect(adding).toMatch(/title=\{creating \? t\.collections\.newCollection : t\.collections\.sheetTitle\}\s+footer=\{\s*creating \? undefined : \(/);
+    // … et « Nouvelle collection » : une seule barre, sans bouton en bas.
+    expect(read("components/collection-name-sheet.tsx")).toMatch(/title=\{t\.collections\.newCollection\}>\s*<CollectionWriteBar/);
     expect(existsSync(join(__dirname, "../src/components/collection-options-sheet.tsx"))).toBe(false);
-    expect(sheet).toMatch(/\{nested\}\s*<\/View>\s*<\/Modal>/);
+    expect(sheet).toMatch(/\{nested\}\s*<\/View>\s*<\/WindowBelow\.Provider>\s*<\/Modal>/);
   });
 
   it("une feuille montée seulement ouverte se ferme par sa référence : son mouvement d'abord, puis la suite", () => {

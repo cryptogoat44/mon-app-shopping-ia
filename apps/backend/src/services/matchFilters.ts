@@ -66,10 +66,6 @@ export function exclusionReason(link: string): ExclusionReason | null {
   return null;
 }
 
-export function isExcludedMerchant(link: string): boolean {
-  return exclusionReason(link) !== null;
-}
-
 /** Page de Google (google.fr, www.google.co.uk, shopping.google.com…).
  * Ici, sans dépendance, pour la clé des alertes prix (lib/alertKeys.ts) ;
  * reprise telle quelle par services/textSearch.ts. */

@@ -25,6 +25,9 @@ export interface ImageSize {
   height: number;
 }
 
+/** L'IA et la pièce écrite, au lancement : true, la chercher ; « shown », déjà trouvée et montrée au membre ; false, non. */
+export type PieceAi = boolean | "shown";
+
 export interface SpotDraft {
   /** Recherche préparée, encore jamais lancée. Null une fois lancée (même
    * annulée) : un nouveau lancement prépare une nouvelle recherche, gratuite —
@@ -72,8 +75,9 @@ export interface SpotDraft {
   /** Précision par écrit avec l'IA (lot 7B) : au lancement, le membre avait
    * écrit la pièce dans le champ, la fonction était allumée et son accord
    * donné. Seulement alors l'IA est demandée au serveur. Faux ou absent
-   * (« Entourer une autre pièce », lien analysé, vidéo, refus) : jamais. */
-  pieceAiAsked?: boolean;
+   * (« Entourer une autre pièce », lien analysé, vidéo, refus) : jamais.
+   * « shown » : la pièce est déjà repérée et montrée, `crop` est la sienne. */
+  pieceAiAsked?: PieceAi;
   /** Dernier lancement dont l'issue n'a pas encore été montrée (annulé,
    * écran quitté, réponse perdue) : relancé à l'identique, il est relu au
    * lieu d'être repayé (lib/spot-recovery.ts). */
@@ -134,7 +138,7 @@ export function shopWordsAllowed(draft: Pick<SpotDraft, "words" | "wordsShopAnno
 /** Précision par écrit avec l'IA (lot 7B) : demander au serveur de repérer
  * la pièce écrite — jamais pour la description d'un lien analysé, ni sans mots. */
 export function pieceAiAllowed(draft: Pick<SpotDraft, "words" | "pieceAiAsked" | "textSearchIfNoPrice">): boolean {
-  return draft.pieceAiAsked === true && draft.textSearchIfNoPrice !== true && (draft.words?.trim() ?? "") !== "";
+  return Boolean(draft.pieceAiAsked) && draft.textSearchIfNoPrice !== true && (draft.words?.trim() ?? "") !== "";
 }
 
 /** L'image à analyser : celle que la personne a importée. */

@@ -84,13 +84,17 @@ interface ProfileRow {
   avatar_url: string | null;
 }
 
-/** Profils de ces comptes, tels que le lecteur peut les voir (jamais la photo d'un compte suspendu). */
-async function readProfiles(fastify: FastifyInstance, ids: readonly string[], viewerId: string): Promise<Map<string, ProfileRow>> {
+/** Profils de ces comptes, tels que le lecteur peut les voir (jamais la photo d'un compte suspendu).
+ * Lecture impossible : une erreur à réessayer, jamais des commentaires sans
+ * nom. `afterWrite` : le commentaire vient d'être enregistré, la réponse reste
+ * un succès, sans le nom (sinon la personne l'écrirait deux fois). */
+async function readProfiles(fastify: FastifyInstance, ids: readonly string[], viewerId: string, afterWrite = false): Promise<Map<string, ProfileRow>> {
   if (ids.length === 0) return new Map();
-  const { data: storedProfiles } = await fastify.supabaseAdmin
+  const { data: storedProfiles, error } = await fastify.supabaseAdmin
     .from("profiles")
     .select("id, username, display_name, avatar_url")
     .in("id", [...new Set(ids)]);
+  if (error && !afterWrite) throw new DatabaseReadError("Auteurs des commentaires : lecture impossible");
   // Lot « conformité Apple » : la photo d'un auteur suspendu n'est plus montrée aux autres.
   const profiles = await withoutSuspendedFaces(fastify, (storedProfiles as ProfileRow[]) ?? [], viewerId);
   return new Map(profiles.map((p) => [p.id, p]));
@@ -114,9 +118,9 @@ function toComment(row: CommentRow, byId: Map<string, ProfileRow>, viewerId: str
 }
 
 /** La liste à plat d'avant (app sans « v=2 », ou base sans la migration 0046). */
-async function toComments(fastify: FastifyInstance, rows: CommentRow[], viewerId: string, postAuthorId: string): Promise<PostComment[]> {
+async function toComments(fastify: FastifyInstance, rows: CommentRow[], viewerId: string, postAuthorId: string, afterWrite = false): Promise<PostComment[]> {
   if (rows.length === 0) return [];
-  const byId = await readProfiles(fastify, rows.map((r) => r.user_id), viewerId);
+  const byId = await readProfiles(fastify, rows.map((r) => r.user_id), viewerId, afterWrite);
   return rows.map((row) => toComment(row, byId, viewerId, postAuthorId));
 }
 
@@ -392,7 +396,7 @@ export default async function commentsRoutes(fastify: FastifyInstance) {
         await notify(fastify, request.log, { recipientId: mention.userId, actorId: viewerId, type: "mention", postId: post.id, commentId: row.id, oncePerPost: true });
       }
 
-      const [comment] = await toComments(fastify, [row], viewerId, post.user_id);
+      const [comment] = await toComments(fastify, [row], viewerId, post.user_id, true);
       const created: PostComment | undefined =
         comment && threads ? { ...comment, parentId: row.parent_id ?? null, likeCount: 0, viewerHasLiked: false, mentions, replyCount: 0 } : comment;
       return reply.send(created);

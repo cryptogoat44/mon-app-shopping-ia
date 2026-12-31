@@ -102,7 +102,10 @@ describe("enregistrer depuis l'écran Résultat : les deux gestes sont déjà co
 
   it("les boutons de l'écran passent par ces deux appels", () => {
     const screen = code("app/(app)/spot/result.tsx");
-    expect(screen.slice(screen.indexOf("async function handleKeep()"), screen.indexOf("function openCategory()"))).toContain("await addToWishlist(piece);");
+    // Fin du morceau : la fonction qui suit keepPiece (openCategory n'existe plus).
+    const keepEnd = screen.indexOf("function startKeep(");
+    expect(keepEnd).toBeGreaterThan(-1);
+    expect(screen.slice(screen.indexOf("async function handleKeep()"), keepEnd)).toContain("await addToWishlist(piece);");
     expect(screen.slice(screen.indexOf("async function handleBought("), screen.indexOf("function reportActions("))).toContain("await addVaultItemFromMatch(");
     expect(code("api/client.ts")).toContain("await addWishlistItem({");
   });

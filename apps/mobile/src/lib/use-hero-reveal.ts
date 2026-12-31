@@ -5,7 +5,7 @@
 import { useRef, useState, type RefObject } from "react";
 import { AccessibilityInfo, Platform, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView } from "react-native";
 import { t } from "../i18n";
-import { noticeScrollTarget, returnToTopOnViewChange, sectionArrivedAbove, sectionScrollTarget, shouldRevealHero, type Area, type Viewport } from "./result-scroll";
+import { foldedLineTarget, noticeScrollTarget, returnToTopOnViewChange, sectionArrivedAbove, sectionScrollTarget, shouldRevealHero, type Area, type Viewport } from "./result-scroll";
 import { pageScrolled, resetPagePosition } from "./result-tab-bar";
 // « Réduire les animations » : la page saute d'un coup au lieu de défiler (le réglage commun, suivi en direct).
 import { useReduceMotion } from "./use-reduce-motion";
@@ -86,6 +86,11 @@ export function useHeroReveal(scrollRef: RefObject<ScrollView | null>, onPositio
     /** Le message de « Garder », quand il arrive derrière la barre du bas (`below`) : la page descend de ce qu'il manque. */
     revealNotice: (notice: Area, below: number) => {
       const target = noticeScrollTarget(viewport.current, notice, covered.current, below);
+      if (target !== null) scrollRef.current?.scrollTo({ y: target, animated: !reduceMotion });
+    },
+    /** La ligne de l'alerte se replie sur le choix enregistré : passée au-dessus de l'écran, la page remonte jusqu'à elle. */
+    revealFoldedLine: (event: LayoutChangeEvent) => {
+      const target = foldedLineTarget(viewport.current.scrollY, event.nativeEvent.layout.y, covered.current);
       if (target !== null) scrollRef.current?.scrollTo({ y: target, animated: !reduceMotion });
     },
     /** Section apparue d'elle-même (« Résultats pour vos mots ») : amenée en

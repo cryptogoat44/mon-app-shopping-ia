@@ -76,14 +76,17 @@ les abus (**Attack Protection** / « Bot and Abuse Protection ») → activer
 
 - le site remis en ligne **avec** la clé (étape 2), et la case visible ;
 - **tous les iPhone en circulation** équipés : chaque build installé, y
-  compris dans TestFlight, doit porter la clé (étape 3). Aucun build n'est
-  encore publié : **le premier build publié doit donc la porter**.
+  compris dans TestFlight, doit porter la clé (étape 3). Des builds sont
+  installés depuis décembre 2026 (TestFlight, builds 9 à 15) : **vérifiez
+  d'abord que chacun de ceux qui servent encore porte la clé**, ou qu'il a
+  été remplacé par un build qui la porte.
 
 Pourquoi : dès l'activation, une version de l'app sans la clé ne peut plus ni
 se connecter, ni créer de compte, ni demander un nouveau mot de passe, ni
-renvoyer l'e-mail. Et rien ne permet aujourd'hui d'imposer une mise à jour
-aux iPhone déjà installés (point 11). Prévenez Claude avant d'activer : il
-vérifie le site et le build.
+renvoyer l'e-mail. Une mise à jour peut être rendue obligatoire
+(`APP_MIN_IOS_BUILD`, chez Render), mais seulement une fois le nouveau build
+disponible pour tous. Prévenez Claude avant d'activer : il vérifie le site et
+les builds.
 
 **Gardez la confirmation d'e-mail** activée (Supabase → Authentication →
 Sign In / Providers → Email → « Confirm email ») : la vérification

@@ -38,6 +38,9 @@ export interface FakeDbOptions {
   missing?: string[];
   /** Fait échouer une écriture (table, action) : son erreur est renvoyée. */
   failWrite?: (table: string, action: "insert" | "update" | "delete", values: unknown) => DbError | null;
+  /** Fait échouer une lecture (table, colonnes demandées) : son erreur est
+   * renvoyée, comme une base qui ne répond pas à temps. */
+  failRead?: (table: string, columns: string) => DbError | null;
   /** Colonnes absentes, par table (base sans la migration 0034) : les nommer
    * dans un select, une écriture ou un filtre renvoie l'erreur de Postgres. */
   missingColumns?: Record<string, string[]>;
@@ -351,6 +354,8 @@ export function fakeSupabase(options: FakeDbOptions = {}) {
         const data = list.map((row) => pick(row, columns));
         return mode === "many" ? { data: returning ? data : null, error: null } : { data: data[0] ?? null, error: null };
       }
+      const readFailure = action === "select" ? options.failRead?.(name, columns) : null;
+      if (readFailure) return { data: null, error: readFailure };
       const matching = rows.filter((row) => filters.every((filter) => filter(row)));
       // Lignes rendues par une écriture suivie de select() : une seule avec single()/maybeSingle().
       const returned = (written: Row[]): { data: unknown; error: DbError | null } => {

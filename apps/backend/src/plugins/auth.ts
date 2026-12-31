@@ -27,7 +27,8 @@ export const AUTH_UNAVAILABLE_MESSAGE = `${BRAND} est momentanément injoignable
  * une réponse illisible ou une erreur 5xx de Supabase n'en sont pas. */
 export function sessionRejected(error: AuthError): boolean {
   if (isAuthSessionMissingError(error)) return true;
-  return isAuthApiError(error) && error.status >= 400 && error.status < 500;
+  // 429 : Supabase limite notre serveur, il ne dit rien de ce jeton.
+  return isAuthApiError(error) && error.status >= 400 && error.status < 500 && error.status !== 429;
 }
 
 type Check = { kind: "user"; user: User } | { kind: "rejected" } | { kind: "unavailable"; error: AuthError | null };

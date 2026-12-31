@@ -267,7 +267,7 @@ describe("écran ouvert directement par son adresse, ou rechargé (appels du ser
     await miseEnPage(LOUISE);
     expect(demandees()).toEqual(TOUTES_UNE_FOIS);
     expect(postExtrasStatus()).toEqual({ carousel: true, peopleTags: true });
-    expect(messagesStatus()).toEqual({ enabled: true, unreadCount: 2, push: false, actions: false, reactions: false, activityPush: false });
+    expect(messagesStatus()).toEqual({ enabled: true, unreadCount: 2, push: false, actions: false, reactions: false, reactionEmojis: false, activityPush: false });
     expect(collectionsStatus()).toEqual({ enabled: true, reportable: true });
     expect(wishAlertsStatus().available).toBe(true);
     expect(friendSectionVisible(collectionsStatus(), UNE_COLLECTION)).toBe(true);
@@ -350,6 +350,51 @@ describe("écran ouvert directement par son adresse, ou rechargé (appels du ser
     expect(demandees()).toEqual(trie([...TOUTES_UNE_FOIS, "/api/messages/status"]));
   });
 
+  // Ménage d'avant le build 16 (erreurs-1) : sur iPhone, une coupure arrive en simple Error « fetch failed: … »
+  // (expo/fetch, lib/network-error.ts), pas en TypeError. Elle était prise pour « ce service n'existe pas » : « Message »,
+  // les collections, les alertes et les publications à plusieurs photos disparaissaient.
+  it.each([
+    ["sur iPhone", () => new Error("fetch failed: The Internet connection appears to be offline.")],
+    ["sur le site", () => new TypeError("Failed to fetch")],
+  ])("réseau coupé %s : l'état connu reste affiché", async (_ou, coupure) => {
+    const enMarche = serveur(DISPONIBLE);
+    const { miseEnPage, messagesStatus, collectionsStatus, wishAlertsStatus, postExtrasStatus } = await app();
+    await miseEnPage(LOUISE);
+    expect(enMarche.demandees()).toEqual(TOUTES_UNE_FOIS);
+    const connu = { messages: messagesStatus(), collections: collectionsStatus(), alertes: wishAlertsStatus(), publications: postExtrasStatus() };
+    const api = await import("../src/lib/api");
+    vi.stubGlobal("fetch", vi.fn(async () => { throw coupure(); }));
+    // L'état des publications n'a plus de relecture à lui (aucun écran ne l'appelait) : il est couvert par le test suivant.
+    for (const relire of [api.fetchMessagesStatus, api.fetchCollectionsStatus, api.fetchWishAlertsStatus]) {
+      await expect(relire()).rejects.toThrow();
+    }
+    expect({ messages: messagesStatus(), collections: collectionsStatus(), alertes: wishAlertsStatus(), publications: postExtrasStatus() }).toEqual(connu);
+  });
+
+  it("app ouverte sans réseau (iPhone) : rien ne compte comme répondu, tout est redemandé au retour de la connexion", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("fetch failed: The Internet connection appears to be offline."); }));
+    const { miseEnPage, messagesStatus, postExtrasStatus } = await app();
+    await miseEnPage(LOUISE);
+    expect(postExtrasStatus()).toEqual({ carousel: false, peopleTags: false });
+    const { demandees } = serveur(DISPONIBLE);
+    const { ensureStatuses } = await import("../src/lib/api");
+    await ensureStatuses(LOUISE);
+    expect(demandees()).toEqual(TOUTES_UNE_FOIS);
+    expect(messagesStatus().enabled).toBe(true);
+    expect(postExtrasStatus()).toEqual({ carousel: true, peopleTags: true });
+    // Les réponses connues : rien de plus à la reconnexion suivante.
+    await ensureStatuses(LOUISE);
+    expect(demandees()).toEqual(TOUTES_UNE_FOIS);
+  });
+
+  it("le serveur en erreur (et non le réseau) vaut toujours « indisponible »", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "not_found", message: "Introuvable." }), { status: 404 })));
+    const { miseEnPage, messagesStatus, collectionsStatus } = await app();
+    await miseEnPage(LOUISE);
+    expect(messagesStatus().enabled).toBe(false);
+    expect(collectionsStatus().enabled).toBe(false);
+  });
+
   it("l'écran des résultats, qui lisait déjà lui-même, n'est pas doublé", async () => {
     const { demandees } = serveur(DISPONIBLE);
     const { miseEnPage, resultats } = await app();
@@ -387,7 +432,9 @@ describe("branchement dans l'app", () => {
       "setPostExtrasStatus(POST_EXTRAS_UNAVAILABLE);",
     ])
       expect(api).toContain(reset);
-    for (const kind of ["messages", "collections", "alerts", "posts"]) expect(api).toContain(`return statuses.request("${kind}");`);
+    // « posts » n'a plus de demande à part (ménage avant le build 16 : fetchPostExtrasStatus, que rien n'appelait) : elle
+    // est lue avec les autres à l'ouverture (ensureStatuses, plus bas).
+    for (const kind of ["messages", "collections", "alerts"]) expect(api).toContain(`return statuses.request("${kind}");`);
     expect(api).toContain("return statuses.ensure(userId);");
     // Une seule lecture de chaque adresse dans tout le code de l'app.
     for (const chemin of ["/api/messages/status", "/api/collections/status", "/api/alerts/status", "/api/posts/status"]) {
@@ -408,5 +455,13 @@ describe("branchement dans l'app", () => {
     expect(tabs).toContain("fetchMessagesStatus().catch(() => {});");
     expect(tabs).toContain("if (!collectionsStatus().enabled) fetchCollectionsStatus().catch(() => {});");
     expect(tabs).toContain("}, [pathname]);");
+  });
+
+  it("la connexion revenue : la barre d'onglets redemande ce qui n'a pas encore de réponse (publications comprises)", () => {
+    const tabs = source("app/(app)/(tabs)/_layout.tsx");
+    const reprise = tabs.slice(tabs.indexOf("useResumeRefresh("), tabs.indexOf("{ focusAware: false }"));
+    expect(reprise).toContain("void ensureStatuses(userId);");
+    // Après la relecture des messages : la demande déjà en route n'est pas doublée.
+    expect(reprise.indexOf("ensureStatuses(userId)")).toBeGreaterThan(reprise.indexOf("fetchMessagesStatus()"));
   });
 });

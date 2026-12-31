@@ -93,7 +93,7 @@ export default function TargetingScreen() {
           <View>
             <PhotoFrame
               uri={imageUri}
-              zone={zone}
+              zone={question.shownZone}
               onChange={changeZone}
               onDragChange={setDragging}
               onImageSize={(size) => {

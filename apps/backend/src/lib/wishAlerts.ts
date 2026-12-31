@@ -45,7 +45,7 @@
 // Journal : des codes, jamais un compte, un titre ni une adresse.
 import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { z } from "zod";
-import { alertCurrency, COUNTRY_CURRENCIES, SEARCH_COUNTRIES, WISH_ALERT_RULES, STOCK_STATES, type WishAlertNews, type WishAlertState, type WishAlertsStatus } from "@monapp/shared-types";
+import { alertCurrency, COUNTRY_CURRENCIES, SEARCH_COUNTRIES, WISH_ALERT_RULES, STOCK_STATES, type KeptMatchAlert, type WishAlertNews, type WishAlertState, type WishAlertsStatus } from "@monapp/shared-types";
 import { ALERT_KEY_VERSION, trackingKeyOf, type TrackingKey } from "./alertKeys.js";
 import { keptMatchIds } from "./keptPieces.js";
 import { forgetAlertsOnlyDevices, pushAvailable } from "./push.js";
@@ -429,6 +429,51 @@ export async function readWishAlertStates(fastify: Db, userId: string, requestCo
     const tracking = trackingById.get(id) ?? null;
     return toState(id, tracking, watchById.get(id) ?? null, Boolean(tracking?.bought_on) || bought.has(id), requestCountry);
   });
+}
+
+/** La cloche de chacune des propositions `matchIds` que la personne garde (une recherche relue, GET /api/searches/:id) :
+ * une lecture seule, qui ne crée aucun suivi. `boughtMatchIds` : celles déjà dans son Vault, que la route vient de lire.
+ * Sans pièce gardée ou sans les alertes : rien n'est lu. */
+export async function readKeptMatchAlerts(
+  fastify: Db,
+  userId: string,
+  matchIds: readonly string[],
+  boughtMatchIds: readonly string[],
+  requestCountry: string | null = null
+): Promise<KeptMatchAlert[]> {
+  if (matchIds.length === 0 || !(await wishAlertsReady(fastify))) return [];
+  const states: KeptMatchAlert[] = [];
+  for (const part of chunks(matchIds)) {
+    const wishes = parseDbRows(
+      z.array(z.object({ id: z.guid(), product_match_id: z.guid() })),
+      await fastify.supabaseAdmin.from("wishlist_items").select("id, product_match_id").eq("user_id", userId).in("product_match_id", part),
+      "Envies d'une recherche"
+    );
+    const ids = wishes.map((row) => row.id);
+    if (ids.length === 0) continue;
+    const [trackings, watches] = await Promise.all([
+      fastify.supabaseAdmin
+        .from("wish_tracking")
+        .select(TRACKING_COLUMNS)
+        .eq("user_id", userId)
+        .in("wishlist_item_id", ids)
+        .then((result) => parseDbRows(z.array(TRACKING_ROW), result, "Suivi des envies d'une recherche")),
+      fastify.supabaseAdmin
+        .from("wish_watches")
+        .select(WATCH_COLUMNS)
+        .eq("user_id", userId)
+        .in("wishlist_item_id", ids)
+        .then((result) => parseDbRows(z.array(WATCH_ROW), result, "Cloches des envies d'une recherche")),
+    ]);
+    const trackingById = new Map(trackings.map((row) => [row.wishlist_item_id, row]));
+    const watchById = new Map(watches.map((row) => [row.wishlist_item_id, row]));
+    for (const { id, product_match_id: matchId } of wishes) {
+      const tracking = trackingById.get(id) ?? null;
+      const bought = Boolean(tracking?.bought_on) || boughtMatchIds.includes(matchId);
+      states.push({ ...toState(id, tracking, watchById.get(id) ?? null, bought, requestCountry), productMatchId: matchId });
+    }
+  }
+  return states;
 }
 
 /** Ce que la personne a choisi sur la cloche d'une envie. `targetPrice` : le

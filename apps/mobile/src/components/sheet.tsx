@@ -1,9 +1,11 @@
 import { Children, Fragment, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
-import { Animated, Keyboard, Modal, PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type AccessibilityRole, type KeyboardEvent, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, Keyboard, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type AccessibilityRole, type KeyboardEvent, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "@/i18n";
 import { InSheet } from "@/lib/in-sheet";
 import { GESTURES_STAY_INSIDE } from "@/lib/gestures-stay-inside";
+import { SHEET_TITLE_MAX_SCALE } from "@/lib/text-fit";
+import { WindowBelow, useHoldBelow, useWindowsAbove } from "@/lib/windows-above";
 import { SHEET_DRAG, SHEET_SPRING, SHEET_TIMING, listKeepsTouch, sheetBackdropForOffset, sheetCloseDuration, sheetDragCloses, sheetDragOffset, sheetKeyboardSpace, startsSheetDrag, type TouchedView } from "@/lib/sheet-motion";
 import { CheckIcon } from "@/components/icons";
 import { listRowPress, pressedStyle } from "@/theme/pressed";
@@ -96,6 +98,9 @@ export function Sheet({ visible, onClose, onDismiss, children, style: given, clo
   const { height: windowHeight } = useWindowDimensions();
   // La fenêtre (Modal) elle-même : elle reste là pendant la descente, et part ensuite.
   const [shown, setShown] = useState(visible);
+  // Une fenêtre ouverte par-dessus celle-ci la retient, et celle-ci retient celle qui la porte (lib/windows-above.ts).
+  const { hold, held, above } = useWindowsAbove();
+  const windowGone = useHoldBelow(visible || shown || held);
   const keyboardSpace = useKeyboardSpace(avoidKeyboard && shown, windowHeight);
   const [backdrop] = useState(() => new Animated.Value(0));
   const [offset] = useState(() => new Animated.Value(windowHeight));
@@ -197,6 +202,7 @@ export function Sheet({ visible, onClose, onDismiss, children, style: given, clo
 
   function dismissByMember() {
     if (!latest.current.dismissible) return;
+    if (above()) return;
     if (latest.current.closeViaVisible) latest.current.onClose();
     else requestClose();
   }
@@ -238,7 +244,7 @@ export function Sheet({ visible, onClose, onDismiss, children, style: given, clo
           return false;
         },
         onMoveShouldSetPanResponder: (_event, gesture) =>
-          !listHasTouch.current && latest.current.dismissible && (phase.current === "open" || phase.current === "opening") && startsSheetDrag(gesture.dx, gesture.dy),
+          !listHasTouch.current && latest.current.dismissible && !above() && (phase.current === "open" || phase.current === "opening") && startsSheetDrag(gesture.dx, gesture.dy),
         onPanResponderGrant: () => {
           offset.stopAnimation();
           backdrop.stopAnimation();
@@ -262,7 +268,7 @@ export function Sheet({ visible, onClose, onDismiss, children, style: given, clo
 
   function settle(velocity: number, interrupted = false) {
     if (phase.current !== "open") return;
-    const closes = !interrupted && sheetDragCloses(dragged.current, velocity, panelHeight.current);
+    const closes = !interrupted && !above() && sheetDragCloses(dragged.current, velocity, panelHeight.current);
     if (closes && !latest.current.closeViaVisible) {
       requestClose(undefined, velocity);
       return;
@@ -325,7 +331,7 @@ export function Sheet({ visible, onClose, onDismiss, children, style: given, clo
         <View style={styles.grabber} />
       </Pressable>
       {title ? (
-        <Text ref={titleRef} style={styles.title} accessibilityRole="header">
+        <Text ref={titleRef} style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={SHEET_TITLE_MAX_SCALE}>
           {title}
         </Text>
       ) : null}
@@ -340,28 +346,39 @@ export function Sheet({ visible, onClose, onDismiss, children, style: given, clo
   );
 
   return (
-    <Modal visible={shown} transparent animationType="none" onRequestClose={dismissByMember} onDismiss={onDismiss}>
-      {/* Les gestes s'arrêtent ici : ni la fenêtre ni la page qui porte la feuille ne prennent le doigt (on tire la feuille
-          par son titre, et la page ne ferme plus le clavier). */}
-      <View style={styles.root} onAccessibilityEscape={dismissByMember} {...GESTURES_STAY_INSIDE}>
-        {/* Le voile, à part de la feuille : il apparaît et s'efface en fondu, sur place (jamais il ne monte avec elle). */}
-        <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: backdrop }]}>
-          <Pressable style={styles.fill} onPress={dismissByMember} accessible={false} testID="feuille-voile" />
-        </Animated.View>
-        {/* Ce qui monte et descend, c'est ce cadre, grand comme la fenêtre, et jamais la feuille elle-même (retour du
-            fondateur du 26 décembre 2026 : le clavier de « Nouvelle collection » couvrait la feuille, invisible). Sur
-            l'iPhone, une vue animée dont la TAILLE change pendant son mouvement est remise par React Native à sa position
-            d'avant : ici, sous l'écran. Or la feuille change de hauteur dès que le clavier vient (la place de la barre
-            d'accueil s'en va). Le cadre, lui, garde toujours la même taille. */}
-        <Animated.View style={[styles.mover, { opacity: fade, transform: [{ translateY: offset }] }]} pointerEvents="box-none">
-          {/* Jamais sous l'heure : la feuille s'arrête sous la barre d'état (le voile, lui, la couvre). Au-dessus du
-              clavier quand elle porte un champ (`avoidKeyboard`). */}
-          <View style={[styles.dock, { paddingTop: insets.top, paddingBottom: keyboardSpace }]} pointerEvents="box-none">
-            {panel}
-          </View>
-        </Animated.View>
-        {nested}
-      </View>
+    <Modal
+      visible={shown || held}
+      transparent
+      animationType="none"
+      onRequestClose={dismissByMember}
+      onDismiss={() => {
+        windowGone();
+        onDismiss?.();
+      }}
+    >
+      <WindowBelow.Provider value={hold}>
+        {/* Les gestes s'arrêtent ici : ni la fenêtre ni la page qui porte la feuille ne prennent le doigt (on tire la feuille
+            par son titre, et la page ne ferme plus le clavier). */}
+        <View style={styles.root} onAccessibilityEscape={dismissByMember} {...GESTURES_STAY_INSIDE}>
+          {/* Le voile, à part de la feuille : il apparaît et s'efface en fondu, sur place (jamais il ne monte avec elle). */}
+          <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: backdrop }]}>
+            <Pressable style={styles.fill} onPress={dismissByMember} accessible={false} testID="feuille-voile" />
+          </Animated.View>
+          {/* Ce qui monte et descend, c'est ce cadre, grand comme la fenêtre, et jamais la feuille elle-même (retour du
+              fondateur du 26 décembre 2026 : le clavier de « Nouvelle collection » couvrait la feuille, invisible). Sur
+              l'iPhone, une vue animée dont la TAILLE change pendant son mouvement est remise par React Native à sa position
+              d'avant : ici, sous l'écran. Or la feuille change de hauteur dès que le clavier vient (la place de la barre
+              d'accueil s'en va). Le cadre, lui, garde toujours la même taille. */}
+          <Animated.View style={[styles.mover, { opacity: fade, transform: [{ translateY: offset }] }]} pointerEvents="box-none">
+            {/* Jamais sous l'heure : la feuille s'arrête sous la barre d'état (le voile, lui, la couvre). Au-dessus du
+                clavier quand elle porte un champ (`avoidKeyboard`). */}
+            <View style={[styles.dock, { paddingTop: insets.top, paddingBottom: keyboardSpace }]} pointerEvents="box-none">
+              {panel}
+            </View>
+          </Animated.View>
+          {nested}
+        </View>
+      </WindowBelow.Provider>
     </Modal>
   );
 }
@@ -388,6 +405,17 @@ export function SheetRows({ children }: { children: ReactNode }) {
         </Fragment>
       ))}
     </View>
+  );
+}
+
+/** Ce qui peut dépasser l'écran au texte très agrandi : il défile, et le titre de la feuille reste entier (essai dans le
+ * simulateur du 29 décembre 2026 : « Dans quelle catégorie ? » sortait par le haut d'un petit iPhone). Tant que tout
+ * tient, rien ne bouge. */
+export function SheetScroll({ children, contentStyle }: { children: ReactNode; contentStyle?: StyleProp<ViewStyle> }) {
+  return (
+    <ScrollView style={styles.scroll} contentContainerStyle={contentStyle} alwaysBounceVertical={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
+      {children}
+    </ScrollView>
   );
 }
 
@@ -509,6 +537,8 @@ const styles = themedStyles(() => ({
   // voit : sur la page voilée, le bord et les coins disparaissaient. Le jour, la couleur de la page.
   panelNight: getActiveScheme() === "dark" ? { backgroundColor: color.surface, borderTopWidth: 1, borderTopColor: color.filet } : {},
   panel: {
+    // Jamais plus haute que l'écran : ce qui défile dedans rend la place.
+    flexShrink: 1,
     backgroundColor: color.porcelaine,
     borderTopLeftRadius: radius.lg,
     borderTopRightRadius: radius.lg,
@@ -530,6 +560,7 @@ const styles = themedStyles(() => ({
   title: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre, textAlign: "center", paddingHorizontal: space.page, paddingTop: space.xs, paddingBottom: space.cell },
   footer: { paddingHorizontal: space.page, paddingTop: space.md, paddingBottom: space.md },
   footerAboveHome: { paddingBottom: space.sm },
+  scroll: { flexGrow: 0, flexShrink: 1 },
   row: { minHeight: size.sheetRow, paddingHorizontal: space.page, paddingVertical: space.sm, flexDirection: "row", alignItems: "center", gap: space.cell },
   rowLabel: { flex: 1, fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },
   rowLabelDestructive: { color: color.danger },

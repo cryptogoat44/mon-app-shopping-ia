@@ -11,11 +11,11 @@
 // personne, sinon le premier prix vu ensuite). Un refus de l'alerte (422,
 // 404, 429, réseau) ne défait jamais « Garder » : rien n'est levé ici.
 // Imports relatifs : fichier testé par vitest.
-import { SEARCH_COUNTRIES, isCountryCurrency, type UpdateWishAlertRequest, type WishAlertState, type WishAlertsStatus } from "@monapp/shared-types";
+import { SEARCH_COUNTRIES, isCountryCurrency, type KeptMatchAlert, type UpdateWishAlertRequest, type WishAlertState, type WishAlertsStatus } from "@monapp/shared-types";
 import type { Piece } from "../api/types";
 import { track } from "./analytics";
 import { fetchWishAlertsStatus, updateWishAlert } from "./api";
-import { wishAlertsStatus } from "./wish-alerts";
+import { bellOn, choiceOf, watchRequest, wishAlertsStatus } from "./wish-alerts";
 
 /** D'où vient l'alerte allumée : « Garder » (save), ou la question « Vous
  * l'avez achetée ? » (question : « Garder » ou « Activer l'alerte »). */
@@ -31,6 +31,13 @@ export type KeptAlert = "on" | "off" | "none";
 export interface KeptWish {
   wishId: string | null;
   alert: KeptAlert;
+}
+
+/** Une pièce gardée AVANT cette visite (résultat rouvert), d'après la cloche que le serveur rend avec la recherche : son
+ * alerte se lit et se règle comme si elle venait d'être gardée (essai dans le simulateur du 28 décembre 2026 : la ligne
+ * reproposait « Fixez votre prix », comme si l'alerte avait disparu). */
+export function keptEarlier(state: KeptMatchAlert): KeptWish {
+  return { wishId: state.wishlistItemId, alert: bellOn(state) ? "on" : "none" };
 }
 
 /** Ce que dit le message sous la grande carte. Une pièce achetée pendant la
@@ -79,6 +86,31 @@ export function keepAlertOnRequest(): UpdateWishAlertRequest {
 /** « Couper l'alerte » : tout coupé, la cloche est retirée. */
 export function keepAlertOffRequest(): UpdateWishAlertRequest {
   return { priceDrop: false, restock: false };
+}
+
+// ---- La ligne de l'alerte, dans la page (components/price-alert-card.tsx) ----
+
+/** Ce que la ligne dit : rien d'allumé, la baisse de prix (sous un prix choisi, ou dès qu'il baisse), ou le retour. */
+export type AlertLineState = { kind: "off" } | { kind: "price"; below: number | null } | { kind: "restock" };
+/** Ce qu'on y choisit : son prix, le retour en stock, ou ne plus être prévenu. */
+export type AlertLineChoice = { below: number } | "restock" | "none";
+
+/** La ligne d'une pièce : épuisée, elle ne parle que de son retour ; en stock, que de son prix. `price` : le prix de la
+ * boutique ; un seuil au-dessus ne se dit pas (« si le prix baisse »). */
+export function alertLineState(saved: Pick<WishAlertState, "priceDrop" | "restock" | "targetPrice"> | null | undefined, price: number, soldOut: boolean): AlertLineState {
+  if (soldOut) return saved?.restock === true ? { kind: "restock" } : { kind: "off" };
+  if (saved?.priceDrop !== true) return { kind: "off" };
+  return { kind: "price", below: saved.targetPrice !== null && saved.targetPrice < price ? saved.targetPrice : null };
+}
+
+/** Le corps envoyé : le choix fait ici, sans toucher à l'autre alerte de la pièce ; comme depuis la cloche, la première
+ * allume aussi l'interrupteur général (c'est la personne qui le demande, à la différence de « Garder »). « Ne plus me
+ * prévenir » coupe les deux. */
+export function alertLineRequest(choice: AlertLineChoice, before: Pick<WishAlertState, "priceDrop" | "restock" | "soldOut"> | null, status: Pick<WishAlertsStatus, "enabled">): UpdateWishAlertRequest {
+  if (choice === "none") return keepAlertOffRequest();
+  const kept = choiceOf(before);
+  if (choice === "restock") return watchRequest({ ...kept, restock: true }, status);
+  return watchRequest({ ...kept, price_drop: true }, status, undefined, choice.below);
 }
 
 /** Alertes disponibles ? L'état connu, relu sur le serveur s'il dit non

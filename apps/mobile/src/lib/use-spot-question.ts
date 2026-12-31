@@ -18,19 +18,20 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, Keyboard, Platform, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView, type View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
-import { space } from "../theme/tokens";
 import { duration, easing } from "../theme/motion";
 import { reduceMotionNow } from "./use-reduce-motion";
 import { t } from "../i18n";
 import { isAdjustedCrop, zoneLooksWide, type Size } from "./crop-geometry";
 import { zoneReady, type PieceZone } from "./piece-trace";
-import type { SpotDraft } from "./spot-draft";
+import { draftImageUri, type SpotDraft } from "./spot-draft";
 import { blocksLaunch } from "./search-limits";
 import { SPOT_WORDS_FIELD, SPOT_WORDS_WHEN_WIDE } from "./spot-flags";
 import { largePhotoHeight, pageForButton, photoFrameHeight, photoLevel, photoWordsMode, photoWordsNoteShown, SMALL_SCREEN_EXTRA, SMALL_SCREEN_HEIGHT, type PhotoWordsMode } from "./words-outcome";
 import { useSearchLimits } from "./use-search-limits";
 import { useNamedPieceAi } from "./use-named-piece-ai";
 import { namedPieceAiAsked, namedPieceConsentShown } from "./named-piece-ai";
+import { namedStatus } from "./named-piece-zone";
+import { useNamedPieceZone } from "./use-named-piece-zone";
 import { useSpotLaunch } from "./use-spot-launch";
 import type { AskProps } from "../components/spot-launch-views";
 
@@ -78,6 +79,9 @@ function captionExtra(measured: number, available: number): number {
   return Math.max(0, measured - CAPTION_LINE - (available < SMALL_SCREEN_HEIGHT ? SMALL_SCREEN_EXTRA : 0));
 }
 const CAPTION_LINE = 18;
+
+/** La lumière vient de passer sur la pièce écrite : le temps de la voir, puis la recherche part d'elle-même. */
+const PIECE_SHOWN_MS = 2000;
 
 /** Le changement de taille de la photo quand la note apparaît : un seul mouvement doux (lot 7A, correction du tour 1). */
 const PHOTO_RESIZE_MS = duration.standard;
@@ -192,19 +196,25 @@ export function useSpotQuestion({ media, params, zone, imageSize, largePhoto = f
     typed: query.trim() !== "",
     choice: namedPiece.choice,
   };
+  // La pièce écrite, montrée avant la recherche (demande du fondateur du 30 décembre 2026) : repérée quand le champ est
+  // quitté, ou au toucher de « Spotter cette pièce ». Un seul appel à l'IA : la recherche porte sur la zone montrée.
+  const pieceAi = namedPieceAiAsked(namedPieceState);
+  const named = useNamedPieceZone({ uri: media.draft ? draftImageUri(media.draft) : null, zone, words: query });
+  const shownZone = (pieceAi ? named.answer?.zone : null) ?? zone;
   // Mode « none » compris : rien d'affiché, mais la question et la note sont mesurées d'avance (taille de la photo).
   const wordsPrompt: AskProps["wordsPrompt"] = wordsWhenWide
     ? {
         // On entoure : la question et le champ attendent (mesurés d'avance, pour un seul mouvement).
         ...{ mode: circling ? "none" : wordsMode, wide: zoneWide, noteShown, onFocusChange: setWordsFocused, shopsNote: limits.wordsShop },
         aiNote: limits.namedPieceAi,
+        status: namedStatus(pieceAi, named.answer, named.locating),
         consent: namedPieceConsentShown(namedPieceState)
           ? {
               saving: namedPiece.saving,
-              // « Accepter » : l'accord enregistré, la recherche part avec l'IA (sans, si l'enregistrement échoue).
+              // « Accepter » : l'accord enregistré, la pièce est repérée puis cherchée (sans l'IA, si l'enregistrement échoue).
               // Seulement si l'écran est encore là, au premier plan, et la question encore posée quand l'enregistrement répond
               // (« ‹ Retour » touché entre-temps : aucune recherche, aucun crédit, aucun saut vers le résultat).
-              onAccept: () => void namedPiece.accept().then((granted) => stillAsking.current() && flow.launchPhotoWith(granted)),
+              onAccept: () => void namedPiece.accept().then((granted) => stillAsking.current() && (granted ? void launchNamed() : flow.launchPhotoWith(false))),
               // « Non merci » : jamais redemandé ; la recherche part aussitôt, sans IA.
               onDecline: () => void namedPiece.decline().then(() => stillAsking.current() && flow.launchPhotoWith(false)),
             }
@@ -215,21 +225,57 @@ export function useSpotQuestion({ media, params, zone, imageSize, largePhoto = f
   // (jamais avec la note de l'avocat, un compteur inconnu ou ancien, ni pour la description d'un lien analysé). Retours du
   // build 5 : la note est affichée dès que le champ contient des mots — des mots au lancement, la note est là.
   const shopsNoteShown = wordsMode === "field" && noteShown && wordsPrompt?.shopsNote === true && media.draft?.textSearchIfNoPrice !== true;
-  const flow = useSpotLaunch({ draft: media.draft, query, crop: zone?.crop ?? null, auto: params.auto === "1" && !blocked, shopsNoteShown, pieceAi: namedPieceAiAsked(namedPieceState) });
+  const flow = useSpotLaunch({ draft: media.draft, query, crop: zone?.crop ?? null, auto: params.auto === "1" && !blocked, shopsNoteShown, pieceAi });
   // Lot 7B : les boutons de l'accord ne lancent que ce que « Spotter cette pièce » lancerait (zone prête, rien de bloqué).
   const canLaunchPhoto = !blocked && zoneReady(zone) && flow.phase.kind === "ask";
   // Lot 7B : lu au retour de l'enregistrement de l'accord (pas au toucher) — écran monté, au premier plan, lançable.
   const focused = useRef(true);
   const stillAsking = useRef<() => boolean>(() => false);
   stillAsking.current = () => focused.current && canLaunchPhoto;
+  // Le départ en cours (pièce repérée, montrée, puis cherchée) : changer la zone ou les mots, ou quitter l'écran,
+  // l'arrête avant la recherche.
+  const departure = useRef(0);
+  const [finding, setFinding] = useState(false);
+  const stopDeparture = useCallback(() => {
+    departure.current += 1;
+    setFinding(false);
+  }, []);
+  useEffect(() => stopDeparture, [stopDeparture, zone, query]);
   useFocusEffect(
     useCallback(() => {
       focused.current = true;
       return () => {
         focused.current = false;
+        stopDeparture();
       };
-    }, [])
+    }, [stopDeparture])
   );
+  /** « Spotter cette pièce » avec la pièce écrite : la lumière passe dessus, puis la recherche part sur elle. Déjà
+   * montrée : aussitôt. Pas reconnue avec certitude : la zone du membre, comme sans l'IA. */
+  async function launchNamed() {
+    departure.current += 1;
+    const mine = departure.current;
+    const going = () => departure.current === mine && stillAsking.current();
+    setFinding(true);
+    Keyboard.dismiss();
+    scrollRef.current?.scrollTo({ y: 0, animated: !reduceMotionNow() });
+    const outcome = await named.locate();
+    if (going() && outcome.kind === "found" && outcome.isNew) await new Promise<void>((resolve) => setTimeout(resolve, PIECE_SHOWN_MS));
+    if (!going()) return;
+    setFinding(false);
+    if (outcome.kind === "found") flow.launchPhotoWith("shown", outcome.zone.crop);
+    else flow.launchPhotoWith(outcome.kind === "failed");
+  }
+  // Le champ quitté avec des mots écrits : la pièce est repérée sans attendre le bouton.
+  const wasTyping = useRef(false);
+  const locateNow = useRef(() => {});
+  locateNow.current = () => {
+    if (pieceAi && stillAsking.current()) void named.locate();
+  };
+  useEffect(() => {
+    if (wasTyping.current && !wordsFocused) locateNow.current();
+    wasTyping.current = wordsFocused;
+  }, [wordsFocused]);
   // Lancement automatique : une seule fois (il est déjà parti, effet de
   // useSpotLaunch). « auto » est aussitôt retiré de l'adresse : sur le site,
   // revenir sur cet écran par « Précédent » puis « Suivant » du navigateur
@@ -266,7 +312,7 @@ export function useSpotQuestion({ media, params, zone, imageSize, largePhoto = f
   };
   const photoTarget = largePhoto ? largePhotoHeight({ ...photoInput, circling, waiting: contextHeights.context + contextHeights.limits }) : photoFrameHeight(photoInput);
   const photoHeight = useSmoothHeight(photoTarget, circling ? "circling" : level);
-  const asked = useAsk(media, query, setQuery, flow, zone, wordsPrompt);
+  const asked = { ...useAsk(media, query, setQuery, flow, zone, wordsPrompt), launching: finding, ...(pieceAi ? { onLaunch: () => void launchNamed() } : {}) };
   // Image agrandie avec des mots déjà écrits : le bouton les remontre d'abord (jamais des mots envoyés sans être vus).
   const ask = circling ? { ...asked, circling, onLaunch: query.trim() === "" ? asked.onLaunch : () => setEnlarged(false) } : asked;
   // Photo : l'image occupe le haut de l'écran ; quand le clavier s'ouvre, on
@@ -355,6 +401,8 @@ export function useSpotQuestion({ media, params, zone, imageSize, largePhoto = f
     photoHeight,
     /** La même, sans le mouvement doux : l'écran du lecteur fait glisser son cadre lui-même (useStageGlide). */
     photoTarget,
+    /** La zone à éclairer : celle de la pièce écrite une fois repérée, sinon celle du membre. */
+    shownZone,
     /** Version 8 : l'image en grand (rien d'entouré, ou agrandie d'un toucher). */
     circling,
     /** Un toucher sur l'image déjà entourée : elle s'agrandit, ou reprend sa taille. */

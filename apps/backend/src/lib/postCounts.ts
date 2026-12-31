@@ -32,7 +32,9 @@ import { chunks, readAll } from "./pagedReads.js";
 // leurs réponses sont comptées par la base et retirées du nombre.
 //
 // Lecture impossible : comme avant, les nombres de cette table valent 0 (et
-// « vous avez aimé » non), la page s'affiche quand même.
+// « vous avez aimé » non), la page s'affiche quand même. Ménage d'avant le
+// build 16 : `likesUnread` le dit alors, pour qu'une app qui montre déjà le vrai
+// cœur ne le vide pas (le retoucher retirerait le « j'aime »).
 
 type CountedTable = "post_reactions" | "comments";
 type Db = Pick<FastifyInstance, "supabaseAdmin" | "log">;
@@ -41,6 +43,8 @@ export interface PostCounts {
   reactionCount: ReadonlyMap<string, number>;
   commentCount: ReadonlyMap<string, number>;
   viewerReacted: ReadonlySet<string>;
+  /** Le nombre de « j'aime » ou « vous avez aimé » n'a pas pu être lu. */
+  likesUnread: boolean;
 }
 
 /** Ce qui ne compte pas pour ce lecteur (lot « vie sociale »). */
@@ -61,7 +65,12 @@ export async function fetchPostCounts(fastify: Db, postIds: readonly string[], v
     countComments(fastify, postIds, rules),
     reactedBy(fastify, viewerId, postIds),
   ]);
-  return { reactionCount, commentCount, viewerReacted };
+  return {
+    reactionCount: reactionCount ?? new Map(),
+    commentCount,
+    viewerReacted: viewerReacted ?? new Set(),
+    likesUnread: reactionCount === null || viewerReacted === null,
+  };
 }
 
 /** Restrictions d'un comptage : les comptes écartés et, pour retirer des
@@ -86,10 +95,11 @@ function unreadable(fastify: Db, table: CountedTable): Map<string, number> {
   return new Map<string, number>();
 }
 
-/** « J'aime » par publication. Lecture impossible : une table vide
- * (comportement d'avant). */
-async function countReactions(fastify: Db, postIds: readonly string[], rules: CountRules): Promise<Map<string, number>> {
-  return (await countPerPost(fastify, "post_reactions", postIds, { blocked: rules.blocked })) ?? unreadable(fastify, "post_reactions");
+/** « J'aime » par publication. null : lecture impossible. */
+async function countReactions(fastify: Db, postIds: readonly string[], rules: CountRules): Promise<Map<string, number> | null> {
+  const counts = await countPerPost(fastify, "post_reactions", postIds, { blocked: rules.blocked });
+  if (!counts) unreadable(fastify, "post_reactions");
+  return counts;
 }
 
 /** Commentaires montrés par publication : non masqués, sans ceux des comptes
@@ -186,15 +196,15 @@ async function countPerPost(fastify: Db, table: CountedTable, postIds: readonly 
 }
 
 /** Publications de la liste aimées par `viewerId` : au plus une ligne par
- * publication (clé de post_reactions), jamais coupée. Lecture impossible :
- * aucune (comportement d'avant). */
-async function reactedBy(fastify: Db, viewerId: string, postIds: readonly string[]): Promise<Set<string>> {
+ * publication (clé de post_reactions), jamais coupée. null : lecture
+ * impossible. */
+async function reactedBy(fastify: Db, viewerId: string, postIds: readonly string[]): Promise<Set<string> | null> {
   const reacted = new Set<string>();
   for (const part of chunks(postIds)) {
     const { data, error } = await fastify.supabaseAdmin.from("post_reactions").select("post_id").eq("user_id", viewerId).in("post_id", part);
     if (error) {
       fastify.log.warn({ table: "post_reactions" }, "« Vous avez aimé » : lecture impossible");
-      return new Set();
+      return null;
     }
     for (const row of (data ?? []) as { post_id: string }[]) reacted.add(row.post_id);
   }

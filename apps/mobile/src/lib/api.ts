@@ -56,7 +56,7 @@ import type {
   ChatMessage,
   SendMessageRequest,
   SendMessageResponse,
-  MessageReactionKind,
+  MessageReaction,
   MessageReactionRequest,
   MessageReactionResponse,
   ReceivedPiecesPage,
@@ -111,9 +111,11 @@ import type {
   UpdateFriendShelvesRequest,
 } from "@monapp/shared-types";
 import type { ShopOffer } from "@monapp/shared-types";
-import { CLIENT_LEVEL, COMPLEMENT_DEFERRED, CONSENT_VERSIONS, NAMED_PIECE_AI, NAMED_PIECE_CONSENT_VERSION, parseSearchCapacity, type SearchCapacityStatus, type SearchComplementRequest } from "@monapp/shared-types";
+import { CLIENT_LEVEL, COMPLEMENT_DEFERRED, CONSENT_VERSIONS, NAMED_PIECE_AI, NAMED_PIECE_CONSENT_VERSION, parseSearchCapacity, type NamedPieceReply, type SearchCapacityStatus, type SearchComplementRequest } from "@monapp/shared-types";
 import { LENS_CATEGORY_FIELD, isLensCategory, type LensCategory } from "@monapp/shared-types";
 import { SEARCH_CHRONO_STEPS, type SearchChronoReply } from "@monapp/shared-types";
+import { foundCrop } from "./named-piece-zone";
+import type { PieceAi } from "./spot-draft";
 import { CLIENT_LEVEL_QUERY, parseFollowResponse } from "./follow-state";
 import { supabase } from "./supabase";
 import { analyticsAccount, setAnalyticsConsent, track } from "./analytics";
@@ -142,6 +144,8 @@ import { waitNow, waitSince } from "./wait-clock";
 import { serverRequestStarted } from "./server-first-response";
 import { wasTimedOut } from "./app-timeout";
 import { recentSearchesPath } from "./recent-searches";
+import { nextMoment } from "./history-marks";
+import { noteLikeAnswer, withLikeAnswers } from "./post-like";
 import { readPhotoFacts, readPhotosResponse, type PhotoFacts } from "./piece-gallery";
 import { foundPiecesOff, readFoundPieceDetail, readFoundPieces, type AttestAnswer } from "./found-pieces";
 import { mostSpottedOff, readMostSpotted } from "./most-spotted";
@@ -309,6 +313,19 @@ export async function prepareSearch(): Promise<ProductSearch> {
   return search;
 }
 
+/** La pièce écrite, repérée AVANT la recherche (lib/use-named-piece-zone.ts) : le même formulaire que le lancement ;
+ * rend son cadre, ou null (pas reconnue avec certitude, éteint, sans accord, plafond). Aucune recherche n'est comptée. */
+export async function locateNamedPiece(params: { crop: CropRect; imageUri: string; words: string }, signal: AbortSignal): Promise<CropRect | null> {
+  const formData = new FormData();
+  formData.append("crop", JSON.stringify(params.crop));
+  formData.append("query", params.words);
+  formData.append(NAMED_PIECE_AI.field, NAMED_PIECE_AI.value);
+  await appendImageFile(formData, "file", params.imageUri);
+  const response = await authorizedFetch(NAMED_PIECE_AI.locatePath, { method: "POST", body: formData, signal });
+  const reply: Partial<NamedPieceReply> | null = await response.json();
+  return foundCrop(reply?.crop);
+}
+
 /** Temps 2 du Spotter — 1 à 3 recherches par photo (la recherche visuelle,
  * puis, voie C, le complément ; la recherche par les mots compte dans les
  * mêmes 3) : lance l'identification sur la zone choisie. `imageUri` : la
@@ -321,7 +338,7 @@ export async function prepareSearch(): Promise<ProductSearch> {
  * tout arrive alors en une fois, comme avant. */
 export async function runSearch(
   searchId: string,
-  params: { crop: CropRect | null; imageUri: string | null; words?: string | null; zoneByAi?: boolean; shopWords?: boolean; pieceAi?: boolean; category?: LensCategory | null },
+  params: { crop: CropRect | null; imageUri: string | null; words?: string | null; zoneByAi?: boolean; shopWords?: boolean; pieceAi?: PieceAi; category?: LensCategory | null },
   signal?: AbortSignal
 ): Promise<ProductSearch> {
   // Mesure du parcours : l'attente part du lancement (image jointe comprise),
@@ -343,7 +360,8 @@ export async function runSearch(
   if (params.words) formData.append("query", params.words);
   // Précision par écrit avec l'IA (lot 7B) : demandée seulement quand le membre a écrit la pièce dans le champ et donné
   // son accord (lib/spot-draft.ts, pieceAiAllowed) ; le serveur vérifie encore ses interrupteurs, les mots et l'accord.
-  if (params.pieceAi === true && params.words) formData.append(NAMED_PIECE_AI.field, NAMED_PIECE_AI.value);
+  // « shown » : la pièce déjà repérée et montrée au membre, `crop` est la sienne ; l'IA n'est pas rappelée.
+  if (params.pieceAi && params.words) formData.append(NAMED_PIECE_AI.field, params.pieceAi === "shown" ? NAMED_PIECE_AI.shown : NAMED_PIECE_AI.value);
   // Build 9, recherche précise : une catégorie de la liste fermée seulement (lib/capture-category.ts, interrupteur
   // CAPTURE_CATEGORY_SENT), vérifiée encore ici ; le serveur ne la passe à Google Lens que si son propre interrupteur
   // est allumé. Jamais les mots d'iOS : ils n'arrivent pas jusqu'ici.
@@ -696,10 +714,17 @@ export async function removeFollower(userId: string): Promise<void> {
   await authorizedFetch(`/api/followers/${userId}`, { method: "DELETE" });
 }
 
+/** Une page de publications. Un « j'aime » répondu pendant cette lecture y garde sa réponse (lib/post-like.ts). */
+async function readPostsPage<P extends { posts: Post[]; pinned?: Post[] }>(path: string): Promise<P> {
+  const askedAt = nextMoment();
+  const response = await authorizedFetch(path);
+  const page: P = await response.json();
+  return { ...page, posts: withLikeAnswers(page.posts, askedAt), ...(page.pinned ? { pinned: withLikeAnswers(page.pinned, askedAt) } : {}) };
+}
+
 export async function fetchFeed(cursor?: string): Promise<FeedPage> {
   const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
-  const response = await authorizedFetch(`/api/feed${query}`);
-  return response.json();
+  return readPostsPage<FeedPage>(`/api/feed${query}`);
 }
 
 /** Fil « Pour vous » (lot « découverte ») : la page à cette position (0, 15,
@@ -707,8 +732,7 @@ export async function fetchFeed(cursor?: string): Promise<FeedPage> {
  * seul `nextOffset` dit s'il y a une suite. 404 : serveur d'avant ce lot
  * (l'app cache alors « Pour vous »). */
 export async function fetchForYou(offset = 0): Promise<ForYouPage> {
-  const response = await authorizedFetch(`/api/feed/for-you${offset > 0 ? `?offset=${offset}` : ""}`);
-  return response.json();
+  return readPostsPage<ForYouPage>(`/api/feed/for-you${offset > 0 ? `?offset=${offset}` : ""}`);
 }
 
 /** Comptes à découvrir (10 au plus). 404 : serveur d'avant ce lot. */
@@ -718,13 +742,15 @@ export async function fetchSuggestions(): Promise<SuggestionsResponse> {
 }
 
 export async function fetchMyLifestylePosts(): Promise<Post[]> {
+  const askedAt = nextMoment();
   const response = await authorizedFetch("/api/posts/mine");
-  return response.json();
+  return withLikeAnswers<Post>(await response.json(), askedAt);
 }
 
 export async function fetchPost(id: string): Promise<Post> {
+  const askedAt = nextMoment();
   const response = await authorizedFetch(`/api/posts/${id}`);
-  return response.json();
+  return withLikeAnswers<Post>([await response.json()], askedAt)[0]!;
 }
 
 export async function updatePostPrivacy(id: string, privacy: PrivacyLevel): Promise<Post> {
@@ -825,8 +851,7 @@ export async function fetchUserProfile(userId: string): Promise<UserProfile> {
 /** La première page porte aussi ses épinglées (`pinned`, migration 0049). */
 export async function fetchUserPosts(userId: string, cursor?: string): Promise<UserPostsPage> {
   const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
-  const response = await authorizedFetch(`/api/users/${userId}/posts${query}`);
-  return response.json();
+  return readPostsPage<UserPostsPage>(`/api/users/${userId}/posts${query}`);
 }
 
 export async function fetchWishlistItem(id: string): Promise<WishlistItemDetail> {
@@ -894,10 +919,6 @@ export function ensureStatuses(userId: string | null | undefined): Promise<void>
  * serveur sans elles (ou en erreur) vaut « non » : l'app garde une seule
  * photo et cache « Identifier des personnes ». L'état est partagé avec les
  * écrans abonnés (lib/post-extras.ts). */
-export function fetchPostExtrasStatus(): Promise<PostExtrasStatus> {
-  return statuses.request("posts");
-}
-
 async function loadPostExtrasStatus(): Promise<PostExtrasStatus> {
   let status: PostExtrasStatus;
   try {
@@ -905,7 +926,7 @@ async function loadPostExtrasStatus(): Promise<PostExtrasStatus> {
     status = readPostExtrasStatus(await response.json().catch(() => null));
   } catch (e) {
     // Hors ligne : l'état connu reste affiché.
-    if (e instanceof TypeError) throw e;
+    if (isNetworkError(e)) throw e;
     status = readPostExtrasStatus(null);
   }
   setPostExtrasStatus(status);
@@ -932,7 +953,7 @@ async function loadMessagesStatus(): Promise<MessagesStatus> {
     messagesTab.note(body);
   } catch (e) {
     // Hors ligne : l'état connu reste affiché.
-    if (e instanceof TypeError) throw e;
+    if (isNetworkError(e)) throw e;
     status = readMessagesStatus(null);
   }
   setMessagesStatus(status);
@@ -988,10 +1009,11 @@ export async function sendMessage(payload: SendMessageRequest): Promise<SendMess
 
 /** Aimer un message, ou ne plus l'aimer : le serveur renvoie le message tel qu'il est maintenant.
  * Lot réactions (migration 0060, build 11) : `kind` choisit la réaction, qui
- * remplace la vôtre ; sans lui (serveur sans 0060), un cœur, comme avant.
+ * remplace la vôtre ; sans lui (serveur sans 0060), un cœur, comme avant. L'une
+ * des six, ou un autre émoji de la grille du « + » (migration 0061).
  * `liked: false` retire votre réaction, quelle qu'elle soit (rien d'autre n'est
  * envoyé). L'app dit qu'elle comprend `reactions` (v=2), comme ses lectures. */
-export async function setMessageReaction(messageId: string, liked: boolean, kind?: MessageReactionKind): Promise<ChatMessage> {
+export async function setMessageReaction(messageId: string, liked: boolean, kind?: MessageReaction): Promise<ChatMessage> {
   const payload: MessageReactionRequest = liked && kind ? { liked, kind } : { liked };
   const response = await authorizedFetch(`/api/messages/${encodeURIComponent(messageId)}/reaction?${SPEAKS}`, { method: "PUT", body: JSON.stringify(payload) });
   return ((await response.json()) as MessageReactionResponse).message;
@@ -1079,7 +1101,7 @@ async function loadWishAlertsStatus(): Promise<WishAlertsStatus> {
     status = readWishAlertsStatus(await response.json().catch(() => null));
   } catch (e) {
     // Hors ligne : l'état connu reste affiché.
-    if (e instanceof TypeError) throw e;
+    if (isNetworkError(e)) throw e;
     status = readWishAlertsStatus(null);
   }
   setWishAlertsStatus(status);
@@ -1180,7 +1202,7 @@ async function loadCollectionsStatus(): Promise<CollectionsStatus> {
     status = readCollectionsStatus(await response.json().catch(() => null));
   } catch (e) {
     // Hors ligne : l'état connu reste affiché.
-    if (e instanceof TypeError) throw e;
+    if (isNetworkError(e)) throw e;
     status = readCollectionsStatus(null);
   }
   setCollectionsStatus(status);
@@ -1400,6 +1422,7 @@ export async function sharePurchasePost(vaultItemId: string, privacy: PrivacyLev
 export async function reactToPost(postId: string): Promise<ReactToPostResponse> {
   const response = await authorizedFetch(`/api/posts/${postId}/react`, { method: "POST" });
   const result: ReactToPostResponse = await response.json();
+  noteLikeAnswer(postId, result);
   if (result.viewerHasReacted) track("like_added");
   return result;
 }
@@ -1431,8 +1454,7 @@ export async function fetchSavedPosts(cursor?: string | null, collectionId?: str
   if (cursor) query.set("cursor", cursor);
   if (collectionId) query.set("collectionId", collectionId);
   const text = query.toString();
-  const response = await authorizedFetch(`/api/saved-posts${text ? `?${text}` : ""}`);
-  return response.json();
+  return readPostsPage<SavedPostsPage>(`/api/saved-posts${text ? `?${text}` : ""}`);
 }
 
 /** « Aimé par » : les membres qui ont aimé une publication, les plus récents
@@ -1448,10 +1470,33 @@ export async function fetchConsentStatus(): Promise<ConsentStatus[]> {
   return response.json();
 }
 
+/** La lecture des accords partie à l'ouverture, tant qu'elle est en route (jamais sa réponse). */
+let launchConsents: { owner: string; reading: Promise<ConsentStatus[]> } | null = null;
+
+/** Les accords à l'ouverture de l'app : les statistiques et les avis (components/analytics-session.tsx, app-notices.tsx)
+ * les lisent presque ensemble ; la demande en cours pour ce compte est partagée. Rien n'est gardé une fois la réponse
+ * (ou l'erreur) arrivée. Partout ailleurs : `fetchConsentStatus`, toujours relue. */
+export function fetchLaunchConsents(userId: string): Promise<ConsentStatus[]> {
+  if (launchConsents?.owner === userId) return launchConsents.reading;
+  const started = { owner: userId, reading: fetchConsentStatus() };
+  launchConsents = started;
+  const forget = () => {
+    if (launchConsents === started) launchConsents = null;
+  };
+  started.reading.then(forget, forget);
+  return started.reading;
+}
+
+/** Un choix part, ou le compte change : une lecture partie avant ne vaut plus. */
+export function forgetLaunchConsents(): void {
+  launchConsents = null;
+}
+
 /** Enregistre l'acceptation des documents juridiques et la déclaration
  * d'âge, dans la version en vigueur affichée par l'app (le serveur refuse
  * toute autre version). */
 export async function acceptConsents(types: VersionedConsentType[]): Promise<void> {
+  forgetLaunchConsents();
   const body: RecordConsentsRequest = { consents: types.map((type) => ({ type, version: CONSENT_VERSIONS[type] })) };
   await authorizedFetch("/api/consents", { method: "POST", body: JSON.stringify(body) });
 }
@@ -1463,6 +1508,7 @@ export async function acceptConsents(types: VersionedConsentType[]): Promise<voi
  * n'allume la collecte qu'une fois enregistré par le serveur. */
 export async function recordAnalyticsChoice(granted: boolean): Promise<void> {
   if (!granted) setAnalyticsConsent(false);
+  forgetLaunchConsents();
   const body: RecordConsentsRequest = { consents: [{ type: "analytics", version: CONSENT_VERSIONS.analytics, granted }] };
   await authorizedFetch("/api/consents", { method: "POST", body: JSON.stringify(body) });
   setAnalyticsConsent(granted);
@@ -1475,6 +1521,7 @@ export async function recordAnalyticsChoice(granted: boolean): Promise<void> {
  * automatique des vidéos est retirée de l'app (plus aucun accord à enregistrer
  * pour elle) ; les choix déjà enregistrés restent dans l'export des données. */
 export async function recordNamedPieceChoice(granted: boolean): Promise<void> {
+  forgetLaunchConsents();
   const body: RecordConsentsRequest = { consents: [{ type: "analyse_video_ia", version: NAMED_PIECE_CONSENT_VERSION, granted }] };
   await authorizedFetch("/api/consents", { method: "POST", body: JSON.stringify(body) });
 }

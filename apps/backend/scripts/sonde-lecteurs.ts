@@ -822,11 +822,17 @@ async function sonderInstagram(outils: Outils, lien: Lien, releve: Releve, verdi
 
   // Le code d'intégration du serveur (l'appel à Meta), ou celui de secours.
   let html: string | null = null;
+  let meta = true;
   try {
     const reponse = await avecDelai(instagramEmbed(normalise), DELAIS.metaMs, "Meta");
     if (reponse.ok) {
       html = app.hostPage.instagramHostPage(reponse.html, "Vidéo Instagram");
-      releve.noter("code d'intégration (Meta)", html ? "OK" : "ÉCHEC", html ? "reçu" : "refusé par l'app", html ? null : "sanitizeInstagramEmbed refuse le code de Meta : l'app montrerait l'écran de secours");
+      // Meta n'a pas donné son code (injoignable, limite) : le serveur écrit lui-même le code officiel et l'app montre
+      // le lecteur. La sonde le dit quand même : c'est l'appel à Meta qui est en échec, pas le lecteur.
+      if (html && reponse.standard) {
+        meta = false;
+        releve.noter("code d'intégration (Meta)", "ÉCHEC", reponse.standard, "Meta n'a pas donné son code ; le serveur écrit le code officiel, l'app montre le lecteur");
+      } else releve.noter("code d'intégration (Meta)", html ? "OK" : "ÉCHEC", html ? "reçu" : "refusé par l'app", html ? null : "sanitizeInstagramEmbed refuse le code de Meta : l'app montrerait l'écran de secours");
     } else releve.noter("code d'intégration (Meta)", "ÉCHEC", reponse.issue, "le serveur montrerait l'écran de secours ; la sonde continue avec un code de secours");
   } catch (erreur) {
     releve.noter("code d'intégration (Meta)", "ÉCHEC", null, `${court(erreur)} ; la sonde continue avec un code de secours`);
@@ -834,7 +840,7 @@ async function sonderInstagram(outils: Outils, lien: Lien, releve: Releve, verdi
   if (!html) {
     html = app.hostPage.instagramHostPage(codeDeSecours(normalise.canonicalUrl), "Vidéo Instagram");
     releve.rapport.donnees.codeIntegration = "secours";
-  } else releve.rapport.donnees.codeIntegration = "meta";
+  } else releve.rapport.donnees.codeIntegration = meta ? "meta" : "secours";
   if (!html) {
     releve.reste("ÉCHEC", "page hôte refusée");
     return;

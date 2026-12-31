@@ -169,11 +169,12 @@ describe("toutes les routes demandent un compte connecté", () => {
   });
 
   it("chaque route a sa propre limite de débit", () => {
-    expect(RATE_LIMITS.videoLookup).toMatchObject({ max: 120 });
-    // Revue de sécurité : 10 liens courts par membre (et non 30). Build 11 (essai du fondateur du 15 décembre 2026 :
+    expect(RATE_LIMITS.videoLookup).toMatchObject({ max: 240 });
+    // Revue de sécurité : 10 liens courts par membre (et non 30) ; 40 depuis le 29 décembre 2026 (demande du fondateur : un
+    // vrai membre était arrêté au onzième lien TikTok de l'heure), le plafond commun inchangé. Build 11 (essai du fondateur du 15 décembre 2026 :
     // bloqué après 8 ou 9 vidéos Instagram) : 60 demandes vers Meta par membre et par heure (et non plus 10), 240
     // appels de la route (et non plus 60) ; toujours par membre, jamais un plafond commun.
-    expect(RATE_LIMITS.videoShortLink).toMatchObject({ max: 10 });
+    expect(RATE_LIMITS.videoShortLink).toMatchObject({ max: 40 });
     expect(RATE_LIMITS.videoShortLinkGlobal).toMatchObject({ scope: "global" });
     expect(RATE_LIMITS.videoEmbed).toMatchObject({ max: 240, windowMs: 60 * 60 * 1000 });
     expect("scope" in RATE_LIMITS.videoEmbed).toBe(false);
@@ -457,7 +458,9 @@ describe("GET /api/video-links/instagram-embed : le code d'intégration officiel
     expect(safeFetchMock).not.toHaveBeenCalled();
   });
 
-  it("publication privée ou supprimée : 404 ; limite de Meta atteinte ou Meta muet : 503 (l'app montre l'écran de secours)", async () => {
+  // Retour du fondateur sur le build 15 (29 décembre 2026) : une limite ou une panne de Meta donnait 503 et « Réessayer » ;
+  // le lecteur s'ouvre désormais avec le code écrit par le serveur (lib/instagramEmbed.ts, standardEmbed).
+  it("publication privée ou supprimée : 404 ; limite de Meta atteinte ou Meta muet : 200, le code écrit par le serveur", async () => {
     const target = await buildApp();
     safeFetchMock.mockResolvedValueOnce(meta({ error: { code: 100 } }, 400));
     const gone = await embedOf(target, REEL);
@@ -466,8 +469,13 @@ describe("GET /api/video-links/instagram-embed : le code d'intégration officiel
 
     safeFetchMock.mockResolvedValueOnce(meta({}, 429));
     const limited = await embedOf(target, "https://www.instagram.com/reel/AUTREcode12/");
-    expect(limited.statusCode).toBe(503);
-    expect(limited.json()).toEqual({ error: "embed_busy", message: "Le lecteur Instagram est momentanément indisponible." });
+    expect(limited.statusCode).toBe(200);
+    expect(Object.keys(limited.json())).toEqual(["html", "creatorHandle"]);
+    expect(limited.json().html).toContain('data-instgrm-permalink="https://www.instagram.com/reel/AUTREcode12/?utm_source=ig_embed&amp;utm_campaign=loading"');
+    safeFetchMock.mockRejectedValueOnce(new Error("délai dépassé"));
+    const silent = await embedOf(await buildApp(), "https://www.instagram.com/p/TROIScode12/");
+    expect(silent.statusCode).toBe(200);
+    expect(silent.json().html).toContain('data-instgrm-permalink="https://www.instagram.com/p/TROIScode12/');
   });
 });
 
@@ -475,7 +483,7 @@ describe("revue de sécurité : limite par membre des demandes vers Meta (videoE
   const HTML = '<blockquote class="instagram-media">Publication (@mode.paris)</blockquote>';
   const meta = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-  it("seules les demandes qui partent vers Meta comptent : 60 codes inventés, puis 429 sans appel ; une vidéo déjà en mémoire reste servie", async () => {
+  it("seules les demandes qui partent vers Meta comptent : 60 codes inventés, puis plus aucun appel, et le lecteur s'ouvre quand même ; une vidéo déjà en mémoire reste servie", async () => {
     // Limites actives pour ce test (coupées par défaut sous Vitest) ; un membre à part.
     vi.stubEnv("NODE_ENV", "production");
     const MALLORY = "d0000000-0000-4000-8000-000000000004";
@@ -488,14 +496,10 @@ describe("revue de sécurité : limite par membre des demandes vers Meta (videoE
       expect(res.statusCode).toBe(404);
     }
     expect(safeFetchMock).toHaveBeenCalledTimes(61);
-    const refused = await as(target, MALLORY).get(`/api/video-links/instagram-embed?url=${encodeURIComponent("https://www.instagram.com/reel/FAUX0000060/")}`);
-    expect(refused.statusCode).toBe(429);
-    expect(refused.json()).toEqual({ error: "rate_limited", message: "Trop de tentatives en peu de temps. Réessayez dans quelques instants." });
-    // Build 11 : le délai avant de réessayer (en secondes, au plus l'heure de la fenêtre), lu par l'app.
-    const wait = Number(refused.headers["retry-after"]);
-    expect(Number.isInteger(wait)).toBe(true);
-    expect(wait).toBeGreaterThan(0);
-    expect(wait).toBeLessThanOrEqual(60 * 60);
+    const beyond = await as(target, MALLORY).get(`/api/video-links/instagram-embed?url=${encodeURIComponent("https://www.instagram.com/reel/FAUX0000060/")}`);
+    // Avant le 29 décembre 2026 : 429 et « Réessayez dans N min ». La limite ne protège que nos demandes vers Meta.
+    expect(beyond.statusCode).toBe(200);
+    expect(beyond.json().html).toContain('data-instgrm-permalink="https://www.instagram.com/reel/FAUX0000060/');
     expect(safeFetchMock).toHaveBeenCalledTimes(61);
     // Réponses gardées en mémoire : servies sans appel, même limite atteinte.
     expect((await as(target, MALLORY).get(`/api/video-links/instagram-embed?url=${encodeURIComponent(REEL)}`)).json()).toEqual({ html: HTML, creatorHandle: "mode.paris" });

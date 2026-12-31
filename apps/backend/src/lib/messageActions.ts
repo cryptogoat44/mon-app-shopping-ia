@@ -21,6 +21,10 @@
 // L'app reçoit `reactions` (celle de chacun des deux membres) à côté de
 // `liked`, gardé tel quel pour les apps plus anciennes : vrai pour n'importe
 // quelle réaction, qu'elles montrent comme un cœur.
+// Le petit « + » (migration 0061, retour du fondateur sur le build 15) : un
+// autre émoji de la grille est écrit tel quel dans la colonne `emoji`, à côté
+// de `kind`, qui reste alors « heart ». Une app qui ne connaît pas cet émoji
+// montre un cœur.
 // Une lecture impossible ne fait jamais échouer la conversation : elle vaut
 // « indisponible » (publication, citation) ou « pas aimé ».
 import type { FastifyBaseLogger, FastifyInstance } from "fastify";
@@ -28,11 +32,13 @@ import { z } from "zod";
 import {
   DEFAULT_MESSAGE_REACTION,
   MESSAGE_QUOTE_MAX_LENGTH,
+  isMessageReactionEmoji,
   isMessageReactionKind,
   type ChatMessage,
   type ConversationLastMessage,
   type MessagePostCard,
   type MessageQuote,
+  type MessageReaction,
   type MessageReactionKind,
   type MessageReactions,
   type PostAuthor,
@@ -63,12 +69,14 @@ export interface ShownOptions {
   /** La base a la migration 0060 (la colonne kind des « j'aime ») ; sans
    * elle, chaque « j'aime » lu est un cœur, ce qu'il est. */
   kinds: boolean;
+  /** La base a la migration 0061 (la colonne emoji) ; sans elle, les six réactions. */
+  emojis: boolean;
   locale: Locale;
 }
 
 const ID = z.guid();
 // `kind` : absente d'une base sans 0060 (jamais demandée alors).
-const REACTION_ROWS = z.array(z.object({ message_id: ID, user_id: ID, kind: z.string().nullable().optional() }));
+const REACTION_ROWS = z.array(z.object({ message_id: ID, user_id: ID, kind: z.string().nullable().optional(), emoji: z.string().nullable().optional() }));
 const QUOTED_ROWS = z.array(
   z.object({
     id: ID,
@@ -106,6 +114,19 @@ export function reactionKindOf(value: unknown): MessageReactionKind {
   return isMessageReactionKind(value) ? value : DEFAULT_MESSAGE_REACTION;
 }
 
+/** La réaction d'une ligne : l'émoji de la grille (0061), sinon l'une des
+ * six. Un émoji retiré de la grille depuis, ou inconnu : la clé écrite à côté. */
+export function reactionOfRow(row: { kind?: string | null; emoji?: string | null }): MessageReaction {
+  return isMessageReactionEmoji(row.emoji) ? row.emoji : reactionKindOf(row.kind);
+}
+
+/** Les colonnes d'une réaction : un émoji de la grille garde « heart » dans
+ * `kind` (ce qu'en montre un serveur plus ancien) ; l'une des six efface
+ * l'émoji d'avant. */
+export function reactionColumns(reaction: MessageReaction): { kind: MessageReactionKind; emoji: string | null } {
+  return isMessageReactionKind(reaction) ? { kind: reaction, emoji: null } : { kind: DEFAULT_MESSAGE_REACTION, emoji: reaction };
+}
+
 /** Les « j'aime » d'avant les réactions, pour les apps plus anciennes : vrai pour n'importe quelle réaction. */
 function likesOf(reactions: MessageReactions): { mine: boolean; theirs: boolean } {
   return { mine: reactions.mine !== null, theirs: reactions.theirs !== null };
@@ -117,14 +138,14 @@ export function isDeleted(row: Pick<MessageRow, "deleted_at">): boolean {
 }
 
 /** Réactions de chaque message (lot réactions, 0060) : celle de la personne
- * qui lit, celle de l'autre membre. `kinds` : la base a la colonne. Une
- * seule lecture, comme les « j'aime » d'avant. */
-async function readReactions(fastify: FastifyInstance, log: FastifyBaseLogger, ids: string[], readerId: string, kinds: boolean): Promise<Map<string, MessageReactions>> {
+ * qui lit, celle de l'autre membre. `kinds`, `emojis` : la base a la colonne.
+ * Une seule lecture, comme les « j'aime » d'avant. */
+async function readReactions(fastify: FastifyInstance, log: FastifyBaseLogger, ids: string[], readerId: string, { kinds, emojis }: Pick<ShownOptions, "kinds" | "emojis">): Promise<Map<string, MessageReactions>> {
   const reactions = new Map<string, MessageReactions>();
   if (ids.length === 0) return reactions;
   const result = await fastify.supabaseAdmin
     .from("message_reactions")
-    .select(kinds ? "message_id, user_id, kind" : "message_id, user_id")
+    .select(kinds && emojis ? "message_id, user_id, kind, emoji" : kinds ? "message_id, user_id, kind" : "message_id, user_id")
     .in("message_id", ids);
   const rows = REACTION_ROWS.safeParse(result.data);
   if (result.error || !rows.success) {
@@ -134,8 +155,8 @@ async function readReactions(fastify: FastifyInstance, log: FastifyBaseLogger, i
   for (const row of rows.data) {
     const entry = reactions.get(row.message_id) ?? { ...NO_REACTIONS };
     // Seuls les deux membres peuvent réagir (route) : toute autre ligne est celle de l'autre membre.
-    if (row.user_id === readerId) entry.mine = reactionKindOf(row.kind);
-    else entry.theirs = reactionKindOf(row.kind);
+    if (row.user_id === readerId) entry.mine = reactionOfRow(row);
+    else entry.theirs = reactionOfRow(row);
     reactions.set(row.message_id, entry);
   }
   return reactions;
@@ -230,7 +251,7 @@ export async function toShownMessages(fastify: FastifyInstance, log: FastifyBase
   const rich = options.actions && options.v2;
   const [reactions, quotes, posts] = rich
     ? await Promise.all([
-        readReactions(fastify, log, live.map((row) => row.id), reader.id, options.kinds),
+        readReactions(fastify, log, live.map((row) => row.id), reader.id, options),
         readQuotes(fastify, log, live, reader),
         readPostCards(fastify, log, live.filter((row) => row.shared_post === true && typeof row.post_id === "string").map((row) => row.post_id as string), reader.id),
       ])

@@ -174,6 +174,18 @@ export interface MenuPlacement {
  * le menu ne se touchent jamais, 10 points entre eux). */
 export const REACTION_BADGE_OVERHANG = 16;
 
+/** La largeur de la pastille des réactions, donnée et non mesurée (retour du build 15 : sur « ? », le smiley était
+ * coupé en deux). Posée sous la bulle, la pastille était mesurée par iOS dans la largeur de la bulle : sur une bulle
+ * d'un caractère, il restait 14 points pour un émoji qui en demande 18. Un émoji de 14 a une place de 20 ; un cœur, sa
+ * taille. Autour : 2 de cerne et 4 de marge de chaque côté. */
+export const REACTION_GLYPH_ROOM = 20;
+export const REACTION_HEART = 13;
+export function reactionPillWidth(count: number, kind: "emoji" | "heart" = "emoji"): number {
+  const shown = Math.max(1, count);
+  const [room, gap] = kind === "emoji" ? [REACTION_GLYPH_ROOM, 1] : [REACTION_HEART, 3];
+  return Math.max(28, 2 * (2 + 4) + shown * room + (shown - 1) * gap);
+}
+
 /** Le bas de la zone où le menu peut se poser, dans la fenêtre : au-dessus du
  * bord sûr du bas ou, s'il est ouvert, du clavier, avec une marge. Sur
  * l'iPhone, le clavier reste au-dessus d'une fenêtre (Modal) : un menu posé
@@ -372,4 +384,12 @@ export function reactionIndexAt(
   if (point.y < top - slop || point.y > top + height + slop) return null;
   const cell = (width - 2 * padding) / count;
   return Math.min(count - 1, Math.max(0, Math.floor((point.x - left - padding) / cell)));
+}
+
+/** Où défiler pour voir la fin de la conversation : `content`, sa hauteur ; `view`, celle qu'elle aura à l'écran, clavier
+ * compris. Essai dans le simulateur du 29 décembre 2026 : le clavier cachait les derniers messages. « Aller à la fin »
+ * (scrollToEnd) lit la hauteur du moment, et la conversation rétrécit peu à peu avec le clavier : au départ, elle s'y
+ * croyait déjà. null : pas encore mesurée. */
+export function threadEndOffset(content: number, view: number): number | null {
+  return content > 0 && view > 0 ? Math.max(0, content - view) : null;
 }

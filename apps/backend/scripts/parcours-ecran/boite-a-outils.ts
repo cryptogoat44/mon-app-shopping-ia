@@ -50,6 +50,25 @@ const IPHONE = {
     "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
 };
 
+/** Textes de l'app attendus à la connexion et à l'arrivée sur Spotter, dans chaque langue. Comparés à fr.ts et à en.ts par
+ * tests/parcoursEcranTextes.test.ts ; les scénarios les prennent ici, sans les recopier. */
+export const TEXTES_CONNEXION = {
+  fr: {
+    email: "E-mail",
+    motDePasse: "Mot de passe",
+    seConnecter: "Se connecter",
+    accueil: "Retrouvez une pièce vue dans une vidéo ou une photo.",
+    derniereEtape: "Dernière étape",
+  },
+  en: {
+    email: "Email",
+    motDePasse: "Password",
+    seConnecter: "Sign in",
+    accueil: "Find a piece you saw in a video or a photo.",
+    derniereEtape: "One last step",
+  },
+} as const;
+
 export interface TestAccount {
   id: string;
   email: string;
@@ -377,15 +396,14 @@ export async function runParcours(
           token: session.data.session.access_token,
           signIn: async (page: Page) => {
             await page.goto(`${siteUrl}/sign-in`);
-            await page.getByLabel("Email", { exact: true }).waitFor();
+            // « E-mail » en français, « Email » en anglais.
+            await page.getByLabel(/^E-?mail$/).waitFor();
             // Écran en français ou en anglais selon la langue du site (lot 3).
-            const english = (await page.evaluate("document.documentElement.lang")) === "en";
-            await page.getByLabel("Email", { exact: true }).fill(email);
-            await page.getByLabel(english ? "Password" : "Mot de passe", { exact: true }).fill(password);
-            await page.getByRole("button", { name: english ? "Sign in" : "Se connecter", exact: true }).click();
-            const landing = options?.incompleteProfile
-              ? english ? "One last step" : "Dernière étape"
-              : english ? "Find a piece you saw in a video or a photo." : "Retrouvez une pièce vue dans une vidéo ou sur une photo.";
+            const textes = TEXTES_CONNEXION[(await page.evaluate("document.documentElement.lang")) === "en" ? "en" : "fr"];
+            await page.getByLabel(textes.email, { exact: true }).fill(email);
+            await page.getByLabel(textes.motDePasse, { exact: true }).fill(password);
+            await page.getByRole("button", { name: textes.seConnecter, exact: true }).click();
+            const landing = options?.incompleteProfile ? textes.derniereEtape : textes.accueil;
             await attendreAvecReleve(page, "accueil non affiché après la connexion", () => page.getByText(landing).waitFor({ timeout: 30_000 }));
           },
         };

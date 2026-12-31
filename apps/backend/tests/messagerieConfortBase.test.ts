@@ -20,6 +20,8 @@ const migrated =
   !(await probeClient.from("message_reactions").select("message_id").limit(0)).error;
 // Lot réactions (migration 0060) : la réaction de chaque « j'aime ».
 const withKinds = migrated && !(await probeClient.from("message_reactions").select("kind").limit(0)).error;
+// Le petit « + » (migration 0061) : l'émoji choisi dans la grille.
+const withEmojis = withKinds && !(await probeClient.from("message_reactions").select("emoji").limit(0)).error;
 
 describe.skipIf(!migrated)("messages, plus de confort, sur la base de développement (0044)", () => {
   let app: FastifyInstance;
@@ -203,6 +205,22 @@ describe.skipIf(!withKinds)("réactions aux messages, sur la base de développem
     expect((await react({ liked: false })).json().message.reactions).toEqual({ mine: null, theirs: null });
     const { count } = await app.supabaseAdmin.from("message_reactions").select("message_id", { count: "exact", head: true }).eq("message_id", sent.message.id);
     expect(count).toBe(0);
+  });
+
+  // Le petit « + » (migration 0061) : sauté tant qu'elle n'est pas appliquée sur la base des tests.
+  it.skipIf(!withEmojis)("0061 : un émoji de la grille s'écrit à côté d'un cœur, sur la même ligne ; l'une des six l'efface ; un texte, un chiffre, un espace ou une valeur vide sont refusés par la table", async () => {
+    const sent = await send(alice, bruno, "Et cette robe ?");
+    const react = (body: object) => request(bruno, "PUT", `/api/messages/${sent.message.id}/reaction`, body);
+    const row = async () => (await app.supabaseAdmin.from("message_reactions").select("kind, emoji").eq("message_id", sent.message.id)).data;
+    expect((await request(alice, "GET", "/api/messages/status")).json()).toMatchObject({ reactions: true, reactionEmojis: true });
+    expect((await react({ liked: true, kind: "laugh" })).statusCode).toBe(200);
+    for (const emoji of ["🔥", "👗", "✌️"]) expect((await react({ liked: true, kind: emoji })).json().message.reactions, emoji).toEqual({ mine: emoji, theirs: null });
+    expect(await row()).toEqual([{ kind: "heart", emoji: "✌️" }]);
+    expect((await react({ liked: true, kind: "wow" })).json().message.reactions).toEqual({ mine: "wow", theirs: null });
+    expect(await row()).toEqual([{ kind: "wow", emoji: null }]);
+    for (const emoji of ["fire", "1", " ", "", "<b>"]) {
+      expect((await app.supabaseAdmin.from("message_reactions").update({ emoji }).eq("message_id", sent.message.id)).error?.code, JSON.stringify(emoji)).toBe("23514");
+    }
   });
 
   it("la règle de la table : une clé hors de la liste, un émoji, une majuscule ou une valeur vide sont refusés ; sans réaction, un cœur ; une seule ligne par membre", async () => {

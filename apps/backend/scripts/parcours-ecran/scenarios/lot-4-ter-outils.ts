@@ -1,5 +1,5 @@
-// Lot 4 ter — textes et outils du parcours unique (site), partagés par
-// lot-4-ter.ts et lot-4-ter-etapes.ts.
+// Lot 4 ter — textes et outils du parcours du Spotter (site), partagés par
+// les scénarios suivants (petit-lot, lot-5, démarrage du site…).
 import type { Page } from "playwright-core";
 import sharp from "sharp";
 import { CONSENT_VERSIONS, SEARCH_FAILURE_MESSAGES, type MatchOrigin, type SearchComplement } from "@monapp/shared-types";

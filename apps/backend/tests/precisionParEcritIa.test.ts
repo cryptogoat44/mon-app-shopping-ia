@@ -282,8 +282,11 @@ describe("le serveur, lu dans le source", () => {
     // Le même chemin rejoué sur la vraie route : precisionParEcritIaRoute.test.ts.
   });
 
-  it("résultat rouvert depuis l'historique : aucune autre route ne rappelle l'IA (un seul appel, dans le lancement)", () => {
-    expect(searches.match(/zoneForRun\(fastify, request/g)).toHaveLength(1);
+  it("résultat rouvert depuis l'historique : l'IA n'est rappelée qu'au lancement, ou juste avant, pour montrer la pièce", () => {
+    // 30 décembre 2026 : POST /api/searches/named-piece la montre avant la recherche, qui ne rappelle alors pas l'IA.
+    expect(searches.match(/zoneForRun\(fastify, request/g)).toHaveLength(2);
+    expect(searches.match(/locateNamedPiece\(fastify, request/g)).toHaveLength(1);
+    expect(searches).toContain("if (form.pieceShown) return { form, cropByAi: form.input.crop ?? null };");
     expect(searches.match(/zoneForNamedPiece\(/g)).toHaveLength(1);
   });
 

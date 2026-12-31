@@ -140,11 +140,6 @@ function indexed(result: ResultLists): IndexedPiece[] {
   return allPieces(result).map((piece, index) => ({ piece, index }));
 }
 
-/** Devise dominante des résultats affichés (currencyGroups) ; null si aucun prix. */
-export function dominantCurrency(result: ResultLists, country?: string): string | null {
-  return currencyGroups(indexed(result), country)[0]?.currency ?? null;
-}
-
 /** Une seule liste de toutes les propositions de l'écran, triée par prix :
  * 1. la devise dominante, du moins cher au plus cher (ou l'inverse) ;
  * 2. les autres devises, chacune triée à part ;

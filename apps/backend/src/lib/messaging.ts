@@ -25,6 +25,7 @@ import {
 import { fetchAffiliateUrls, isAffiliateLink } from "./affiliateLinks.js";
 import type { OwnMatchRow } from "./ownMatches.js";
 import { chunks, readAll } from "./pagedReads.js";
+import { probeError, schemaAbsent, type SchemaState } from "./schemaState.js";
 import { isFollowing } from "./visibility.js";
 import { WEB_URL_MAX_LENGTH, parseDbRows, webUrlOrNull } from "./validation.js";
 import type { ImageCopySource, WishRow } from "./wishShare.js";
@@ -395,9 +396,10 @@ const SCHEMA_RETRY_MS = 5 * 60_000;
 
 let schemaReadyAt: number | null = null;
 let schemaMissingAt: number | null = null;
-let schemaProbe: Promise<boolean> | null = null;
+let schemaProbe: Promise<SchemaState> | null = null;
 
-async function probeSchema(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">): Promise<boolean> {
+async function probeSchema(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">): Promise<SchemaState> {
+  let code: string | null = null;
   try {
     const db = fastify.supabaseAdmin;
     const checks = await Promise.all([
@@ -406,27 +408,41 @@ async function probeSchema(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log
       db.from("messages").select("id, wish_title").limit(0),
       db.from("profiles").select("messages_from").limit(0),
     ]);
-    const failed = checks.find((check) => check.error);
-    if (!failed) return true;
-    fastify.log.warn({ code: failed.error?.code ?? null }, "Messages coupés : migration 0032 absente");
+    const error = probeError(checks);
+    if (!error) return "ready";
+    code = error.code ?? null;
+    if (schemaAbsent(error)) {
+      fastify.log.warn({ code }, "Messages coupés : migration 0032 absente");
+      return "absent";
+    }
   } catch {
-    fastify.log.warn({ code: null }, "Messages coupés : schéma illisible");
+    // Base injoignable : dit juste après.
   }
-  return false;
+  fastify.log.warn({ code }, "Messages coupés : schéma illisible");
+  return "unknown";
 }
 
 /** La base a-t-elle la migration 0032 ? Mémorisé une fois vu ; absente, un
- * avertissement, puis la sonde n'est refaite qu'au bout de 5 minutes. Sans
+ * avertissement, puis la sonde n'est refaite qu'au bout de 5 minutes ; base
+ * illisible : non aussi, mais rien n'est retenu, la demande suivante regarde
+ * de nouveau (de même pour les trois autres sondes de ce fichier). Sans
  * elle : routes des messages « indisponibles », export et suppression de
  * compte sans messages. */
 export async function messagesReady(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, now: () => number = Date.now): Promise<boolean> {
-  if (schemaReadyAt !== null) return true;
-  if (schemaMissingAt !== null && now() - schemaMissingAt < SCHEMA_RETRY_MS) return false;
+  return (await messagesSchemaState(fastify, now)) === "ready";
+}
+
+/** Comme messagesReady, mais dit aussi « inconnue » quand la base n'a pas
+ * répondu : l'état des messages, l'export et la suppression du compte
+ * répondent alors une erreur, jamais « aucun message ». */
+export async function messagesSchemaState(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, now: () => number = Date.now): Promise<SchemaState> {
+  if (schemaReadyAt !== null) return "ready";
+  if (schemaMissingAt !== null && now() - schemaMissingAt < SCHEMA_RETRY_MS) return "absent";
   schemaProbe ??= probeSchema(fastify)
-    .then((ready) => {
-      if (ready) schemaReadyAt = now();
-      else schemaMissingAt = now();
-      return ready;
+    .then((state) => {
+      if (state === "ready") schemaReadyAt = now();
+      else if (state === "absent") schemaMissingAt = now();
+      return state;
     })
     .finally(() => {
       schemaProbe = null;
@@ -445,22 +461,28 @@ export function resetMessagesProbe(): void {
 
 let actionsReadyAt: number | null = null;
 let actionsMissingAt: number | null = null;
-let actionsProbe: Promise<boolean> | null = null;
+let actionsProbe: Promise<SchemaState> | null = null;
 
-async function probeActions(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">): Promise<boolean> {
+async function probeActions(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">): Promise<SchemaState> {
+  let code: string | null = null;
   try {
     const db = fastify.supabaseAdmin;
     const checks = await Promise.all([
       db.from("messages").select(MESSAGE_ACTION_COLUMNS).limit(0),
       db.from("message_reactions").select("message_id, user_id, created_at").limit(0),
     ]);
-    const failed = checks.find((check) => check.error);
-    if (!failed) return true;
-    fastify.log.warn({ code: failed.error?.code ?? null }, "Aimer, répondre, supprimer, envoyer une publication : coupés, migration 0044 absente");
+    const error = probeError(checks);
+    if (!error) return "ready";
+    code = error.code ?? null;
+    if (schemaAbsent(error)) {
+      fastify.log.warn({ code }, "Aimer, répondre, supprimer, envoyer une publication : coupés, migration 0044 absente");
+      return "absent";
+    }
   } catch {
-    fastify.log.warn({ code: null }, "Aimer, répondre, supprimer, envoyer une publication : coupés, schéma illisible");
+    // Base injoignable : dit juste après.
   }
-  return false;
+  fastify.log.warn({ code }, "Aimer, répondre, supprimer, envoyer une publication : coupés, schéma illisible");
+  return "unknown";
 }
 
 /** La base a-t-elle la migration 0044 ? Même sonde que pour les messages
@@ -471,13 +493,18 @@ async function probeActions(fastify: Pick<FastifyInstance, "supabaseAdmin" | "lo
  * ne propose ni « Aimer », ni « Répondre », ni « Supprimer », ni l'envoi
  * d'une publication. */
 export async function messageActionsReady(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, now: () => number = Date.now): Promise<boolean> {
-  if (actionsReadyAt !== null) return true;
-  if (actionsMissingAt !== null && now() - actionsMissingAt < SCHEMA_RETRY_MS) return false;
+  return (await messageActionsSchemaState(fastify, now)) === "ready";
+}
+
+/** Comme messageActionsReady, mais « inconnue » quand la base n'a pas répondu (export des données). */
+export async function messageActionsSchemaState(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, now: () => number = Date.now): Promise<SchemaState> {
+  if (actionsReadyAt !== null) return "ready";
+  if (actionsMissingAt !== null && now() - actionsMissingAt < SCHEMA_RETRY_MS) return "absent";
   actionsProbe ??= probeActions(fastify)
-    .then((ready) => {
-      if (ready) actionsReadyAt = now();
-      else actionsMissingAt = now();
-      return ready;
+    .then((state) => {
+      if (state === "ready") actionsReadyAt = now();
+      else if (state === "absent") actionsMissingAt = now();
+      return state;
     })
     .finally(() => {
       actionsProbe = null;
@@ -496,17 +523,23 @@ export function resetMessageActionsProbe(): void {
 
 let kindsReadyAt: number | null = null;
 let kindsMissingAt: number | null = null;
-let kindsProbe: Promise<boolean> | null = null;
+let kindsProbe: Promise<SchemaState> | null = null;
 
-async function probeReactionKinds(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">): Promise<boolean> {
+async function probeReactionKinds(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">): Promise<SchemaState> {
+  let code: string | null = null;
   try {
     const check = await fastify.supabaseAdmin.from("message_reactions").select("message_id, user_id, kind").limit(0);
-    if (!check.error) return true;
-    fastify.log.warn({ code: check.error.code ?? null }, "Réactions aux messages : seul le cœur, migration 0060 absente");
+    if (!check.error) return "ready";
+    code = check.error.code ?? null;
+    if (schemaAbsent(check.error)) {
+      fastify.log.warn({ code }, "Réactions aux messages : seul le cœur, migration 0060 absente");
+      return "absent";
+    }
   } catch {
-    fastify.log.warn({ code: null }, "Réactions aux messages : seul le cœur, schéma illisible");
+    // Base injoignable : dit juste après.
   }
-  return false;
+  fastify.log.warn({ code }, "Réactions aux messages : seul le cœur, schéma illisible");
+  return "unknown";
 }
 
 /** La base a-t-elle la migration 0060 (la réaction de chaque « j'aime ») ?
@@ -516,13 +549,18 @@ async function probeReactionKinds(fastify: Pick<FastifyInstance, "supabaseAdmin"
  * autre réaction répond « indisponible », toutes les réactions lues sont des
  * cœurs (ce qu'elles sont), et l'app ne propose que « Aimer ». */
 export async function messageReactionKindsReady(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, now: () => number = Date.now): Promise<boolean> {
-  if (kindsReadyAt !== null) return true;
-  if (kindsMissingAt !== null && now() - kindsMissingAt < SCHEMA_RETRY_MS) return false;
+  return (await messageReactionKindsSchemaState(fastify, now)) === "ready";
+}
+
+/** Comme messageReactionKindsReady, mais « inconnue » quand la base n'a pas répondu (export des données). */
+export async function messageReactionKindsSchemaState(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, now: () => number = Date.now): Promise<SchemaState> {
+  if (kindsReadyAt !== null) return "ready";
+  if (kindsMissingAt !== null && now() - kindsMissingAt < SCHEMA_RETRY_MS) return "absent";
   kindsProbe ??= probeReactionKinds(fastify)
-    .then((ready) => {
-      if (ready) kindsReadyAt = now();
-      else kindsMissingAt = now();
-      return ready;
+    .then((state) => {
+      if (state === "ready") kindsReadyAt = now();
+      else if (state === "absent") kindsMissingAt = now();
+      return state;
     })
     .finally(() => {
       kindsProbe = null;
@@ -530,8 +568,58 @@ export async function messageReactionKindsReady(fastify: Pick<FastifyInstance, "
   return kindsProbe;
 }
 
-/** Tests seulement : oublie la sonde. */
+// ---- Schéma de la base (migration 0061, le petit « + ») ----
+
+let emojisReadyAt: number | null = null;
+let emojisMissingAt: number | null = null;
+let emojisProbe: Promise<SchemaState> | null = null;
+
+async function probeReactionEmojis(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">): Promise<SchemaState> {
+  let code: string | null = null;
+  try {
+    const check = await fastify.supabaseAdmin.from("message_reactions").select("message_id, user_id, kind, emoji").limit(0);
+    if (!check.error) return "ready";
+    code = check.error.code ?? null;
+    if (schemaAbsent(check.error)) {
+      fastify.log.warn({ code }, "Réactions aux messages : seulement les six, migration 0061 absente");
+      return "absent";
+    }
+  } catch {
+    // Base injoignable : dit juste après.
+  }
+  fastify.log.warn({ code }, "Réactions aux messages : seulement les six, schéma illisible");
+  return "unknown";
+}
+
+/** La base a-t-elle la migration 0061 (les autres émojis) ? Même sonde que
+ * pour 0060 (messageReactionKindsReady). Sans elle : les six réactions
+ * fonctionnent comme avant, un autre émoji répond « indisponible », et l'app
+ * ne montre pas le « + ». */
+export async function messageReactionEmojisReady(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, now: () => number = Date.now): Promise<boolean> {
+  return (await messageReactionEmojisSchemaState(fastify, now)) === "ready";
+}
+
+/** Comme messageReactionEmojisReady, mais « inconnue » quand la base n'a pas répondu (export des données). */
+export async function messageReactionEmojisSchemaState(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, now: () => number = Date.now): Promise<SchemaState> {
+  if (emojisReadyAt !== null) return "ready";
+  if (emojisMissingAt !== null && now() - emojisMissingAt < SCHEMA_RETRY_MS) return "absent";
+  emojisProbe ??= probeReactionEmojis(fastify)
+    .then((state) => {
+      if (state === "ready") emojisReadyAt = now();
+      else if (state === "absent") emojisMissingAt = now();
+      return state;
+    })
+    .finally(() => {
+      emojisProbe = null;
+    });
+  return emojisProbe;
+}
+
+/** Tests seulement : oublie la sonde (et celle des autres émojis, 0061). */
 export function resetMessageReactionKindsProbe(): void {
+  emojisReadyAt = null;
+  emojisMissingAt = null;
+  emojisProbe = null;
   kindsReadyAt = null;
   kindsMissingAt = null;
   kindsProbe = null;

@@ -171,13 +171,13 @@ describe("ce qui d√©pend de la taille suit la nouvelle taille, sans remonter l'√
     const username = "@iphone_l_ec931e";
     const before = {
       stacked: entryTilesStacked(390, store.scale(), tiles),
-      value: settingsValueStacked(390, store.scale(), fr.settings.usernameLabel, username, false),
+      value: settingsValueStacked(390, store.scale(), fr.editProfile.username, username, false),
       hero: heroAspectRatio(358, 844, store.scale()),
     };
     device.change(SCALES.ax5);
     const after = {
       stacked: entryTilesStacked(390, store.scale(), tiles),
-      value: settingsValueStacked(390, store.scale(), fr.settings.usernameLabel, username, false),
+      value: settingsValueStacked(390, store.scale(), fr.editProfile.username, username, false),
       hero: heroAspectRatio(358, 844, store.scale()),
     };
     expect(before).toEqual({ stacked: false, value: false, hero: 358 / 270 });

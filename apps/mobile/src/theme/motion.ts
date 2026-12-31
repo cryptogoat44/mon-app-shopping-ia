@@ -77,9 +77,8 @@ export const DOUBLE_TAP_MS = 300;
  * sorte de l'eau ») : tout ce qui arrive monte, comme le « S » du logo, et se pose sans rebond.
  * - `rise` : une ligne ou une bulle monte de `shift` points ; chacune part `step` après la précédente ;
  * - `photo` : une photo monte de `photoShift` points DANS son cadre, qui ne bouge pas ;
- * - `letter` : une capitale de SPOTTO sort de sa ligne ;
- * - `ring` : l'onde qui quitte la pièce entourée, deux anneaux à `ringGap` d'écart, jusqu'à `ringScale` fois sa taille. */
-export const water = { rise: 460, shift: 16, step: 55, photo: 620, photoShift: 30, letter: 620, letterStep: 70, ring: 900, ringGap: 170, ringScale: 1.4 } as const;
+ * - `letter` : une capitale de SPOTTO sort de sa ligne ; */
+export const water = { rise: 460, shift: 16, step: 55, photo: 620, photoShift: 30, letter: 620, letterStep: 70 } as const;
 
 /** « Vérifiez votre boîte mail » (components/mail-wait.tsx) : l'enveloppe arrive une fois ; puis le halo de son point
  * grandit et s'efface (`pulse`), et se repose (`rest`) avant de recommencer. */

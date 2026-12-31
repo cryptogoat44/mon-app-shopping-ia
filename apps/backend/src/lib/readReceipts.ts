@@ -41,6 +41,7 @@ import { z } from "zod";
 import type { ConversationReadReceipts } from "@monapp/shared-types";
 import { SIDE_COLUMNS, SIDE_ROWS, messageActionsReady, type Side } from "./messaging.js";
 import { suspendedAmong } from "./moderation.js";
+import { schemaAbsent, type SchemaState } from "./schemaState.js";
 import { parseDbRows } from "./validation.js";
 
 export const READ_RECEIPTS_UNAVAILABLE = {
@@ -140,30 +141,37 @@ let schemaReadyAt: number | null = null;
 let schemaMissingAt: number | null = null;
 let schemaProbe: Promise<boolean> | null = null;
 
-async function probeSchema(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">): Promise<boolean> {
+async function probeSchema(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">): Promise<SchemaState> {
+  let code: string | null = null;
   try {
     // Les DEUX colonnes de 0043 : sans la date « depuis », rien n'est montré non plus.
     const { error } = await fastify.supabaseAdmin.from("profiles").select("read_receipts, read_receipts_since").limit(0);
-    if (!error) return true;
-    fastify.log.warn({ code: error.code ?? null }, "Confirmations de lecture coupées : migration 0043 absente");
+    if (!error) return "ready";
+    code = error.code ?? null;
+    if (schemaAbsent(error)) {
+      fastify.log.warn({ code }, "Confirmations de lecture coupées : migration 0043 absente");
+      return "absent";
+    }
   } catch {
-    fastify.log.warn({ code: null }, "Confirmations de lecture coupées : schéma illisible");
+    // Base injoignable : dit juste après.
   }
-  return false;
+  fastify.log.warn({ code }, "Confirmations de lecture coupées : schéma illisible");
+  return "unknown";
 }
 
 /** La base a-t-elle la migration 0043 ? Même sonde que pour les messages
  * (lib/messaging.ts) : mémorisée une fois vue ; absente, un avertissement,
- * puis la sonde n'est refaite qu'au bout de 5 minutes. Sans elle : aucune
- * confirmation de lecture, et le réglage n'est pas proposé. */
+ * puis la sonde n'est refaite qu'au bout de 5 minutes ; base illisible : non
+ * aussi, mais rien n'est retenu. Sans elle : aucune confirmation de lecture,
+ * et le réglage n'est pas proposé. */
 export async function readReceiptsReady(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, now: () => number = Date.now): Promise<boolean> {
   if (schemaReadyAt !== null) return true;
   if (schemaMissingAt !== null && now() - schemaMissingAt < SCHEMA_RETRY_MS) return false;
   schemaProbe ??= probeSchema(fastify)
-    .then((ready) => {
-      if (ready) schemaReadyAt = now();
-      else schemaMissingAt = now();
-      return ready;
+    .then((state) => {
+      if (state === "ready") schemaReadyAt = now();
+      else if (state === "absent") schemaMissingAt = now();
+      return state === "ready";
     })
     .finally(() => {
       schemaProbe = null;

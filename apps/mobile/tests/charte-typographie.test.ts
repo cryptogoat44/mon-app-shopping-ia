@@ -21,6 +21,7 @@ const SIZE_ALLOWED: Record<string, Record<string, string>> = {
   "app/(app)/conversation.tsx": {
     "14": "l'émoji d'une réaction dans sa pastille au coin de la bulle (croquis « Réactions » : 14 points) : une image, pas du texte",
   },
+  "components/reaction-picker.tsx": { "30": "les émojis de la grille du « + » (croquis validé le 28 décembre 2026) : des images, pas du texte" },
   "components/avatar.tsx": {
     "Math.max(11, Math.round(size * 0.38))": "les initiales d'une photo de profil : 38 % du rond, jamais sous 11, quelle que soit sa taille (texte du téléphone non appliqué)",
   },
@@ -43,6 +44,7 @@ const LINE_ALLOWED: Record<string, Record<string, string>> = {
     "lineHeight.body * labelScale": "les libellés du menu : le jeton, à l'agrandissement écrit ici (lot 11)",
     "SURTITRE_LINE * dateScale": "la date en tête du menu : la ligne du surtitre commun, même raison",
   },
+  "components/reaction-picker.tsx": { "38": "les émojis de la grille du « + » (30 sur 38) : des images, pas du texte" },
   "lib/capped-type.ts": { "lineHeight * scale": "la ligne du jeton reçu, même agrandissement que sa taille" },
   "components/avatar.tsx": { size: "les initiales d'une photo de profil, centrées sur la hauteur du rond (texte du téléphone non appliqué)" },
   "components/tab-bar.tsx": {

@@ -30,7 +30,7 @@ import * as webLibrary from "../src/lib/media-library.web";
 import { ANALYTICS_EVENTS, sanitizeProps } from "../src/lib/analytics-events";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
-import { eraseSheetText } from "../src/lib/history-erase";
+import { eraseAlertText } from "../src/lib/history-erase";
 
 const SRC = join(__dirname, "../src");
 const source = (path: string) => readFileSync(join(SRC, path), "utf8");
@@ -168,7 +168,7 @@ describe("branchements", () => {
     expect(row).toContain("<ActionContextMenu actions={actions} width={POSTER_WIDTH}>");
     expect(row).toContain('{ key: "remove", label: t.retrouverPieces.library.removeAction, systemImage: "minus.circle", destructive: true, onPress: onRemove },');
     // Croquis 41 « Annuler plutôt que confirmer » (16 décembre 2026) : plus de question, l'affiche part tout de suite avec
-    // « Annuler » 5 s ; la trace ne quitte le téléphone qu'à la fin du message (tests/annuler-plutot.test.ts).
+    // « Annuler » 4 s ; la trace ne quitte le téléphone qu'à la fin du message (tests/annuler-plutot.test.ts).
     expect(row).not.toContain("confirmMediaRemove(");
     expect(row).toContain('kind: "media",');
     expect(row).toContain("send: () => remove(userId, item.id),");
@@ -202,7 +202,9 @@ describe("branchements", () => {
     for (const file of ["app/(app)/spot/result.tsx", "app/(app)/spot/lecteur.tsx"]) expect(code(file)).not.toMatch(/media-library|MyVideosRow/);
     expect(source("app/(app)/spot/result.tsx")).toContain('import { AnotherPieceButton, openAnotherPiece, useAnotherPieceLookup } from "@/components/another-piece-link";');
     const link = source("components/another-piece-link.tsx");
-    expect(link).toContain("if (!target) return null;");
+    // Ménage avant le build 16 : le composant AnotherPieceLink, que plus aucun écran n'affichait, est retiré (avec son
+    // « if (!target) return null; ») ; l'écran des résultats ne montre le bouton que si la publication est retrouvée.
+    expect(source("app/(app)/spot/result.tsx")).toContain("? { kind: anotherTarget.kind, open: () => openAnotherPiece(router, anotherTarget) }");
     expect(link).toContain("...lienSouligne");
     expect(link).toContain('router.push({ pathname: "/spot/lecteur", params: { url: target.url, search: target.searchId } });');
   });
@@ -224,14 +226,15 @@ describe("textes FR et EN : ceux des traces (plus aucune phrase sur des vidéos 
     }
   });
 
-  it("la feuille « Effacer l'historique » : permis, la phrase des traces quand « Mes vidéos et photos » a quelque chose ; refusé, quand il est vide", () => {
-    expect(eraseSheetText("all", false).body).not.toContain(fr.retrouverPieces.library.traces.eraseAllKept);
-    expect(eraseSheetText("all", false, true).body).toContain(fr.retrouverPieces.library.traces.eraseAllKept);
-    expect(eraseSheetText("one", false, true).body).toContain(fr.retrouverPieces.library.traces.eraseOneKept);
+  // L'alerte vraiment affichée (eraseAlertText), et non plus l'ancienne feuille, retirée avant le build 16.
+  it("l'alerte « Effacer l'historique » : permis, la phrase des traces quand « Mes vidéos et photos » a quelque chose ; refusé, quand il est vide", () => {
+    expect(eraseAlertText("all", false).message).not.toContain(fr.retrouverPieces.library.traces.eraseAllKept);
+    expect(eraseAlertText("all", false, true).message).toContain(fr.retrouverPieces.library.traces.eraseAllKept);
+    expect(eraseAlertText("one", false, true).message).toContain(fr.retrouverPieces.library.traces.eraseOneKept);
     // Refusé : la phrase des builds 7-8 (« vidéos et photos gardées »), qui serait fausse (sa clé a quitté les catalogues
     // le 16 décembre 2026 : plus aucun code ne la lisait).
-    expect(eraseSheetText("all", false, true).body).not.toContain("Les vidéos et photos gardées sur ce téléphone sont aussi retirées.");
-    expect(eraseSheetText("all", true, true).body).toContain(fr.retrouverPieces.eraseAllWhileSearching);
+    expect(eraseAlertText("all", false, true).message).not.toContain("Les vidéos et photos gardées sur ce téléphone sont aussi retirées.");
+    expect(eraseAlertText("all", true, true).message).toContain(fr.retrouverPieces.eraseAllWhileSearching);
   });
 });
 

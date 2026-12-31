@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, Platform, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import * as Haptics from "expo-haptics";
 import type { CollectionSummary } from "@monapp/shared-types";
 import { color, font, lineHeight, size, space } from "@/theme/tokens";
@@ -11,7 +11,7 @@ import { useToast, useToastKeepClear } from "@/lib/toast-context";
 import { useAuth } from "@/lib/auth-context";
 import { showsWishes } from "@/lib/friend-shelves";
 import { Button } from "@/components/button";
-import { CollectionNameSheet } from "@/components/collection-name-sheet";
+import { CollectionWriteBar } from "@/components/collection-name-sheet";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorMessage } from "@/components/error-message";
 import { PlusIcon, iconEdge } from "@/components/icons";
@@ -31,8 +31,9 @@ import { Sheet, SheetRow, SheetRows } from "@/components/sheet";
 // principal en bas. Pas de bouton « Fermer » ») : le titre de la feuille ; une ligne commune par collection, la coche
 // à droite quand l'envie y est (une case à cocher pour VoiceOver) ; « Nouvelle collection » en dernière ligne ; « OK »,
 // le bouton principal commun, en bas (« Annuler » disparaît : glisser la feuille ou toucher le fond ne change rien).
-// Pendant la lecture, des lignes-squelettes (R25) ; un échec, l'état d'erreur commun avec « Réessayer » (R16). Le
-// message « Collection créée » ne couvre jamais « OK » (R10).
+// Pendant la lecture, des lignes-squelettes (R25) ; un échec, l'état d'erreur commun avec « Réessayer » (R16).
+// Retour du fondateur sur le build 15 (point 9 ; croquis validé le 28 décembre 2026) : « Nouvelle collection » n'ouvre plus une
+// seconde feuille par-dessus celle-ci ; la même feuille devient la barre où l'on écrit, puis revient à la liste.
 export function AddToCollectionSheet({ wishId, visible, onClose }: { wishId: string; visible: boolean; onClose: () => void }) {
   const { showToast } = useToast();
   const keepToastClear = useToastKeepClear();
@@ -53,6 +54,7 @@ export function AddToCollectionSheet({ wishId, visible, onClose }: { wishId: str
     setCollections(null);
     setLoadError(null);
     setError(null);
+    setCreating(false);
     Promise.all([fetchCollections(), fetchWishCollections(wishId)])
       .then(([all, ids]) => {
         if (cancelled) return;
@@ -107,87 +109,97 @@ export function AddToCollectionSheet({ wishId, visible, onClose }: { wishId: str
   return (
     <Sheet
       visible={visible}
-      onClose={onClose}
-      closeLabel={t.collections.close}
+      // Pendant l'écriture d'un nom, tirer la feuille ou toucher le fond ramène à la liste (les coches restent) ; la feuille
+      // elle-même ne descend que depuis la liste.
+      onClose={creating ? () => setCreating(false) : onClose}
+      closeViaVisible={creating}
+      closeLabel={creating ? t.common.back : t.collections.close}
       dismissible={!saving}
-      style={styles.sheet}
-      title={t.collections.sheetTitle}
+      avoidKeyboard
+      style={largeText ? styles.sheetTall : styles.sheet}
+      title={creating ? t.collections.newCollection : t.collections.sheetTitle}
       footer={
-        // R10 : le message flottant passe au-dessus de ce bouton, jamais dessus.
-        <View ref={keepToastClear}>
-          <Button label={t.collections.sheetDone} onPress={handleDone} loading={saving} disabled={collections === null} fullWidth testID="valider-collections" />
-        </View>
+        creating ? undefined : (
+          // R10 : le message flottant passe au-dessus de ce bouton, jamais dessus.
+          <View ref={keepToastClear}>
+            <Button label={t.collections.sheetDone} onPress={handleDone} loading={saving} disabled={collections === null} fullWidth testID="valider-collections" />
+          </View>
+        )
       }
-      nested={
-        <CollectionNameSheet
-          visible={creating}
-          onClose={() => setCreating(false)}
+    >
+      {creating ? (
+        <CollectionWriteBar
+          onSaving={setSaving}
           onCreated={(collection) => {
-            // La nouvelle collection est cochée d'office.
+            // La nouvelle collection est cochée d'office : la liste le montre, plus de message par-dessus ; VoiceOver l'entend.
             setCollections((current) => [...(current ?? []), collection]);
             setSelected((current) => [...current, collection.id]);
             setCreating(false);
-            showToast(t.collections.created);
+            if (Platform.OS !== "web") AccessibilityInfo.announceForAccessibility(t.collections.created);
           }}
         />
-      }
-    >
-      <ScrollView style={styles.list} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
-        {loadError ? (
-          <EmptyState variant="error" message={loadError} onRetry={() => setAttempt((count) => count + 1)} />
-        ) : collections === null ? (
-          // La forme des lignes à venir (R25), jamais une roue seule.
-          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            {[0, 1, 2].map((index) => (
-              <View key={index} style={styles.skeletonRow}>
-                <Skeleton style={styles.skeletonLabel} />
-              </View>
-            ))}
-          </View>
-        ) : (
-          <>
-            {collections.length === 0 ? <Text style={styles.empty}>{t.collections.sheetEmpty}</Text> : null}
-            <SheetRows>
-              {collections.map((collection) => {
-                const checked = selected.includes(collection.id);
-                const shared = collection.visibility === "friends";
-                return (
-                  <SheetRow
-                    key={collection.id}
-                    label={collection.name}
-                    onPress={() => setSelected((current) => toggleSelection(current, collection.id))}
-                    disabled={saving}
-                    checked={checked}
-                    accessibilityRole="checkbox"
-                    accessibilityLabel={t.collections.chipLabel(collection.name, shared)}
-                    detail={shared ? t.collections.sharedBadge : undefined}
-                  />
-                );
-              })}
-              <SheetRow
-                label={t.collections.newCollection}
-                onPress={() => setCreating(true)}
-                disabled={saving}
-                leading={
-                  <View style={styles.plus}>
-                    <PlusIcon size={16} tint={color.encre} />
+      ) : (
+        <>
+          <ScrollView style={styles.list} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
+            {loadError ? (
+              <EmptyState variant="error" message={loadError} onRetry={() => setAttempt((count) => count + 1)} />
+            ) : collections === null ? (
+              // La forme des lignes à venir (R25), jamais une roue seule.
+              <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                {[0, 1, 2].map((index) => (
+                  <View key={index} style={styles.skeletonRow}>
+                    <Skeleton style={styles.skeletonLabel} />
                   </View>
-                }
-                testID="nouvelle-collection"
-              />
-            </SheetRows>
-          </>
-        )}
-        {largeText ? hints : null}
-      </ScrollView>
-      {largeText ? null : hints}
-      {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
+                ))}
+              </View>
+            ) : (
+              <>
+                {collections.length === 0 ? <Text style={styles.empty}>{t.collections.sheetEmpty}</Text> : null}
+                <SheetRows>
+                  {collections.map((collection) => {
+                    const checked = selected.includes(collection.id);
+                    const shared = collection.visibility === "friends";
+                    return (
+                      <SheetRow
+                        key={collection.id}
+                        label={collection.name}
+                        onPress={() => setSelected((current) => toggleSelection(current, collection.id))}
+                        disabled={saving}
+                        checked={checked}
+                        accessibilityRole="checkbox"
+                        accessibilityLabel={t.collections.chipLabel(collection.name, shared)}
+                        detail={shared ? t.collections.sharedBadge : undefined}
+                      />
+                    );
+                  })}
+                  <SheetRow
+                    label={t.collections.newCollection}
+                    onPress={() => setCreating(true)}
+                    disabled={saving}
+                    leading={
+                      <View style={styles.plus}>
+                        <PlusIcon size={16} tint={color.encre} />
+                      </View>
+                    }
+                    testID="nouvelle-collection"
+                  />
+                </SheetRows>
+              </>
+            )}
+            {largeText ? hints : null}
+          </ScrollView>
+          {largeText ? null : hints}
+          {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
+        </>
+      )}
     </Sheet>
   );
 }
 
 const styles = themedStyles(() => ({
   sheet: { maxHeight: "80%" },
+  // Texte très agrandi : la feuille monte plus haut, la liste montre plusieurs collections.
+  sheetTall: { maxHeight: "90%" },
   hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.page, marginTop: space.sm },
   list: { flexGrow: 0 },
   // Le « + » commence sur la marge par son dessin, comme les noms du dessus.

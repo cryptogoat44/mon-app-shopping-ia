@@ -166,12 +166,23 @@ describe("compteurs des publications au-delà de 1 000 lignes", () => {
       [0, false],
     ]);
     expect(byId(posts, 1).commentCount).toBe(5);
+    // Ménage d'avant le build 16 : la réponse dit que ces zéros ne veulent rien dire (l'app garde le cœur affiché).
+    expect(posts.every((p) => p.likesUnread === true)).toBe(true);
 
     await app?.close();
     const withoutComments = seeded(3, { missing: ["comments"] });
     withoutComments.table("post_reactions").push(...likes(0, 4), { post_id: postId(0), user_id: VIEWER, created_at: "2026-11-03T12:00:00Z" });
     const again = await profilePage(withoutComments.db);
     expect(byId(again, 0)).toMatchObject({ reactionCount: 5, viewerHasReacted: true, commentCount: 0 });
+    // Des « j'aime » bien lus : rien de plus dans la réponse, même forme qu'avant.
+    expect("likesUnread" in byId(again, 0)).toBe(false);
+
+    await app?.close();
+    // Seule « vous avez aimé » est illisible : le nombre est juste, le cœur non.
+    let reads = 0;
+    const withoutViewer = seeded(1, { failRead: (table, columns) => (table === "post_reactions" && columns === "post_id" && ++reads === 2 ? { code: "57014", message: "canceling statement due to statement timeout" } : null) });
+    withoutViewer.table("post_reactions").push(...likes(0, 4), { post_id: postId(0), user_id: VIEWER, created_at: "2026-11-03T12:00:00Z" });
+    expect(byId(await profilePage(withoutViewer.db), 0)).toMatchObject({ reactionCount: 5, viewerHasReacted: false, likesUnread: true });
   });
 });
 

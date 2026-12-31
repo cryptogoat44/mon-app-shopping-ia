@@ -60,6 +60,7 @@ import { readSide } from "./messaging.js";
 import { isSuspended, suspendedAmong } from "./moderation.js";
 import type { MemberNotificationType } from "./notify.js";
 import { safeFetch } from "./safeFetch.js";
+import { schemaAbsent, type SchemaState } from "./schemaState.js";
 import { DatabaseReadError, parseDbRows } from "./validation.js";
 import { isBlockedEitherWay } from "./visibility.js";
 import { wishAlertsSchemaState } from "./wishAlertsSchema.js";
@@ -97,31 +98,43 @@ const SCHEMA_RETRY_MS = 5 * 60_000;
 
 let schemaReadyAt: number | null = null;
 let schemaMissingAt: number | null = null;
-let schemaProbe: Promise<boolean> | null = null;
+let schemaProbe: Promise<SchemaState> | null = null;
 
-async function probeSchema(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">): Promise<boolean> {
+async function probeSchema(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">): Promise<SchemaState> {
+  let code: string | null = null;
   try {
     const { error } = await fastify.supabaseAdmin.from("push_tokens").select("token, user_id, platform, created_at, updated_at, last_error").limit(0);
-    if (!error) return true;
-    fastify.log.warn({ code: error.code ?? null }, "Notifications coupées : migration 0035 absente");
+    if (!error) return "ready";
+    code = error.code ?? null;
+    if (schemaAbsent(error)) {
+      fastify.log.warn({ code }, "Notifications coupées : migration 0035 absente");
+      return "absent";
+    }
   } catch {
-    fastify.log.warn({ code: null }, "Notifications coupées : schéma illisible");
+    // Base injoignable : dit juste après.
   }
-  return false;
+  fastify.log.warn({ code }, "Notifications coupées : schéma illisible");
+  return "unknown";
 }
 
 /** La base a-t-elle la migration 0035 ? Même sonde que pour les messages
  * (lib/messaging.ts) : mémorisée une fois vue ; absente, un avertissement,
- * puis la sonde n'est refaite qu'au bout de 5 minutes. Sans elle : rien
- * n'est enregistré ni envoyé, l'app n'en parle pas. */
+ * puis la sonde n'est refaite qu'au bout de 5 minutes ; base illisible : non
+ * aussi, mais rien n'est retenu. Sans elle : rien n'est enregistré ni envoyé,
+ * l'app n'en parle pas. */
 export async function pushReady(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, now: () => number = Date.now): Promise<boolean> {
-  if (schemaReadyAt !== null) return true;
-  if (schemaMissingAt !== null && now() - schemaMissingAt < SCHEMA_RETRY_MS) return false;
+  return (await pushSchemaState(fastify, now)) === "ready";
+}
+
+/** Comme pushReady, mais « inconnue » quand la base n'a pas répondu (export des données). */
+export async function pushSchemaState(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, now: () => number = Date.now): Promise<SchemaState> {
+  if (schemaReadyAt !== null) return "ready";
+  if (schemaMissingAt !== null && now() - schemaMissingAt < SCHEMA_RETRY_MS) return "absent";
   schemaProbe ??= probeSchema(fastify)
-    .then((ready) => {
-      if (ready) schemaReadyAt = now();
-      else schemaMissingAt = now();
-      return ready;
+    .then((state) => {
+      if (state === "ready") schemaReadyAt = now();
+      else if (state === "absent") schemaMissingAt = now();
+      return state;
     })
     .finally(() => {
       schemaProbe = null;
