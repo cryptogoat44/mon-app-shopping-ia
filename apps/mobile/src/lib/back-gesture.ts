@@ -131,6 +131,11 @@ export const ROUTE_BACK_GESTURES = {
   formules: "full",
   // Les pièces échangées avec une personne (version 8) : de la lecture ; ses onglets défilent sur le côté.
   "pieces-echangees": "full",
+  // « Nous écrire » : la liste se lit ; écrire et répondre, depuis le bord, comme une conversation (ce qui est commencé est
+  // gardé : lib/support.ts).
+  "nous-ecrire/index": "full",
+  "nous-ecrire/nouveau": "edge",
+  "nous-ecrire/[id]": "edge",
   moderation: "full",
   // Le profil d'un ami : sa rangée d'onglets et ses collections défilent sur le côté (le geste natif leur laisse la
   // main), le reste de la page revient en arrière.

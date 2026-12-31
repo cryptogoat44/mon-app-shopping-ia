@@ -272,7 +272,7 @@ describe("de retour d'une boutique partenaire", () => {
   });
 
   it("la notification reçue app ouverte : l'écran s'ouvre tout seul, sans bannière en plus", () => {
-    expect(code("lib/push.ts")).toContain('const confirmed = notificationTarget(data)?.kind === "purchases";\n      if (confirmed) purchase();\n      const show = !confirmed && shouldShowBanner(data);');
+    expect(code("lib/push.ts")).toMatch(/const kind = notificationTarget\(data\)\?\.kind;\n {6}const confirmed = kind === "purchases";\n {6}if \(confirmed\) purchase\(\);\n[\s\S]{0,200}\n {6}const show = !confirmed && shouldShowBanner\(data\);/);
   });
 });
 

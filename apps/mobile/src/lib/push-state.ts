@@ -28,6 +28,7 @@
 import {
   ACTIVITY_PUSH_KINDS,
   isPurchasesPushData,
+  isSupportPushData,
   parseActivityPushData,
   parseWishAlertPushData,
   type ActivityPushKind,
@@ -260,7 +261,8 @@ export function conversationHref(id: string) {
  * Lot « découverte » : une notification d'activité porte une seule clé, la
  * publication (`{ postId }`), le membre (`{ userId }`) ou la liste des
  * demandes (`{ screen: "requests" }`), chaque identifiant vérifié.
- * 30 décembre 2026 : un achat signalé par la boutique (`{ screen: "purchases" }`), sans dire lequel. */
+ * 30 décembre 2026 : un achat signalé par la boutique (`{ screen: "purchases" }`), sans dire lequel.
+ * 31 décembre 2026 : l'équipe a répondu (`{ screen: "support" }`), sans dire à quoi. */
 export type NotificationTarget =
   | { kind: "conversation"; id: string }
   | { kind: "wish"; id: string }
@@ -268,7 +270,8 @@ export type NotificationTarget =
   | { kind: "post"; id: string }
   | { kind: "profile"; id: string }
   | { kind: "requests" }
-  | { kind: "purchases" };
+  | { kind: "purchases" }
+  | { kind: "support" };
 
 export function notificationTarget(data: unknown): NotificationTarget | null {
   if (typeof data === "object" && data !== null && "conversationId" in data) {
@@ -276,6 +279,7 @@ export function notificationTarget(data: unknown): NotificationTarget | null {
     return conversation ? { kind: "conversation", id: conversation } : null;
   }
   if (isPurchasesPushData(data)) return { kind: "purchases" };
+  if (isSupportPushData(data)) return { kind: "support" };
   const activity = parseActivityPushData(data);
   if (activity) {
     if ("postId" in activity) return { kind: "post", id: activity.postId };
@@ -310,6 +314,8 @@ export function notificationHref(target: NotificationTarget) {
       return { pathname: "/membres" as const, params: { kind: "requests" } };
     case "purchases":
       return { pathname: "/profile" as const, params: { segment: PURCHASES_SEGMENT } };
+    case "support":
+      return "/nous-ecrire" as const;
   }
 }
 

@@ -107,7 +107,8 @@ describe("« Nous contacter » sans l'adresse à l'écran", () => {
     expect(entry).toContain('<ActionLine label={t.contact.link} accessibilityHint={t.contact.linkHint} sign="leave" onPress={() => void openMail()} />');
     expect(entry.match(/\{openFailed \? <ErrorMessage style=\{textStyle\}>\{openFailed === "copied" \? t\.contact\.openFailedCopied : t\.contact\.openFailed\}<\/ErrorMessage> : null\}/g)).toHaveLength(2);
     expect(read("components/action-line.tsx")).toContain('accessibilityRole={accessibilityRole ?? (sign === "leave" ? "link" : "button")}');
-    expect(help).toMatch(/\{CONTACT_EMAIL \? <ContactEntry [^\n]* \/> : null\}/);
+    // 31 décembre 2026 : « Nous écrire » dans l'app passe devant dès que le serveur l'ouvre (tests/nous-ecrire.test.ts).
+    expect(help).toMatch(/\) : CONTACT_EMAIL \? \(\s*<ContactEntry [^\n]* \/>\s*\) : null\}/);
     // Refusé : l'adresse en texte sur la page.
     expect(help).not.toMatch(/>\s*\{CONTACT_EMAIL\}|<Text[^>]*>\s*\{email\}/);
   });

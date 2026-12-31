@@ -15,8 +15,8 @@ export interface ShownError {
 export const ERROR_KEPT_MS = 60 * 60_000;
 export const SCREENS_KEPT = 3;
 
-/** Les écrans où se trouve « Nous contacter » : ils n'apprennent rien. */
-const CONTACT_SCREENS = new Set(["settings", "aide"]);
+/** Les écrans où se trouve « Nous contacter », et ceux de « Nous écrire » : ils n'apprennent rien. */
+const CONTACT_SCREENS = new Set(["settings", "aide", "nous-ecrire", "nous-ecrire/nouveau", "nous-ecrire/…"]);
 /** Un nom d'écran de l'app. Tout le reste (un numéro de pièce, une adresse tapée à la main) devient « … ». */
 const SCREEN_WORD = /^[a-z]{1,24}(?:-[a-z]{1,24}){0,3}$/;
 

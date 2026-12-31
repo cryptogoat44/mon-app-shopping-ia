@@ -38,6 +38,8 @@ import { ActivityPushSetting } from "@/components/activity-push-setting";
 import { DeleteAccountSection } from "@/components/delete-account-section";
 import { ContactEntry } from "@/components/contact-entry";
 import { CONTACT_EMAIL } from "@/lib/contact";
+import { supportReachable, supportUnread } from "@/lib/support";
+import { useSupport } from "@/lib/use-support";
 import { consentFor, pendingConsents } from "@/lib/legal";
 import { formatLongDate } from "@/lib/format";
 import { confirmDestructive } from "@/lib/confirm";
@@ -107,6 +109,7 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { locale, themePreference, chooseLocale, chooseTheme } = usePreferences();
   const { signOut, signOutAfterDeletion, profile } = useAuth();
+  const { overview: support } = useSupport();
   const { showToast } = useToast();
   const lookStatus = useLookPagesStatus();
   const [consents, setConsents] = useState<ConsentStatus[] | null>(null);
@@ -481,10 +484,13 @@ export default function SettingsScreen() {
 
         {/* Aide : « Aide et contact » toujours (chantier 3) ; « Nous contacter » seulement avec une adresse réelle.
             Retour du fondateur du 15 décembre 2026 : une seule ligne « Nous contacter », comme ses voisines, sans
-            l'adresse écrite dessous ; elle ouvre la messagerie comme avant (une autre app : pas de « › »). */}
+            l'adresse écrite dessous ; elle ouvre la messagerie comme avant (une autre app : pas de « › »).
+            31 décembre 2026 : « Nous écrire » dans l'app, dès que le serveur l'ouvre (lib/support.ts). */}
         <SettingsGroup label={t.contact.settingsSection}>
           <SettingsRow title={t.help.entry} onPress={() => router.push("/aide")} />
-          {CONTACT_EMAIL ? (
+          {supportReachable(support) ? (
+            <SettingsRow title={t.contact.link} value={supportUnread(support) ? t.support.newReply : undefined} onPress={() => router.push("/nous-ecrire")} testID="nous-ecrire" />
+          ) : CONTACT_EMAIL ? (
             <SettingsLine>
               <ContactEntry email={CONTACT_EMAIL} rowStyle={styles.contactRow} linkStyle={styles.contactLabel} textStyle={styles.contactError} />
             </SettingsLine>

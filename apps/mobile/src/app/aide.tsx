@@ -10,6 +10,8 @@ import { APP_NAME_DISPLAY } from "@/constants/brand";
 import { CONTACT_EMAIL } from "@/lib/contact";
 import { keepDocumentTogether } from "@/lib/format";
 import { headingLevel } from "@/lib/site-layout";
+import { supportReachable, supportUnread } from "@/lib/support";
+import { useSupport } from "@/lib/use-support";
 import { getActiveLocale, t } from "@/i18n";
 import { color, font, lineHeight, size, space, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
@@ -37,6 +39,7 @@ export default function HelpScreen() {
   const router = useRouter();
   const { scrolled, scrollProps } = useScrolledUnder();
   const { fontScale } = useWindowDimensions();
+  const { overview: support } = useSupport();
   return (
     <SafeAreaView style={styles.screen}>
       <WebTitle title={`${t.help.title} — ${APP_NAME_DISPLAY}`} />
@@ -46,7 +49,14 @@ export default function HelpScreen() {
 
         <SectionTitle title={t.help.contactTitle} style={styles.tight} />
         <Text style={styles.body}>{t.help.contactBody}</Text>
-        {CONTACT_EMAIL ? <ContactEntry asLine email={CONTACT_EMAIL} textStyle={styles.body} style={styles.contact} /> : null}
+        {/* 31 décembre 2026 : dans l'app, connecté, dès que le serveur l'ouvre ; sinon l'e-mail, comme toujours sans compte. */}
+        {supportReachable(support) ? (
+          <ActionLines style={styles.contact}>
+            <ActionLine label={t.contact.link} value={supportUnread(support) ? t.support.newReply : undefined} valueChosen href="/nous-ecrire" testID="nous-ecrire" />
+          </ActionLines>
+        ) : CONTACT_EMAIL ? (
+          <ContactEntry asLine email={CONTACT_EMAIL} textStyle={styles.body} style={styles.contact} />
+        ) : null}
 
         <SectionTitle title={t.help.faqTitle} />
         <View style={styles.faq}>

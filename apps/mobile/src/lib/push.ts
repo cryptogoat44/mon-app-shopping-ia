@@ -45,6 +45,7 @@ import {
   type PushPermission,
   type PushSelection,
 } from "./push-state";
+import { noteSupportNews } from "./support-store";
 import { alertsKeepDevice, wishAlertsStatus } from "./wish-alerts";
 
 type NotificationsModule = typeof import("expo-notifications");
@@ -281,8 +282,11 @@ export async function listenToNotifications(open: (target: NotificationTarget) =
   notifications.setNotificationHandler({
     handleNotification: async (notification) => {
       const { data } = notification.request.content;
-      const confirmed = notificationTarget(data)?.kind === "purchases";
+      const kind = notificationTarget(data)?.kind;
+      const confirmed = kind === "purchases";
       if (confirmed) purchase();
+      // L'équipe a répondu : la bannière s'affiche, et la page « Nous écrire » déjà ouverte se relit.
+      if (kind === "support") noteSupportNews();
       const show = !confirmed && shouldShowBanner(data);
       return { shouldShowBanner: show, shouldShowList: true, shouldPlaySound: show, shouldSetBadge: false };
     },

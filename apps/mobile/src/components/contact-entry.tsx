@@ -1,31 +1,18 @@
 import { useState } from "react";
 import { Platform, Pressable, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import * as Clipboard from "expo-clipboard";
-import Constants from "expo-constants";
 import * as Linking from "expo-linking";
 import { getActiveLocale, t } from "@/i18n";
-import { currentAppBuild } from "@/lib/app-update";
 import { CONTACT_SUBJECT, contactMailto } from "@/lib/contact";
+import { contactContext } from "@/lib/contact-context";
 import { contactBody } from "@/lib/contact-details";
-import { lastShownError, recentScreens } from "@/lib/contact-trail";
-import { deviceLabel } from "@/lib/device-label";
 import { ActionLine, ActionLines } from "@/components/action-line";
 import { ErrorMessage } from "@/components/error-message";
 
 /** Le bas de l'e-mail, que le membre lit et peut effacer. Jamais une raison de ne pas ouvrir la messagerie. */
 function currentBody(): string {
   try {
-    return contactBody(
-      {
-        version: Constants.expoConfig?.version ?? null,
-        build: currentAppBuild(),
-        device: deviceLabel(),
-        web: Platform.OS === "web",
-        screens: recentScreens(),
-        error: lastShownError(),
-      },
-      getActiveLocale()
-    );
+    return contactBody({ ...contactContext(), web: Platform.OS === "web" }, getActiveLocale());
   } catch {
     return "";
   }

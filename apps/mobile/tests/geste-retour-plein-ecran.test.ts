@@ -156,6 +156,8 @@ describe("chaque écran de src/app a son classement, à un seul endroit (lib/bac
         "ma-formule",
         "membres",
         "moderation",
+        // 31 décembre 2026 : « Nous écrire », la liste des sujets et des conversations (écrire et répondre : depuis le bord).
+        "nous-ecrire/index",
         // Nouveau look (version 8) : les pièces échangées avec une personne, un écran de lecture de plus.
         "pieces-echangees",
         "profil",
@@ -165,7 +167,7 @@ describe("chaque écran de src/app a son classement, à un seul endroit (lib/bac
       ].sort()
     );
     // Le lecteur et sa barre, la frise, le tracé, la conversation, la barre du bas des résultats : jamais le plein écran.
-    for (const name of ["spot/lecteur", "spot/video", "spot/ciblage", "spot/lancer", "spot/analysis", "spot/result", "spot/piece-video", "conversation", "exemple", "people-search"]) {
+    for (const name of ["spot/lecteur", "spot/video", "spot/ciblage", "spot/lancer", "spot/analysis", "spot/result", "spot/piece-video", "conversation", "exemple", "people-search", "nous-ecrire/nouveau", "nous-ecrire/[id]"]) {
       expect(classified[name], name).toBe("edge");
     }
     expect(byKind("none")).toEqual(["post-item/new", "vault-item/new"]);

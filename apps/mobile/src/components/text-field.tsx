@@ -51,15 +51,19 @@ export type TextFieldProps = Omit<TextInputProps, "style" | "placeholder" | "pla
   /** Ce qu'il y a dessous : `block`, un bloc blanc (un gris plus marqué, qui se voit aussi la nuit) ; `groups`, la page
    * des Réglages (le champ y prend la couleur des blocs). */
   ground?: "page" | "groups" | "block";
+  /** Un champ où l'on écrit tout un message (« Nous écrire ») : 150 pt de haut dès le départ, puis il grandit avec le texte. */
+  tall?: boolean;
   /** L'écran écrit déjà la consigne juste au-dessus du champ : le libellé n'est plus que pour VoiceOver. */
   labelHidden?: boolean;
   /** Placement seulement (marges) : l'aspect est celui du champ commun. */
   containerStyle?: StyleProp<ViewStyle>;
 };
 
+const TALL_FIELD = 150;
+
 /** Un champ plein, en capsule (52 pt de haut au moins ; 18 d'arrondi sur plusieurs lignes) ; touché, son bord passe à
  * l'encre. Les réglages de remplissage automatique (textContentType, autoComplete) viennent de l'écran. */
-export function TextField({ label, labelAbove = false, secure = false, inputRef, error, ground = "page", labelHidden = false, bare = false, containerStyle, onFocus, onBlur, multiline, ...input }: TextFieldProps) {
+export function TextField({ label, labelAbove = false, secure = false, inputRef, error, ground = "page", labelHidden = false, bare = false, tall = false, containerStyle, onFocus, onBlur, multiline, ...input }: TextFieldProps) {
   const [focused, setFocused] = useState(false);
   const inSheet = useInSheet();
   const onWater = useOnWater();
@@ -100,7 +104,7 @@ export function TextField({ label, labelAbove = false, secure = false, inputRef,
           ref={inputRef}
           multiline={multiline}
           maxFontSizeMultiplier={textCap ?? input.maxFontSizeMultiplier}
-          style={[styles.input, secure ? styles.inputWithEye : null, multiline ? styles.inputMultiline : null, bare ? styles.inputBare : null, growsOnWeb && webHeight > size.field ? { minHeight: webHeight } : null]}
+          style={[styles.input, secure ? styles.inputWithEye : null, multiline ? styles.inputMultiline : null, bare ? styles.inputBare : null, tall ? styles.inputTall : null, growsOnWeb && webHeight > (tall ? TALL_FIELD : size.field) ? { minHeight: webHeight } : null]}
           onContentSizeChange={
             growsOnWeb
               ? (event) => {
@@ -178,6 +182,7 @@ const styles = themedStyles(() => ({
   inputWithEye: { paddingRight: 0 },
   // (52 − 22) / 2 : la première ligne tombe où tombe le texte d'un champ d'une ligne.
   inputMultiline: { minHeight: size.field, lineHeight: lineHeight.body, paddingTop: 15, paddingBottom: 15, textAlignVertical: "top" },
+  inputTall: { minHeight: TALL_FIELD },
   fieldBare: { backgroundColor: "transparent", borderWidth: 0, borderRadius: 0, paddingLeft: 0 },
   inputBare: { paddingRight: 0 },
   eye: { minHeight: 44, minWidth: 44, marginRight: space.sm, alignItems: "center", justifyContent: "center" },

@@ -4538,6 +4538,12 @@ export interface SupportReceipt {
 /** Les données de la notification d'une réponse : ni le sujet, ni le texte. */
 export const SUPPORT_PUSH_DATA = { screen: "support" } as const;
 
+export function isSupportPushData(data: unknown): boolean {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return false;
+  const entries = Object.entries(data);
+  return entries.length === 1 && entries[0]![0] === "screen" && entries[0]![1] === SUPPORT_PUSH_DATA.screen;
+}
+
 // ---- Formules (30 décembre 2026, migration 0063) ----
 
 export type MemberFormulaName = "gratuit" | "video" | "miroir";
