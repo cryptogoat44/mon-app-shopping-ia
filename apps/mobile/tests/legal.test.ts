@@ -11,7 +11,8 @@ import { PLACEHOLDER_PATTERN, type LegalDocument, type PrivacyExtra } from "../s
 import { NO_PRIVACY_EXTRA, privacyExtraEn, privacyExtraFr } from "../src/legal-extra/confidentialite-extra";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
-import { PUBLISHER, PUBLISHER_EN, readPublisher } from "../src/legal/publisher";
+import { BRAND_EMAILS } from "../src/constants/brand";
+import { PUBLISHER, readPublisher } from "../src/legal/publisher";
 
 describe("documents juridiques", () => {
   it("lit la version d'un projet", () => {
@@ -121,7 +122,8 @@ describe("documents juridiques", () => {
     for (const doc of [termsOfUse, privacyPolicy]) {
       const text = doc.sections.flatMap((s) => [s.title, ...s.blocks.flat()]).join("\n");
       expect(text).toContain(PUBLISHER.name);
-      expect(text).toContain(PUBLISHER.email);
+      // 31 décembre 2026 : une adresse par sujet ; chaque document donne la sienne (constants/brand.ts).
+      expect(text).toContain(doc === privacyPolicy ? BRAND_EMAILS.privacy : PUBLISHER.email);
       expect(text).toContain(PUBLISHER.address);
       expect(text).not.toMatch(/SIRET\s*:?\s*\d/);
       // Limites de mot tenant compte des lettres accentuées (« incomplètes »).
@@ -504,11 +506,9 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
     const englishLines = privacyPolicyEn.sections.flatMap((s) => [s.title, ...s.blocks.flat()]).map((line) => line.replace(/\[To be[^\]]*\]/g, ""));
     expect(englishLines.filter((line) => FRENCH_MARKS.test(line))).toEqual([]);
     // Les ajouts de l'essayage, sans aucun crochet : ni « [À vérifier] », ni les notes des brouillons (« [à confirmer] »…).
-    // Seule exception : l'adresse de contact de l'éditeur, reprise de publisher.ts (« [À compléter] » si absente).
+    // (31 décembre 2026 : l'adresse des données personnelles, privacy@, n'est jamais un « [À compléter] ».)
     for (const extra of [privacyExtraFr, privacyExtraEn]) {
-      const texts = [...extra.summary, ...extra.bases, ...extra.providers, ...extra.transfers, ...extra.retention, ...extra.rights, ...extra.age, ...extra.sections.flatMap((s) => [s.title, ...s.blocks.flat()])].map((text) =>
-        text.replaceAll(PUBLISHER.email, "").replaceAll(PUBLISHER_EN.email, "")
-      );
+      const texts = [...extra.summary, ...extra.bases, ...extra.providers, ...extra.transfers, ...extra.retention, ...extra.rights, ...extra.age, ...extra.sections.flatMap((s) => [s.title, ...s.blocks.flat()])];
       expect(texts.length).toBeGreaterThan(10);
       expect(texts.filter((text) => PLACEHOLDER_PATTERN.test(text) || /\[/.test(text))).toEqual([]);
     }

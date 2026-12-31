@@ -1,14 +1,19 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CONTACT_SUBJECT, contactEmail, contactMailto } from "../src/lib/contact";
-import { readPublisher } from "../src/legal/publisher";
+import { BRAND_EMAILS } from "../src/constants/brand";
+import { CONTACT_EMAIL, CONTACT_SUBJECT, contactEmail, contactMailto, REPORT_EMAIL } from "../src/lib/contact";
+import { PUBLISHER, PUBLISHER_EN, readPublisher } from "../src/legal/publisher";
+import { termsOfUse } from "../src/legal/conditions";
+import { termsOfUseEn } from "../src/legal/conditions.en";
+import { privacyPolicy } from "../src/legal/confidentialite";
+import { privacyPolicyEn } from "../src/legal/confidentialite.en";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 
-// « Nous contacter » : l'adresse de l'éditeur (EXPO_PUBLIC_PUBLISHER_EMAIL),
-// ou rien — jamais un champ à compléter ni un lien cassé. Adresses fictives
-// uniquement (dépôt public).
+// « Nous contacter » : une adresse par sujet, sur le domaine de Spotto
+// (constants/brand.ts, 31 décembre 2026), ou rien — jamais un champ à compléter
+// ni un lien cassé, jamais une adresse personnelle. Ailleurs, adresses fictives.
 const EMAIL = "contact@exemple-factice.invalid";
 
 describe("adresse de contact", () => {
@@ -60,6 +65,25 @@ describe("adresse de contact", () => {
       "contact@exemple-factice.invalid#suite",
     ]) {
       expect(contactEmail(malformed), malformed).toBeNull();
+    }
+  });
+
+  it("31 décembre 2026 : une adresse par sujet, toutes sur le domaine de Spotto, chacune à sa place", () => {
+    expect(Object.values(BRAND_EMAILS)).toEqual(["contact", "support", "privacy", "report", "legal"].map((name) => `${name}@spottoapp.ai`));
+    for (const email of Object.values(BRAND_EMAILS)) expect(contactEmail(email)).toBe(email);
+    expect([CONTACT_EMAIL, REPORT_EMAIL]).toEqual([BRAND_EMAILS.support, BRAND_EMAILS.report]);
+    expect([PUBLISHER.email, PUBLISHER_EN.email]).toEqual([BRAND_EMAILS.contact, BRAND_EMAILS.contact]);
+    expect(readFileSync(join(__dirname, "../src/app/look.tsx"), "utf8")).toContain("lookReportMailto(REPORT_EMAIL,");
+    // La variable d'avant n'est plus lue : une adresse personnelle saisie autrefois ne peut plus s'afficher.
+    expect(readFileSync(join(__dirname, "../src/legal/publisher.ts"), "utf8")).not.toContain("process.env.EXPO_PUBLIC_PUBLISHER_EMAIL");
+    // Les documents, dans les deux langues : les mêmes adresses, aux mêmes sujets.
+    const count = (document: typeof termsOfUse, email: string) => JSON.stringify(document).split(email).length - 1;
+    for (const terms of [termsOfUse, termsOfUseEn]) {
+      expect(Object.values(BRAND_EMAILS).map((email) => count(terms, email))).toEqual([3, 1, 1, 3, 1]);
+    }
+    for (const policy of [privacyPolicy, privacyPolicyEn]) {
+      expect(count(policy, BRAND_EMAILS.privacy)).toBeGreaterThanOrEqual(2);
+      expect([BRAND_EMAILS.contact, BRAND_EMAILS.support, BRAND_EMAILS.report, BRAND_EMAILS.legal].map((email) => count(policy, email))).toEqual([0, 0, 0, 0]);
     }
   });
 

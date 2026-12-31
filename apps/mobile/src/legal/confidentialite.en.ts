@@ -124,7 +124,7 @@
 // 30 December 2026, lawyer's opinion (points 9 to 11, 13 to 19), still WITHOUT changing LEGAL_DOCUMENT_VERSIONS: same
 // facts as the French text (clicks, pieces people like, legal basis, 3 months, backups). To be published only once the
 // old phone type has been erased (supabase/effacements/).
-import { APP_NAME_DISPLAY as BRAND } from "../constants/brand";
+import { APP_NAME_DISPLAY as BRAND, BRAND_EMAILS } from "../constants/brand";
 import { privacyExtraEn } from "../legal-extra/confidentialite-extra";
 import { PUBLISHER_EN } from "./publisher";
 import type { LegalDocument, PrivacyExtra } from "./types";
@@ -163,7 +163,7 @@ export function buildPrivacyPolicyEn(extra: PrivacyExtra): LegalDocument {
         title: "Who is responsible for your data",
         blocks: [
           `The data controller is the publisher of ${BRAND}: ${PUBLISHER_EN.name}, ${PUBLISHER_EN.status}, ${PUBLISHER_EN.address}.`,
-          `For any question about your data, or to exercise your rights: ${PUBLISHER_EN.email}.`,
+          `For any question about your data, or to exercise your rights: ${BRAND_EMAILS.privacy}.`,
         ],
       },
       {
@@ -391,7 +391,7 @@ export function buildPrivacyPolicyEn(extra: PrivacyExtra): LegalDocument {
             "Turn off your price and stock alerts, or stop helping other members' alerts: Settings → Price and stock alerts.",
             "Stop showing “Seen” to the person you are talking with (you will no longer see theirs either): Settings → Read receipts. What you read while this setting is off is never shown later.",
             ...extra.rights,
-            `For any other request: ${PUBLISHER_EN.email}.`,
+            `For any other request: ${BRAND_EMAILS.privacy}.`,
           ],
           "If you believe your rights are not being respected, you can lodge a complaint with the CNIL, the French data protection authority (cnil.fr).",
         ],

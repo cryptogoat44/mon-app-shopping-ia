@@ -183,7 +183,7 @@
 // - Apple : apple.com/legal/internet-services/itunes/fr/terms.html (Apple Distribution International Ltd.).
 // Ajouts : les mises à jour à distance d'Expo (app.json, « updates »), et l'image retirée, gardée 30 jours (0069).
 // Restent les notes qui portent sur un CHOIX (bases légales, délais, médiateur) : au fondateur de les régler.
-import { APP_NAME_DISPLAY as BRAND } from "../constants/brand";
+import { APP_NAME_DISPLAY as BRAND, BRAND_EMAILS } from "../constants/brand";
 import { privacyExtraFr } from "../legal-extra/confidentialite-extra";
 import { PUBLISHER } from "./publisher";
 import type { LegalDocument, PrivacyExtra } from "./types";
@@ -222,7 +222,7 @@ export function buildPrivacyPolicy(extra: PrivacyExtra): LegalDocument {
         title: "Qui est responsable de vos données",
         blocks: [
           `Le responsable du traitement est l'éditeur de ${BRAND} : ${PUBLISHER.name}, ${PUBLISHER.status}, ${PUBLISHER.address}.`,
-          `Pour toute question sur vos données ou pour exercer vos droits : ${PUBLISHER.email}.`,
+          `Pour toute question sur vos données ou pour exercer vos droits : ${BRAND_EMAILS.privacy}.`,
         ],
       },
       {
@@ -451,7 +451,7 @@ export function buildPrivacyPolicy(extra: PrivacyExtra): LegalDocument {
             "Couper vos alertes prix et stock, ou ne plus aider les alertes des autres membres : Réglages → Alertes prix et stock.",
             "Ne plus montrer la mention « Vu » à la personne avec qui vous échangez (vous ne verrez plus la sienne non plus) : Réglages → Confirmations de lecture. Ce que vous lisez pendant que ce réglage est désactivé n'est jamais montré ensuite.",
             ...extra.rights,
-            `Pour toute autre demande : ${PUBLISHER.email}.`,
+            `Pour toute autre demande : ${BRAND_EMAILS.privacy}.`,
           ],
           "Si vous estimez que vos droits ne sont pas respectés, vous pouvez adresser une réclamation à la CNIL (cnil.fr).",
         ],

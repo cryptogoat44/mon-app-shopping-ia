@@ -12,8 +12,7 @@
 // l'avocat décidera (décision du fondateur : à la fin).
 // Jamais l'adresse du site de FASHN ici (tests/tryon-app.test.ts) : la liste
 // de ses sous-traitants est désignée sans lien.
-import { APP_NAME_DISPLAY as BRAND } from "../constants/brand";
-import { PUBLISHER, PUBLISHER_EN } from "../legal/publisher";
+import { APP_NAME_DISPLAY as BRAND, BRAND_EMAILS } from "../constants/brand";
 import type { PrivacyExtra } from "../legal/types";
 
 const TRYON_TITLE_FR = "Essayage virtuel photo";
@@ -95,7 +94,7 @@ export const privacyExtraFr: PrivacyExtra = {
           `une trace de la demande, sans votre photo (date, modèle, réglages, adresse publique de l'image de la pièce, résultat et erreur éventuelle), est gardée tant que ${BRAND} n'en demande pas la suppression, ce que nous faisons une fois par mois ;`,
           "FASHN écrit ne pas utiliser les contenus de ses clients pour entraîner ses modèles d'IA sans un accord distinct de leur part : nous ne lui donnons pas cet accord.",
         ],
-        `Vos droits : vos données d'essayage figurent dans l'export de vos données (Réglages → Exporter mes données). Si votre statut d'âge est erroné, écrivez-nous : ${PUBLISHER.email}. La suppression de votre compte efface toutes vos données d'essayage. Vous pouvez aussi vous opposer à un traitement, en demander la limitation ou la portabilité, lorsque ces droits s'appliquent (voir « Vos droits »).`,
+        `Vos droits : vos données d'essayage figurent dans l'export de vos données (Réglages → Exporter mes données). Si votre statut d'âge est erroné, écrivez-nous : ${BRAND_EMAILS.privacy}. La suppression de votre compte efface toutes vos données d'essayage. Vous pouvez aussi vous opposer à un traitement, en demander la limitation ou la portabilité, lorsque ces droits s'appliquent (voir « Vos droits »).`,
         "Une image signalée comme générée par IA : chaque image produite porte un bandeau visible « Image générée par IA » et une métadonnée intégrée au fichier (« DigitalSourceType = trainedAlgorithmicMedia », vocabulaire de l'IPTC), qui permet à des logiciels de reconnaître une image générée par IA. Ne retirez pas ce bandeau, et ne présentez jamais l'image comme une vraie photo.",
       ],
     },
@@ -213,7 +212,7 @@ export const privacyExtraEn: PrivacyExtra = {
           `a record of the request, without your photo (date, model, settings, public address of the piece's image, outcome and error if any), is kept until ${BRAND} asks for its deletion, which we do once a month;`,
           "FASHN writes that it does not use its customers' content to train its AI models without a separate agreement from them: we do not give it that agreement.",
         ],
-        `Your rights: your try-on data is included in your data export (Settings → Export my data). If your age status is wrong, write to us: ${PUBLISHER_EN.email}. Deleting your account erases all your try-on data. You can also object to processing, or ask for its restriction or portability, where these rights apply (see “Your rights”).`,
+        `Your rights: your try-on data is included in your data export (Settings → Export my data). If your age status is wrong, write to us: ${BRAND_EMAILS.privacy}. Deleting your account erases all your try-on data. You can also object to processing, or ask for its restriction or portability, where these rights apply (see “Your rights”).`,
         "An image flagged as AI-generated: every resulting image carries a visible band reading “AI-generated image” (in the language of the app) and metadata embedded in the file (“DigitalSourceType = trainedAlgorithmicMedia”, IPTC vocabulary), which allows software to recognize an AI-generated image. Do not remove this band, and never present the image as a real photo.",
       ],
     },

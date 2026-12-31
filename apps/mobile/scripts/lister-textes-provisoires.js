@@ -106,7 +106,7 @@ function rapport(passages, absents, projets = []) {
     lignes.push("Réglages de l'éditeur absents (les pages légales et l'aide afficheraient « [À compléter : …] ») :");
     for (const nom of absents) lignes.push(`  • ${nom}`);
   } else {
-    lignes.push("Réglages de l'éditeur : les cinq sont remplis.");
+    lignes.push("Réglages de l'éditeur : les quatre sont remplis.");
   }
   lignes.push("");
   if (passages.length > 0) {

@@ -5,6 +5,7 @@ import { termsOfUse } from "../src/legal/conditions";
 import { termsOfUseEn } from "../src/legal/conditions.en";
 import { privacyPolicy } from "../src/legal/confidentialite";
 import { privacyPolicyEn } from "../src/legal/confidentialite.en";
+import { BRAND_EMAILS } from "../src/constants/brand";
 import { PUBLISHER_EN, readPublisher } from "../src/legal/publisher";
 import { splitPlaceholders } from "../src/lib/legal";
 import { sanitizeProps } from "../src/lib/analytics-events";
@@ -79,7 +80,8 @@ describe("documents juridiques en anglais (lot 3)", () => {
       expect(text.filter((line) => FRENCH_MARKS.test(line.replace(/\[To be[^\]]*\]/g, "")))).toEqual([]);
       const joined = text.join("\n");
       expect(joined).toContain(PUBLISHER_EN.name);
-      expect(joined).toContain(PUBLISHER_EN.email);
+      // 31 décembre 2026 : une adresse par sujet ; la politique donne celle des données personnelles.
+      expect(joined).toContain(doc === privacyPolicyEn ? BRAND_EMAILS.privacy : PUBLISHER_EN.email);
       expect(joined).not.toContain("[À ");
     }
     expect(readPublisher({ status: "Personne physique non immatriculée" }, "en").status).toBe("individual, not registered");
