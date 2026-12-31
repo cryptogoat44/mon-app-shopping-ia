@@ -18,6 +18,7 @@ import { randomUUID } from "node:crypto";
 import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import type { PostTryon, PostTryonVote, PostTryonVoteKind, PrivacyLevel } from "@monapp/shared-types";
 import { z } from "zod";
+import { readByIds } from "../pagedReads.js";
 import { PHOTO_SIZES, optimizePhotoWithSize, type SharedCopy } from "../photos.js";
 import { functionAbsent, probeError, schemaAbsent, type SchemaState } from "../schemaState.js";
 import { parseDbRows } from "../validation.js";
@@ -230,7 +231,7 @@ function voteFor(row: { vote: PostTryonVoteKind | null; counts: number[] | null;
 /** Les pièces gardées avec ces publications, QUEL QUE SOIT l'interrupteur ;
  * aucune sur une base sans 0067. Lecture impossible : une erreur. */
 async function readPieces(fastify: Database, postIds: readonly string[]): Promise<Map<string, SharedPiece[]>> {
-  const result = await fastify.supabaseAdmin.from("post_tryons").select("post_id, pieces").in("post_id", [...postIds]);
+  const result = await readByIds(postIds, (part) => fastify.supabaseAdmin.from("post_tryons").select("post_id, pieces").in("post_id", part));
   if (schemaAbsent(result.error)) return new Map();
   return new Map(parseDbRows(PIECES_ROWS, result, "Pièces d'essais publiés").map((row) => [row.post_id, row.pieces]));
 }

@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { readByIds } from "./pagedReads.js";
 
 /** Un lien affilié par product_match. Renvoie une table de correspondance
  * plutôt qu'un tableau pour un accès direct par id lors de la construction
@@ -6,19 +7,16 @@ import type { FastifyInstance } from "fastify";
 export async function fetchAffiliateUrls(fastify: FastifyInstance, matchIds: string[]): Promise<Map<string, string>> {
   if (matchIds.length === 0) return new Map();
 
-  const { data, error } = await fastify.supabaseAdmin
-    .from("affiliate_links")
-    .select("product_match_id, affiliate_url")
-    .in("product_match_id", matchIds);
+  const { data, error } = await readByIds<{ product_match_id: string; affiliate_url: string }>(matchIds, (part) =>
+    fastify.supabaseAdmin.from("affiliate_links").select("product_match_id, affiliate_url").in("product_match_id", part)
+  );
 
   if (error || !data) {
     fastify.log.error({ error }, "Échec de lecture des liens affiliés");
     return new Map();
   }
 
-  return new Map(
-    (data as { product_match_id: string; affiliate_url: string }[]).map((l) => [l.product_match_id, l.affiliate_url])
-  );
+  return new Map(data.map((l) => [l.product_match_id, l.affiliate_url]));
 }
 
 /** « Lien affilié » : une seule règle côté serveur, la même que dans l'app

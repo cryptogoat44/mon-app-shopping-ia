@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { BREAKER_LOG_MESSAGE, breakerPause, observeBreakerAfter, SEARCH_PAUSED } from "../src/lib/searchBreaker.js";
+import { BREAKER_LOG_MESSAGE, breakerPause, breakerReading, observeBreakerAfter, SEARCH_PAUSED } from "../src/lib/searchBreaker.js";
 import { ALERT_LOG_MESSAGE, resetAlertsForTests } from "../src/lib/alerts.js";
 import { EN_MESSAGES } from "../src/lib/messages.js";
 
@@ -71,6 +71,30 @@ describe("disjoncteur qui bloque", () => {
     const { app, lines } = fakeApp(null, { message: "panne" });
     expect(await breakerPause(app, "image", "serpapi")).toBeNull();
     expect(lines.map((line) => line.level)).toEqual(["warn"]);
+  });
+
+  // Lot « vitesse du serveur » (31 décembre 2026) : au lancement, la lecture part en même temps que celle de la recherche.
+  it("lecture lancée d'avance : une seule lecture, le même verdict, et rien de noté tant que le lancement n'en est pas là", async () => {
+    let reads = 0;
+    const counted = (rows: unknown, error: unknown = null) => {
+      const { app, lines } = fakeApp(rows, error);
+      const from = app.supabaseAdmin.from.bind(app.supabaseAdmin);
+      (app.supabaseAdmin as unknown as { from: unknown }).from = (table: string) => ((reads += 1), from(table));
+      return { app, lines };
+    };
+    const open = counted([...judged(6, 1, "failure", "p"), ...judged(4, 7, "found", "b")]);
+    const reading = breakerReading(open.app, "image");
+    await reading;
+    expect(open.lines).toEqual([]);
+    expect(await breakerPause(open.app, "image", "serpapi", reading)).not.toBeNull();
+    expect(open.lines.map((line) => line.fields.event)).toEqual(["blocked"]);
+    expect(reads).toBe(1);
+    // Illisible : rien n'est bloqué, un avertissement — et aucun plantage si le lancement s'arrête avant.
+    const broken = counted(null, { message: "panne" });
+    const failed = breakerReading(broken.app, "image");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(await breakerPause(broken.app, "image", "serpapi", failed)).toBeNull();
+    expect(broken.lines.map((line) => line.level)).toEqual(["warn"]);
   });
 
   it("l'ouverture envoie une alerte (une par heure au plus), jamais la fermeture", async () => {

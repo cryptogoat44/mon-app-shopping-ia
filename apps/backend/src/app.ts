@@ -53,6 +53,7 @@ import adminRoutes from "./routes/admin.js";
 import adminArretRoutes from "./routes/adminArret.js";
 import adminInstallationRoutes from "./routes/adminInstallation.js";
 import { watchAdminRoutes } from "./lib/admin/guard.js";
+import { waitForAnsweredReplies } from "./lib/answeredReplies.js";
 import { addAffiliateLinksToReplies } from "./lib/affiliation/replyLinks.js";
 import { flushAfterResponse } from "./lib/wishAlertsSend.js";
 import { MULTIPART_LIMITS, isTooManyPartsError } from "./lib/multipartErrors.js";
@@ -169,6 +170,11 @@ export async function buildApp(options: { logger?: LoggerOption } = {}): Promise
   // d'un membre connecté, un passage d'envoi des alertes dues, au plus une
   // fois par minute (lib/wishAlertsSend.ts). Jamais attendu, jamais en erreur.
   fastify.addHook("onResponse", async (request, reply) => flushAfterResponse(fastify, request, reply));
+
+  // Un refus déjà envoyé part avec son message, même quand la route se termine
+  // par « return; ». Avant tout autre « preSerialization », et avant les routes
+  // (lib/answeredReplies.ts).
+  waitForAnsweredReplies(fastify);
 
   // Messages d'erreur dans la langue de l'utilisateur (lot 3) — voir lib/messages.ts.
   fastify.addHook("preSerialization", async (request, reply, payload) => {

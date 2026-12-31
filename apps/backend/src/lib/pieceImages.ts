@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { readByIds } from "./pagedReads.js";
 
 // Image haute définition des pièces gardées (Vault, Envies) — Lot S2.
 // Rien n'est copié : on retrouve l'image HD du marchand enregistrée avec la
@@ -12,16 +13,15 @@ export async function fetchHdImageUrls(
   const matchIds = [...new Set(rows.map((row) => row.product_match_id).filter((id): id is string => id !== null))];
   if (matchIds.length === 0) return rows.map(() => null);
 
-  const { data, error } = await fastify.supabaseAdmin
-    .from("product_matches")
-    .select("id, image_url, image_hd_url")
-    .in("id", matchIds);
+  const { data, error } = await readByIds<{ id: string; image_url: string; image_hd_url: string | null }>(matchIds, (part) =>
+    fastify.supabaseAdmin.from("product_matches").select("id, image_url, image_hd_url").in("id", part)
+  );
   if (error || !data) {
     fastify.log.error({ error }, "Échec de lecture des images HD des pièces gardées");
     return rows.map(() => null);
   }
 
-  const byId = new Map((data as { id: string; image_url: string; image_hd_url: string | null }[]).map((m) => [m.id, m]));
+  const byId = new Map(data.map((m) => [m.id, m]));
   return rows.map((row) => {
     const match = row.product_match_id ? byId.get(row.product_match_id) : undefined;
     return match && match.image_url === row.image_url ? match.image_hd_url : null;

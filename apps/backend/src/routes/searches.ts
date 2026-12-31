@@ -84,7 +84,7 @@ import {
   sendCapacityReached,
   type SearchReservation,
 } from "../lib/searchCapacity.js";
-import { breakerPause, observeBreakerAfter, SEARCH_PAUSED } from "../lib/searchBreaker.js";
+import { breakerPause, breakerReading, observeBreakerAfter, SEARCH_PAUSED } from "../lib/searchBreaker.js";
 import { nameIsFullMatch, requestedPiece, significantWords, sortByPiece, type PieceSortResult } from "../lib/wordSort.js";
 import { assertNoUserImage, brandShopFirstEnabled, earlyComplementEnabled, namedPieceAiEnabled, voieCAiEnabled, wordsShopSearchEnabled } from "../lib/aiSwitches.js";
 import { askNamedPiece, zoneForNamedPiece, type NamedPieceDeps } from "../lib/namedPieceAi.js";
@@ -254,8 +254,12 @@ export function wordsForShops(words: string | null | undefined, lens: readonly {
 // le lien signé part chez le fournisseur, puis chez Google. Une image restée
 // (échec ici, panne au mauvais moment) est effacée par la purge des images de
 // plus d'une heure, à la préparation suivante, quel que soit le compte.
+// Ne rejette jamais : au lancement, elle court pendant qu'on vérifie et enregistre la suite (callLens).
 async function discardAnalysisImage(fastify: FastifyInstance, storagePaths: string[]): Promise<void> {
-  const { error } = await fastify.supabaseAdmin.storage.from(ANALYSIS_BUCKET).remove(storagePaths);
+  const { error } = await fastify.supabaseAdmin.storage
+    .from(ANALYSIS_BUCKET)
+    .remove(storagePaths)
+    .catch((thrown: unknown) => ({ error: thrown instanceof Error ? thrown : new Error("panne du stockage") }));
   // Ni le chemin, ni l'erreur entière (elle pourrait le reprendre) : son nom seulement.
   if (error) fastify.log.warn({ errorName: error.name }, "Image analysée non supprimée après la recherche");
 }
@@ -732,9 +736,11 @@ function outcomeFromCache(answer: LensAnswer): SearchOutcome {
 
 /** Ce qui arrive au lancement jusqu'à la réponse de Lens : les propositions
  * (ou la panne) mesurées, ou un arrêt avant l'appel — déjà traité, la
- * recherche est redevenue lançable — dont la réponse reste à envoyer. */
+ * recherche est redevenue lançable — dont la réponse reste à envoyer.
+ * `erased` : l'effacement de l'image, déjà lancé (discardAnalysisImage, ne
+ * rejette jamais) ; à attendre avant de répondre. */
 type LensCall =
-  | { kind: "searched"; outcome: SearchOutcome }
+  | { kind: "searched"; outcome: SearchOutcome; erased: Promise<void> }
   | { kind: "upload_failed" }
   | { kind: "cancelled" }
   | { kind: "capacity"; reservation: Extract<SearchReservation, { allowed: false }> | null };
@@ -777,12 +783,14 @@ async function callLens(
 
   fastify.countRateLimitHit(request, "searchCreate");
   const outcome = await timed(chrono, "lensMs", () => runVisualSearch(fastify, request, imageUrl, reservation.reservationId, timeoutMs, launch.category ?? null));
-  await timed(chrono, "discardMs", () => discardAnalysisImage(fastify, [storagePath]));
+  // L'image s'efface dès la réponse, comme avant ; la suite (liens, enregistrement) ne l'attend
+  // plus pour commencer, seule la réponse à l'app l'attend (31 décembre 2026, lot « vitesse du serveur »).
+  const erased = timed(chrono, "discardMs", () => discardAnalysisImage(fastify, [storagePath]));
   if (chrono) {
     chrono.lensFrom = "call";
     chrono.lens = outcome.measure.outcome;
   }
-  return { kind: "searched", outcome };
+  return { kind: "searched", outcome, erased };
 }
 
 /** Réponse d'un lancement arrêté avant l'appel (rien n'a été consommé). */
@@ -825,22 +833,27 @@ function noteSearchUsage(fastify: FastifyInstance, request: FastifyRequest, sear
   recordUsage(fastify, { userId: request.user.id, kind: "recherche", country: statsCountry(request), piece });
 }
 
-/** Écrit les colonnes finales de la recherche, puis la relit avec ses
- * propositions et leurs liens ; null : résultat illisible ou non enregistré. */
-async function writeOutcome(fastify: FastifyInstance, request: FastifyRequest, id: string, columns: Record<string, unknown>): Promise<ProductSearch | null> {
-  const { data: updated, error: updateError } = await fastify.supabaseAdmin.from("product_searches").update(columns).eq("id", id).select("*").single();
-  const { data: matchRows, error: matchesError } = await fastify.supabaseAdmin.from("product_matches").select("*").eq("search_id", id);
+/** Écrit les colonnes finales de la recherche et relit ses propositions
+ * (déjà enregistrées), puis leurs liens ; null : résultat illisible ou non
+ * enregistré. `judge` : le disjoncteur, une fois l'issue écrite (il la lit) ;
+ * fini avant que cette fonction réponde, dans les deux cas. */
+async function writeOutcome(fastify: FastifyInstance, request: FastifyRequest, id: string, columns: Record<string, unknown>, judge?: () => Promise<void>): Promise<ProductSearch | null> {
+  const [{ data: updated, error: updateError }, { data: matchRows, error: matchesError }] = await Promise.all([
+    fastify.supabaseAdmin.from("product_searches").update(columns).eq("id", id).select("*").single(),
+    fastify.supabaseAdmin.from("product_matches").select("*").eq("search_id", id),
+  ]);
   const search = parseSearchRow(updated);
   const matches = parseMatchRows(matchRows);
   if (updateError || matchesError || !search || !matches) {
     request.log.error({ updateError, matchesError }, "Échec d'enregistrement du résultat de la recherche");
+    await judge?.();
     return null;
   }
-  const affiliateUrlByMatchId = await fetchAffiliateUrls(fastify, matches.map((m) => m.id));
+  const [affiliateUrlByMatchId, verdict] = await Promise.all([fetchAffiliateUrls(fastify, matches.map((m) => m.id)), verdictColumnReady(fastify), judge?.()]);
   // Recherche toute neuve : aucune proposition n'a encore pu être signalée.
   // Toutes ses propositions sont là : le verdict est calculé (lib/verdict.ts), sur une base qui a 0055.
   // Seconde main de luxe (lib/luxuryResale.ts) : calculée aussi, sans migration.
-  const outcome = toProductSearch(search, matches, affiliateUrlByMatchId, new Map(), false, { verdict: await verdictColumnReady(fastify), luxuryResale: true, shopOffers: searchLocaleFor(request).country });
+  const outcome = toProductSearch(search, matches, affiliateUrlByMatchId, new Map(), false, { verdict, luxuryResale: true, shopOffers: searchLocaleFor(request).country });
   // Couleur des bords des 12 premières vignettes, après la réponse (lib/edgeColor.ts, éteint par défaut) ;
   // edgeColorsPending (facultatif) seulement si une vignette vient d'être mise en file : l'app relira.
   return queueSearchEdgeColors(request.log, outcome) ? { ...outcome, edgeColorsPending: true } : outcome;
@@ -855,7 +868,8 @@ async function saveOutcome(
   id: string,
   outcome: SearchOutcome,
   cropPct: number,
-  categorySent?: boolean
+  categorySent: boolean | undefined,
+  judge: () => Promise<void>
 ): Promise<{ search: ProductSearch | null; saved: boolean }> {
   // Chemin d'avant la voie C : toujours un vrai appel à Lens (aucun cache).
   const saved = await saveMatches(fastify, id, outcome.matches, { freshStock: true });
@@ -871,7 +885,7 @@ async function saveOutcome(
     crop_area_pct: cropPct,
     provider: reply.provider,
     provider_status_code: reply.statusCode,
-  });
+  }, judge);
   return { search, saved };
 }
 
@@ -1063,7 +1077,7 @@ async function saveVoieCOutcome(
   request: FastifyRequest,
   launch: VoieCLaunch,
   outcome: SearchOutcome,
-  run: { lensFromCache: boolean; complement: ComplementResult; deferred?: { lensRanks: LensRanks } }
+  run: { lensFromCache: boolean; complement: ComplementResult; deferred?: { lensRanks: LensRanks }; judge?: () => Promise<void> }
 ): Promise<{ search: ProductSearch | null; complement: ComplementResult; lensSaved: boolean }> {
   const saved = await saveMatches(fastify, launch.id, outcome.matches, { lensRanks: run.deferred?.lensRanks ?? null, freshStock: !run.lensFromCache });
   const pending = run.deferred !== undefined && saved;
@@ -1094,7 +1108,7 @@ async function saveVoieCOutcome(
     ...launchColumns(run.lensFromCache, complement, Date.now() - launch.t0),
     ...(pending ? { complement_deferred: "pending", complement_deferred_at: new Date().toISOString() } : {}),
     ...(run.lensFromCache ? { run_started_at: null } : {}),
-  });
+  }, run.judge);
   if (!pending) fastify.log.info(complementLogLine(complement.measure, { lensFromCache: run.lensFromCache, totalMs: Date.now() - launch.t0 }), COMPLEMENT_LOG_MESSAGE);
   return { search, complement, lensSaved: saved };
 }
@@ -1139,6 +1153,7 @@ async function launchWithVoieC(fastify: FastifyInstance, request: FastifyRequest
   addStep(chrono, "cacheMs", (callStarted ?? Date.now()) - lensStarted);
 
   let searched: SearchOutcome;
+  let erased: Promise<void> | undefined;
   if (lens.lensFromCache) {
     // Réponse de Lens venue du cache (ou d'un appel identique en cours) :
     // aucun dépôt, aucune réservation, aucun appel. Chaque lancement servi
@@ -1160,15 +1175,17 @@ async function launchWithVoieC(fastify: FastifyInstance, request: FastifyRequest
   } else {
     const call = lens.result;
     if (call.kind !== "searched") return sendWithoutCall(request, reply, call);
-    searched = call.outcome;
+    ({ outcome: searched, erased } = call);
   }
+  // Le disjoncteur ne juge que les vrais appels à Lens.
+  const judge = lens.lensFromCache ? undefined : () => timed(chrono, "breakerMs", () => observeBreakerAfter(fastify, "image", IMAGE_SEARCH_PROVIDER.name, launch.id));
 
   // Les mots remontent en tête les propositions dont le nom les contient ; rien n'est retiré.
   // Précision par écrit (lot 7A) : quand les mots nomment une pièce, seules les propositions qui la nomment remontent.
   const byWords = sortByPiece(searched.matches, launch.input.query);
   // Liens vérifiés avant d'enregistrer et de montrer (lib/resultLinks.ts) : les mauvais à la fin.
   // Boutiques dans la même réponse (app d'avant « boutiques ensuite ») : aucune attente, leur temps est compté ; lus pour la prochaine ouverture.
-  const checked = await withCheckedLinks(byWords.matches, request.log, { waitMs: deferred ? LINK_CHECK_WAIT_MS : 0, language: searchLocaleFor(request).hl });
+  const checked = await timed(chrono, "linksMs", () => withCheckedLinks(byWords.matches, request.log, { waitMs: deferred ? LINK_CHECK_WAIT_MS : 0, language: searchLocaleFor(request).hl }));
   const input: ComplementInput = {
     // Ordre de Google, avant le tri par les mots : ceux-ci ne partent nulle part.
     lens: searched.matches,
@@ -1187,9 +1204,10 @@ async function launchWithVoieC(fastify: FastifyInstance, request: FastifyRequest
         lensFromCache: lens.lensFromCache,
         complement: pendingComplement(),
         deferred: { lensRanks },
+        judge,
       })
     );
-    if (!lens.lensFromCache) await timed(chrono, "breakerMs", () => observeBreakerAfter(fastify, "image", IMAGE_SEARCH_PROVIDER.name, launch.id));
+    await erased;
     if (!saved.search) return reply.code(500).send(SAVE_FAILED);
     // Build 9 : boutiques attendues, la ligne du chronomètre attend leur issue ;
     // boutiques lancées tôt (interrupteur allumé), elles démarrent sur le
@@ -1217,9 +1235,8 @@ async function launchWithVoieC(fastify: FastifyInstance, request: FastifyRequest
   // route le refuse (409), et l'invitation disparaît.
   const servedFromCache = lens.lensFromCache && complement.columns.shopping_calls === 0;
   const offered = textSearchCountable({ served_from_cache: servedFromCache, created_at: launch.createdAt }) ? complement : withoutSuggestion(complement);
-  const saved = await timed(chrono, "saveMs", () => saveVoieCOutcome(fastify, request, launch, { ...searched, matches: checked.matches }, { lensFromCache: lens.lensFromCache, complement: offered }));
-  // Le disjoncteur ne juge que les vrais appels à Lens.
-  if (!lens.lensFromCache) await timed(chrono, "breakerMs", () => observeBreakerAfter(fastify, "image", IMAGE_SEARCH_PROVIDER.name, launch.id));
+  const saved = await timed(chrono, "saveMs", () => saveVoieCOutcome(fastify, request, launch, { ...searched, matches: checked.matches }, { lensFromCache: lens.lensFromCache, complement: offered, judge }));
+  await erased;
   // Chronomètre : les boutiques, cherchées dans ce lancement (apps déjà installées).
   if (chrono) {
     chrono.shopsMode = "launch";
@@ -1309,8 +1326,10 @@ async function unlockTextSearch(fastify: FastifyInstance, row: SearchRow): Promi
  * (propositions, liens, signalements de la personne) ; null : illisible.
  * Appelée par « Que cherchez-vous ? » et par les boutiques ensuite, voie C en service. */
 async function readSearchForReply(fastify: FastifyInstance, request: FastifyRequest, id: string, userId: string): Promise<ProductSearch | null> {
-  const { data: search } = await fastify.supabaseAdmin.from("product_searches").select("*").eq("id", id).eq("user_id", userId).maybeSingle();
-  const { data: matchRows, error: matchesError } = await fastify.supabaseAdmin.from("product_matches").select("*").eq("search_id", id);
+  const [{ data: search }, { data: matchRows, error: matchesError }] = await Promise.all([
+    fastify.supabaseAdmin.from("product_searches").select("*").eq("id", id).eq("user_id", userId).maybeSingle(),
+    fastify.supabaseAdmin.from("product_matches").select("*").eq("search_id", id),
+  ]);
   const row = isErasedRow(search) ? null : parseSearchRow(search);
   const matches = parseMatchRows(matchRows);
   if (matchesError || !row || !matches) {
@@ -2103,6 +2122,7 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       // Compte suspendu depuis la préparation : refusé avant toute dépense. Lu
       // en même temps que la recherche, pour ne rien ajouter à l'attente.
       const suspension = isSuspended(fastify, userId).catch(() => null);
+      const breaker = breakerReading(fastify, "image");
       const row = await timed(chrono, "checksMs", async () => {
         const pending = await readPendingSearch(fastify, request, reply, id, userId);
         await suspension;
@@ -2115,7 +2135,7 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       // Disjoncteur de la recherche par image (lot garde-fous : il bloque).
       // En pause : refusé AVANT tout appel ; la recherche reste en attente,
       // rien n'est réservé ni compté dans la part de la personne.
-      if (await timed(chrono, "checksMs", () => breakerPause(fastify, "image", IMAGE_SEARCH_PROVIDER.name))) return reply.code(503).send(SEARCH_PAUSED);
+      if (await timed(chrono, "checksMs", () => breakerPause(fastify, "image", IMAGE_SEARCH_PROVIDER.name, breaker))) return reply.code(503).send(SEARCH_PAUSED);
       // La zone du membre d'abord : une image illisible ou une zone trop petite est refusée avant tout appel.
       const memberImage = await timed(chrono, "imageMs", () => prepareRunImage(form));
       if ("refusal" in memberImage) {
@@ -2150,9 +2170,11 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       if (call.kind !== "searched") return sendWithoutCall(request, reply, call);
       // Les mots remontent en tête les propositions dont le nom les contient ; rien n'est retiré.
       const byWords = sortByPiece(call.outcome.matches, form.input.query);
-      const outcome = { ...call.outcome, matches: (await withCheckedLinks(byWords.matches, request.log, { language: searchLocaleFor(request).hl })).matches };
-      const { search: result, saved } = await timed(chrono, "saveMs", () => saveOutcome(fastify, request, id, outcome, cropAreaPct(prepared.form.input.crop), categorySentMeasure(category)));
-      await timed(chrono, "breakerMs", () => observeBreakerAfter(fastify, "image", IMAGE_SEARCH_PROVIDER.name, id));
+      const checked = await timed(chrono, "linksMs", () => withCheckedLinks(byWords.matches, request.log, { language: searchLocaleFor(request).hl }));
+      const outcome = { ...call.outcome, matches: checked.matches };
+      const judge = () => timed(chrono, "breakerMs", () => observeBreakerAfter(fastify, "image", IMAGE_SEARCH_PROVIDER.name, id));
+      const { search: result, saved } = await timed(chrono, "saveMs", () => saveOutcome(fastify, request, id, outcome, cropAreaPct(prepared.form.input.crop), categorySentMeasure(category), judge));
+      await call.erased;
       // Résultat illisible ou non enregistré : une panne annoncée comme telle, jamais « aucune pièce ».
       if (!result) return reply.code(500).send(SAVE_FAILED);
       const sent = reply.send({ ...result, ...wordsReply(byWords, form.input.query, result.matches, Boolean(prepared.cropByAi)), ...aiCropReply(prepared.cropByAi), ...chronoField(chrono) });

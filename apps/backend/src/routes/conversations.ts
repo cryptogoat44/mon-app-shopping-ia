@@ -87,6 +87,7 @@ import {
   type Side,
 } from "../lib/messaging.js";
 import { PRODUCT_MATCH_NOT_FOUND } from "../lib/ownMatches.js";
+import { readAhead } from "../lib/readAhead.js";
 import { notInFilter, reportedIdsFor } from "../lib/reportedByViewer.js";
 import { INVALID_ID, idParamsSchema, parseDbRows, parseInput, userIdParamsSchema } from "../lib/validation.js";
 import { findViewablePost, isBlockedEitherWay } from "../lib/visibility.js";
@@ -271,14 +272,25 @@ async function visibleMessage(fastify: FastifyInstance, request: FastifyRequest,
 }
 
 /** Mon côté d'une conversation visible : ni inconnue, ni d'un autre, ni
- * refusée, ni en blocage. Sinon 404, toujours la même réponse. */
-async function visibleSide(fastify: FastifyInstance, reply: FastifyReply, conversationId: string, userId: string): Promise<Side | null> {
+ * refusée, ni en blocage. Sinon 404, toujours la même réponse.
+ * `meanwhile` : ce qu'on peut commencer à LIRE pendant la vérification du
+ * blocage (lib/readAhead.ts) ; rien n'en sort si la réponse est 404. Jamais
+ * appelé pour une conversation inconnue, d'un autre ou refusée. */
+async function visibleSide(
+  fastify: FastifyInstance,
+  reply: FastifyReply,
+  conversationId: string,
+  userId: string,
+  meanwhile?: (side: Side) => void
+): Promise<Side | null> {
   const side = await readSide(fastify, conversationId, userId);
-  if (!side || side.invitation === "declined" || (await isBlockedEitherWay(fastify, userId, side.other_user_id))) {
-    void reply.code(404).send(CONVERSATION_NOT_FOUND);
-    return null;
+  if (side && side.invitation !== "declined") {
+    const blocked = readAhead(isBlockedEitherWay(fastify, userId, side.other_user_id));
+    meanwhile?.(side);
+    if (!(await blocked)) return side;
   }
-  return side;
+  void reply.code(404).send(CONVERSATION_NOT_FOUND);
+  return null;
 }
 
 /** Les messages d'une conversation montrés à la personne qui lit : jamais ceux
@@ -356,54 +368,78 @@ async function readThreadMessages(
   const shown = await shownMessagesOf(fastify, request, side, options.actions);
   // Une seule lecture de plus, et seulement quand l'app envoie `changedSince`
   // (index messages_changed_idx) : aimés ou supprimés depuis, 100 au plus.
-  const changed =
+  const readChanged = async () =>
     options.changed && query.changedSince
       ? parseDbRows(MESSAGE_ROWS, await shown().gt("updated_at", query.changedSince).order("updated_at", { ascending: true }).limit(POLL_MAX), "Messages changés")
       : null;
-  if (query.after) {
-    const rows = parseDbRows(MESSAGE_ROWS, await shown().gt("created_at", query.after).order("created_at", { ascending: true }).limit(POLL_MAX), "Nouveaux messages");
-    return { rows, hasOlder: false, changed };
-  }
-  let builder = shown();
-  if (query.before) builder = builder.lt("created_at", query.before);
-  const rows = parseDbRows(MESSAGE_ROWS, await builder.order("created_at", { ascending: false }).limit(THREAD_PAGE_SIZE + 1), "Messages d'une conversation");
-  return { rows: rows.slice(0, THREAD_PAGE_SIZE).reverse(), hasOlder: rows.length > THREAD_PAGE_SIZE, changed };
+  const readPage = async () => {
+    if (query.after) {
+      const rows = parseDbRows(MESSAGE_ROWS, await shown().gt("created_at", query.after).order("created_at", { ascending: true }).limit(POLL_MAX), "Nouveaux messages");
+      return { rows, hasOlder: false };
+    }
+    let builder = shown();
+    if (query.before) builder = builder.lt("created_at", query.before);
+    const rows = parseDbRows(MESSAGE_ROWS, await builder.order("created_at", { ascending: false }).limit(THREAD_PAGE_SIZE + 1), "Messages d'une conversation");
+    return { rows: rows.slice(0, THREAD_PAGE_SIZE).reverse(), hasOlder: rows.length > THREAD_PAGE_SIZE };
+  };
+  // Lancées ensemble : `syncedAt` (buildThread) est pris avant les deux, rien n'est manqué.
+  const [changed, page] = await Promise.all([readChanged(), readPage()]);
+  return { ...page, changed };
 }
 
-/** La conversation vue par `userId` (son côté est déjà vérifié). */
+/** La conversation vue par `userId` (son côté est déjà vérifié). `otherRead` :
+ * le profil de l'autre membre, déjà lu ou en train de l'être. Les lectures qui
+ * n'attendent rien les unes des autres partent ENSEMBLE (31 décembre 2026, lot
+ * « vitesse du serveur » : elles partaient l'une après l'autre, à chaque
+ * ouverture d'une conversation). Même réponse, mêmes règles. */
 async function buildThread(
   fastify: FastifyInstance,
   request: FastifyRequest,
   side: Side,
-  other: ProfileRow | undefined,
+  otherRead: ProfileRow | undefined | Promise<ProfileRow | undefined>,
   query: ThreadQuery
 ): Promise<ConversationThread> {
-  const theirs = await readSide(fastify, side.conversation_id, side.other_user_id);
-  const relation = needsRelation(side)
-    ? await readRelation(fastify, side.user_id, side.other_user_id, other?.messages_from)
-    : { mutual: false, recipientAccepts: false };
-  // Une invitation refusée par la personne qui lit : rien de ce qui précède n'est montré.
-  const shown = await shownOptions(fastify, request);
-  // Lot « messages, plus de confort » : ce qui a changé n'est lu que pour une app qui le comprend.
-  const sync = shown.actions && shown.v2 && side.invitation !== "declined";
+  // Avant toute lecture : une écriture en cours pendant qu'on lit sera relue.
   const syncedAt = new Date(Date.now() - SYNC_OVERLAP_MS).toISOString();
-  const { rows, hasOlder, changed } =
-    side.invitation === "declined"
-      ? { rows: [], hasOlder: false, changed: null }
-      : await readThreadMessages(fastify, request, side, query, { actions: shown.actions, changed: sync });
-  const reader = readerOf(side);
+  const theirsRead = readSide(fastify, side.conversation_id, side.other_user_id);
+  const readMessages = async () => {
+    const shown = await shownOptions(fastify, request);
+    // Lot « messages, plus de confort » : ce qui a changé n'est lu que pour une app qui le comprend.
+    const sync = shown.actions && shown.v2 && side.invitation !== "declined";
+    // Une invitation refusée par la personne qui lit : rien de ce qui précède n'est montré.
+    const { rows, hasOlder, changed } =
+      side.invitation === "declined"
+        ? { rows: [], hasOlder: false, changed: null }
+        : await readThreadMessages(fastify, request, side, query, { actions: shown.actions, changed: sync });
+    const reader = readerOf(side);
+    const [messages, changedMessages] = await Promise.all([
+      toShownMessages(fastify, request.log, rows, reader, shown),
+      sync && changed ? toShownMessages(fastify, request.log, changed, reader, shown) : null,
+    ]);
+    return { sync, messages, hasOlder, changed, changedMessages };
+  };
+  const [other, theirs, relation, read, readReceipts] = await Promise.all([
+    otherRead,
+    theirsRead,
+    needsRelation(side)
+      ? Promise.resolve(otherRead).then((known) => readRelation(fastify, side.user_id, side.other_user_id, known?.messages_from))
+      : { mutual: false, recipientAccepts: false },
+    readMessages(),
+    // Lot « messages vus » : null hors d'une conversation ouverte aux deux.
+    theirsRead.then((theirSide) => readReceiptsFor(fastify, request.log, side, theirSide)),
+  ]);
+  const { sync, messages, hasOlder, changed, changedMessages } = read;
   const thread: ConversationThread = {
     id: side.conversation_id,
     other: author(other, side.other_user_id),
     state: viewerState(side),
     sendMode: sendModeFor(side, theirs, relation, Date.now()),
-    messages: await toShownMessages(fastify, request.log, rows, reader, shown),
+    messages,
     hasOlder,
-    // Lot « messages vus » : null hors d'une conversation ouverte aux deux.
-    readReceipts: await readReceiptsFor(fastify, request.log, side, theirs),
+    readReceipts,
   };
   if (!sync) return thread;
-  if (changed) thread.changed = await toShownMessages(fastify, request.log, changed, reader, shown);
+  if (changedMessages) thread.changed = changedMessages;
   // Page pleine : la suite part de son dernier message, rien n'est sauté.
   thread.syncedAt = (changed?.length === POLL_MAX ? changed.at(-1)?.updated_at : null) ?? syncedAt;
   return thread;
@@ -554,11 +590,13 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
     if (!params) return;
     const userId = request.user!.id;
     if (params.userId === userId) return reply.code(400).send(SELF_MESSAGE);
+    const blockedRead = readAhead(isBlockedEitherWay(fastify, userId, params.userId));
+    const conversationRead = readAhead(findConversationId(fastify, userId, params.userId));
     const profiles = await readProfiles(fastify, [params.userId], userId);
     const other = profiles.get(params.userId);
-    if (!other?.username || (await isBlockedEitherWay(fastify, userId, params.userId))) return reply.code(404).send(RECIPIENT_NOT_FOUND);
+    if (!other?.username || (await blockedRead)) return reply.code(404).send(RECIPIENT_NOT_FOUND);
 
-    const conversationId = await findConversationId(fastify, userId, params.userId);
+    const conversationId = await conversationRead;
     const side = conversationId ? await readSide(fastify, conversationId, userId) : null;
     reply.header("Cache-Control", "no-store");
     if (side) return reply.send(await buildThread(fastify, request, side, other, {}));
@@ -583,11 +621,16 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
     if (!params) return;
     const query = parseInput(threadQuerySchema, request.query, reply, INVALID_QUERY);
     if (!query) return;
-    const side = await visibleSide(fastify, reply, params.id, request.user!.id);
+    const userId = request.user!.id;
+    const ahead: { thread?: Promise<ConversationThread> } = {};
+    const side = await visibleSide(fastify, reply, params.id, userId, (mine) => {
+      const other = readAhead(readProfiles(fastify, [mine.other_user_id], userId).then((profiles) => profiles.get(mine.other_user_id)));
+      ahead.thread = readAhead(buildThread(fastify, request, mine, other, query));
+    });
     if (!side) return;
-    const profiles = await readProfiles(fastify, [side.other_user_id], request.user!.id);
+    const thread = await ahead.thread;
     reply.header("Cache-Control", "no-store");
-    return reply.send(await buildThread(fastify, request, side, profiles.get(side.other_user_id), query));
+    return reply.send(thread);
   });
 
   // Lot « pièces échangées » (demande du fondateur, 23 décembre 2026 :

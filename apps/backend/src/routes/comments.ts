@@ -7,6 +7,7 @@ import { speaksV2 } from "../lib/clientLevel.js";
 import { COMMENT_NOT_FOUND, COMMENT_THREADS_UNAVAILABLE, commentThreadsReady, findShownComment, type ShownComment } from "../lib/comments.js";
 import { CONTENT_NOT_ALLOWED, containsBannedWords } from "../lib/contentFilter.js";
 import { resolveMentions } from "../lib/mentions.js";
+import { readAhead } from "../lib/readAhead.js";
 import { notInFilter, reportedIdsFor } from "../lib/reportedByViewer.js";
 import { findViewablePost } from "../lib/visibility.js";
 import { notify } from "../lib/notify.js";
@@ -137,23 +138,28 @@ interface ThreadContext {
 
 /** Commentaires d'une page, avec leurs « j'aime », leurs mentions et (pour
  * les commentaires d'origine) le nombre de leurs réponses. Trois lectures
- * groupées pour la page, plus celle des profils — jamais une par commentaire.
+ * groupées pour la page, et celle des auteurs en même temps — jamais une par
+ * commentaire ; une de plus seulement pour les comptes mentionnés qui n'ont
+ * rien écrit sur la page.
  * Lecture impossible : DatabaseReadError, jamais un nombre ou une mention par défaut. */
 async function toThreadComments(fastify: FastifyInstance, rows: CommentRow[], context: ThreadContext): Promise<PostComment[]> {
   if (rows.length === 0) return [];
   const db = fastify.supabaseAdmin;
   const ids = rows.map((row) => row.id);
-  const [reactionsResult, mentionsResult, repliesResult] = await Promise.all([
+  const authorIds = new Set(rows.map((row) => row.user_id));
+  const [reactionsResult, mentionsResult, repliesResult, authors] = await Promise.all([
     db.from("comment_reactions").select("comment_id, user_id").in("comment_id", ids),
     db.from("comment_mentions").select("comment_id, user_id, handle").in("comment_id", ids),
     context.withReplies ? db.from("comments").select("id, parent_id, user_id").in("parent_id", ids).is("hidden_at", null) : nothing,
+    readProfiles(fastify, [...authorIds], context.viewerId),
   ]);
   const reactions = parseDbRows(REACTION_ROWS, reactionsResult, "« J'aime » des commentaires");
   // Règle 4 (première moitié) : jamais la mention d'un compte en blocage avec le lecteur.
   const mentionRows = parseDbRows(MENTION_ROWS, mentionsResult, "Mentions des commentaires").filter((row) => !context.blocked.has(row.user_id));
   const replies = parseDbRows(REPLY_ROWS, repliesResult, "Réponses aux commentaires");
 
-  const byId = await readProfiles(fastify, [...rows.map((row) => row.user_id), ...mentionRows.map((row) => row.user_id)], context.viewerId);
+  const mentionedOnly = mentionRows.map((row) => row.user_id).filter((id) => !authorIds.has(id));
+  const byId = new Map([...authors, ...(await readProfiles(fastify, mentionedOnly, context.viewerId))]);
 
   // Règle 3 : les « j'aime » des comptes en blocage avec le lecteur ne sont pas comptés.
   const likeCount = new Map<string, number>();
@@ -205,7 +211,11 @@ export default async function commentsRoutes(fastify: FastifyInstance) {
     if (!pageQuery) return;
     const viewerId = request.user!.id;
 
+    // Lues en même temps que le droit de voir la publication : elles ne dépendent que du lecteur.
+    const blockedRead = readAhead(fetchBlockedUserIds(fastify, viewerId));
+    const reportedRead = readAhead(reportedIdsFor(fastify, request.log, viewerId, "comment"));
     // Publication masquée par la modération : ses commentaires disparaissent avec elle.
+    // Aucun commentaire n'est lu avant que ce droit soit vérifié.
     const post = await findViewablePost(fastify, viewerId, params.id);
     if (!post) return reply.code(404).send(POST_NOT_FOUND);
 
@@ -214,7 +224,7 @@ export default async function commentsRoutes(fastify: FastifyInstance) {
     const threaded = threads && speaksV2(request);
 
     // Les commentaires des comptes en blocage avec le lecteur n'apparaissent pas.
-    const blocked = await fetchBlockedUserIds(fastify, viewerId);
+    const blocked = await blockedRead;
     let query = fastify.supabaseAdmin
       .from("comments")
       .select(threads ? THREAD_COLUMNS : FLAT_COLUMNS)
@@ -225,7 +235,7 @@ export default async function commentsRoutes(fastify: FastifyInstance) {
     if (threaded) query = query.is("parent_id", null);
     if (blocked.size > 0) query = query.not("user_id", "in", `(${[...blocked].join(",")})`);
     // Chantier 3 : un commentaire signalé disparaît aussitôt pour la personne qui l'a signalé.
-    const reportedIds = await reportedIdsFor(fastify, request.log, viewerId, "comment");
+    const reportedIds = await reportedRead;
     const reported = notInFilter(reportedIds);
     if (reported) query = query.not("id", "in", reported);
     if (pageQuery.cursor) query = query.gt("created_at", pageQuery.cursor);

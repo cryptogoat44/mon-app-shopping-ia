@@ -25,12 +25,20 @@ import type { SearchOutcomeCode } from "./searchMeasure.js";
 /** Message de la ligne, lu par scripts/chrono-recherche.ts. */
 export const CHRONO_LOG_MESSAGE = "Chrono recherche";
 
+/** Étape du journal du serveur SEULEMENT (31 décembre 2026, lot « vitesse du
+ * serveur ») : les liens des premières propositions vérifiés avant de les
+ * montrer (lib/resultLinks.ts), jusqu'à 2 s qu'aucune étape ne montrait.
+ * Jamais rendue à l'app : sa liste d'étapes est fermée (analytics-events.ts). */
+const LINKS_STEP = "linksMs";
+export type ChronoStep = SearchChronoStep | typeof LINKS_STEP;
+
 /** Les étapes mesurées, dans l'ordre du parcours, en millisecondes (la liste
  * et le sens de chacune : packages/shared-types, SEARCH_CHRONO_STEPS, que
- * l'app lit aussi). Une étape qui n'a pas eu lieu (cache trouvé, recherche
- * refusée avant…) vaut null. */
-export const CHRONO_STEPS = SEARCH_CHRONO_STEPS;
-export type ChronoStep = SearchChronoStep;
+ * l'app lit aussi ; plus LINKS_STEP). Une étape qui n'a pas eu lieu (cache
+ * trouvé, recherche refusée avant…) vaut null. Depuis le 31 décembre 2026,
+ * `discardMs` (image effacée) court pendant `linksMs` et `saveMs`, et
+ * `breakerMs` pendant la fin de `saveMs` : leur somme dépasse le total. */
+export const CHRONO_STEPS: readonly ChronoStep[] = SEARCH_CHRONO_STEPS.flatMap((step): ChronoStep[] => (step === "discardMs" ? [step, LINKS_STEP] : [step]));
 
 /** Issue du lancement, d'après son code de réponse (cancelled : connexion
  * coupée avant la réponse, « Annuler »). */
@@ -152,11 +160,12 @@ export function chronoLogLine(chrono: SearchChrono): ChronoLogLine {
 /** Lot « chrono dans les statistiques » : la ligne, rendue à l'app
  * (SearchChronoReply) pour l'événement search_chrono de ses statistiques
  * d'usage, sans l'identifiant (même tronqué), ni le code de réponse et
- * l'issue du lancement (une réponse rendue est un lancement abouti).
+ * l'issue du lancement (une réponse rendue est un lancement abouti), ni
+ * l'étape du serveur seul (LINKS_STEP).
  * Réponse du lancement pas encore partie : `launchMs` est compté jusqu'à
  * `now`, l'envoi de cette réponse. */
 export function chronoReply(chrono: SearchChrono, now: number = Date.now()): SearchChronoReply {
-  const { id: _id, launch: _launch, http: _http, ...reply } = chronoLogLine(chrono);
+  const { id: _id, launch: _launch, http: _http, [LINKS_STEP]: _links, ...reply } = chronoLogLine(chrono);
   if (chrono.launchEndAt === null) reply.launchMs = Math.round(Math.max(0, now - chrono.arrivedAt));
   return reply;
 }

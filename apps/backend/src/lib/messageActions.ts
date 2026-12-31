@@ -256,18 +256,21 @@ export async function readPostCards(fastify: FastifyInstance, log: FastifyBaseLo
 /** Messages renvoyés à l'app, tels que `reader` peut les voir. */
 export async function toShownMessages(fastify: FastifyInstance, log: FastifyBaseLogger, rows: MessageRow[], reader: MessageReader, options: ShownOptions): Promise<ChatMessage[]> {
   const live = rows.filter((row) => !isDeleted(row));
-  // Le contenu d'un message supprimé ne passe jamais par ici, conservé ou non.
-  const base = new Map((await toChatMessages(fastify, live, reader.id)).map((message) => [message.id, message]));
   const rich = options.actions && options.v2;
-  const [reactions, quotes, posts, tryons] = rich
-    ? await Promise.all([
+  // Cinq lectures indépendantes, lancées ensemble (31 décembre 2026, lot « vitesse du serveur »).
+  // Le contenu d'un message supprimé ne passe jamais par ici, conservé ou non.
+  const chatRead = toChatMessages(fastify, live, reader.id);
+  const extrasRead = rich
+    ? Promise.all([
         readReactions(fastify, log, live.map((row) => row.id), reader.id, options),
         readQuotes(fastify, log, live, reader),
         readPostCards(fastify, log, live.filter((row) => row.shared_post === true && typeof row.post_id === "string").map((row) => row.post_id as string), reader.id),
         // Un essai envoyé porte toujours une pièce : les autres messages ne sont pas cherchés.
         readShareCards(fastify, log, options.tryons ? live.filter((row) => row.wish_title !== null).map((row) => row.id) : []),
       ])
-    : [new Map<string, MessageReactions>(), new Map<string, MessageQuote>(), new Map<string, MessagePostCard>(), new Map<string, MessageTryonCard>()];
+    : ([new Map<string, MessageReactions>(), new Map<string, MessageQuote>(), new Map<string, MessagePostCard>(), new Map<string, MessageTryonCard>()] as const);
+  const [chat, [reactions, quotes, posts, tryons]] = await Promise.all([chatRead, extrasRead]);
+  const base = new Map(chat.map((message) => [message.id, message]));
 
   return rows.map((row) => {
     const mine = row.sender_id === reader.id;
