@@ -29,7 +29,7 @@
 
 *Pourquoi cet ordre.* Chaque migration est écrite pour que le serveur déjà en ligne continue de marcher avec la base migrée. Le nouveau serveur trouve donc la base prête. Le site, lui, suit le serveur, dont il appelle les nouvelles adresses. Enfin, les iPhone déjà installés gardent leur version : le serveur doit rester compatible avec eux.
 
-**Une exception** : quand le fichier de mise en production d'une migration (dossier `apps/backend/supabase/mise-en-ligne/`) indique un autre ordre, suivez ce fichier. Exemple : pour 0028, il fallait mettre en ligne le serveur et le site d'abord.
+**Une exception** : quand le fichier de mise en production d'une migration (dossier `apps/backend/supabase/mise-en-ligne/`) indique un autre ordre, suivez ce fichier. Exemple : pour 0028, il fallait mettre en ligne le serveur et le site d'abord. De même pour le build 17 : le serveur et le site, puis l'app, puis `prod-4-build-17-production.sql`, un seul fichier pour les migrations 0062 à 0077.
 
 ## 1. Les migrations
 
