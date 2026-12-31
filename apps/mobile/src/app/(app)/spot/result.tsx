@@ -487,7 +487,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // Place de chaque proposition pour les statistiques du clic, dans la disposition de l'écran.
   const placements: ReadonlyMap<number, ClickPlacement> = result ? clickPlacements(result, startIndex) : new Map();
 
-  // Retours du build 5 : un prix lu arrive (grande carte, carte à l'écran, relecture) — jamais d'une autre devise.
+  // Retours du build 5 : un prix lu arrive (grande carte, carte à l'écran, relecture), dans la devise de sa page (lib/shop-offer.ts, offerForCountry).
   function receiveOffers(offers: ReadonlyMap<string, ShopOffer>) {
     const accepted = [...offers].flatMap(([id, offer]) => {
       const kept = offerForCountry(offer, startOptions.country);

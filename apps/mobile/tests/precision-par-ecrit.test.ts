@@ -240,6 +240,10 @@ describe("une proposition qui nomme la pièce écrite passe en grand", () => {
     const both = toSpotResult(launched([match("l1", 1, null), match("l2", 2, 49), match("l3", 3, 305)], { sortedByWords: true, wordsMatchedIds: ["l1", "l2"] }));
     expect(bestProposalIndex(both, "fr")).toBe(0);
     expect(bestProposalIndex({ ...both, pieces: both.pieces.map((piece, index) => (index === 0 ? { ...piece, badLink: true as const } : piece)) }, "fr")).toBe(1);
+    // 31 décembre 2026 : les deux ont un mauvais lien, une vraie page passe devant ; sans aucune vraie page, la première nommée.
+    const bad = (count: number) => ({ ...both, pieces: both.pieces.map((piece, index) => (index < count ? { ...piece, badLink: true as const } : piece)) });
+    expect(bestProposalIndex(bad(2), "fr")).toBe(2);
+    expect(bestProposalIndex(bad(3), "fr")).toBe(0);
   });
 });
 

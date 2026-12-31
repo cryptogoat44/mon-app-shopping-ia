@@ -124,7 +124,7 @@ import {
 } from "../lib/deferredComplement.js";
 import { earlyComplementWanted, hasEarlyJob, joinEarlyJob, startEarlyJob, type EarlyOutcome } from "../lib/earlyComplement.js";
 import { addStep, chronoReply, noteAppRequest, notePrepared, noteShopsDone, parkedChrono, settleLaunch, startChrono, timed, type SearchChrono } from "../lib/searchChrono.js";
-import { LINK_CHECK_WAIT_MS, queueLinkChecks, withCheckedLinks } from "../lib/resultLinks.js";
+import { LINK_CHECK_WAIT_MS, linkIssue, queueLinkChecks, withCheckedLinks } from "../lib/resultLinks.js";
 import { consumeRateLimit, RATE_LIMITED_MESSAGE } from "../plugins/rateLimit.js";
 import { speaksV2 } from "../lib/clientLevel.js";
 import { aiQuotaFor } from "../lib/aiQuota.js";
@@ -391,11 +391,12 @@ async function saveComplementRows(
   origin: Exclude<MatchOrigin, "lens">,
   afterRank: number,
   others: readonly TrustOffer[],
+  language: string,
   linkWaitMs: number = LINK_CHECK_WAIT_MS
 ): Promise<number | null> {
   if (received.length === 0) return 0;
-  // Liens vérifiés (lib/resultLinks.ts, RESULT_LINK_CHECK_ENABLED, éteint par défaut) : les mauvais à la fin.
-  const { matches } = await withCheckedLinks(received, fastify.log, { waitMs: linkWaitMs });
+  // Liens vérifiés (lib/resultLinks.ts, RESULT_LINK_CHECK_ENABLED, allumé par défaut) : les mauvais à la fin.
+  const { matches } = await withCheckedLinks(received, fastify.log, { waitMs: linkWaitMs, language });
   const brandShops = origin === "shopping" && matches.some((m) => m.brandShop === true) && (await brandShopColumnReady(fastify));
   // Le verdict (0055) : le palier de chaque proposition, seulement quand
   // toutes en ont un (sinon aucun : le verdict ne se calcule jamais sur une
@@ -438,8 +439,11 @@ async function saveComplementRows(
   // Grandes images des 8 premières cartes AFFICHÉES, après la réponse
   // (lib/merchantImage.ts, MERCHANT_IMAGE_RESULTS_ENABLED, éteint par
   // défaut) : la section dans l'ordre de la relecture (resultImageOrder,
-  // lib/searchRows.ts), d'après ce qui vient d'être rangé, sans rien relire.
-  queueResultMerchantImages(fastify, fastify.log, () => resultImageOrder(inserted.data, matches, origin, brandShopNoted, others, tiersNoted));
+  // lib/searchRows.ts), d'après ce qui vient d'être rangé, sans rien relire ;
+  // jamais l'image d'un lien reconnu mauvais : ce serait celle d'une autre pièce.
+  queueResultMerchantImages(fastify, fastify.log, () =>
+    resultImageOrder(inserted.data, matches, origin, brandShopNoted, others, tiersNoted).filter((row) => linkIssue(row.merchant_url) === null)
+  );
   // Liens « direct », comme pour Lens (voir saveMatches).
   const { error: linksError } = await fastify.supabaseAdmin.from("affiliate_links").insert(
     inserted.data.map((m) => ({
@@ -1070,7 +1074,7 @@ async function saveVoieCOutcome(
     // Boutiques ensuite : une recherche en panne n'attend aucune boutique.
     if (run.deferred) complement = { ...complement, reply: { status: null, suggestText: false, textStatus: null } };
   } else if (complement.matches.length > 0) {
-    const count = await saveComplementRows(fastify, launch.id, complement.matches, "shopping", outcome.matches.length, outcome.matches, 0);
+    const count = await saveComplementRows(fastify, launch.id, complement.matches, "shopping", outcome.matches.length, outcome.matches, searchLocaleFor(request).hl, 0);
     if (count === null) complement = complementAfterSaveFailure(complement);
     else complementSaved = count;
   }
@@ -1162,9 +1166,9 @@ async function launchWithVoieC(fastify: FastifyInstance, request: FastifyRequest
   // Les mots remontent en tête les propositions dont le nom les contient ; rien n'est retiré.
   // Précision par écrit (lot 7A) : quand les mots nomment une pièce, seules les propositions qui la nomment remontent.
   const byWords = sortByPiece(searched.matches, launch.input.query);
-  // Liens vérifiés avant d'enregistrer et de montrer (lib/resultLinks.ts, éteint par défaut) : les mauvais à la fin.
+  // Liens vérifiés avant d'enregistrer et de montrer (lib/resultLinks.ts) : les mauvais à la fin.
   // Boutiques dans la même réponse (app d'avant « boutiques ensuite ») : aucune attente, leur temps est compté ; lus pour la prochaine ouverture.
-  const checked = await withCheckedLinks(byWords.matches, request.log, { waitMs: deferred ? LINK_CHECK_WAIT_MS : 0 });
+  const checked = await withCheckedLinks(byWords.matches, request.log, { waitMs: deferred ? LINK_CHECK_WAIT_MS : 0, language: searchLocaleFor(request).hl });
   const input: ComplementInput = {
     // Ordre de Google, avant le tri par les mots : ceux-ci ne partent nulle part.
     lens: searched.matches,
@@ -1493,7 +1497,7 @@ async function doDeferredComplement(fastify: FastifyInstance, request: FastifyRe
   if (offered.matches.length > 0) {
     const lastRank = matches.reduce((max, match) => Math.max(max, match.rank), 0);
     // Trouvées avec les mots du membre (lot 7A) : origine « words », comme « Que cherchez-vous ? ».
-    const count = await saveComplementRows(fastify, row.id, offered.matches, offered.reply.fromWords ? "words" : "shopping", lastRank, matches.map(trustOfferOf));
+    const count = await saveComplementRows(fastify, row.id, offered.matches, offered.reply.fromWords ? "words" : "shopping", lastRank, matches.map(trustOfferOf), searchLocaleFor(request).hl);
     if (count === null) final = complementAfterSaveFailure(offered);
     else savedCount = count;
   }
@@ -2146,7 +2150,7 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       if (call.kind !== "searched") return sendWithoutCall(request, reply, call);
       // Les mots remontent en tête les propositions dont le nom les contient ; rien n'est retiré.
       const byWords = sortByPiece(call.outcome.matches, form.input.query);
-      const outcome = { ...call.outcome, matches: (await withCheckedLinks(byWords.matches, request.log)).matches };
+      const outcome = { ...call.outcome, matches: (await withCheckedLinks(byWords.matches, request.log, { language: searchLocaleFor(request).hl })).matches };
       const { search: result, saved } = await timed(chrono, "saveMs", () => saveOutcome(fastify, request, id, outcome, cropAreaPct(prepared.form.input.crop), categorySentMeasure(category)));
       await timed(chrono, "breakerMs", () => observeBreakerAfter(fastify, "image", IMAGE_SEARCH_PROVIDER.name, id));
       // Résultat illisible ou non enregistré : une panne annoncée comme telle, jamais « aucune pièce ».
@@ -2241,7 +2245,7 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
         reservationId: reservation.reservationId,
       });
       const lastRank = existing.reduce((max, m) => Math.max(max, m.rank), 0);
-      const saved = await saveComplementRows(fastify, id, text.matches, "words", lastRank, existing.map(trustOfferOf));
+      const saved = await saveComplementRows(fastify, id, text.matches, "words", lastRank, existing.map(trustOfferOf), searchLocaleFor(request).hl);
       const textStatus = saved === null ? "shopping_failed" : text.textStatus;
       if (text.textStatus === "shopping_failed") noteFailure(request.log, "google_shopping");
       // « Rien trouvé » complété par vos mots : terminée. Les colonnes de la
@@ -2368,7 +2372,7 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
     // Couleur des bords des 12 premières vignettes, après la réponse (lib/edgeColor.ts, éteint par défaut) ;
     // edgeColorsPending (facultatif) seulement si une vignette vient d'être mise en file : l'app relira.
     // Liens encore inconnus (serveur redémarré, recherche d'un autre jour) : lus sans attendre, pour la prochaine ouverture.
-    queueLinkChecks(reread.matches, request.log);
+    queueLinkChecks(reread.matches, request.log, searchLocaleFor(request).hl);
     return reply.send(queueSearchEdgeColors(request.log, reread) ? { ...reread, edgeColorsPending: true } : reread);
   });
 

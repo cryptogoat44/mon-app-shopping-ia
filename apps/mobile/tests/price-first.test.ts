@@ -325,6 +325,15 @@ describe("relecture ORD-3 et F2 : un résultat rouvert", () => {
     expect(bigCardLabel(3, closestIndex(two))).toBe("other");
   });
 
+  // Fondateur, 31 décembre 2026 : « je veux que ce soit le bon lien affiché ».
+  it("une pièce gardée dont le lien est reconnu mauvais ne passe pas devant ; touchée, elle s'ouvre quand même", () => {
+    const result = reread({ kept: ["h2"], bought: ["h4"] });
+    const bad = { ...result, pieces: result.pieces.map((piece) => (piece.id === "h2" ? { ...piece, badLink: true as const } : piece)) };
+    expect(idAt(result, startProposalIndex(result, FR))).toBe("h2");
+    expect(idAt(bad, startProposalIndex(bad, FR))).toBe("h4");
+    expect(idAt(bad, startProposalIndex(bad, { ...FR, matchId: "h2" }))).toBe("h2");
+  });
+
   it("ORD-3 : vos mots, lancés depuis le résultat rouvert, ne font pas perdre la pièce gardée", () => {
     const before: SpotResult = {
       ...toSpotResult(searchOf([match("h1", null), match("h2", 59)], { status: "no_query", suggestText: true, textStatus: null })),

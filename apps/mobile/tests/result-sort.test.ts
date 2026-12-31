@@ -259,6 +259,15 @@ describe("la ligne des offres sous le prix de la grande carte : la même pièce,
     expect(pieceOfferSummary(soldOut, 1, "fr", { inStockOnly: true })).toMatchObject({ count: 2, cheapest: { index: 1 } });
     expect(pieceOfferSummary(soldOut, 0, "fr")).toMatchObject({ count: 3, cheapest: { index: 0 } });
   });
+
+  // Fondateur, 31 décembre 2026 : « je veux que ce soit le bon lien affiché ».
+  it("un lien reconnu mauvais n'est ni compté, ni « à partir de », ni « Le moins cher »", () => {
+    const bad = lists([{ ...piece("l1", 5), badLink: true as const }, piece("l2", 30), piece("l3", 40)]);
+    expect(pieceOfferSummary(bad, 0, "fr")).toBeNull();
+    expect(pieceOfferSummary(bad, 1, "fr")).toMatchObject({ count: 2, cheapest: { index: 1 } });
+    expect(priceSummary(bad, "fr")).toMatchObject({ count: 2, cheapest: { index: 1 } });
+    expect(cheapestIndex(bad, "fr")).toBe(1);
+  });
 });
 
 describe("la ligne « N offres · à partir de X € » et « Le moins cher »", () => {
@@ -502,6 +511,7 @@ describe("tri par prix : la grande carte et son surtitre", () => {
     expect(mostExpensiveIndex(soldOut, "fr", { inStockOnly: true })).toBe(2);
     expect(mostExpensiveIndex(soldOut, "fr")).toBe(1);
     expect(mostExpensiveIndex(lists([piece("a", 40), { ...piece("b", 900), offerMark: "unusual_price" }, piece("c", 60)]), "fr")).toBe(2);
+    expect(mostExpensiveIndex(lists([piece("a", 40), { ...piece("b", 900), badLink: true }, piece("c", 60)]), "fr")).toBe(2);
   });
 
   it("sortedCardLabel — permis : « Le moins cher », « Le plus cher » (en « Prix décroissant » seulement), « vos mots », « Autre proposition »", () => {

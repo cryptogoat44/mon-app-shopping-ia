@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { readFileSync } from "node:fs";
 import { Readable } from "node:stream";
 import sharp from "sharp";
 import type { FastifyBaseLogger } from "fastify";
@@ -6,7 +7,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Décision du fondateur du 30 décembre 2026 : « quand je clique sur le lien, ce
 // n'est pas le bon […] je veux tomber sur le bon site qui renvoie la bonne
-// photo ». Derrière RESULT_LINK_CHECK_ENABLED (éteint par défaut). SANS base ni
+// photo ». Derrière RESULT_LINK_CHECK_ENABLED (allumé par défaut depuis le 31 décembre 2026). SANS base ni
 // réseau : réponses des boutiques simulées, noms inventés.
 const { httpsRequest, switches } = vi.hoisted(() => ({ httpsRequest: vi.fn(), switches: { links: true, facts: true } }));
 vi.mock("node:https", () => ({ default: { request: httpsRequest } }));
@@ -25,6 +26,7 @@ vi.mock("../src/env.js", async (importOriginal) => {
 });
 
 import type { Resolver } from "../src/lib/publicImage.js";
+import { NOTHING_OWNED, shownProposal } from "../src/lib/keptPieces.js";
 import { rememberedGallery, resetMerchantImageMemory } from "../src/lib/merchantImage.js";
 import { CLEARLY_DIFFERENT, photoPrint, printDistance } from "../src/lib/photoPrint.js";
 import {
@@ -32,6 +34,8 @@ import {
   badLinksLast,
   linkIssue,
   namesAnotherPiece,
+  namesAnotherPieceSameLanguage,
+  pageLanguage,
   queueLinkChecks,
   rememberLink,
   resetResultLinks,
@@ -116,6 +120,12 @@ beforeEach(() => {
 const urls = (matches: readonly { merchantUrl: string }[]) => matches.map((match) => match.merchantUrl);
 
 describe("interrupteur RESULT_LINK_CHECK_ENABLED", () => {
+  // Décision écrite du fondateur, 31 décembre 2026 : « allumer le contrôle qui repousse les pages mortes ou la mauvaise pièce ».
+  it("allumé sans rien régler ; seule la valeur exacte \"false\" le coupe", () => {
+    const source = readFileSync(new URL("../src/env.ts", import.meta.url), "utf8");
+    expect(source).toMatch(/RESULT_LINK_CHECK_ENABLED: z\s*\.string\(\)\s*\.optional\(\)\s*\.transform\(\(value\) => value !== "false"\)/);
+  });
+
   it("éteint : rien n'est lu, l'ordre reçu, aucun défaut connu", async () => {
     switches.links = false;
     const matches = [link(1), link(2)];
@@ -173,6 +183,22 @@ describe("les premières propositions, avant de les montrer", () => {
     const result = await withCheckedLinks(matches, log, { resolver: PUBLIC });
     expect(urls(result.matches)).toEqual(urls([sameName, samePhoto, onePhoto, bad]));
     expect(linkIssue(bad.merchantUrl)).toBe("other_piece");
+  });
+
+  // Essai sur de vraies boutiques, 31 décembre 2026 : deux sur trois ne donnent le nom que dans og:title, avec une seule photo.
+  it("nom dans og:title et une seule photo : reconnue dans la langue de la recherche ; jamais la bonne pièce, une traduction ou une page sans prix", async () => {
+    const page = (title: string, more: { lang?: string; photo?: string; price?: boolean } = {}) =>
+      html(`<html lang="${more.lang ?? "fr"}"><head><title>${title}</title><meta property="og:type" content="product"><meta property="og:title" content="${title} | Boutique"><meta property="og:image" content="https://photos.example/${more.photo ?? "lampe-1"}.jpg">${more.price === false ? "" : '<meta property="product:price:amount" content="89"><meta property="product:price:currency" content="EUR">'}</head><body><h1>${title}</h1></body></html>`);
+    const at = (n: number, path: string) => link(n, { merchantUrl: `https://boutique-${n}.example/products/${path}`, productName: "Veste en laine Aubépine femme" });
+    const pages = [at(1, "lampe-orion"), at(2, "veste-laine"), at(3, "wool-blazer"), at(4, "lampe-orion"), at(5, "lampe-orion")] as const;
+    const answers = [page("Lampe Orion pour femme"), page("Veste laine Aubépine"), page("Wool blazer", { lang: "en" }), page("Lampe Orion", { price: false }), page("Lampe Orion", { photo: "veste-1" })];
+    shops(Object.fromEntries(pages.map((match, index) => [match.merchantUrl, answers[index]!])));
+    await withCheckedLinks(pages, log, { language: "fr", resolver: PUBLIC });
+    expect(pages.map((match) => linkIssue(match.merchantUrl))).toEqual(["other_piece", null, null, null, null]);
+    // Langue de la recherche inconnue : la règle exigeante, deux photos au moins.
+    resetResultLinks();
+    await withCheckedLinks(pages, log, { resolver: PUBLIC });
+    expect(pages.map((match) => linkIssue(match.merchantUrl))).toEqual([null, null, null, null, null]);
   });
 
   it("refusé aux robots, en panne, ou interdit par robots.txt : jamais puni, jamais contourné", async () => {
@@ -246,8 +272,22 @@ describe("règles", () => {
     expect(namesAnotherPiece("Veste en laine Aubépine", "Wool jacket", "https://a.example/p/veste-laine", false)).toBe(false);
     expect(namesAnotherPiece("Veste en laine Aubépine", null, url, false)).toBe(false);
     expect(namesAnotherPiece("Veste", "Lampe Orion", url, false)).toBe(false);
-    expect(namesAnotherPiece("Veste en laine Aubépine bleue", "Aubépine chemise coton rayée", url, true)).toBe(true);
-    expect(namesAnotherPiece("Veste en laine Aubépine", "Veste laine Aubépine noire", url, true)).toBe(false);
+  });
+
+  // Titres de la forme de ceux de vraies boutiques, noms inventés.
+  it("page dans la langue de la recherche : un tiers des mots en commun au plus, et une adresse qui nomme une autre pièce", () => {
+    const other = (title: string, page: string | null, address: string) => namesAnotherPieceSameLanguage(title, page, `https://www.maison.example/p/${address}`);
+    const mules = "Mules à petits talons et brides fines en vernis plissé lilas | ALPILLE pour Femme | Maison";
+    expect(other(mules, "Ballerines slingbacks en vernis plissé noir | NOE pour Femme | Maison", "ballerines-slingbacks-23528.html")).toBe(true);
+    expect(other("Le marcel en coton bio · Maison", "Le sac à dos en toile · Maison", "sac-a-dos-femme")).toBe(true);
+    // La même pièce : même titre, titre raccourci, autre couleur ; ou une adresse qui la nomme, ou qui ne dit rien.
+    expect(other(mules, mules, "mules-a-petits-talons-25674.html")).toBe(false);
+    expect(other(mules, "Mules Alpille lilas", "chaussures-ete-25674.html")).toBe(false);
+    expect(other(mules, "Sandales à talons noires", "mules-25674.html")).toBe(false);
+    expect(other(mules, "Ballerines slingbacks noires", "25674.html")).toBe(false);
+    expect(other("Mules", "Ballerines slingbacks", "ballerines-1.html")).toBe(false);
+    expect(other(mules, null, "ballerines-1.html")).toBe(false);
+    expect([pageLanguage('<!doctype html><html class="js" lang="fr-FR">'), pageLanguage("<html lang=en>"), pageLanguage('<html data-lang="de">'), pageLanguage("<html>")]).toEqual(["fr", "en", null, null]);
   });
 
   it("empreinte : la même photo en petit reste proche, une autre photo est loin ; une image unie ou illisible n'en a pas", async () => {
@@ -270,6 +310,26 @@ describe("à la relecture", () => {
     const matches = toProductSearch(search, rows, new Map(), new Map()).matches;
     expect(matches.map((match) => match.merchantUrl)).toEqual([rows[1]!, rows[2]!, rows[0]!].map((r) => r.merchant_url));
     expect(matches.map((match) => match.badLink)).toEqual([undefined, undefined, true]);
+  });
+
+  // Fondateur, 31 décembre 2026 : « je veux que ce soit le bon lien affiché ».
+  it("dans les boutiques : écarté du verdict et de la grande carte (`demoted`), derrière toutes les autres", () => {
+    const rows = [row(1), row(2)].map((r) => ({ ...r, origin: "shopping" }) as MatchRow);
+    rememberLink(rows[0]!.merchant_url, "other_piece");
+    const matches = toProductSearch(search, rows, new Map(), new Map()).matches;
+    expect(matches.map((match) => match.id)).toEqual([rows[1]!.id, rows[0]!.id]);
+    expect(matches[1]).toMatchObject({ demoted: true, badLink: true });
+    expect(matches[0]).not.toHaveProperty("demoted");
+  });
+
+  it("jamais la vignette de l'historique quand une bonne page existe, sauf une pièce gardée", () => {
+    const rows = [row(1), row(2)];
+    expect(shownProposal(rows, NOTHING_OWNED)?.id).toBe(rows[0]!.id);
+    rememberLink(rows[0]!.merchant_url, "gone");
+    expect(shownProposal(rows, NOTHING_OWNED)?.id).toBe(rows[1]!.id);
+    expect(shownProposal(rows, { ...NOTHING_OWNED, kept: new Set([rows[0]!.id]) })?.id).toBe(rows[0]!.id);
+    rememberLink(rows[1]!.merchant_url, "gone");
+    expect(shownProposal(rows, NOTHING_OWNED)?.id).toBe(rows[0]!.id);
   });
 
   it("les pages encore inconnues sont lues après la réponse, pour la prochaine ouverture", async () => {

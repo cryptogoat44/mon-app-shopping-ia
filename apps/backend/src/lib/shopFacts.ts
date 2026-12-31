@@ -21,15 +21,17 @@
 //
 // Garanties : la mémoire de 24 h de la galerie (lib/merchantImage.ts, par
 // page, commune à tous les membres, sans lien avec un compte) ; prix montré
-// seulement dans la devise du pays de la recherche (isCountryCurrency, table
-// unique) ; jamais une page de Google ; la pause des boutiques qui refusent ;
+// dans la devise écrite par la page, jamais converti (readPriceShown, table
+// unique ; jusqu'au 31 décembre 2026 : seulement celle du pays de la recherche ;
+// le fondateur : « si la pièce a un prix, il faut l'afficher ») ; jamais une
+// page de Google ; la pause des boutiques qui refusent ;
 // plafonds : 60 pages par minute pour tout le serveur et 12 par minute par
 // boutique (une lecture à la fois par boutique, 3 en attente au plus), 30
 // pages nouvelles par recherche, 240 demandes par heure et par membre
 // (lib/rateLimits.ts). Aucun appel payant, aucune IA. Journal : des nombres
 // et des listes fermées seulement.
 import type { FastifyBaseLogger } from "fastify";
-import { isCountryCurrency, type ShopImage, type ShopOffer, type ShopSizes } from "@monapp/shared-types";
+import { readPriceShown, type ShopImage, type ShopOffer, type ShopSizes } from "@monapp/shared-types";
 import {
   GALLERY_MEMORY_MS,
   type GalleryPage,
@@ -152,12 +154,12 @@ function hostOf(address: string): string | null {
   }
 }
 
-/** Le prix à montrer : seulement pour un résultat SANS prix, seulement dans la
- * devise du pays de la recherche ; sinon null. Pure. */
+/** Le prix à montrer : seulement pour un résultat SANS prix, dans la devise de
+ * la page (readPriceShown) ; sinon null. Pure. */
 export function shopOfferFor(page: GalleryPage | null, country: string, match: { priceMin: number | null }): ShopOffer | null {
   const offer = page?.facts?.offer;
   if (!offer || match.priceMin !== null) return null;
-  if (isCountryCurrency(offer.currency, country) !== true) return null;
+  if (!readPriceShown(offer.currency, country)) return null;
   return {
     price: offer.price,
     currency: offer.currency,

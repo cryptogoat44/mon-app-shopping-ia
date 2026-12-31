@@ -6,6 +6,7 @@ import { WISHLIST_ITEMS_MAX } from "@monapp/shared-types";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { isListingPage } from "./listingPage.js";
+import { linkIssue } from "./resultLinks.js";
 import { chunks } from "./pagedReads.js";
 import { wishAlertsReady } from "./wishAlertsSchema.js";
 
@@ -97,7 +98,7 @@ export async function readOwnedPieces(fastify: FastifyInstance, userId: string):
 
 /** La proposition d'une recherche montrée sur sa case (`rows` : celles encore montrées, par rang) : celle dont l'alerte est
  * allumée, sinon une gardée, sinon une achetée, sinon la première, une page de liste (lib/listingPage.ts) seulement faute de
- * vraie page. L'app l'ouvre ensuite en grand. */
+ * vraie page, de même un lien vérifié et reconnu mauvais (lib/resultLinks.ts). L'app l'ouvre ensuite en grand. */
 export function shownProposal<T extends { id: string; merchant_url: string }>(rows: readonly T[], owned: OwnedPieces): T | undefined {
-  return rows.find((row) => owned.alerted.has(row.id)) ?? rows.find((row) => owned.kept.has(row.id)) ?? rows.find((row) => owned.bought.has(row.id)) ?? rows.find((row) => !isListingPage(row.merchant_url)) ?? rows[0];
+  return rows.find((row) => owned.alerted.has(row.id)) ?? rows.find((row) => owned.kept.has(row.id)) ?? rows.find((row) => owned.bought.has(row.id)) ?? rows.find((row) => !isListingPage(row.merchant_url) && linkIssue(row.merchant_url) === null) ?? rows.find((row) => !isListingPage(row.merchant_url)) ?? rows[0];
 }

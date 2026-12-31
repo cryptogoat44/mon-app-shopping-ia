@@ -8,6 +8,7 @@ import { postVisibleTo, readAudience } from "../lib/audience.js";
 import { PRODUCT_MATCH_NOT_FOUND, findOwnMatch, findOwnMatchRow } from "../lib/ownMatches.js";
 import { merchantGalleryEnabled, merchantPageFactsEnabled } from "../lib/merchantImage.js";
 import { productMatchGallery } from "../lib/merchantGallery.js";
+import { linkIssue } from "../lib/resultLinks.js";
 import { cardPageFacts, shopOfferFor } from "../lib/shopFacts.js";
 import { searchLocaleFor } from "../lib/locale.js";
 import { statsCountry } from "../lib/memberCountry.js";
@@ -141,6 +142,8 @@ export default async function productMatchesRoutes(fastify: FastifyInstance) {
         return reply.send(NO_PHOTOS);
       }
       if (!match) return reply.code(404).send(PRODUCT_MATCH_NOT_FOUND);
+      // Lien vérifié et reconnu mauvais (lib/resultLinks.ts) : les photos et le prix de cette page seraient ceux d'une autre pièce.
+      if (linkIssue(match.merchantUrl) !== null) return reply.send(NO_PHOTOS);
       const country = searchLocaleFor(request).country;
       const gallery = await productMatchGallery({ merchantUrl: match.merchantUrl, imageUrl: match.imageUrl, imageHdUrl, priceMin }, request.log, country).catch(
         (): ProductMatchPhotosResponse => NO_PHOTOS
@@ -167,7 +170,7 @@ export default async function productMatchesRoutes(fastify: FastifyInstance) {
   // ni aucune page. Allumé : 404 identique pour un résultat inexistant ou
   // d'une autre personne ; toute autre difficulté (limite du membre, résultat
   // qui a déjà un prix, page de Google, page illisible, boutique en pause,
-  // devise d'un autre pays, prix ambigu, plafonds, base indisponible) : 200
+  // devise non montrée, lien reconnu mauvais, prix ambigu, plafonds, base indisponible) : 200
   // « aucun prix ».
   fastify.get(
     "/api/product-matches/:id/offer",
@@ -185,7 +188,7 @@ export default async function productMatchesRoutes(fastify: FastifyInstance) {
       }
       if (!match) return reply.code(404).send(PRODUCT_MATCH_NOT_FOUND);
       const priceMin = match.price_min === null ? null : Number(match.price_min);
-      if (priceMin !== null || !match.merchant_url) return reply.send(NO_OFFER);
+      if (priceMin !== null || !match.merchant_url || linkIssue(match.merchant_url) !== null) return reply.send(NO_OFFER);
       const page = await cardPageFacts(match.merchant_url, match.search_id, request.log).catch(() => null);
       const offer = shopOfferFor(page, searchLocaleFor(request).country, { priceMin });
       return reply.send({ offer } satisfies ProductMatchOfferResponse);
