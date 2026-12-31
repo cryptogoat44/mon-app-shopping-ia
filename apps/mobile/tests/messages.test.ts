@@ -14,9 +14,11 @@ import {
   canSend,
   draftAfterSend,
   canWrite,
+  composerField,
   composerNotice,
   conversationPreview,
   hasNewFromOther,
+  isAutoCorrection,
   mergeMessages,
   messagesEntry,
   messagesStatus,
@@ -318,8 +320,10 @@ describe("envoi et envie jointe", () => {
     expect(draftAfterSend("", "Bonjour")).toBe("");
     // Relecture du ménage : iOS pose sa correction automatique en fermant le clavier, le dernier mot change ; le message est
     // parti, son texte ne doit pas rester dans le champ. Un seul mot, ou autre chose qui change : gardé.
-    expect(draftAfterSend("à demain pour le bonjour", "à demain pour le bonjout")).toBe("");
-    expect(draftAfterSend("à demain pour le bonjour ", "à demain  pour le bonjout")).toBe("");
+    // 31 déc. 2026 : cette correction est maintenant vue au moment où elle arrive (composerField, plus bas) et donnée ici ;
+    // devinée après coup, elle effaçait aussi une suite courte collée au mot corrigé.
+    expect(draftAfterSend("à demain pour le bonjour", "à demain pour le bonjout", "à demain pour le bonjour")).toBe("");
+    expect(draftAfterSend("à demain pour le bonjour ", "à demain  pour le bonjout", "à demain pour le bonjour ")).toBe("");
     expect(draftAfterSend("Non", "Oui")).toBe("Non");
     expect(draftAfterSend("à lundi pour le bonjour", "à demain pour le bonjour")).toBe("à lundi pour le bonjour");
     // Essai du build 16 (4 fois sur 4) : la suite collée au dernier mot passait pour une correction d'iOS, et se perdait.
@@ -332,17 +336,414 @@ describe("envoi et envie jointe", () => {
     // Une pièce envoyée sans un mot : ce qui a été écrit pendant l'envoi reste tel quel ; des espaces seuls, non.
     expect(draftAfterSend(" Regarde", "")).toBe(" Regarde");
     expect(draftAfterSend("  ", "")).toBe("");
+    // 31 déc. 2026 : le texte corrigé par iOS au toucher du bouton (`shown`) s'essaie d'abord ; la suite reste seule.
+    expect(draftAfterSend("Oui merciheu", "Oui mercu", "Oui merci")).toBe("heu");
+    expect(draftAfterSend("Oui merci heu", "Oui mercu", "Oui merci")).toBe("heu");
+    expect(draftAfterSend("Bonjour", "Bonjout", "Bonjour")).toBe("");
+    expect(draftAfterSend("Oui mercuheu", "Oui mercu", "Oui merci")).toBe("heu");
+    // 31 déc. 2026 : sans lui, rien n'est deviné ; dans le doute, tout reste. « ok » et « heu » se perdaient, même après un mot
+    // que la correction raccourcit : « demainok » est à deux fautes de « demainn ».
+    for (const [current, sent] of [
+      ["Oui merciheu", "Oui mercu"],
+      ["À demainok", "À demainn"],
+      ["À demainheu", "À demainn"],
+      ["Merci beaucoupheu", "Merci beaucoupp"],
+      ["Oui merciok", "Oui merciii"],
+      ["Rdv 15h30", "Rdv 14h30"],
+      ["Dis non", "Dis oui"],
+      ["Oui merc", "Oui mercu"],
+      ["à demain pour le bonjour", "à demain pour le bonjout"],
+    ] as const) {
+      expect(draftAfterSend(current, sent), `${sent} → ${current}`).toBe(current);
+    }
+    // Limite acceptée : une correction qui ne fait que prolonger le mot, si iOS ne l'annonce pas, ne se distingue pas d'une suite.
+    expect(draftAfterSend("Oui bonjour", "Oui bonjou")).toBe("r");
+  });
+
+  it("la correction automatique d'iOS : le dernier mot seul, pour un mot proche, que la frappe n'a pas pu donner", () => {
+    for (const [before, after] of [
+      ["Oui mercu", "Oui merci"],
+      ["Bonjout", "Bonjour"],
+      ["Bonjout", "Bonjour "],
+      ["oiu", "oui"],
+      ["Ca", "Ça"],
+      ["J'etai", "J'étais"],
+      ["cest", "c'est"],
+      ["Je pense qil", "Je pense qu'il"],
+      ["Mon coeur", "Mon cœur"],
+      ["Meilleurs voeux", "Meilleurs vœux"],
+      ["Ol", "Ok"],
+      ["On y vz", "On y va"],
+      ["Dis lui el", "Dis lui le"],
+      ["Tu fais koi", "Tu fais quoi"],
+      ["On y pense tjrs", "On y pense toujours"],
+      ["À demainn", "À demain"],
+      ["À demainb", "À demain"],
+      ["Oui merciii", "Oui merci"],
+    ] as const) {
+      expect(isAutoCorrection(before, after), `${before} → ${after}`).toBe(true);
+      expect(isAutoCorrection(before, after, after.trim().split(" ").pop()), `${before} → ${after}, annoncé`).toBe(true);
+      // Une lettre tapée ou effacée s'annonce seule : jamais une correction.
+      for (const key of ["Backspace", "x"]) expect(isAutoCorrection(before, after, key), `${before} → ${after}, ${key}`).toBe(false);
+    }
+    for (const [before, after] of [
+      ["Oui", "Non"],
+      ["Oui", "N"],
+      ["Dis oui", "Dis non"],
+      ["Oui mercu", "Oui mercuh"],
+      ["Oui mercu", "Oui mercu"],
+      ["Oui mercu", "Oui merci heu"],
+      ["Oui mercu", "Non merci"],
+      ["", "Bonjour"],
+      ["", "a"],
+      ["Bonjour", ""],
+    ] as const) {
+      for (const key of [null, after, "Backspace", "x"]) expect(isAutoCorrection(before, after, key), `${before} → ${after}, ${key}`).toBe(false);
+    }
+    // Un mot prolongé : une correction seulement si iOS annonce plus de lettres qu'il n'en ajoute (après une apostrophe, il peut
+    // n'annoncer que ce qui la suit).
+    expect(isAutoCorrection("Oui bonjou", "Oui bonjour")).toBe(false);
+    expect(isAutoCorrection("Oui bonjou", "Oui bonjour", "r")).toBe(false);
+    expect(isAutoCorrection("Oui bonjou", "Oui bonjour", "bonjour")).toBe(true);
+    expect(isAutoCorrection("Sous l'arbr", "Sous l'arbre", "arbre")).toBe(true);
+    expect(isAutoCorrection("Sous l'abre", "Sous l'arbre", "arbre")).toBe(true);
+    // Un mot glissé, ou posé d'un coup, à la suite : iOS annonce juste ce qu'il ajoute.
+    expect(isAutoCorrection("Sous l'arbre", "Sous l'arbreheu", "heu")).toBe(false);
+    // La correction et l'espace qui la suit, vues ensemble : l'espace n'est pas une lettre ; « h » en est une.
+    expect(isAutoCorrection("Oui mercu", "Oui merci ", " ")).toBe(true);
+    expect(isAutoCorrection("Oui mercu", "Oui mercih", "h")).toBe(false);
+    expect(isAutoCorrection("so do i", "so do I", "I")).toBe(true);
+    // Coréen, japonais : la lettre tapée entre dans la dernière syllabe ; ce n'est pas une correction.
+    expect(isAutoCorrection("안녕하세요", "안녕하세욤", "욤")).toBe(false);
+    expect(isAutoCorrection("요", "욤", "욤")).toBe(false);
+    expect(isAutoCorrection("か", "が", "が")).toBe(false);
+  });
+
+  // 31 déc. 2026, défauts vus sur iPhone simulé (iOS 26.5, serveur ralenti) : la suite des événements telle qu'iOS l'envoie
+  // (onKeyPress, onChangeText puis onSelectionChange à chaque frappe, la correction automatique d'un seul coup), puis la
+  // réponse du serveur. « | » : le curseur.
+  describe("pendant l'envoi : correction posée par iOS, lettres une à une, puis réponse du serveur", () => {
+    function iphone(initial = "") {
+      const field = composerField(initial);
+      let [text, kept, start, end] = [initial, initial, initial.length, initial.length];
+      const place = (from: number, to = from) => {
+        [start, end] = [from, to];
+        field.selected({ start, end });
+      };
+      const change = (next: string, at: number, key?: string) => {
+        [text, kept] = [next, next];
+        if (key !== undefined) field.pressed(key);
+        field.changed(next);
+        place(at);
+      };
+      const phone = {
+        type(letters: string) {
+          for (const letter of letters) change(text.slice(0, start) + letter + text.slice(end), start + letter.length, letter);
+          return phone;
+        },
+        /** Un texte collé, ou un mot glissé : iOS n'annonce aucune touche. */
+        paste(words: string) {
+          change(text.slice(0, start) + words + text.slice(end), start + words.length);
+          return phone;
+        },
+        erase(times = 1) {
+          for (let i = 0; i < times; i += 1) change(text.slice(0, start - 1) + text.slice(end), start - 1, "Backspace");
+          return phone;
+        },
+        /** iOS remplace le dernier mot d'un coup, curseur à la fin ; `announced` : il a annoncé le mot entier. */
+        correct(word: string, announced = true) {
+          const next = text.replace(/\S+$/, word);
+          change(next, next.length, announced ? word : undefined);
+          return phone;
+        },
+        place(from: number, to = from) {
+          place(from, to);
+          return phone;
+        },
+        send(sent = text) {
+          field.sending(sent);
+          return {
+            /** Le message est parti : ce que montrent le champ et son curseur (l'app les pose, iOS n'annonce rien). */
+            landed() {
+              kept = draftAfterSend(kept, sent, field.shown(sent));
+              text = field.removeSent(sent);
+              ({ start, end } = field.caret());
+              return phone.shows();
+            },
+            /** Rien ne bouge. */
+            failed: () => phone.shows(),
+          };
+        },
+        shows: () => (start === end ? `${text.slice(0, start)}|${text.slice(start)}` : `${text.slice(0, start)}[${text.slice(start, end)}]${text.slice(end)}`),
+        kept: () => kept,
+      };
+      return phone;
+    }
+
+    it("R1 : corrigé, puis la suite collée : elle reste seule, jamais perdue", () => {
+      const phone = iphone().type("Oui mercu");
+      const sending = phone.send();
+      expect(phone.correct("merci").type("heu").shows()).toBe("Oui merciheu|");
+      expect(sending.landed()).toBe("heu|");
+      expect(phone.kept()).toBe("heu");
+    });
+
+    it("R2 : corrigé, puis un espace et la suite : elle reste seule", () => {
+      const phone = iphone().type("Oui mercu");
+      const sending = phone.send();
+      phone.correct("merci").type(" heu");
+      expect(sending.landed()).toBe("heu|");
+      expect(phone.kept()).toBe("heu");
+    });
+
+    it("R3 : un seul mot corrigé part ; un autre écrit à la main à sa place reste", () => {
+      const corrected = iphone().type("Bonjout");
+      const sending = corrected.send();
+      corrected.correct("Bonjour");
+      expect(sending.landed()).toBe("|");
+      expect(corrected.kept()).toBe("");
+      const followed = iphone().type("Bonjout");
+      const next = followed.send();
+      followed.correct("Bonjour").type("jai");
+      expect(next.landed()).toBe("jai|");
+      // Effacé lettre à lettre, ou sélectionné puis remplacé.
+      const erased = iphone().type("Oui");
+      const first = erased.send();
+      erased.erase(3).type("Non");
+      expect(first.landed()).toBe("Non|");
+      const replaced = iphone().type("Oui");
+      const second = replaced.send();
+      replaced.place(0, 3).type("Non");
+      expect(second.landed()).toBe("Non|");
+      expect(replaced.kept()).toBe("Non");
+      // Un mot proche aussi : seul un changement posé d'un coup, curseur à la fin, passe pour la correction d'iOS.
+      const near = iphone().type("Oui");
+      const third = near.send();
+      near.erase().type("f");
+      expect(third.landed()).toBe("Ouf|");
+      const inside = iphone().type("Oui");
+      const fourth = inside.send();
+      inside.place(0).type("L").place(2).erase().type("o");
+      expect(fourth.landed()).toBe("Lo|ui");
+    });
+
+    // 31 déc. 2026, relecture : chaque cas avec, puis sans l'annonce du mot entier (jamais vérifiée sur iPhone).
+    it("R1 à R3, d'autres corrections courantes : raccourcie, « œ », deux lettres, éloignée", () => {
+      for (const [sent, word] of [
+        ["À demainn", "demain"],
+        ["À demainb", "demain"],
+        ["Merci beaucoupp", "beaucoup"],
+        ["Oui merciii", "merci"],
+        ["Je suis arrivéee", "arrivée"],
+        ["Allons yy", "y"],
+        ["Coeur", "Cœur"],
+        ["Meilleurs voeux", "vœux"],
+        ["Je pense qil", "qu'il"],
+        ["Ol", "Ok"],
+        ["On y vz", "va"],
+        ["Dis lui el", "le"],
+        ["Tu fais koi", "quoi"],
+      ] as const) {
+        for (const announced of [true, false]) {
+          for (const [typed, left] of [["", "|"], ["ok", "ok|"], ["heu", "heu|"], [" heu", "heu|"], ["nous", "nous|"], ["b", "b|"]] as const) {
+            const phone = iphone().type(sent);
+            const sending = phone.send();
+            phone.correct(word, announced).type(typed);
+            expect(sending.landed(), `${sent} → ${word}, puis « ${typed} »`).toBe(left);
+            expect(phone.kept()).toBe(left.slice(0, -1));
+          }
+        }
+      }
+      // Un mot prolongé : seule l'annonce le distingue d'une suite (limite acceptée : « r »).
+      for (const [announced, left] of [[true, "heu|"], [false, "r heu|"]] as const) {
+        const phone = iphone().type("Oui bonjou");
+        const sending = phone.send();
+        phone.correct("bonjour", announced).type(" heu");
+        expect(sending.landed()).toBe(left);
+      }
+    });
+
+    it("la suite reprend la lettre retirée par la correction : elle reste entière", () => {
+      const phone = iphone().type("On y sera tantt");
+      const sending = phone.send();
+      phone.correct("tant").type("tu viens");
+      expect(sending.landed()).toBe("tu viens|");
+    });
+
+    it("un texte choisi puis remplacé par la personne reste, même proche : collé, glissé ou tapé", () => {
+      for (const [sent, from, words] of [
+        ["https://boutique.fr/p/123456", 0, "https://boutique.fr/p/654321"],
+        ["0612345678", 0, "0612345679"],
+        ["PROMO20", 0, "PROMO25"],
+        ["Marc", 0, "Mars"],
+        ["Oui", 0, "Ouf"],
+        ["Non", 2, "m"],
+        ["14h30", 4, "5"],
+        ["Rdv 14h30", 8, "5"],
+      ] as const) {
+        for (const by of ["paste", "type"] as const) {
+          const phone = iphone().type(sent);
+          const sending = phone.send();
+          phone.place(from, sent.length)[by](words);
+          const field = sent.slice(0, from) + words;
+          expect(sending.landed(), `${sent} → ${field}`).toBe(`${field}|`);
+          expect(phone.kept()).toBe(field);
+        }
+      }
+      const followed = iphone().type("Rdv 14h30");
+      const sending = followed.send();
+      followed.place(8, 9).type("5 ok");
+      expect(sending.landed()).toBe("Rdv 14h35 ok|");
+    });
+
+    it("la fin effacée à la main n'est pas une correction : ce qui est récrit reste entier", () => {
+      for (const [sent, erased, typed, left] of [
+        ["On se voit au zoo", 1, "ne", "On se voit au zone|"],
+        ["Zoo", 1, "ne", "Zone|"],
+        ["À demainn", 1, "", "À demain|"],
+        ["Rdv 14h30", 4, "5h30", "Rdv 15h30|"],
+      ] as const) {
+        const phone = iphone().type(sent);
+        const sending = phone.send();
+        phone.erase(erased).type(typed);
+        expect(sending.landed(), sent).toBe(left);
+      }
+    });
+
+    it("R4 : le curseur, ou la sélection, reste où il était dans la suite", () => {
+      const phone = iphone().type("Tu viens");
+      const sending = phone.send();
+      phone.type(" part demain").place(14);
+      expect(phone.shows()).toBe("Tu viens part |demain");
+      expect(sending.landed()).toBe("part |demain");
+      // La lettre suivante s'écrit là, et l'envoi suivant repart de là.
+      expect(phone.type("a").shows()).toBe("part a|demain");
+      const selected = iphone().type("Tu viens");
+      const next = selected.send();
+      selected.type(" part demain").place(9, 13);
+      expect(next.landed()).toBe("[part] demain");
+      // Resté dans le texte parti : au début de la suite.
+      const before = iphone().type("Tu viens");
+      const last = before.send();
+      before.type(" demain").place(2);
+      expect(last.landed()).toBe("|demain");
+      // Avec une correction d'iOS avant.
+      const corrected = iphone().type("Oui mercu");
+      const third = corrected.send();
+      corrected.correct("merci").type(" à demain").place(12);
+      expect(third.landed()).toBe("à |demain");
+      // Un mot de la suite corrigé après le curseur, sans que celui-ci bouge (iOS n'annonce alors aucun curseur).
+      const field = composerField("Tu viens");
+      field.sending("Tu viens");
+      field.changed("Tu viens part jai");
+      field.selected({ start: 14, end: 14 });
+      field.changed("Tu viens part j'ai");
+      expect(field.removeSent("Tu viens")).toBe("part j'ai");
+      expect(field.caret()).toEqual({ start: 5, end: 5 });
+    });
+
+    it("a, b, c : la suite collée ou après un espace, curseur à la fin", () => {
+      for (const [sent, typed, left] of [
+        ["tu viens", "heu", "heu|"],
+        ["tu viens", " heu", "heu|"],
+        ["Bonjour", "jai", "jai|"],
+      ] as const) {
+        const phone = iphone().type(sent);
+        const sending = phone.send();
+        phone.type(typed);
+        expect(sending.landed()).toBe(left);
+      }
+    });
+
+    it("d, e : rien tapé, ou seulement corrigé : vide", () => {
+      const phone = iphone().type("tu viens");
+      expect(phone.send().landed()).toBe("|");
+      phone.type("Pour le bonjout");
+      const sending = phone.send();
+      phone.correct("bonjour");
+      expect(sending.landed()).toBe("|");
+      expect(phone.kept()).toBe("");
+    });
+
+    it("f : une longue suite tapée vite : aucune lettre perdue, curseur à la fin", () => {
+      const suite = "et apres on ira voir la mer 🌊, si tu veux bien ?";
+      const phone = iphone().type("tu viens");
+      const sending = phone.send();
+      phone.type(suite);
+      expect(sending.landed()).toBe(`${suite}|`);
+      expect(phone.type(" oui").shows()).toBe(`${suite} oui|`);
+    });
+
+    it("g : conversation quittée pendant l'envoi : le brouillon gardé perd le message corrigé, pas la suite", () => {
+      const phone = iphone().type("Oui mercu");
+      const sending = phone.send();
+      phone.correct("merci").type("heu");
+      // Rouverte avant la réponse : tout y est encore ; après : la suite seule.
+      expect(iphone(phone.kept()).shows()).toBe("Oui merciheu|");
+      sending.landed();
+      expect(iphone(phone.kept()).shows()).toBe("heu|");
+    });
+
+    it("plusieurs envois à la suite, un envoi qui échoue, une pièce sans un mot", () => {
+      const phone = iphone().type("Oui mercu");
+      const first = phone.send();
+      phone.correct("merci").type("a demin");
+      expect(first.landed()).toBe("a demin|");
+      const second = phone.send();
+      phone.correct("demain").type("heu");
+      // Échec : tout le texte reste, et repart tel quel.
+      expect(second.failed()).toBe("a demainheu|");
+      expect(phone.send().landed()).toBe("|");
+      // La correction de l'envoi en échec ne compte plus pour le suivant.
+      phone.type("Oui mercu");
+      const failed = phone.send();
+      phone.correct("merci");
+      failed.failed();
+      const retried = phone.send();
+      phone.type("heu");
+      expect(retried.landed()).toBe("heu|");
+      const piece = phone.erase(3).send();
+      phone.type("Regarde");
+      expect(piece.landed()).toBe("Regarde|");
+    });
+
+    it("la correction arrivée juste avant l'envoi, ou annulée ; la suite corrigée à son tour par iOS reste", () => {
+      // Le bouton touché, l'écran n'est pas encore redessiné : le texte d'avant la correction part.
+      const early = iphone().type("Bonjout").correct("Bonjour");
+      expect(early.send("Bonjout").landed()).toBe("|");
+      const undone = iphone().type("Oui mercu");
+      const first = undone.send();
+      undone.correct("merci").correct("mercu").type("heu");
+      expect(first.landed()).toBe("heu|");
+      // Une correction dans la suite n'est pas celle du message.
+      const suite = iphone().type("tu viens");
+      const second = suite.send();
+      suite.type(" demin").correct("demain");
+      expect(second.landed()).toBe("demain|");
+      const glued = iphone().type("tu viens");
+      const third = glued.send();
+      glued.type("ok").correct("vienok");
+      expect(third.landed()).toBe("tu vienok|");
+    });
   });
 
   it("l'écran : le champ et le brouillon gardé suivent cette règle, à l'envoi comme pour un message déjà arrivé", () => {
     const screen = readFileSync(join(__dirname, "../src/app/(app)/conversation.tsx"), "utf8");
     const send = screen.slice(screen.indexOf("async function handleSend("), screen.indexOf("// ---- Lot « messages, plus de confort » ----"));
-    // Le curseur suit la fin de ce qui reste ; une lettre tapée entre-temps l'annule.
-    expect(screen).toContain("caretToEnd.current = false;\n    setDraftText(text);");
-    expect(screen).toContain("inputRef.current.setSelection(draft.length, draft.length)");
-    // Le texte ACTUEL du champ (et non celui du début de l'envoi).
-    expect(screen).toContain("setDraftText((current) => draftAfterSend(current, sent));");
-    expect(screen).toContain('const left = draftAfterSend(drafts.get(draftFor) ?? "", sent);');
+    // 31 déc. 2026 : le curseur retrouve sa place dans ce qui reste (il sautait à la fin) ; une lettre tapée entre-temps l'annule.
+    expect(screen).toContain("caretToRestore.current = false;\n    composer.changed(text);\n    setDraftText(text);");
+    expect(screen).toContain("caretToRestore.current = true;\n    setDraftText(composer.removeSent(sent));");
+    expect(screen).toContain("const { start, end } = composer.caret();");
+    expect(screen).toContain("inputRef.current.setSelection(start, end)");
+    // Les trois événements d'iOS lui arrivent, la touche avant le texte.
+    expect(screen).toContain("onKeyPress={(event) => composer.pressed(event.nativeEvent.key)}\n                        onChangeText={setDraft}\n");
+    expect(screen).toContain("onSelectionChange={(event) => composer.selected(event.nativeEvent.selection)}");
+    // 31 déc. 2026 : le texte ACTUEL du champ (et non celui du début de l'envoi) est celui que `composer` suit ; une correction
+    // d'iOS ne compte que pour l'envoi en cours, annoncé avant qu'il parte.
+    expect(screen).toContain("const [composer] = useState(() => composerField(draft));");
+    expect(screen).toContain('const left = draftAfterSend(drafts.get(draftFor) ?? "", sent, composer.shown(sent));');
+    expect(send.indexOf("composer.sending(draft);")).toBeGreaterThan(-1);
+    expect(send.indexOf("composer.sending(draft);")).toBeLessThan(send.indexOf("const send = async () => {"));
     expect(send.match(/removeSentDraft\(draft\);/g)).toHaveLength(2);
     expect(send.match(/removeSentText\(draft\);/g)).toHaveLength(2);
     expect(send).not.toContain('setDraft("")');
