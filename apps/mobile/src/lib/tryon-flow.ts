@@ -14,6 +14,7 @@ import { tryonText } from "../i18n/tryon";
 import { TRYON_CONSENT_TEXT_VERSION, type TryonServerCode } from "../i18n/tryon-fr";
 import { ApiError } from "./api-error";
 import { formatDayMonth } from "./format";
+import { keptDateFormat } from "./intl-cache";
 import { isNetworkError } from "./network-error";
 import type { Locale } from "./preferences";
 import { PHOTO_SOURCE_MAX_BYTES, PHOTO_UPLOAD_MAX_BYTES, type PhotoRefusal } from "./tryon-photo-rules";
@@ -180,7 +181,7 @@ export function canWithdrawConsent(given: boolean | null, status: TryonStatus): 
 /** Le jour à Paris, « AAAA-MM-JJ ». Fuseau inconnu du navigateur : jour UTC. */
 export function parisDay(date: Date): string {
   try {
-    const parts = new Intl.DateTimeFormat("en-GB", { timeZone: PARIS_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
+    const parts = keptDateFormat("en-GB", { timeZone: PARIS_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
     const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? "";
     return `${part("year")}-${part("month")}-${part("day")}`;
   } catch {

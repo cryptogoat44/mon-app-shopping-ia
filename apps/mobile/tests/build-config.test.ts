@@ -116,7 +116,6 @@ describe("contrôle au début d'un build EAS (scripts/verifier-build.js)", () =>
     EXPO_PUBLIC_PUBLISHER_NAME: "Nom Factice",
     EXPO_PUBLIC_PUBLISHER_STATUS: "statut factice",
     EXPO_PUBLIC_PUBLISHER_ADDRESS: "1 rue Factice, 75000 Paris",
-    EXPO_PUBLIC_PUBLISHER_EMAIL: "contact@exemple.test",
     EXPO_PUBLIC_PUBLISHER_PHONE: "+33 1 00 00 00 00",
   };
 
@@ -331,7 +330,8 @@ describe("contrôle au début d'un build EAS (scripts/verifier-build.js)", () =>
     const SECRET = "Société Très Secrète";
 
     it("identité de l'éditeur : un réglage absent, vide ou encore entre crochets arrête le build de production, sans afficher aucune valeur", () => {
-      expect(REGLAGES_EDITEUR).toEqual(["NAME", "STATUS", "ADDRESS", "EMAIL", "PHONE"].map((nom) => `EXPO_PUBLIC_PUBLISHER_${nom}`));
+      // 31 décembre 2026 : l'adresse e-mail n'est plus un réglage (constants/brand.ts).
+      expect(REGLAGES_EDITEUR).toEqual(["NAME", "STATUS", "ADDRESS", "PHONE"].map((nom) => `EXPO_PUBLIC_PUBLISHER_${nom}`));
       for (const nom of REGLAGES_EDITEUR) {
         for (const valeur of [undefined, "", "   ", "[À compléter : plus tard]"]) {
           const { erreurs } = problemesBuild({ ...BON, EXPO_PUBLIC_PUBLISHER_NAME: SECRET, [nom]: valeur }, dossier(PROPRE));
@@ -345,9 +345,9 @@ describe("contrôle au début d'un build EAS (scripts/verifier-build.js)", () =>
           expect(erreurs[0]).not.toContain("exemple.test");
         }
       }
-      const { erreurs } = problemesBuild({ ...BON, EXPO_PUBLIC_PUBLISHER_EMAIL: "", EXPO_PUBLIC_PUBLISHER_PHONE: "" }, dossier(PROPRE));
+      const { erreurs } = problemesBuild({ ...BON, EXPO_PUBLIC_PUBLISHER_ADDRESS: "", EXPO_PUBLIC_PUBLISHER_PHONE: "" }, dossier(PROPRE));
       expect(erreurs).toHaveLength(1);
-      expect(erreurs[0]).toContain("EXPO_PUBLIC_PUBLISHER_EMAIL, EXPO_PUBLIC_PUBLISHER_PHONE manquent");
+      expect(erreurs[0]).toContain("EXPO_PUBLIC_PUBLISHER_ADDRESS, EXPO_PUBLIC_PUBLISHER_PHONE manquent");
     });
 
     it("identité de l'éditeur : pour « preview », le même constat n'est qu'un avertissement ; rien pour « development »", () => {
@@ -396,7 +396,7 @@ describe("contrôle au début d'un build EAS (scripts/verifier-build.js)", () =>
       expect(problemesBuild({ ...BON, EAS_BUILD_PROFILE: "preview" }, dossier(PROPRE))).toEqual({ erreurs: [], avertissements: [] });
     });
 
-    it("ne comptent pas : les commentaires, ni les textes de repli des cinq réglages de l'éditeur (déjà couverts par le contrôle des réglages)", () => {
+    it("ne comptent pas : les commentaires, ni les textes de repli des quatre réglages de l'éditeur (déjà couverts par le contrôle des réglages)", () => {
       const publisher = [
         "// Une variable absente affiche « [À compléter : …] ».",
         "const PLACEHOLDERS = {",

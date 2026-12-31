@@ -184,12 +184,14 @@ describe("B. le prix lu : connu à l'ouverture, il compte ; arrivé pendant la v
     // Refusé : sans le prix lu, « Le moins cher » est ailleurs (exactement vrai sur ce qui est affiché).
     expect(cheapestIndex(base, "fr")).toBe(0);
   });
-  it("jamais un prix d'une autre devise", () => {
+  // Mis à jour le 31 décembre 2026 (« si la pièce a un prix, il faut l'afficher ») : avant, la devise du pays seulement.
+  it("le prix dans la devise de la page ; jamais l'euro hors de la zone euro (la boutique l'a peut-être adapté à notre serveur)", () => {
     expect(offerForCountry(OFFER, "fr")).toEqual(OFFER);
-    expect(offerForCountry({ ...OFFER, currency: "USD" }, "fr")).toBeNull();
+    expect(offerForCountry({ ...OFFER, currency: "USD" }, "fr")).toEqual({ ...OFFER, currency: "USD" });
+    expect(offerForCountry(OFFER, "us")).toBeNull();
     expect(offerForCountry(OFFER, undefined)).toBeNull();
     const search = { matches: [match({ id: "x", shopOffer: OFFER }), match({ id: "y", shopOffer: { ...OFFER, currency: "GBP" } }), match({ id: "z", priceMin: 9, currency: "EUR", shopOffer: OFFER })] } as unknown as ProductSearch;
-    expect([...offersOfSearch(search, "fr").keys()]).toEqual(["x"]);
+    expect([...offersOfSearch(search, "fr").keys()]).toEqual(["x", "y"]);
   });
   it("« Garder » : le prix et le stock lus ne sont pas recopiés dans l'Envie", () => {
     const read = matchToPiece(match({ shopOffer: { ...OFFER, inStock: true } }));

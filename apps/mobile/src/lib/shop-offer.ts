@@ -15,7 +15,7 @@
 //   2 à la fois, 24 par écran au plus (createOfferQueue), et seulement quand
 //   le serveur l'annonce (`shopOffers` de la recherche).
 // Logique pure, testée. Imports relatifs ou de paquets : fichier lu par vitest.
-import { isCountryCurrency, type ProductSearch, type ShopImage, type ShopOffer, type ShopSize, type ShopSizes } from "@monapp/shared-types";
+import { readPriceShown, type ProductSearch, type ShopImage, type ShopOffer, type ShopSize, type ShopSizes } from "@monapp/shared-types";
 import type { Piece, SpotResult } from "../api/types";
 
 /** Demandes « prix » en même temps, au plus. */
@@ -75,10 +75,11 @@ export function readShopImage(value: unknown): ShopImage | null {
   return { url, width, height };
 }
 
-/** Jamais un prix d'une autre devise que celle du pays de la recherche (le serveur le garantit déjà ; revérifié ici). */
+/** Le prix lu, dans la devise écrite par la page (« si la pièce a un prix, il faut l'afficher », fondateur, 31 décembre
+ * 2026) : la règle commune readPriceShown, que le serveur applique déjà, revérifiée ici. Jamais converti. */
 export function offerForCountry(offer: ShopOffer | null, country: string | undefined): ShopOffer | null {
   if (!offer || !country) return null;
-  return isCountryCurrency(offer.currency, country) === true ? offer : null;
+  return readPriceShown(offer.currency, country) ? offer : null;
 }
 
 /** Une proposition reçoit un prix lu seulement si elle n'a pas de prix à elle. */

@@ -454,10 +454,12 @@ describe("les phrases « privé » : exactes dans chaque état", () => {
     const hide = { action: "hide" as const, targetType: "collection" as const, reason: null, note: null };
     const notification = { id: "n1", type: "moderation" as const, actor: null, createdAt: "2026-11-24T10:00:00.000Z", read: false, postId: null, moderation: hide, reportedType: null };
     expect(moderationNoticeLines(hide)).toEqual(["Une de vos collections a été masquée par la modération : vos amis ne la voient plus."]);
-    expect(systemNotificationLines(notification)).toEqual([fr.notifications.moderationHiddenCollection]);
+    // 31 décembre 2026 : l'adresse de support@ est toujours là, la ligne « Pour contester » suit donc la phrase d'origine.
+    expect(systemNotificationLines(notification)).toEqual([fr.notifications.moderationHiddenCollection, fr.notifications.moderationContest]);
+    expect(systemNotificationLines(notification, false)).toEqual([fr.notifications.moderationHiddenCollection]);
     expect(moderationNoticeLines({ ...hide, action: "restore" })).toEqual([fr.notifications.moderationRestoredCollection]);
     setActiveLocale("en");
-    expect(systemNotificationLines(notification)).toEqual(["One of your collections was hidden by moderation: your friends can no longer see it."]);
+    expect(systemNotificationLines(notification, false)).toEqual(["One of your collections was hidden by moderation: your friends can no longer see it."]);
     expect("moderationHiddenCollectionFriendsSeeWishes" in fr.notifications).toBe(false);
     expect(source("lib/moderation-labels.ts")).not.toContain("showsWishesToFriends");
     expect(source("app/(app)/(tabs)/activite.tsx")).toContain("systemNotificationLines(notification)");

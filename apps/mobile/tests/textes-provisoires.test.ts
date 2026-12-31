@@ -64,7 +64,6 @@ describe("la liste des textes provisoires (scripts/lister-textes-provisoires.js)
       EXPO_PUBLIC_PUBLISHER_NAME: "Valeur-de-test-jamais-affichee",
       EXPO_PUBLIC_PUBLISHER_STATUS: "  ",
       EXPO_PUBLIC_PUBLISHER_ADDRESS: "[À compléter : adresse postale]",
-      EXPO_PUBLIC_PUBLISHER_EMAIL: "contact@exemple-factice.invalid",
       EXPO_PUBLIC_PUBLISHER_PHONE: "0100000000",
     };
     expect(reglagesEditeurAbsents(env)).toEqual(["EXPO_PUBLIC_PUBLISHER_STATUS", "EXPO_PUBLIC_PUBLISHER_ADDRESS"]);
@@ -92,7 +91,7 @@ describe("la liste des textes provisoires (scripts/lister-textes-provisoires.js)
     });
     expect(lancer.status).toBe(0);
     expect(lancer.stdout).toContain("Textes provisoires qui partiraient avec cette version");
-    expect(lancer.stdout).toMatch(/Total : \d+ passages? dans \d+ fichiers? ; 4 réglages de l'éditeur absents\./);
+    expect(lancer.stdout).toMatch(/Total : \d+ passages? dans \d+ fichiers? ; 3 réglages de l'éditeur absents\./);
     expect(lancer.stdout).not.toContain(SECRET);
     expect(lancer.stdout).not.toContain("EXPO_PUBLIC_PUBLISHER_NAME");
     // Sans dépendance, comme le contrôle du build : seulement les modules de Node et ce contrôle.

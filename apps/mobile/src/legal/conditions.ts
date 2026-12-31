@@ -27,7 +27,7 @@
 // 30 décembre 2026, avis de l'avocat (points 4 et 27), toujours SANS changer LEGAL_DOCUMENT_VERSIONS : ce que l'app fait déjà
 // d'un signalement, d'un retrait et d'une suspension (routes/reports.ts, routes/moderation.ts, écran Activité), et où la
 // recherche d'une formule s'arrête.
-import { APP_NAME_DISPLAY as BRAND } from "../constants/brand";
+import { APP_NAME_DISPLAY as BRAND, BRAND_EMAILS } from "../constants/brand";
 import { HOSTS, PUBLISHER } from "./publisher";
 import type { LegalDocument } from "./types";
 
@@ -41,6 +41,8 @@ export const termsOfUse: LegalDocument = {
         `${BRAND} est édité par ${PUBLISHER.name}, ${PUBLISHER.status}, ${PUBLISHER.address}.`,
         `Directeur de la publication : ${PUBLISHER.name}.`,
         `Contact : ${PUBLISHER.email} — téléphone : ${PUBLISHER.phone}.`,
+        // Une adresse par sujet (décision du fondateur, 31 décembre 2026) ; les mêmes sur le site.
+        `Pour nous écrire : une question, ${BRAND_EMAILS.contact} ; un problème dans l'app, un compte ou un abonnement, ${BRAND_EMAILS.support} ; vos données, ${BRAND_EMAILS.privacy} ; signaler un contenu ou demander un retrait, ${BRAND_EMAILS.report} ; droits d'auteur et autorités, ${BRAND_EMAILS.legal}.`,
         `Hébergement du serveur et du site : ${HOSTS.render}.`,
         `Hébergement des données et des photos : ${HOSTS.supabase} ; données stockées en Irlande.`,
       ],
@@ -121,7 +123,7 @@ export const termsOfUse: LegalDocument = {
         "Vous pouvez signaler une publication, un commentaire, un compte, une pièce reçue, un message ou une collection montrée par un ami, depuis son menu, et une page look par e-mail. L'app vous confirme l'envoi, puis vous prévient quand votre signalement a été traité.",
         "Vous pouvez aussi bloquer un compte : il ne voit plus vos publications ni votre profil, et vous ne voyez plus les siens.",
         "L'éditeur examine les signalements et peut retirer un contenu contraire à ces conditions ou à la loi, et suspendre ou supprimer le compte concerné. Un contenu signalé par plusieurs personnes peut être masqué automatiquement, en attendant cet examen. [À compléter : délais de traitement.]",
-        `Quand une publication, un commentaire, un message, une pièce envoyée, une collection, une image, une bio ou une photo de profil est masquée ou retirée, ou qu'un compte est suspendu, la personne concernée en est prévenue dans l'app, avec le motif, jamais avec le nom de qui a signalé. Pour contester une décision, écrivez-nous : ${PUBLISHER.email}.`,
+        `Quand une publication, un commentaire, un message, une pièce envoyée, une collection, une image, une bio ou une photo de profil est masquée ou retirée, ou qu'un compte est suspendu, la personne concernée en est prévenue dans l'app, avec le motif, jamais avec le nom de qui a signalé. Pour contester une décision, écrivez-nous : ${BRAND_EMAILS.report}.`,
       ],
     },
     {
@@ -141,7 +143,7 @@ export const termsOfUse: LegalDocument = {
     {
       title: "Suspension de votre compte",
       blocks: [
-        `En cas de manquement grave ou répété à ces conditions, l'éditeur peut suspendre ou supprimer votre compte. Une suspension vous est annoncée dans l'app, avec son motif. Vous pouvez alors toujours télécharger vos données et supprimer votre compte. Pour la contester, écrivez-nous : ${PUBLISHER.email}.`,
+        `En cas de manquement grave ou répété à ces conditions, l'éditeur peut suspendre ou supprimer votre compte. Une suspension vous est annoncée dans l'app, avec son motif. Vous pouvez alors toujours télécharger vos données et supprimer votre compte. Pour la contester, écrivez-nous : ${BRAND_EMAILS.report}.`,
       ],
     },
     {

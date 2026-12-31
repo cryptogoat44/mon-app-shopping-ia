@@ -2521,6 +2521,23 @@ export function isCountryCurrency(raw: string | null | undefined, country: strin
   return alertCurrency(raw, country) === local;
 }
 
+/** Devise du pays d'où notre serveur lit les pages des boutiques (Francfort). */
+const READING_SERVER_CURRENCY = "EUR";
+
+/** Un prix lu par notre serveur sur la page d'une boutique peut-il être montré
+ * à un membre de ce pays ? Décision du fondateur du 31 décembre 2026 (« si la
+ * pièce a un prix, il faut l'afficher ») : oui dans la devise du pays, et aussi
+ * dans une autre, telle que la page l'écrit, jamais convertie. Une exception :
+ * l'euro pour un pays qui ne l'a pas. Une boutique qui adapte ses prix au
+ * visiteur montre l'euro à notre serveur, en Allemagne, et une autre devise au
+ * membre : le prix serait faux. Pays ou devise inconnus ici : non. */
+export function readPriceShown(raw: string | null | undefined, country: string): boolean {
+  const local = COUNTRY_CURRENCIES[country];
+  const currency = alertCurrency(raw, country);
+  if (!local || currency === null) return false;
+  return currency === local || currency !== READING_SERVER_CURRENCY;
+}
+
 /** GET /api/alerts/status : les alertes sont-elles disponibles (migrations
  * 0036 à 0041 appliquées) ? Faux : l'app cache la cloche, les réglages et
  * « Plus disponible ». `enabled` : l'interrupteur « Alertes prix et stock »

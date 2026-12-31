@@ -151,9 +151,11 @@ describe("les écrans : leurs styles sont ceux d'où les largeurs sont calculée
     const wishes = read("components/wishlist-panel.tsx");
     expect(styleOf(wishes, "gridContent")).toContain("paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: PROFILE_GRID_MAX_WIDTH");
     expect(wishes).toContain("const cellWidth = pieceCellWidth(windowWidth, PROFILE_GRID_MAX_WIDTH);");
-    expect(wishes).toContain("<ActionContextMenu actions={wishActions(item)} width={cellWidth}>");
-    expect(wishes).toContain("<PieceRow width={cellWidth} left={wishCell(left!, right)} right={right ? wishCell(right, left) : undefined} />");
-    expect(wishes).toContain("const layout = pieceCaptionLayout(text, neighbour ? captionOf(neighbour) : null, cellWidth, fontScale);");
+    // Vitesse (31 décembre 2026) : la rangée et la case sont mémorisées (WishRow, WishCell) ; l'écran leur donne la même largeur calculée.
+    expect(wishes).toMatch(/<ActionContextMenu actions=\{wishActions\(item, [^\n]*, gestures\)\} width=\{width\}>/);
+    expect(wishes).toMatch(/<WishRow\s+left=\{left!\}\s+right=\{right\}[^>]*\s+width=\{cellWidth\}\s+fontScale=\{fontScale\}/);
+    expect(wishes).toMatch(/<PieceRow\s+width=\{common\.width\}\s+left=\{<WishCell item=\{left\} [^\n]* neighbour=\{right\} [^\n]*\{\.\.\.common\} \/>\}\s+right=\{right \? <WishCell item=\{right\} [^\n]* neighbour=\{left\} [^\n]*\{\.\.\.common\} \/> : undefined\}/);
+    expect(wishes).toContain("const layout = pieceCaptionLayout(text, neighbour ? captionOf(neighbour, neighbourDrop) : null, width, fontScale);");
     expect(read("components/piece-grid.tsx")).toContain("<View style={{ width }}>{left}</View>");
     const caption = read("components/piece-caption.tsx");
     expect(caption).toContain("const { width } = layout;");

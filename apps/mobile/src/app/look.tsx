@@ -7,7 +7,7 @@ import Head from "expo-router/head";
 import type { LookOffer, PublicLook } from "@monapp/shared-types";
 import { getActiveLocale, t } from "@/i18n";
 import { useAuth } from "@/lib/auth-context";
-import { CONTACT_EMAIL } from "@/lib/contact";
+import { REPORT_EMAIL } from "@/lib/contact";
 import { formatLongDate, formatPrice, keepDatesTogether } from "@/lib/format";
 import {
   lookAloneNote,
@@ -400,7 +400,7 @@ function OtherShop({ offer, searchedOn, stockSaid }: { offer: LookOffer; searche
 function LookFooter({ look, token, onDocument }: { look: PublicLook | null; token: string | null; onDocument: (path: "/conditions" | "/confidentialite" | "/aide") => void }) {
   const report = useCallback(() => {
     // Le lien de la page, reconstruit depuis le jeton (rien d'autre de l'adresse).
-    const mailto = token ? lookReportMailto(CONTACT_EMAIL, `${PUBLIC_WEB_URL}/look?l=${token}`, t.look) : null;
+    const mailto = token ? lookReportMailto(REPORT_EMAIL, `${PUBLIC_WEB_URL}/look?l=${token}`, t.look) : null;
     if (mailto) Linking.openURL(mailto).catch(() => onDocument("/aide"));
     else onDocument("/aide");
   }, [onDocument, token]);

@@ -201,7 +201,12 @@ describe("croquis 41 : les retraits qui se défont", () => {
     expect(ask).toMatch(/if \(!withPost\) \{[\s\S]*?kind: "wish",[\s\S]*?send: \(\) => deleteWishlistItem\(item\.id\),[\s\S]*?return;\s*\}\s*confirmDestructive\(\{/);
     expect(panel).toContain('!removalHidden("wish", item.id)');
     expect(panel).toContain('removalHidden("collectionWish", collectionWishKey(selectedKey, item.id))');
-    expect(panel).toContain('{ key: "uncollect", label: t.collections.removeFromCollection, systemImage: "minus.circle" as const, onPress: () => removeFromCollection(item, selected) }');
+    // Vitesse (31 décembre 2026) : la case mémorisée reçoit l'identifiant de la collection ouverte (aucune : pas d'action) ;
+    // le geste retire de CETTE collection, avec « Annuler ».
+    expect(panel).toMatch(/\.\.\.\(collectionId !== null\s+\? \[\{ key: "uncollect", label: t\.collections\.removeFromCollection, systemImage: "minus\.circle" as const, onPress: \(\) => gestures\.uncollect\(item, collectionId\) \}\]/);
+    expect(panel).toContain("collectionId={selectedKey}");
+    expect(panel).toMatch(/uncollect: \(item, collectionId\) => \{\s+const collection = collections\?\.find\(\(each\) => each\.id === collectionId\);\s+if \(collection\) removeFromCollection\(item, collection\);/);
+    expect(panel).toContain("remove: (item) => void askRemove(item),");
     // Seulement la collection retirée : ses collections relues, renvoyées sans elle.
     expect(panel).toContain("if (current.includes(collection.id)) await setWishCollections(item.id, current.filter((id) => id !== collection.id));");
     expect(panel).toContain("message: t.collections.removedFromCollection(collection.name),");

@@ -171,7 +171,10 @@ describe("tout est caché sans les alertes sur le serveur (migration 0036 absent
     // Fluidité (30 décembre 2026) : la même lecture, sortie du `try` de l'écran pour que le compilateur React sache le lire.
     expect(envie).toContain("return status.available ? await fetchWishAlert(id) : null;");
     expect(envie).toContain("setAlertState(await readAlert(id));");
-    expect(panel).toContain("{bellVisible(alerts, alertStates.get(item.id)) ? (");
+    // Vitesse (31 décembre 2026) : la case est un composant à part (WishCell), qui reçoit `available` et sa cloche : même condition.
+    expect(panel).toContain("alertsAvailable={alerts.available}");
+    expect(panel).toContain("const bell = bellVisible({ available: alertsAvailable }, alertState);");
+    expect(panel).toContain("{bell ? <WishAlertBell ");
     expect(panel).toContain("{alerts.available ? (\n        <WishAlertSheet");
     expect(panel).toContain("(status.available ? fetchWishAlertStates() : new Map<string, WishAlertState>())");
     expect(result).toMatch(/\{canReportResult\(alerts, piece\) \? \(\s*<View style=\{styles\.quietLinks\}>\s*<StockReportLink/);
@@ -222,7 +225,9 @@ describe("la cloche et sa feuille", () => {
     expect(readWishAlertState({ ...state(), bought: "oui" })?.bought).toBe(false);
     // La fiche le sait tout de suite après « Je l'ai achetée » (inVault), la liste par le serveur (bought).
     expect(envie).toContain("bellVisible(alerts, alertState, item.inVault)");
-    expect(panel).toContain("{bellVisible(alerts, alertStates.get(item.id)) ? (");
+    expect(panel).toContain("leftAlert={alertStates.get(left!.id) ?? null}");
+    expect(panel).toContain("rightAlert={right ? (alertStates.get(right.id) ?? null) : null}");
+    expect(panel).toContain("const bell = bellVisible({ available: alertsAvailable }, alertState);");
     expect(watchErrorMessage(apiError(422, "alert_wish_bought"))).toBe(fr.wishAlerts.bought);
   });
 
@@ -263,11 +268,13 @@ describe("la cloche et sa feuille", () => {
     expect(envie).toContain("<WishAlertSheet wish={{ id: item.id, title: item.title }} state={alertState} visible={alertSheet}");
     // Liste : la même grille sert à « Toutes » et aux collections (getCollectionWishlist).
     expect(panel).toContain("selectedKey ? getCollectionWishlist(selectedKey, cursor) : getWishlist(cursor)");
-    const cardJsx = panel.slice(panel.indexOf("function wishCell("), panel.indexOf("<MerchantLinkButton", panel.indexOf("function wishCell(")));
+    // Vitesse (31 décembre 2026) : la case est le composant mémorisé WishCell ; son geste ouvre la même feuille.
+    const cardJsx = panel.slice(panel.indexOf("const WishCell = memo("), panel.indexOf("<MerchantLinkButton", panel.indexOf("const WishCell = memo(")));
     expect(cardJsx.indexOf("</Pressable>")).toBeGreaterThan(-1);
     expect(cardJsx.indexOf("<WishAlertBell")).toBeGreaterThan(cardJsx.indexOf("</Pressable>"));
     // Nouveau look (version 8) : un rond de 32 au coin de la photo, 44 points sous le doigt, qui ouvre la feuille de l'alerte.
-    expect(cardJsx).toContain("onPress={() => setAlertTarget(item)} />");
+    expect(cardJsx).toContain("onPress={() => gestures.alert(item)} />");
+    expect(panel).toContain("alert: (item) => setAlertTarget(item),");
     expect(sheet).toContain('bellZone: { position: "absolute", top: 2, right: 2, width: size.touchTarget, height: size.touchTarget,');
     // Le rond lui-même, partagé avec les cases de « Récemment spottées » (29 décembre 2026).
     expect(sheet).toContain("<BellMark on={on} />");

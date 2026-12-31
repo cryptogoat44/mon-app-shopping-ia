@@ -7,13 +7,14 @@
 // (fichier apps/mobile/.env en local, ignoré par Git ; variables du service
 // Render du site en production).
 //
-// Le jour où la société existe (30 décembre 2026) : ces cinq lignes, et rien
+// Le jour où la société existe (30 décembre 2026) : ces quatre lignes, et rien
 // d'autre, portent son nom. Mêmes valeurs chez Expo et chez Render :
 //   EXPO_PUBLIC_PUBLISHER_NAME     « Société Exemple »
 //   EXPO_PUBLIC_PUBLISHER_STATUS   « SASU au capital de 1 000 €, RCS Paris 000 000 000 »
 //   EXPO_PUBLIC_PUBLISHER_ADDRESS  l'adresse du siège
-//   EXPO_PUBLIC_PUBLISHER_EMAIL    l'adresse de contact
 //   EXPO_PUBLIC_PUBLISHER_PHONE    le téléphone
+// L'adresse e-mail n'est plus une variable (31 décembre 2026) : c'est contact@, sur le domaine de Spotto
+// (constants/brand.ts). EXPO_PUBLIC_PUBLISHER_EMAIL n'est plus lue : une adresse personnelle ne peut plus s'afficher.
 // D'ici là, elles restent vides : la phrase qui en dépend ne s'affiche pas
 // (memberText, lib/legal.ts), et un build de production s'arrête avant de
 // commencer. Les « [À compléter : …] » ci-dessous ne servent qu'à ces deux
@@ -22,6 +23,7 @@
 // Hébergeurs : informations publiques, relevées sur leurs pages officielles
 // le 2026-09-25 (sources dans docs/journal-decisions.md).
 
+import { BRAND_EMAILS } from "../constants/brand";
 import type { Locale } from "../lib/preferences";
 
 export interface Publisher {
@@ -71,7 +73,7 @@ const PUBLISHER_VALUES = {
   name: process.env.EXPO_PUBLIC_PUBLISHER_NAME,
   status: process.env.EXPO_PUBLIC_PUBLISHER_STATUS,
   address: process.env.EXPO_PUBLIC_PUBLISHER_ADDRESS,
-  email: process.env.EXPO_PUBLIC_PUBLISHER_EMAIL,
+  email: BRAND_EMAILS.contact,
   phone: process.env.EXPO_PUBLIC_PUBLISHER_PHONE,
 };
 

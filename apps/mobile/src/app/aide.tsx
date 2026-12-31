@@ -19,9 +19,9 @@ import { themedStyles } from "@/theme/themed-styles";
 // « Aide et contact » (chantier 3, point 6 de la feuille de route V1) :
 // lisible connecté ou non (hors des groupes protégés du layout racine),
 // adresse publique « /aide ». Sert d'adresse d'assistance pour l'App Store.
-// L'adresse de contact est celle de l'éditeur (lib/contact.ts) ; tant
-// qu'elle n'est pas fournie, rien n'est proposé (30 décembre 2026 : jamais un
-// « à compléter » devant un membre ; un build de production s'arrête sans elle).
+// L'adresse est celle de l'assistance, support@ (lib/contact.ts, 31 décembre
+// 2026) ; sans adresse réelle, rien n'est proposé (jamais un « à compléter »
+// devant un membre).
 // Retour du fondateur du 15 décembre 2026 : avec une adresse réelle, seul le
 // lien « Nous contacter » est montré (il ouvre la messagerie, comme avant) ;
 // l'adresse n'est plus écrite dessous. Le moyen de nous joindre que demande

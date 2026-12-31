@@ -32,7 +32,8 @@ import { rememberedShopOffer } from "./shopFacts.js";
  * seulement pour une proposition sans prix dont la page est déjà en mémoire
  * (aucune lecture ici), dans la devise du pays `country` ; `{}` sinon. */
 function shopOfferField(m: Pick<MatchRow, "merchant_url" | "price_min">, country: string | undefined): { shopOffer?: ShopOffer } {
-  if (country === undefined) return {};
+  // Un lien reconnu mauvais (lib/resultLinks.ts) : le prix lu là-bas serait celui d'une autre pièce.
+  if (country === undefined || linkIssue(m.merchant_url) !== null) return {};
   const shopOffer = rememberedShopOffer(m.merchant_url, country, { priceMin: priceOf(m.price_min) });
   return shopOffer ? { shopOffer } : {};
 }
@@ -179,7 +180,7 @@ function trustedMatches(matches: readonly MatchRow[]): { match: MatchRow; mark: 
       origin,
       rows,
       sorted.filter((match) => (match.origin ?? "lens") !== origin).map(trustOfferOf)
-    ).map(({ row, review }) => ({ match: withoutListingPrice(row), mark: review.mark, demoted: origin === "shopping" && (review.demoted || isListingPage(row.merchant_url)) }))
+    ).map(({ row, review }) => ({ match: withoutListingPrice(row), mark: review.mark, demoted: origin === "shopping" && (review.demoted || isListingPage(row.merchant_url) || linkIssue(row.merchant_url) !== null) }))
   );
 }
 
@@ -418,7 +419,7 @@ export function toProductSearch(
         ...(linkIssue(m.merchant_url) !== null ? { badLink: true as const } : {}),
         // Stock affiché (0056) : seulement quand Google l'a dit (absent : inconnu).
         ...(typeof m.in_stock === "boolean" ? { inStock: m.in_stock } : {}),
-        // Prix lu sur la page de la boutique (retours du build 5) : proposition sans prix, déjà en mémoire, devise du pays (absent sinon).
+        // Prix lu sur la page de la boutique (retours du build 5) : proposition sans prix, déjà en mémoire (absent sinon).
         ...shopOfferField(m, options.shopOffers),
         // La pièce chez sa marque (lot 7, build 5) : seulement interrupteur allumé et les conditions de brandShopOf vraies.
         ...(options.brandShopFirst === true && brandShopOf(m, mark) ? { brandShop: true as const } : {}),

@@ -59,6 +59,15 @@ export interface FakeDbOptions {
    * rend au plus ce nombre de lignes, sans erreur ; le compte exact, lui,
    * reste le vrai total. */
   maxRows?: number;
+  /** Une adresse trop longue est refusée (lot « vitesse du serveur », 31
+   * décembre 2026) : les listes d'identifiants des filtres (in, not in, or)
+   * voyagent dans l'adresse de la requête. En caractères ; au-delà, l'erreur
+   * du client Supabase, sans code (mesuré : 15 500 environ, 410 identifiants). */
+  maxAddress?: number;
+  /** Compare et trie les dates comme Postgres, à la microseconde et quelle que
+   * soit leur écriture (« .5+00:00 » égale « .500Z »), au lieu de comparer deux
+   * textes (même lot : pagination du fil). */
+  exactDates?: boolean;
 }
 
 const DEFAULTS: Record<string, () => Row> = {
@@ -253,6 +262,13 @@ function compare(a: unknown, b: unknown): number {
   return String(a) < String(b) ? -1 : 1;
 }
 
+const TIMESTAMP = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d+))?(Z|[+-]\d\d:\d\d)$/;
+/** Une date en microsecondes ; tout le reste, inchangé. */
+function exact(value: unknown): unknown {
+  const parts = typeof value === "string" ? TIMESTAMP.exec(value) : null;
+  return parts ? Date.parse(`${parts[1]}${parts[3]}`) * 1000 + Number((parts[2] ?? "").slice(0, 6).padEnd(6, "0")) : value;
+}
+
 function listOf(value: string): string[] {
   return value.replace(/^\(|\)$/g, "").split(",").filter(Boolean);
 }
@@ -352,6 +368,7 @@ export function fakeSupabase(options: FakeDbOptions = {}) {
     let returning = false;
 
     const named: string[] = [];
+    let address = 0;
 
     function run(mode: "many" | "single" | "maybe"): { data: unknown; error: DbError | null; count?: number | null } {
       if (options.missing?.includes(name)) return { data: null, error: { code: "42P01", message: `relation "${name}" does not exist` } };
@@ -396,6 +413,7 @@ export function fakeSupabase(options: FakeDbOptions = {}) {
         const data = list.map((row) => pick(row, columns));
         return mode === "many" ? { data: returning ? data : null, error: null } : { data: data[0] ?? null, error: null };
       }
+      if (options.maxAddress !== undefined && address > options.maxAddress) return { data: null, error: { code: "", message: "TypeError: fetch failed" } };
       const readFailure = action === "select" ? options.failRead?.(name, columns) : null;
       if (readFailure) return { data: null, error: readFailure };
       const matching = rows.filter((row) => filters.every((filter) => filter(row)));
@@ -425,7 +443,10 @@ export function fakeSupabase(options: FakeDbOptions = {}) {
       }
       let result = [...matching];
       for (const order of [...orders].reverse()) {
-        result.sort((a, b) => (order.ascending ? 1 : -1) * compare(a[order.column], b[order.column]));
+        result.sort((a, b) => {
+          const [left, right] = options.exactDates ? [exact(a[order.column]), exact(b[order.column])] : [a[order.column], b[order.column]];
+          return (order.ascending ? 1 : -1) * (typeof left === "number" && typeof right === "number" && options.exactDates ? left - right : compare(left, right));
+        });
       }
       const count = result.length;
       if (range) result = result.slice(range[0], range[1] + 1);
@@ -476,6 +497,7 @@ export function fakeSupabase(options: FakeDbOptions = {}) {
         return chain;
       },
       in(column: string, list: unknown[]) {
+        address += list.join(",").length;
         filters.push((row) => list.includes(row[column]));
         return chain;
       },
@@ -486,6 +508,7 @@ export function fakeSupabase(options: FakeDbOptions = {}) {
       },
       not(column: string, operator: "in" | "is", value: unknown) {
         if (operator === "in") {
+          address += String(value).length;
           const excluded = listOf(String(value));
           filters.push((row) => !excluded.includes(String(row[column])));
         } else {
@@ -496,6 +519,7 @@ export function fakeSupabase(options: FakeDbOptions = {}) {
       },
       // Au moins un des termes (syntaxe de PostgREST, voir orTerm).
       or(expression: string) {
+        address += expression.length;
         const terms = topLevelParts(expression).map(orTerm);
         filters.push((row) => terms.some((filter) => filter(row)));
         return chain;
@@ -519,7 +543,7 @@ export function fakeSupabase(options: FakeDbOptions = {}) {
         return chain;
       },
       lt(column: string, value: string) {
-        filters.push((row) => row[column] != null && String(row[column]) < value);
+        filters.push((row) => row[column] != null && (options.exactDates ? Number(exact(row[column])) < Number(exact(value)) : String(row[column]) < value));
         return chain;
       },
       lte(column: string, value: string) {

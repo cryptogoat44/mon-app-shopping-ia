@@ -61,6 +61,7 @@ import {
   capsuleReactions,
   canSend,
   canWrite,
+  composerField,
   composerNotice,
   copyableText,
   draftAfterSend,
@@ -793,13 +794,17 @@ export default function ConversationScreen() {
   // Le brouillon gardé de cette conversation (R6), repris à l'ouverture.
   const draftFor = draftKey(owner, id ?? userId);
   const [draft, setDraftText] = useState(() => (draftFor ? (drafts.get(draftFor) ?? "") : ""));
+  // Le même texte, son curseur et ce que le message en train de partir y montre, tenus à jour à chaque événement d'iOS (sa
+  // correction automatique arrive au toucher du bouton d'envoi ; lib/conversations.ts, composerField).
+  const [composer] = useState(() => composerField(draft));
   // Essai du build 16 : quand le message parti quitte le champ, iOS peut laisser le curseur avant la dernière lettre de la
-  // suite. Il se remet à la fin, sauf si une lettre est tapée entre-temps (setDraft l'annule, et React Native ignore un
-  // placement en retard sur la frappe).
-  const caretToEnd = useRef(false);
+  // suite. Il est remis où il était dans cette suite (à la fin s'il y était), sauf si une lettre est tapée entre-temps
+  // (setDraft l'annule, et React Native ignore un placement en retard sur la frappe).
+  const caretToRestore = useRef(false);
   /** Le champ, et le brouillon gardé avec lui (vide : oublié). */
   function setDraft(text: string) {
-    caretToEnd.current = false;
+    caretToRestore.current = false;
+    composer.changed(text);
     setDraftText(text);
     if (!draftFor) return;
     if (text) drafts.set(draftFor, text);
@@ -808,12 +813,12 @@ export default function ConversationScreen() {
   // Message parti : seul son texte quitte le champ et le brouillon gardé ; ce qui a été écrit pendant l'envoi reste
   // (lib/conversations.ts, draftAfterSend).
   function removeSentText(sent: string) {
-    caretToEnd.current = true;
-    setDraftText((current) => draftAfterSend(current, sent));
+    caretToRestore.current = true;
+    setDraftText(composer.removeSent(sent));
   }
   function removeSentDraft(sent: string) {
     if (!draftFor) return;
-    const left = draftAfterSend(drafts.get(draftFor) ?? "", sent);
+    const left = draftAfterSend(drafts.get(draftFor) ?? "", sent, composer.shown(sent));
     if (left) drafts.set(draftFor, left);
     else drafts.delete(draftFor);
   }
@@ -841,10 +846,11 @@ export default function ConversationScreen() {
   // Le champ, qui prend le clavier après un glissé pour répondre.
   const inputRef = useRef<TextInput>(null);
   useEffect(() => {
-    if (!caretToEnd.current) return;
-    caretToEnd.current = false;
-    if (Platform.OS !== "web" && draft && inputRef.current?.isFocused()) inputRef.current.setSelection(draft.length, draft.length);
-  }, [draft]);
+    if (!caretToRestore.current) return;
+    caretToRestore.current = false;
+    const { start, end } = composer.caret();
+    if (Platform.OS !== "web" && draft && inputRef.current?.isFocused()) inputRef.current.setSelection(start, end);
+  }, [draft, composer]);
   const actionsEnabled = useMessagesStatus().actions === true;
   // Lot réactions (migration 0060) : les six réactions ; absentes, « Aimer » comme avant.
   const reactionsEnabled = useMessagesStatus().reactions === true;
@@ -1040,6 +1046,7 @@ export default function ConversationScreen() {
     if (!thread || sending || !canSend(draft, wish?.id ?? null, MESSAGE_MAX_LENGTH)) return;
     setSending(true);
     setSendError(null);
+    composer.sending(draft);
     // Lot 7 (fluidité, audit du 18 décembre 2026) : l'envoi lui-même, à part, et plus de `finally` (deux formes que le
     // compilateur React refuse dans un `try` : l'écran entier se redessinait à chaque rendu). Mêmes moments : le bouton
     // se libère après l'envoi, réussi, abandonné (retour anticipé) ou en échec (l'erreur ne relance rien).
@@ -1669,7 +1676,9 @@ export default function ConversationScreen() {
                         {...WEB_INPUT}
                         style={[styles.input, WEB_INPUT_STYLE]}
                         value={draft}
+                        onKeyPress={(event) => composer.pressed(event.nativeEvent.key)}
                         onChangeText={setDraft}
+                        onSelectionChange={(event) => composer.selected(event.nativeEvent.selection)}
                         placeholder={t.messages.placeholder}
                         placeholderTextColor={color.acier}
                         multiline

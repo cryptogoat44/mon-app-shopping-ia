@@ -103,15 +103,18 @@ function firstReceivedComplementIndex(result: ResultLists): number {
 
 /** La proposition mise en grand d'office. Le prix et le stock ne comptent pas
  * (décision du fondateur du 30 décembre 2026) :
- * 1. précision par écrit (lot 7A) : la première qui nomme la pièce écrite ;
+ * 1. précision par écrit (lot 7A) : la première qui nomme la pièce écrite, si sa page est la bonne (piecePage) ;
  * 2. sinon la pièce chez sa marque (brandPieceIndex, règle du 2 décembre 2026) ;
  * 3. sinon la plus proche de la recherche (closestIndex).
  * `country` : pays de la recherche, pour choisir entre deux pages de la marque. */
 export function bestProposalIndex(result: ResultLists, country?: string): number {
   const matched = result.pieces.map((_, index) => index).filter((index) => pieceMatchesWords(result, index));
-  if (matched.length > 0) return matched.find((index) => piecePage(result.pieces[index]!)) ?? matched[0]!;
+  const named = matched.find((index) => piecePage(result.pieces[index]!));
+  if (named !== undefined) return named;
   const brand = brandPieceIndex(result, country);
-  return brand !== -1 ? brand : closestIndex(result);
+  const best = brand !== -1 ? brand : closestIndex(result);
+  // Seules des pages de liste ou des liens reconnus mauvais nomment la pièce écrite : une vraie page passe devant eux.
+  return matched.length > 0 && !piecePage(allPieces(result)[best]!) ? matched[0]! : best;
 }
 
 /** La pièce chez sa marque à mettre en grand (`brandShop`, envoyé par le serveur seulement quand son titre nomme la
@@ -164,7 +167,8 @@ export function startProposalIndex(result: ResultLists & Pick<SpotResult, "owned
   const base = bestProposalIndex(result, options.country);
   const owned = new Set([...(result.owned?.kept ?? []), ...(result.owned?.bought ?? [])]);
   if (owned.size === 0 || owned.has(pieces[base]?.id ?? "")) return base;
-  const firstOwned = pieces.findIndex((piece) => owned.has(piece.id));
+  // Une pièce gardée dont le lien est reconnu mauvais reste dans la liste, avec « Gardée » : la grande carte ouvre une vraie page.
+  const firstOwned = pieces.findIndex((piece) => owned.has(piece.id) && piece.badLink !== true);
   return firstOwned !== -1 ? firstOwned : base;
 }
 

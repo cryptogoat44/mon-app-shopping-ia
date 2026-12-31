@@ -457,23 +457,122 @@ export function canSend(text: string, wishId: string | null, maxLength: number):
   return (trimmed.length > 0 || wishId !== null) && trimmed.length <= maxLength;
 }
 
+/** Deux mots proches, accents et majuscules mis à part : au plus une faute (une lettre changée, ajoutée, retirée, ou deux
+ * voisines inversées) pour deux lettres. « mercu » et « merci », « coeur » et « cœur », « koi » et « quoi » : oui ; « Oui »
+ * et « Non » : non. */
+function closeWords(a: string, b: string): boolean {
+  const [from, to] = [a, b].map((word) => word.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase());
+  const faults: number[][] = [];
+  for (let i = 0; i <= from.length; i += 1) {
+    faults[i] = [i];
+    for (let j = 1; j <= to.length; j += 1) {
+      if (i === 0) faults[i][j] = j;
+      else faults[i][j] = Math.min(faults[i - 1][j] + 1, faults[i][j - 1] + 1, faults[i - 1][j - 1] + (from[i - 1] === to[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && from[i - 1] === to[j - 2] && from[i - 2] === to[j - 1]) faults[i][j] = Math.min(faults[i][j], faults[i - 2][j - 2] + 1);
+    }
+  }
+  return faults[from.length][to.length] <= Math.floor(Math.max(a.length, b.length) / 2);
+}
+
+/** Les mots de deux textes, si seul le dernier peut différer ; sinon null. */
+function lastWords(before: string, after: string): [string, string] | null {
+  const [was, now] = [before.trim().split(/\s+/), after.trim().split(/\s+/)];
+  const same = was.length === now.length && was.slice(0, -1).every((word, i) => word === now[i]);
+  return same ? [was[was.length - 1], now[now.length - 1]] : null;
+}
+
+/** Curseur seul à la fin, le champ passe d'un coup de `before` à `after` : est-ce la correction d'iOS ? Seul le dernier mot
+ * change, pour un mot proche. `key` : ce qu'iOS a annoncé juste avant (onKeyPress), le mot qu'il pose, ou la touche. Une
+ * lettre tapée, ou effacée (« Backspace »), n'est jamais une correction. Un mot seulement prolongé est une suite, sauf si
+ * iOS a annoncé plus de lettres qu'il n'en ajoute : il en a donc réécrit. */
+export function isAutoCorrection(before: string, after: string, key: string | null = null): boolean {
+  const words = lastWords(before, after);
+  if (words === null || words[0] === "" || key === "Backspace") return false;
+  const [was, now] = words;
+  const announced = key?.trim() ?? "";
+  if (announced.length === 1 && announced !== now) return false;
+  if (now.startsWith(was) && !(now.endsWith(announced) && announced.length > now.length - was.length)) return false;
+  return closeWords(was, now);
+}
+
 /** Ce qui reste du champ (`current`) quand le message `sent` est parti : rien s'il n'a pas changé ; la suite seule s'il
- * commence par ce message ; tel quel s'il dit autre chose. Ce qui a été écrit pendant l'envoi n'est jamais perdu.
- * La suite collée au dernier mot (« tu viens » parti, « tu viensheu » dans le champ) en est une aussi : « heu » reste
- * (essai du build 16 : elle passait pour une correction). Un seul mot change, le dernier, sans le prolonger : c'est la
- * correction automatique qu'iOS pose en fermant le clavier, le message est parti (sinon son texte restait dans le champ,
- * prêt à partir deux fois). Un message d'un seul mot n'en profite pas : « Non » écrit à la place d'« Oui » reste. Une
- * correction qui ajoute seulement une lettre à la fin ne se distingue pas d'une suite : elle reste, plutôt que de perdre
- * un texte. */
-export function draftAfterSend(current: string, sent: string): string {
-  const text = sent.trim();
-  if (current.trim() === text) return "";
+ * commence par ce message, même collée à son dernier mot (« tu viens » parti, « tu viensheu » dans le champ : « heu ») ;
+ * tel quel s'il dit autre chose. Ce qui a été écrit pendant l'envoi n'est jamais perdu.
+ * `shown` : ce que ce message montre dans le champ quand iOS l'a corrigé au toucher du bouton (composerField) ; essayé
+ * d'abord. Une correction qui n'a pas été vue ne se devine plus ici : « À demainok » passait pour « À demainn » corrigé, et
+ * « ok » se perdait. Dans le doute, tout reste. */
+export function draftAfterSend(current: string, sent: string, shown: string = sent): string {
   const written = current.trimStart();
-  if (text !== "" && written.startsWith(text)) return written.slice(text.length).trimStart();
-  const [before, now] = [text.split(/\s+/), current.trim().split(/\s+/)];
-  if (before.length < 2 || now.length !== before.length || !now.slice(0, -1).every((word, i) => word === before[i])) return current;
-  const [last, lastNow] = [before[before.length - 1], now[now.length - 1]];
-  return lastNow.startsWith(last) ? lastNow.slice(last.length) : "";
+  for (const text of [shown.trim(), sent.trim()]) {
+    if (current.trim() === text) return "";
+    if (text !== "" && written.startsWith(text)) return written.slice(text.length).trimStart();
+  }
+  // Le même message aux espaces près.
+  const words = lastWords(sent, current);
+  return words !== null && words[0] !== "" && words[1].startsWith(words[0]) ? words[1].slice(words[0].length) : current;
+}
+
+/** Une sélection du champ ; le curseur seul : `start` et `end` égaux. */
+type FieldSelection = { start: number; end: number };
+
+/** La même sélection comptée depuis l'autre bout du texte, sans en sortir. */
+function fromOtherEnd(length: number, { start, end }: FieldSelection): FieldSelection {
+  const flip = (at: number) => Math.min(length, Math.max(0, length - at));
+  return { start: flip(start), end: flip(end) };
+}
+
+/** Le champ d'une conversation, suivi à chaque événement d'iOS sans attendre l'affichage : son texte, son curseur et, le
+ * temps d'un envoi, ce que le message en train de partir y montre. iOS pose sa correction automatique au toucher du bouton
+ * d'envoi, avant la première lettre de la suite : le champ passe d'un coup du texte parti au texte corrigé, le curseur
+ * restant seul à la fin. Là, une frappe ne peut qu'ajouter ou effacer à la fin ; un mot réécrit d'un coup vient donc d'iOS.
+ * Seul ce changement-là, fait sur le texte parti lui-même, est retenu ; dans le doute, le texte reste.
+ * Le curseur est compté depuis la fin : ni une lettre tapée, ni le message retiré du début ne l'y déplacent. iOS n'annonce
+ * pas ceux que l'app provoque ; tant qu'il n'a rien annoncé, le curseur est à la fin.
+ * Limites acceptées : sans l'annonce du mot entier, une correction qui ne fait que le prolonger (« Oui bonjou », « Oui
+ * bonjour ») ne se distingue pas d'une suite, « r » reste ; une proposition du clavier touchée pendant l'envoi, proche du
+ * dernier mot, part avec le message ; une correction qui coupe le mot en deux, ou très éloignée, laisse le texte entier. */
+export function composerField(initial: string) {
+  let text = initial;
+  let caret: FieldSelection = { start: 0, end: 0 };
+  let key: string | null = null;
+  // Le texte d'avant, quand le dernier changement est une correction d'iOS.
+  let corrected: string | null = null;
+  // Le dernier message envoyé, et ce qu'il montre dans le champ ; remplacé à l'envoi suivant.
+  let leaving: { sent: string; shown: string } | null = null;
+  return {
+    /** Une touche (onKeyPress : iOS l'envoie avant onChangeText, sauf pour un texte collé). */
+    pressed(name: string): void {
+      key = name;
+    },
+    /** Le texte a changé (onChangeText). */
+    changed(next: string): void {
+      corrected = caret.start === 0 && caret.end === 0 && isAutoCorrection(text, next, key) ? text : null;
+      if (leaving !== null && corrected === leaving.sent) leaving = { sent: leaving.sent, shown: next };
+      // Un mot corrigé après le curseur : c'est depuis le début que sa place n'a pas changé.
+      const at = fromOtherEnd(text.length, caret);
+      if (!next.endsWith(text.slice(at.end)) && next.startsWith(text.slice(0, at.end))) caret = fromOtherEnd(next.length, at);
+      text = next;
+      key = null;
+    },
+    /** Le curseur a bougé (onSelectionChange : iOS l'envoie après onChangeText). */
+    selected(selection: FieldSelection): void {
+      caret = fromOtherEnd(text.length, selection);
+    },
+    /** Ce message part ; la correction a pu arriver juste avant, l'écran pas encore redessiné. */
+    sending(sent: string): void {
+      leaving = { sent, shown: corrected === sent ? text : sent };
+    },
+    /** Ce que ce message montre dans le champ. */
+    shown: (sent: string): string => leaving?.shown ?? sent,
+    /** Ce message quitte le champ : ce qui y reste. */
+    removeSent(sent: string): string {
+      text = draftAfterSend(text, sent, leaving?.shown);
+      caret = { start: Math.min(caret.start, text.length), end: Math.min(caret.end, text.length) };
+      return text;
+    },
+    /** La place du curseur dans le texte du champ. */
+    caret: (): FieldSelection => fromOtherEnd(text.length, caret),
+  };
 }
 
 /** Nature de la carte jointe au message en cours : une de vos Envies (par

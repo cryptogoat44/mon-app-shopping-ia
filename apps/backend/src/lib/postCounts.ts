@@ -107,11 +107,12 @@ async function countReactions(fastify: Db, postIds: readonly string[], rules: Co
  * commentaire d'origine n'est pas montré. Lecture impossible : une table vide
  * (comportement d'avant). */
 async function countComments(fastify: Db, postIds: readonly string[], rules: CountRules): Promise<Map<string, number>> {
-  const counts = await countPerPost(fastify, "comments", postIds, { blocked: rules.blocked });
-  if (!counts) return unreadable(fastify, "comments");
-  if (!rules.threads) return counts;
-  const roots = await unshownRoots(fastify, postIds, rules.blocked);
-  if (!roots) return unreadable(fastify, "comments");
+  // Les deux lectures ne s'attendent pas : lancées ensemble (31 décembre 2026, lot « vitesse du serveur »).
+  const [counts, roots] = await Promise.all([
+    countPerPost(fastify, "comments", postIds, { blocked: rules.blocked }),
+    rules.threads ? unshownRoots(fastify, postIds, rules.blocked) : new Map<string, string>(),
+  ]);
+  if (!counts || !roots) return unreadable(fastify, "comments");
   if (roots.size === 0) return counts;
   // Leurs réponses, comptées par la base sur les seules publications
   // concernées. Une réponse n'a qu'un commentaire d'origine : les paquets ne

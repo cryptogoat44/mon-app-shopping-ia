@@ -518,7 +518,12 @@ describe("le fil : commentaires d'origine, réponses à part (app récente, « v
       await app?.close();
       return reads;
     };
-    expect(await count(20)).toBe(await count(0));
+    // 31 décembre 2026 (lot « vitesse du serveur ») : les auteurs se lisent en même temps que
+    // les mentions ; un compte mentionné qui n'a rien écrit demande donc UNE lecture de plus,
+    // la même pour une mention ou pour vingt. L'intention ne change pas : jamais une par commentaire.
+    const many = await count(20);
+    expect(many).toBe(await count(1));
+    expect(many).toBeLessThanOrEqual((await count(0)) + 1);
   });
 });
 

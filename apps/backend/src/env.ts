@@ -396,16 +396,17 @@ const envSchema = z.object({
   // liste, ou qui montre une autre pièce, passe à la fin ; une page qui ne vend
   // qu'en gros quitte la liste. Rien du membre n'est envoyé ; aucun appel
   // payant. Pour garder aussi le prix, le stock, les tailles et les photos lus :
-  // MERCHANT_PAGE_FACTS_ENABLED et MERCHANT_GALLERY_ENABLED. ÉTEINTE par
-  // défaut : seule la valeur exacte "true" l'allume ; éteinte, rien n'est lu et
-  // l'ordre est celui de Google. À allumer seulement si la politique de
-  // confidentialité décrit la lecture des pages des boutiques. Hors de la liste
-  // des variables modifiables par les outils (render-guard) : le fondateur seul
-  // la règle, à la main, dans Render.
+  // MERCHANT_PAGE_FACTS_ENABLED et MERCHANT_GALLERY_ENABLED. ALLUMÉE par défaut
+  // (décision écrite du fondateur, 31 décembre 2026 : « allumer le contrôle qui
+  // repousse les pages mortes ou la mauvaise pièce ») : seule la valeur exacte
+  // "false" la coupe ; coupée, rien n'est lu et l'ordre est celui de Google. La
+  // politique de confidentialité la décrit (« Nos prestataires et les services
+  // tiers »). Hors de la liste des variables modifiables par les outils
+  // (render-guard) : le fondateur seul la règle, à la main, dans Render.
   RESULT_LINK_CHECK_ENABLED: z
     .string()
     .optional()
-    .transform((value) => value === "true"),
+    .transform((value) => value !== "false"),
   // Vérification des prix la nuit (décision du fondateur, 30 décembre 2026,
   // lib/nightPrices.ts) : chaque nuit, entre 3 h et 7 h (Paris), le serveur
   // relit une fois la page publique de la boutique des Envies dont la cloche

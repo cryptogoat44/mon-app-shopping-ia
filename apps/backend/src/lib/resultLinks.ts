@@ -3,8 +3,9 @@
 // ce n'est pas le bon […] je veux tomber sur le bon site qui renvoie la bonne
 // photo […] des sites qui permettent l'achat »).
 //
-// INTERRUPTEUR RESULT_LINK_CHECK_ENABLED, ÉTEINT par défaut (seule la valeur
-// exacte "true" l'allume, src/env.ts) : éteint, rien n'est lu, rien ne change.
+// INTERRUPTEUR RESULT_LINK_CHECK_ENABLED, ALLUMÉ par défaut depuis la décision
+// écrite du fondateur du 31 décembre 2026 (seule la valeur exacte "false" le
+// coupe, src/env.ts) : coupé, rien n'est lu, rien ne change.
 //
 // Allumé : juste après la réponse de Google, avant d'enregistrer les
 // propositions, notre serveur ouvre la page des LINK_CHECK_FIRST premières,
@@ -21,9 +22,16 @@
 //   quand elle change aussi de langue ou de pays : elle nous a peut-être
 //   seulement renvoyés chez elle, notre serveur n'étant pas en France) ;
 // - « other_piece » : le produit de la page a un autre nom ET toutes ses photos
-//   lues sont différentes de celle de la proposition (lib/photoPrint.ts) ;
+//   lues sont différentes de celle de la proposition (lib/photoPrint.ts) ; plus
+//   exigeant quand la page est peut-être une traduction ;
 // - « wholesale » : elle ne vend qu'en quantité, ou qu'aux professionnels
 //   (lib/wholesalePage.ts).
+// Une page reconnue mauvaise ne donne plus rien à la proposition : ni son prix,
+// ni ses photos, ni ses tailles (lib/searchRows.ts, routes/productMatches.ts),
+// qui seraient ceux d'une autre pièce ; elle ne compte plus dans le verdict
+// (lib/verdict.ts) et n'est plus la vignette de l'historique
+// (lib/keptPieces.ts, sauf une pièce gardée).
+//
 // Tout le reste ne change rien. Une boutique qui refuse les robots (401, 403,
 // 429…), qui est en panne ou trop lente garde sa place : elle n'est ni
 // contournée, ni punie.
@@ -58,7 +66,7 @@ import {
 import { CLEARLY_DIFFERENT, photoPrint, printDistance } from "./photoPrint.js";
 import { downloadPublicImage, type Resolver } from "./publicImage.js";
 import { ROBOTS_REFUSE_ALL, fetchRobots, robotsAllow, type RobotsRules } from "./robotsTxt.js";
-import { extractShopPage, redirectedToOtherPage, type ShopPage } from "./shopPage.js";
+import { extractShopPage, metaContent, redirectedToOtherPage, type ShopPage } from "./shopPage.js";
 import { isWholesalePage, visibleText } from "./wholesalePage.js";
 
 export type LinkIssue = "gone" | "elsewhere" | "other_piece" | "wholesale";
@@ -85,7 +93,7 @@ export interface CheckedLink {
   imageUrl: string;
 }
 
-/** L'interrupteur : seule la valeur exacte "true" l'allume (src/env.ts). */
+/** L'interrupteur : seule la valeur exacte "false" le coupe (src/env.ts). */
 export function resultLinkCheckEnabled(): boolean {
   return env.RESULT_LINK_CHECK_ENABLED;
 }
@@ -186,6 +194,15 @@ function nameWords(text: string): string[] {
   return [...new Set(titleTokens(text).filter((word) => word.length >= 3))];
 }
 
+// Mots communs à presque tout : pour qui est la pièce, et la charpente des adresses. Ils ne nomment pas une pièce.
+const COMMON_WORDS = new Set(["femme", "femmes", "homme", "hommes", "women", "womens", "woman", "mens", "pour", "with", "avec"]);
+const ADDRESS_WORDS = new Set(["products", "product", "produit", "produits", "collections", "collection", "shop", "boutique", "html", "item", "items", "article", "articles", "fiche", "catalog", "catalogue", "store"]);
+
+/** Combien de ces mots sont aussi dans les autres. */
+function commonWords(words: readonly string[], others: readonly string[]): number {
+  return words.filter((word) => others.some((other) => sameToken(word, other))).length;
+}
+
 /** Le produit de la page porte-t-il un AUTRE nom que la proposition ?
  * - même adresse : aucun mot en commun, ni avec le nom de la page ni entre la
  *   proposition et l'adresse (une page traduite garde souvent son adresse) ;
@@ -196,7 +213,7 @@ export function namesAnotherPiece(title: string, pageName: string | null, reques
   const wanted = nameWords(title);
   const found = nameWords(pageName);
   if (wanted.length < 2 || found.length === 0) return false;
-  const common = found.filter((word) => wanted.some((other) => sameToken(word, other))).length;
+  const common = commonWords(found, wanted);
   if (away) return common / Math.min(wanted.length, found.length) < 0.5;
   if (common > 0) return false;
   let address: string[];
@@ -205,14 +222,43 @@ export function namesAnotherPiece(title: string, pageName: string | null, reques
   } catch {
     return false;
   }
-  return !address.some((word) => wanted.some((other) => sameToken(word, other)));
+  return commonWords(address, wanted) === 0;
+}
+
+/** La même question, quand la page est écrite dans la langue de la recherche :
+ * plus aucune traduction ne peut expliquer un autre nom. Un tiers des mots en
+ * commun au plus (« vernis », « cuir »… se retrouvent d'une pièce à l'autre),
+ * et l'adresse nomme, en mots, une autre pièce. Le nom de la boutique et
+ * « femme », « homme »… ne comptent pas. Essai sur de vraies boutiques,
+ * 31 décembre 2026 : deux sur trois passaient au travers de l'autre règle. */
+export function namesAnotherPieceSameLanguage(title: string, pageName: string | null, requested: string): boolean {
+  if (!pageName) return false;
+  let address: string[];
+  let ignored: Set<string>;
+  try {
+    const url = new URL(requested);
+    ignored = new Set([...COMMON_WORDS, ...url.hostname.toLowerCase().split(/[.-]/)]);
+    address = referenceTokens(decodeURIComponent(url.pathname)).filter((word) => word.length >= 3 && !/\d/.test(word) && !ignored.has(word) && !ADDRESS_WORDS.has(word));
+  } catch {
+    return false;
+  }
+  const naming = (text: string) => nameWords(text).filter((word) => !ignored.has(word));
+  const wanted = naming(title);
+  const found = naming(pageName);
+  if (wanted.length < 2 || found.length < 2 || address.length === 0 || commonWords(address, wanted) > 0) return false;
+  return commonWords(found, wanted) / Math.min(wanted.length, found.length) <= 1 / 3;
+}
+
+/** La langue écrite par la page (« fr »), ou null. */
+export function pageLanguage(html: string): string | null {
+  return /<html\b[^<>]{0,1000}?\slang\s*=\s*["']?([a-z]{2})\b/i.exec(html)?.[1]?.toLowerCase() ?? null;
 }
 
 // ---------------------------------------------------------------------------
 // La vérification d'une page
 
 /** Aucune des photos lues de la page n'est celle de la proposition ? Il en faut
- * au moins une lisible, deux quand la page n'a pas été renvoyée ailleurs. */
+ * au moins `needed` lisibles. */
 async function showsOtherPhotos(thumbnail: string, photos: readonly string[], needed: number, resolver?: Resolver): Promise<boolean> {
   if (photos.length === 0) return false;
   const wanted = await downloadPublicImage(thumbnail, resolver).then(photoPrint).catch(() => null);
@@ -227,7 +273,7 @@ async function showsOtherPhotos(thumbnail: string, photos: readonly string[], ne
   return different >= needed;
 }
 
-async function readIssue(link: CheckedLink, log: FastifyBaseLogger, resolver?: Resolver): Promise<{ issue: LinkIssue | null; ttl: number }> {
+async function readIssue(link: CheckedLink, log: FastifyBaseLogger, language?: string, resolver?: Resolver): Promise<{ issue: LinkIssue | null; ttl: number }> {
   const started = Date.now();
   const keepsPages = merchantGalleryEnabled() || merchantPageFactsEnabled();
   let read: Awaited<ReturnType<typeof readShopPage>>;
@@ -248,7 +294,11 @@ async function readIssue(link: CheckedLink, log: FastifyBaseLogger, resolver?: R
   const shown = away ? extractShopPage(page.html, page.url) : shop;
   if (saysMissing(page.html, shown)) return found("gone");
   if (isWholesalePage(page.html, shown.offer !== null)) return found("wholesale");
-  if (namesAnotherPiece(link.productName, shown.name, link.merchantUrl, away) && (await showsOtherPhotos(link.imageUrl, shown.photos, away ? 1 : 2, resolver))) return found("other_piece");
+  // Le nom de la pièce : celui du produit décrit ; sinon, sur une page qui donne un prix, le titre qu'elle se donne pour être partagée.
+  const pageName = shown.name ?? (shown.offer !== null ? metaContent(page.html, ["og:title"]) : null);
+  const sameLanguage = !away && language !== undefined && pageLanguage(page.html) === language;
+  if (sameLanguage && namesAnotherPieceSameLanguage(link.productName, pageName, link.merchantUrl) && (await showsOtherPhotos(link.imageUrl, shown.photos, 1, resolver))) return found("other_piece");
+  if (namesAnotherPiece(link.productName, pageName, link.merchantUrl, away) && (await showsOtherPhotos(link.imageUrl, shown.photos, away ? 1 : 2, resolver))) return found("other_piece");
   return found(null);
 }
 
@@ -282,7 +332,7 @@ async function robotsOf(host: string, pageUrl: string, resolver?: Resolver): Pro
 }
 
 /** Lit les pages pas encore connues, une à la fois par boutique. Ne rejette jamais. */
-async function readLinks(links: readonly CheckedLink[], log: FastifyBaseLogger, resolver?: Resolver): Promise<void> {
+async function readLinks(links: readonly CheckedLink[], log: FastifyBaseLogger, language?: string, resolver?: Resolver): Promise<void> {
   const byHost = new Map<string, CheckedLink[]>();
   for (const link of links) byHost.set(hostOf(link.merchantUrl), [...(byHost.get(hostOf(link.merchantUrl)) ?? []), link]);
   await Promise.all(
@@ -292,7 +342,7 @@ async function readLinks(links: readonly CheckedLink[], log: FastifyBaseLogger, 
         try {
           if (!takeRead(host, Date.now())) continue;
           const site = await robotsOf(host, link.merchantUrl, resolver);
-          const { issue, ttl } = robotsAllow(site.rules, link.merchantUrl) ? await readIssue(link, log, resolver) : { issue: null, ttl: site.ttl };
+          const { issue, ttl } = robotsAllow(site.rules, link.merchantUrl) ? await readIssue(link, log, language, resolver) : { issue: null, ttl: site.ttl };
           rememberLink(link.merchantUrl, issue, ttl);
         } catch {
           // Jamais un échec de la recherche : la proposition garde sa place.
@@ -321,11 +371,12 @@ function linksToRead(links: readonly CheckedLink[], now = Date.now()): CheckedLi
  * (`waitMs` au plus, le reste finit après la réponse), puis les pages de gros
  * sont retirées (sauf s'il ne restait rien) et les liens reconnus mauvais
  * passent à la fin. `changed` : la liste rendue n'est plus celle reçue.
+ * `language` : la langue de la recherche (namesAnotherPieceSameLanguage).
  * Interrupteur éteint : la liste reçue. Ne rejette jamais. */
 export async function withCheckedLinks<T extends CheckedLink>(
   matches: readonly T[],
   log: FastifyBaseLogger,
-  options: { waitMs?: number; resolver?: Resolver } = {}
+  options: { waitMs?: number; language?: string; resolver?: Resolver } = {}
 ): Promise<{ matches: T[]; changed: boolean }> {
   if (!resultLinkCheckEnabled() || matches.length === 0) return { matches: [...matches], changed: false };
   const started = Date.now();
@@ -335,7 +386,7 @@ export async function withCheckedLinks<T extends CheckedLink>(
     const waited = new Promise<void>((resolve) => {
       timer = setTimeout(resolve, options.waitMs ?? LINK_CHECK_WAIT_MS);
     });
-    await Promise.race([readLinks(toRead, log, options.resolver), waited]);
+    await Promise.race([readLinks(toRead, log, options.language, options.resolver), waited]);
     clearTimeout(timer);
   }
   const issues = matches.map((match) => linkIssue(match.merchantUrl));
@@ -351,8 +402,8 @@ export async function withCheckedLinks<T extends CheckedLink>(
 
 /** À la relecture d'une recherche, sans rien faire attendre : les premières
  * pages encore inconnues sont lues, pour la prochaine ouverture. */
-export function queueLinkChecks(matches: readonly CheckedLink[], log: FastifyBaseLogger): void {
+export function queueLinkChecks(matches: readonly CheckedLink[], log: FastifyBaseLogger, language?: string): void {
   if (!resultLinkCheckEnabled()) return;
   const toRead = linksToRead(matches);
-  if (toRead.length > 0) setImmediate(() => void readLinks(toRead, log));
+  if (toRead.length > 0) setImmediate(() => void readLinks(toRead, log, language));
 }

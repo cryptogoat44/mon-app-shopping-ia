@@ -38,6 +38,9 @@ export function followStateOf(audience: Pick<Audience, "follows" | "requested">)
   return audience.follows ? "following" : audience.requested ? "requested" : "none";
 }
 
+/** Les lectures que toMemberRows lance ensemble : les profils, et les six de readAudience. */
+export const MEMBER_ROWS_READS = 7;
+
 /** Les lignes à montrer à `viewerId`, dans l'ordre de `userIds` (doublons
  * retirés). Lecture impossible : DatabaseReadError (jamais une ligne montrée
  * par défaut). */

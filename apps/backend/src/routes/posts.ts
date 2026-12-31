@@ -32,9 +32,11 @@ import { CONTENT_NOT_ALLOWED, containsBannedWords } from "../lib/contentFilter.j
 import { notInFilter, reportedIdsFor } from "../lib/reportedByViewer.js";
 import { withoutSuspendedFaces } from "../lib/profileModeration.js";
 import { fetchPostCounts } from "../lib/postCounts.js";
+import { readFeedPage, readFolloweeIds } from "../lib/feedPage.js";
+import { ID_BATCH_SIZE, PAGE_SIZE, readByIds, sharingReads, type RowsRead } from "../lib/pagedReads.js";
 import { notify } from "../lib/notify.js";
 import { fetchBlockedUserIds } from "../lib/blocks.js";
-import { toMemberRows } from "../lib/memberRows.js";
+import { MEMBER_ROWS_READS, toMemberRows } from "../lib/memberRows.js";
 import { commentThreadsReady } from "../lib/comments.js";
 import { POST_EXTRAS_UNAVAILABLE, extraPhotoUrls, postExtrasReady } from "../lib/postExtras.js";
 import { PEOPLE_TAG_NOT_FOUND, dropUnseeableTags, resolvePeopleTags } from "../lib/peopleTags.js";
@@ -50,6 +52,9 @@ import { consumeRateLimit } from "../plugins/rateLimit.js";
 // large pour un usage légitime (plusieurs pièces sur une même tenue) sans
 // ouvrir la porte à un abus.
 const MAX_TAGGED_PIECES = 10;
+/** Publications par lecture de pièces taguées : jamais plus de 1 000 lignes
+ * par lot, que la base couperait sans le dire. */
+const TAGGED_PIECES_BATCH = Math.min(ID_BATCH_SIZE, Math.floor(PAGE_SIZE / MAX_TAGGED_PIECES));
 
 /** Légende d'une publication : 280 caractères au plus. */
 export const CAPTION_MAX_LENGTH = 280;
@@ -167,10 +172,9 @@ async function fetchPostWishes(fastify: FastifyInstance, rows: PostRow[]): Promi
   if (wishIds.length === 0) return new Map();
   const wishes = parseDbRows(
     WISH_ROWS,
-    await fastify.supabaseAdmin
-      .from("wishlist_items")
-      .select("id, title, merchant_name, merchant_url, product_match_id, price_min, currency")
-      .in("id", wishIds),
+    await readByIds(wishIds, (part) =>
+      fastify.supabaseAdmin.from("wishlist_items").select("id, title, merchant_name, merchant_url, product_match_id, price_min, currency").in("id", part)
+    ),
     "Envies republiées"
   );
   const affiliateUrls = await fetchAffiliateUrls(
@@ -303,8 +307,8 @@ async function readPostExtras(fastify: FastifyInstance, rows: PostRow[], viewerI
   const postIds = photoPosts.map((row) => row.id);
   const db = fastify.supabaseAdmin;
   const [mediaRows, tagRows] = await Promise.all([
-    db.from("post_media").select("post_id, position, media_url, media_thumb_url").in("post_id", postIds).order("position", { ascending: true }),
-    db.from("post_people_tags").select("post_id, user_id").in("post_id", postIds).order("created_at", { ascending: true }),
+    readByIds(postIds, (part) => db.from("post_media").select("post_id, position, media_url, media_thumb_url").in("post_id", part).order("position", { ascending: true })),
+    readByIds(postIds, (part) => db.from("post_people_tags").select("post_id, user_id").in("post_id", part).order("created_at", { ascending: true })),
   ]);
   const media = parseDbRows(POST_MEDIA_ROWS, mediaRows, "Photos des publications");
   const tags = parseDbRows(PEOPLE_TAG_ROWS, tagRows, "Personnes identifiées");
@@ -321,20 +325,13 @@ async function readPostExtras(fastify: FastifyInstance, rows: PostRow[], viewerI
     const authorOf = new Map(photoPosts.map((row) => [row.id, row.user_id]));
     const onOwnPosts = tags.filter((tag) => authorOf.get(tag.post_id) === viewerId);
     const onOthers = tags.filter((tag) => authorOf.get(tag.post_id) !== viewerId);
-    const [ownRows, otherRows] = await Promise.all([
-      toMemberRows(
-        fastify,
-        viewerId,
-        onOwnPosts.map((tag) => tag.user_id),
-        { contextOwnerId: viewerId }
-      ),
-      toMemberRows(
-        fastify,
-        viewerId,
-        onOthers.map((tag) => tag.user_id),
-        { contextOwnerId: null }
-      ),
-    ]);
+    // Par lots eux aussi : chaque membre se juge seul, le découpage ne change rien à la réponse.
+    const members = async (list: typeof tags, contextOwnerId: string | null) => {
+      const ids = [...new Set(list.map((tag) => tag.user_id))];
+      const read = async (part: string[]) => ({ data: await toMemberRows(fastify, viewerId, part, { contextOwnerId }), error: null });
+      return (await readByIds(ids, read, ID_BATCH_SIZE, MEMBER_ROWS_READS)).data ?? [];
+    };
+    const [ownRows, otherRows] = await Promise.all([members(onOwnPosts, viewerId), members(onOthers, null)]);
     const shownOwn = new Map(ownRows.map((member) => [member.id, member]));
     const shownOther = new Map(otherRows.map((member) => [member.id, member]));
     for (const tag of tags) {
@@ -384,44 +381,84 @@ export async function hydratePosts(
   // commentaire : la sonde n'est pas interrogée.
   const threads = knownBlocked === undefined && (await commentThreadsReady(fastify));
   const blockedRead = knownBlocked !== undefined ? Promise.resolve(knownBlocked) : fetchBlockedUserIds(fastify, viewerId);
-  const [{ data: storedProfiles, error: profilesError }, { data: vaultItems }, counts, { data: tagRows }] = await Promise.all([
-    fastify.supabaseAdmin.from("profiles").select("id, username, display_name, avatar_url").in("id", authorIds),
-    vaultItemIds.length > 0
-      ? fastify.supabaseAdmin.from("vault_items").select("id, title, verified, image_url, product_match_id").in("id", vaultItemIds)
-      : Promise.resolve({ data: [] as VaultItemRow[] }),
-    blockedRead.then((blocked) => fetchPostCounts(fastify, postIds, viewerId, { blocked, threads })),
-    fastify.supabaseAdmin
-      .from("post_tagged_pieces")
-      .select("id, post_id, vault_item_id, product_match_id, position")
-      .in("post_id", postIds)
-      .order("position", { ascending: true }),
-  ]);
-  if (profilesError && !afterWrite) throw new DatabaseReadError("Auteurs des publications : lecture impossible");
+  const db = fastify.supabaseAdmin;
+  // Lecture secondaire impossible (pièces, images) : la page s'affiche quand
+  // même, sans elles, mais le journal le dit (31 décembre 2026 : avant, rien ne
+  // le disait, et des pièces disparaissaient sans que personne le sache).
+  const orNone = <Row>({ data, error }: RowsRead<Row>, what: string): Row[] => {
+    if (error) fastify.log.error({ code: error.code ?? null, posts: rows.length }, `Publications sans ${what} : lecture impossible`);
+    return data ?? [];
+  };
 
-  // Lot « conformité Apple » : la photo d'un auteur suspendu n'est plus montrée aux autres.
-  const profiles = await withoutSuspendedFaces(fastify, (storedProfiles as ProfileRow[]) ?? [], viewerId);
+  const readAuthors = async () => {
+    const stored = await readByIds<ProfileRow>(authorIds, (part) => db.from("profiles").select("id, username, display_name, avatar_url").in("id", part));
+    if (stored.error && !afterWrite) throw new DatabaseReadError("Auteurs des publications : lecture impossible");
+    // Lot « conformité Apple » : la photo d'un auteur suspendu n'est plus montrée aux autres.
+    return withoutSuspendedFaces(fastify, orNone(stored, "leurs auteurs"), viewerId);
+  };
+
+  // Publications « achat » : image haute définition de la pièce venue du
+  // Spotter (même mécanisme que le Vault), si la pièce affiche encore
+  // l'image du résultat d'origine. Avant : la miniature de Google, floue.
+  const readPurchases = async () => {
+    const items = orNone(
+      await readByIds<VaultItemRow>(vaultItemIds, (part) => db.from("vault_items").select("id, title, verified, image_url, product_match_id").in("id", part)),
+      "leurs achats"
+    );
+    return { items, hdUrls: await fetchHdImageUrls(fastify, items) };
+  };
+
+  const readTaggedPieces = async () => {
+    const tags = orNone(
+      await readByIds<PostTaggedPieceRow>(
+        postIds,
+        (part) => db.from("post_tagged_pieces").select("id, post_id, vault_item_id, product_match_id, position").in("post_id", part).order("position", { ascending: true }),
+        TAGGED_PIECES_BATCH
+      ),
+      "leurs pièces"
+    );
+    const taggedVaultItemIds = [...new Set(tags.map((t) => t.vault_item_id).filter((id): id is string => !!id))];
+    const taggedMatchIds = [...new Set(tags.map((t) => t.product_match_id).filter((id): id is string => !!id))];
+    const [vaultPieces, matchPieces, affiliateUrls] = await Promise.all([
+      readByIds<TaggedVaultItemRow>(taggedVaultItemIds, (part) => db.from("vault_items").select("id, title, image_url").in("id", part)),
+      readByIds<TaggedProductMatchRow>(taggedMatchIds, (part) => db.from("product_matches").select("id, product_name, image_url, merchant_name, merchant_url").in("id", part)),
+      fetchAffiliateUrls(fastify, taggedMatchIds),
+    ]);
+    return { tags, vaultPieces: orNone(vaultPieces, "leurs pièces venues de Mes achats"), matchPieces: orNone(matchPieces, "leurs pièces venues d'une recherche"), affiliateUrls };
+  };
+
+  // Photos 2 à 5 et personnes identifiées (migration 0047). Lecture
+  // impossible : la publication part avec sa seule première photo et sans
+  // personne identifiée — jamais une liste non filtrée, jamais une erreur
+  // pour une publication déjà enregistrée.
+  const noExtras: PostExtras = { media: new Map(), people: new Map() };
+
+  // Huit lectures qui n'attendent rien les unes des autres (compter attend les
+  // blocages), lancées ENSEMBLE (31 décembre 2026, lot « vitesse du serveur ») :
+  // elles partaient en quatre vagues l'une après l'autre. Mêmes réponses, mêmes erreurs.
+  // Les longues listes (« Mes publications » d'un gros compte) se partagent douze places (sharingReads).
+  const [profiles, purchases, counts, tagged, wishByItem, extras, saved, tryons] = await sharingReads(() =>
+    Promise.all([
+      readAuthors(),
+      readPurchases(),
+      blockedRead.then((blocked) => fetchPostCounts(fastify, postIds, viewerId, { blocked, threads })),
+      readTaggedPieces(),
+      fetchPostWishes(fastify, rows),
+      readPostExtras(fastify, rows, viewerId).catch(() => {
+        fastify.log.warn("Publications sans leurs photos 2 à 5 ni personnes identifiées : lecture impossible");
+        return noExtras;
+      }),
+      readViewerSaved(fastify, rows, viewerId, knownBlocked !== undefined),
+      readPostTryons(fastify, rows, viewerId),
+    ])
+  );
+
   const profileById = new Map(profiles.map((p) => [p.id, p]));
-  const vaultItemById = new Map(((vaultItems as VaultItemRow[]) ?? []).map((v) => [v.id, v]));
-
-  const tags = (tagRows as PostTaggedPieceRow[]) ?? [];
-  const taggedVaultItemIds = [...new Set(tags.map((t) => t.vault_item_id).filter((id): id is string => !!id))];
-  const taggedMatchIds = [...new Set(tags.map((t) => t.product_match_id).filter((id): id is string => !!id))];
-
-  const [{ data: taggedVaultItems }, { data: taggedMatches }, affiliateUrlByMatchId] = await Promise.all([
-    taggedVaultItemIds.length > 0
-      ? fastify.supabaseAdmin.from("vault_items").select("id, title, image_url").in("id", taggedVaultItemIds)
-      : Promise.resolve({ data: [] as TaggedVaultItemRow[] }),
-    taggedMatchIds.length > 0
-      ? fastify.supabaseAdmin
-          .from("product_matches")
-          .select("id, product_name, image_url, merchant_name, merchant_url")
-          .in("id", taggedMatchIds)
-      : Promise.resolve({ data: [] as TaggedProductMatchRow[] }),
-    fetchAffiliateUrls(fastify, taggedMatchIds),
-  ]);
-
-  const taggedVaultItemById = new Map(((taggedVaultItems as TaggedVaultItemRow[]) ?? []).map((v) => [v.id, v]));
-  const taggedMatchById = new Map(((taggedMatches as TaggedProductMatchRow[]) ?? []).map((m) => [m.id, m]));
+  const vaultItemById = new Map(purchases.items.map((v) => [v.id, v]));
+  const hdByVaultItem = new Map(purchases.items.map((item, index) => [item.id, purchases.hdUrls[index] ?? null]));
+  const { tags, affiliateUrls: affiliateUrlByMatchId } = tagged;
+  const taggedVaultItemById = new Map(tagged.vaultPieces.map((v) => [v.id, v]));
+  const taggedMatchById = new Map(tagged.matchPieces.map((m) => [m.id, m]));
 
   const taggedPiecesByPost = new Map<string, PostTaggedPiece[]>();
   for (const tag of tags) {
@@ -470,28 +507,6 @@ export async function hydratePosts(
     list.push(piece);
     taggedPiecesByPost.set(tag.post_id, list);
   }
-
-  // Publications « achat » : image haute définition de la pièce venue du
-  // Spotter (même mécanisme que le Vault), si la pièce affiche encore
-  // l'image du résultat d'origine. Avant : la miniature de Google, floue.
-  const purchaseVaultItems = [...vaultItemById.values()];
-  const hdByVaultItem = new Map<string, string | null>();
-  // Photos 2 à 5 et personnes identifiées (migration 0047). Lecture
-  // impossible : la publication part avec sa seule première photo et sans
-  // personne identifiée — jamais une liste non filtrée, jamais une erreur
-  // pour une publication déjà enregistrée.
-  const noExtras: PostExtras = { media: new Map(), people: new Map() };
-  const [hdUrls, wishByItem, extras, saved, tryons] = await Promise.all([
-    fetchHdImageUrls(fastify, purchaseVaultItems),
-    fetchPostWishes(fastify, rows),
-    readPostExtras(fastify, rows, viewerId).catch(() => {
-      fastify.log.warn("Publications sans leurs photos 2 à 5 ni personnes identifiées : lecture impossible");
-      return noExtras;
-    }),
-    readViewerSaved(fastify, rows, viewerId, knownBlocked !== undefined),
-    readPostTryons(fastify, rows, viewerId),
-  ]);
-  purchaseVaultItems.forEach((item, index) => hdByVaultItem.set(item.id, hdUrls[index] ?? null));
 
   return rows.map((row) => {
     const author = profileById.get(row.user_id);
@@ -573,37 +588,21 @@ export default async function postsRoutes(fastify: FastifyInstance) {
     if (!pageQuery) return;
     const cursorDate = pageQuery.cursor;
 
-    const { data: follows, error: followsError } = await fastify.supabaseAdmin
-      .from("follows")
-      .select("followee_id")
-      .eq("follower_id", userId);
-    // Abonnements illisibles : une erreur à réessayer, jamais un fil réduit à ses propres publications.
-    if (followsError) throw new DatabaseReadError("Abonnements du fil : lecture impossible");
-
     // Lot F (décision du fondateur) : le fil montre AUSSI ses propres
     // publications (toutes, même privées), mêlées à celles des comptes suivis
-    // (publiques et « abonnés »), par ordre chronologique. Les identifiants
-    // viennent de notre base, jamais du client. Un blocage retire l'abonnement
+    // (publiques et « abonnés »), par ordre chronologique (lib/feedPage.ts,
+    // quel que soit le nombre de comptes suivis). Un blocage retire l'abonnement
     // (routes/blocks.ts) : un compte bloqué n'est jamais dans cette liste.
-    const followeeIds = (follows ?? []).map((f) => f.followee_id as string);
-    const visibility =
-      followeeIds.length > 0
-        ? `user_id.eq.${userId},and(user_id.in.(${followeeIds.join(",")}),privacy.in.(public,followers))`
-        : `user_id.eq.${userId}`;
-
-    let query = shownPosts(fastify, "*")
-      .or(visibility)
-      .order("created_at", { ascending: false })
-      .limit(FEED_PAGE_SIZE + 1);
+    // Abonnements illisibles : une erreur à réessayer, jamais un fil réduit à ses propres publications.
     // Chantier 3 : une publication signalée sort aussitôt du fil de la personne qui l'a signalée.
-    const reported = notInFilter(await reportedIdsFor(fastify, request.log, userId, "post"));
-    if (reported) query = query.not("id", "in", reported);
-
-    if (cursorDate) {
-      query = query.lt("created_at", cursorDate);
-    }
-
-    const { data: posts, error } = await query;
+    const [followeeIds, reported] = await Promise.all([readFolloweeIds(fastify, userId), reportedIdsFor(fastify, request.log, userId, "post")]);
+    const { data: posts, error } = await readFeedPage(fastify, {
+      viewerId: userId,
+      followeeIds,
+      excluded: notInFilter(reported),
+      before: cursorDate,
+      limit: FEED_PAGE_SIZE + 1,
+    });
 
     if (error) {
       request.log.error({ error }, "Échec de lecture du fil");

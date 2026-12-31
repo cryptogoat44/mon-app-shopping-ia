@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { keepSamePage, keepUnchanged } from "../src/lib/same-list";
+import { keepSameEntries, keepSamePage, keepUnchanged } from "../src/lib/same-list";
 
 // Fluidité (30 décembre 2026, demande du fondateur) : une liste relue sans rien de nouveau ne redessine plus ses lignes
 // (lib/same-list.ts), et les gestes d'une ligne mémorisée ne changent jamais d'identité (lib/use-stable-handlers.ts).
@@ -47,6 +47,56 @@ describe("une liste relue", () => {
   it("le Fil, l'Activité, le Profil, les Envies et les nouveautés s'en servent", () => {
     for (const path of ["app/(app)/(tabs)/feed/index.tsx", "app/(app)/(tabs)/activite.tsx", "app/(app)/(tabs)/profile/index.tsx", "lib/use-wish-alert-news.ts"]) expect(read(path), path).toContain("keepUnchanged(");
     expect(read("components/wishlist-panel.tsx")).toContain("keepSamePage(");
+  });
+});
+
+// Vitesse (31 décembre 2026) : la grille des Envies redessinait toutes ses cases ensemble (22 220 redessins en faisant défiler
+// 200 envies). La case est maintenant un composant mémorisé, et les cloches relues sans rien de nouveau gardent leurs objets.
+describe("les cases des Envies", () => {
+  const bell = (id: string, priceDrop = false) => [id, { wishlistItemId: id, priceDrop }] as const;
+
+  it("les cloches relues : rien de nouveau, la même table ; une seule changée, elle seule est neuve", () => {
+    const current = new Map([bell("a"), bell("b"), bell("c")]);
+    expect(keepSameEntries(current, new Map([bell("c"), bell("a"), bell("b")]))).toBe(current);
+    const changed = keepSameEntries(current, new Map([bell("a"), bell("b", true), bell("c")]));
+    expect(changed).toEqual(new Map([bell("a"), bell("b", true), bell("c")]));
+    expect(changed.get("a")).toBe(current.get("a"));
+    expect(changed.get("b")).not.toBe(current.get("b"));
+    const empty = new Map<string, unknown>();
+    expect(keepSameEntries(empty, new Map())).toBe(empty);
+  });
+
+  it("refusé : garder une cloche partie, ou manquer une cloche nouvelle", () => {
+    const current = new Map([bell("a"), bell("b")]);
+    expect(keepSameEntries(current, new Map([bell("a")]))).toEqual(new Map([bell("a")]));
+    expect(keepSameEntries(current, new Map())).toEqual(new Map());
+    expect(keepSameEntries(current, new Map([bell("a"), bell("z")]))).toEqual(new Map([bell("a"), bell("z")]));
+    expect(keepSameEntries(current, new Map([bell("a"), bell("b"), bell("z")]))).toEqual(new Map([bell("a"), bell("b"), bell("z")]));
+  });
+
+  it("la rangée et ses cases sont mémorisées, et ne reçoivent que des valeurs comparables : rien n'est fabriqué pour elles à chaque affichage", () => {
+    const panel = read("components/wishlist-panel.tsx");
+    expect(panel).toContain("const WishRow = memo(function WishRow({");
+    expect(panel).toContain("const WishCell = memo(function WishCell({");
+    const row = panel.match(/<WishRow\s[^]*?\/>/)?.[0] ?? "";
+    // Tout ce qui se voit (ou s'entend) dans une rangée arrive par là : oublié ici, il resterait à l'ancienne valeur.
+    for (const prop of ["left", "right", "leftAlert", "rightAlert", "leftDrop", "rightDrop", "alertsAvailable", "collectable", "collectionId", "width", "fontScale", "gestures"]) expect(row, prop).toMatch(new RegExp(`\\s${prop}=\\{`));
+    // Ni fonction, ni objet, ni liste écrits sur place : la rangée se redessinerait à chaque fois.
+    expect(row).not.toMatch(/=>|=\{[[{]/);
+    // Chaque case reçoit SA cloche et SA baisse, et la baisse de sa voisine.
+    expect(panel).toContain("<WishCell item={left} alertState={leftAlert} drop={leftDrop} neighbour={right} neighbourDrop={rightDrop} {...common} />");
+    expect(panel).toContain("<WishCell item={right} alertState={rightAlert} drop={rightDrop} neighbour={left} neighbourDrop={leftDrop} {...common} />");
+    expect(panel).toContain("const gestures = useStableHandlers<WishGestures>({");
+    expect(panel).toContain(".then((read) => setAlertStates((current) => keepSameEntries(current, read)))");
+  });
+
+  it("la liste garde de la marge : dix écrans prêts de chaque côté (plus serrée, elle montre du blanc quand on remonte d'un coup)", () => {
+    const panel = read("components/wishlist-panel.tsx");
+    const [, initial, batch, windowSize] = (panel.match(/const GRID_WINDOW = \{ initialNumToRender: (\d+), maxToRenderPerBatch: (\d+), windowSize: (\d+) \} as const;/) ?? []).map(Number);
+    expect(panel.match(/\{\.\.\.GRID_WINDOW\}/g)).toHaveLength(1);
+    expect(windowSize).toBeGreaterThanOrEqual(21);
+    expect(initial).toBeGreaterThanOrEqual(10);
+    expect(batch).toBeGreaterThanOrEqual(10);
   });
 });
 

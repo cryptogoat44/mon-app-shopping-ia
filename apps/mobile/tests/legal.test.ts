@@ -11,7 +11,8 @@ import { PLACEHOLDER_PATTERN, type LegalDocument, type PrivacyExtra } from "../s
 import { NO_PRIVACY_EXTRA, privacyExtraEn, privacyExtraFr } from "../src/legal-extra/confidentialite-extra";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
-import { PUBLISHER, PUBLISHER_EN, readPublisher } from "../src/legal/publisher";
+import { BRAND_EMAILS } from "../src/constants/brand";
+import { PUBLISHER, readPublisher } from "../src/legal/publisher";
 
 describe("documents juridiques", () => {
   it("lit la version d'un projet", () => {
@@ -121,7 +122,8 @@ describe("documents juridiques", () => {
     for (const doc of [termsOfUse, privacyPolicy]) {
       const text = doc.sections.flatMap((s) => [s.title, ...s.blocks.flat()]).join("\n");
       expect(text).toContain(PUBLISHER.name);
-      expect(text).toContain(PUBLISHER.email);
+      // 31 décembre 2026 : une adresse par sujet ; chaque document donne la sienne (constants/brand.ts).
+      expect(text).toContain(doc === privacyPolicy ? BRAND_EMAILS.privacy : PUBLISHER.email);
       expect(text).toContain(PUBLISHER.address);
       expect(text).not.toMatch(/SIRET\s*:?\s*\d/);
       // Limites de mot tenant compte des lettres accentuées (« incomplètes »).
@@ -504,11 +506,9 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
     const englishLines = privacyPolicyEn.sections.flatMap((s) => [s.title, ...s.blocks.flat()]).map((line) => line.replace(/\[To be[^\]]*\]/g, ""));
     expect(englishLines.filter((line) => FRENCH_MARKS.test(line))).toEqual([]);
     // Les ajouts de l'essayage, sans aucun crochet : ni « [À vérifier] », ni les notes des brouillons (« [à confirmer] »…).
-    // Seule exception : l'adresse de contact de l'éditeur, reprise de publisher.ts (« [À compléter] » si absente).
+    // (31 décembre 2026 : l'adresse des données personnelles, privacy@, n'est jamais un « [À compléter] ».)
     for (const extra of [privacyExtraFr, privacyExtraEn]) {
-      const texts = [...extra.summary, ...extra.bases, ...extra.providers, ...extra.transfers, ...extra.retention, ...extra.rights, ...extra.age, ...extra.sections.flatMap((s) => [s.title, ...s.blocks.flat()])].map((text) =>
-        text.replaceAll(PUBLISHER.email, "").replaceAll(PUBLISHER_EN.email, "")
-      );
+      const texts = [...extra.summary, ...extra.bases, ...extra.providers, ...extra.transfers, ...extra.retention, ...extra.rights, ...extra.age, ...extra.sections.flatMap((s) => [s.title, ...s.blocks.flat()])];
       expect(texts.length).toBeGreaterThan(10);
       expect(texts.filter((text) => PLACEHOLDER_PATTERN.test(text) || /\[/.test(text))).toEqual([]);
     }
@@ -913,8 +913,8 @@ describe("politique : galerie de photos d'une pièce (build 5)", () => {
     expect(enProviders).toContain("Our server keeps the addresses noted (12 at most per page) in memory, never in our database, for 24 hours at most, with no link to your account or your searches");
     expect(enProviders).toContain("It does not download these photos, except, depending on a setting of our server, a few images to choose the piece's main image (see below). It returns at most 6 addresses to your phone");
     expect(enProviders).toContain("only when it is shown or is the next one");
-    expect(section(privacyPolicy, "Combien de temps")).toContain("Les adresses des autres photos d'une pièce, relevées sur la page de sa boutique, et, selon un réglage de notre serveur, le prix, la devise et la disponibilité qui y sont lus, avec l'heure de lecture et l'image principale vérifiée : en mémoire de notre serveur, jamais dans notre base de données (sauf l'adresse de l'image principale");
-    expect(section(privacyPolicyEn, "How long")).toContain("The addresses of a piece's other photos, noted on its shop's page, and, depending on a setting of our server, the price, currency and availability read there, with the time of reading and the verified main image: in our server's memory, never in our database (except the address of the main image");
+    expect(section(privacyPolicy, "Combien de temps")).toContain("Les adresses des autres photos d'une pièce, relevées sur la page de sa boutique, et, selon un réglage de notre serveur, le prix, la devise et la disponibilité qui y sont lus, avec l'heure de lecture et l'image principale vérifiée, et le résultat de la vérification des liens : en mémoire de notre serveur, jamais dans notre base de données (sauf l'adresse de l'image principale");
+    expect(section(privacyPolicyEn, "How long")).toContain("The addresses of a piece's other photos, noted on its shop's page, and, depending on a setting of our server, the price, currency and availability read there, with the time of reading and the verified main image, and the result of the link checks: in our server's memory, never in our database (except the address of the main image");
   });
 
   it("refusé : une promesse qui dirait la galerie toujours active, ou que le serveur ne garde que les photos du site de la boutique", () => {
@@ -1067,6 +1067,22 @@ describe("politique : pages des boutiques et pellicule (build 6)", () => {
     expect(readFileSync(join(__dirname, "../src/lib/shop-offer.ts"), "utf8")).toContain("export const OFFER_MAX_PER_SCREEN = 24;");
     expect(fr.result.shopPrice.label).toBe("Prix lu sur le site");
     expect(en.result.shopPrice.label).toBe("Price read on the site");
+  });
+
+  // Contrôle des liens, allumé par défaut (décision du fondateur, 31 décembre 2026) : la politique le décrit, en nombres vrais.
+  it("pages des boutiques — le lien des premières pièces, vérifié avant de montrer les résultats", () => {
+    expect(frProviders).toContain("Juste après une recherche, par image ou avec vos mots, et avant de vous montrer les résultats, notre serveur peut aussi ouvrir, de la même façon, la page publique des premières pièces de chaque liste (8 au plus par liste, jamais une page de Google), pour vérifier leur lien");
+    expect(frProviders).toContain("il télécharge la petite image de la pièce et jusqu'à 4 photos de la page, pour les comparer, sans les garder");
+    expect(frProviders).toContain("Il lit d'abord le fichier «\u00a0robots.txt\u00a0» de la boutique, qui dit ce qu'un robot peut ouvrir, et le respecte.");
+    expect(frProviders).toContain("dans la devise écrite par la page, avec la mention « Prix lu sur le site »");
+    expect(enProviders).toContain("the public page of the first pieces of each list (at most 8 per list, never a Google page), to check their link");
+    expect(enProviders).toContain("it downloads the piece's small image and up to 4 photos of the page, to compare them, without keeping them");
+    expect(enProviders).toContain("It first reads the shop's “robots.txt” file, which says what a robot may open, and respects it.");
+    expect(enProviders).toContain("in the currency written by the page, with the label “Price read on the site”");
+    const links = readFileSync(join(__dirname, "../../backend/src/lib/resultLinks.ts"), "utf8");
+    expect(links).toContain("export const LINK_CHECK_FIRST = 8;");
+    expect(links).toContain("export const LINK_PHOTOS_COMPARED = 4;");
+    expect(readFileSync(join(__dirname, "../../backend/src/lib/merchantImage.ts"), "utf8")).toMatch(/export const GALLERY_MEMORY_MS = 24 \* 60 \* 60 \* 1000;/);
   });
 
   it("pages des boutiques — refusé : l'indicatif qui dirait la lecture des prix toujours active, ou « ne télécharge pas » sans exception", () => {

@@ -147,6 +147,13 @@ export function priceListHeadCount(list: readonly IndexedPiece[]): number {
 /** Propositions de la liste triée montrées d'emblée, avant son « Voir plus ». */
 export const PRICE_LIST_SHOWN_FIRST = 20;
 
+/** Une offre qui compte dans « N offres · à partir de », « Le moins cher » et le plus cher : ni « Prix inhabituellement
+ * bas », ni un lien que le serveur a ouvert et reconnu mauvais (page disparue, renvoyée ailleurs, d'une autre pièce :
+ * fondateur, 31 décembre 2026), ni une offre épuisée cachée par « En stock seulement ». */
+function countsAsOffer(piece: Piece, inStockOnly: boolean | undefined): boolean {
+  return piece.offerMark !== "unusual_price" && piece.badLink !== true && !(inStockOnly && isSoldOut(piece));
+}
+
 export interface PriceSummary {
   /** Offres avec un prix dans la devise dominante. */
   count: number;
@@ -165,7 +172,7 @@ export interface PriceSummary {
  * un « à partir de » ni un « Le moins cher » sur une carte absente de l'écran. */
 export function priceSummary(result: ResultLists, country?: string, options: { inStockOnly?: boolean } = {}): PriceSummary | null {
   const group = currencyGroups(
-    indexed(result).filter(({ piece }) => piece.offerMark !== "unusual_price" && !(options.inStockOnly && isSoldOut(piece))),
+    indexed(result).filter(({ piece }) => countsAsOffer(piece, options.inStockOnly)),
     country
   )[0];
   if (!group) return null;
@@ -183,7 +190,7 @@ export function priceSummary(result: ResultLists, country?: string, options: { i
  * « En stock seulement » (elle ne compte pas parmi les offres), ou la seule offre de sa devise (la ligne répéterait le
  * prix juste au-dessus). Jamais deux devises comparées. */
 export function pieceOfferSummary(result: ResultLists, pieceIndex: number, country?: string, options: { inStockOnly?: boolean } = {}): PriceSummary | null {
-  const offers = indexed(result).filter(({ piece }) => piece.offerMark !== "unusual_price" && !(options.inStockOnly && isSoldOut(piece)));
+  const offers = indexed(result).filter(({ piece }) => countsAsOffer(piece, options.inStockOnly));
   const shown = offers.find(({ index }) => index === pieceIndex);
   const price = shown ? sortablePrice(shown.piece, country) : null;
   if (!price) return null;
@@ -211,7 +218,7 @@ function cheapestOf(summary: PriceSummary | null): number | null {
  * « En stock seulement » ; null sinon. */
 export function mostExpensiveIndex(result: ResultLists, country?: string, options: { inStockOnly?: boolean } = {}): number | null {
   const group = currencyGroups(
-    indexed(result).filter(({ piece }) => piece.offerMark !== "unusual_price" && !(options.inStockOnly && isSoldOut(piece))),
+    indexed(result).filter(({ piece }) => countsAsOffer(piece, options.inStockOnly)),
     country
   )[0];
   if (!group || group.items.length < 2) return null;

@@ -7,5 +7,6 @@
   "groupeApple": "group.com.spottoshop.app",
   "identifiantExtensionPartage": "com.spottoshop.app.share-extension",
   "adresseSite": "https://mon-app-shopping-ia-web.onrender.com",
-  "adresseServeur": "https://spotto-api.onrender.com"
+  "adresseServeur": "https://spotto-api.onrender.com",
+  "domaineCourriel": "spottoapp.ai"
 }
