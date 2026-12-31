@@ -379,7 +379,10 @@ describe("politique de confidentialité et conditions", () => {
     expect(text(privacyPolicy)).toContain("notre intérêt légitime à faire découvrir les membres entre eux. Vous pouvez vous y opposer à tout moment, sans passer en compte privé");
     expect(text(privacyPolicyEn)).toContain("our legitimate interest in helping members discover each other. You can object at any time, without making your account private");
     expect(text(termsOfUse)).toContain("Le classement est le même pour tous les membres et ne repose sur aucun profil de vos centres d'intérêt.");
-    expect(text(termsOfUse)).toContain("article 27");
+    // Les conditions disent les critères et comment les refuser : c'est ce que demande l'article 27 du règlement
+    // européen sur les services numériques. La note « à vérifier » qui le citait est réglée (31 décembre 2026).
+    expect(text(termsOfUse)).toContain("classées selon leur date et leur nombre de j'aime et de commentaires");
+    expect(text(termsOfUse)).not.toContain("article 27");
     expect(text(termsOfUseEn)).toContain("The ranking is the same for all members and uses no profile of your interests.");
     // Les deux sources des suggestions, comme dans les conditions et l'app : la politique ne décrit pas seulement la première.
     expect(text(privacyPolicy)).not.toContain("s'appuient sur les comptes suivis par vos abonnements.");

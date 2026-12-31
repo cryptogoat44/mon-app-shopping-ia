@@ -150,8 +150,16 @@ describe("politique de confidentialité exacte pour la voie C", () => {
     expect(enText.match(/\[To be verified/g)!.length).toBe(frText.match(/\[À vérifier/g)!.length);
     expect(frText).toContain("[À vérifier : exécution du contrat ou intérêt légitime.]");
     expect(enText).toContain("[To be verified: performance of the contract or legitimate interest.]");
-    expect(frText).toContain("[À vérifier : durée de conservation des textes de recherche]");
-    expect(enText).toContain("[To be verified: retention period of search texts]");
+    // Réglées le 31 décembre 2026, d'après les pages officielles : ce que garde chaque société, et ce qui encadre les transferts.
+    for (const [text, expected] of [
+      [frText, ["SerpApi les efface 31 jours après la recherche", "Les journaux techniques du serveur : 30 jours au plus chez notre hébergeur, Render.", "90 jours au plus chez Sentry. Les statistiques d'usage : un an au plus chez PostHog.", "Render, Sentry, PostHog et Expo participent au « Data Privacy Framework »", "Réseaux d'affiliation en service : aucun pour l'instant."]],
+      [enText, ["SerpApi deletes them 31 days after the search", "The server's technical logs: 30 days at most at our hosting provider, Render.", "90 days at most at Sentry. Usage statistics: one year at most at PostHog.", "Render, Sentry, PostHog and Expo take part in the EU–US Data Privacy Framework", "Affiliate networks in use: none for now."]],
+    ] as const) {
+      for (const sentence of expected) expect(text).toContain(sentence);
+    }
+    // La quarantaine (migration 0069) garde une image retirée 30 jours : la politique doit le dire avant.
+    expect(frText).toContain("Une image retirée par la modération, ou à la demande d'une personne : gardée 30 jours au plus");
+    expect(enText).toContain("An image removed by moderation, or at someone's request: kept for 30 days at most");
   });
 
   it("les trois promesses devenues fausses ont disparu", () => {

@@ -64,14 +64,14 @@ export const termsOfUseEn: LegalDocument = {
         `${BRAND} does not sell any piece. If you buy a piece, you do so directly from the retailer, under its own terms; ${BRAND} is not a party to that purchase.`,
         "The number of identifications may be limited over time, to keep the service available to everyone.",
         "Search limits: a free account can run a limited number of searches per month and per day. These numbers may change. Unused searches are not carried over. A search is a photo, a video frame or a link you send, however many retailers are queried afterwards; a search served from our memory of recent searches, or one that fails for a technical reason, is not counted. When the whole service is under heavy demand, searches may also be paused for a while. When you have only a few left, the app tells you before you search; when they are used up, it tells you when they come back.",
-        "The “For you” feed shows public posts from the last 14 days from accounts you do not follow, ranked by date and by number of likes and comments. The ranking is the same for all members and uses no profile of your interests. Accounts to discover are first accounts followed by the people you follow, then the most active public accounts. The “Following” feed stays sorted by date. You can refuse to have your account and your posts suggested (setting “Suggest my account to other members”). [To be verified: transparency of recommender systems, EU Digital Services Act, article 27; exemption of micro and small enterprises (article 19) to be confirmed.]",
+        "The “For you” feed shows public posts from the last 14 days from accounts you do not follow, ranked by date and by number of likes and comments. The ranking is the same for all members and uses no profile of your interests. Accounts to discover are first accounts followed by the people you follow, then the most active public accounts. The “Following” feed stays sorted by date. You can refuse to have your account and your posts suggested (setting “Suggest my account to other members”).",
       ],
     },
     {
       title: "Paid plans",
       blocks: [
         "The iPhone app may offer paid plans. What each one includes and its price, set in the App Store, are shown before you buy. You never have to take one: without it, your account stays free. Plans are for people aged 18 and over, in every country: your date of birth is requested before the first purchase.",
-        `A plan is a one-month subscription, taken out with Apple and paid with your Apple account. It renews every month, unless you cancel it at least 24 hours before it ends, in your App Store account settings. Once cancelled, it stays open until the end of the paid month. Deleting the app or your ${BRAND} account does not cancel it. [To be verified: seller, prices including taxes, reminder before renewal and right of withdrawal.]`,
+        `A plan is a one-month subscription, taken out with Apple and paid with your Apple account. It renews every month, unless you cancel it at least 24 hours before it ends, in your App Store account settings. Once cancelled, it stays open until the end of the paid month. Deleting the app or your ${BRAND} account does not cancel it. In France, Apple Distribution International Ltd. takes the payment, and the price shown includes VAT. In the European Union, for a first subscription, you can also ask Apple to cancel within 14 days of your receipt: “Withdraw from the contract (14 days)”, in the app, opens Apple's page. [To be verified: reminder before each renewal.]`,
         "What a plan includes starts again at each renewal; what is not used is not carried over. A plan includes a number of searches per month, shown in the app before you buy. If you turn on rewards, a purchase reported by a partner shop adds the number announced in the app, valid until the renewal. Once these searches are used, searching stops until the renewal. Hourly or daily limits, and caps shared by all members, can stop it sooner.",
         "Refunds are requested from Apple. A refunded subscription no longer opens its plan. [To be verified: legal guarantees of conformity for a digital service.]",
       ],
@@ -144,7 +144,7 @@ export const termsOfUseEn: LegalDocument = {
     {
       title: "Governing law and disputes",
       blocks: [
-        `These terms are governed by French law. In the event of a dispute, please contact us first: ${PUBLISHER_EN.email}. [To be verified: consumer mediator, if any, and competent court.]`,
+        `These terms are governed by French law. In the event of a dispute, please contact us first: ${PUBLISHER_EN.email}. If you are a consumer, you can go to the court of the place where you lived when you accepted these terms, or when the problem arose, or to another court designated by law. [To be completed: consumer mediator.]`,
       ],
     },
   ],

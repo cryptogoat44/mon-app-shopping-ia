@@ -85,11 +85,11 @@ export const HOSTS = {
   // de téléphone sur ses pages officielles (conditions, confidentialité,
   // contact, société, DPA) : point signalé au juriste.
   supabase:
-    "Supabase Pte. Ltd., 65 Chulia Street #38-02/03, OCBC Centre, Singapour 049513 — [À compléter : téléphone, absent des pages officielles de Supabase]",
+    "Supabase Pte. Ltd., 65 Chulia Street #38-02/03, OCBC Centre, Singapour 049513 — téléphone : aucun numéro publié par la société ; contact : supabase.com/support",
 } as const;
 
 export const HOSTS_EN = {
   render: "Render Services, Inc., 525 Brannan Street, Suite 300, San Francisco, CA 94107, United States — telephone: +1 415 319 8186",
   supabase:
-    "Supabase Pte. Ltd., 65 Chulia Street #38-02/03, OCBC Centre, Singapore 049513 — [To be completed: telephone, not listed on Supabase's official pages]",
+    "Supabase Pte. Ltd., 65 Chulia Street #38-02/03, OCBC Centre, Singapore 049513 — telephone: no number published by the company; contact: supabase.com/support",
 } as const;

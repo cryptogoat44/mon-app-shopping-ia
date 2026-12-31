@@ -518,7 +518,13 @@ describe("textes en français et en anglais", () => {
     const policy = (path: string) => read(path);
     expect(policy("legal/confidentialite.ts")).toContain("Expo (650 Industries, Inc., États-Unis)");
     expect(policy("legal/confidentialite.ts")).toContain("jamais le texte du message ni l'envie jointe");
-    expect(policy("legal/confidentialite.ts")).toContain("[À vérifier : rôle d'Expo (sous-traitant)");
+    // Note réglée le 31 décembre 2026 : son rôle, et ce qu'il garde, d'après sa documentation (« Push notifications troubleshooting and FAQ »).
+    expect(policy("legal/confidentialite.ts")).toContain("Expo traite ces notifications pour notre compte, comme sous-traitant.");
+    expect(policy("legal/confidentialite.ts")).toContain("efface l'accusé de remise au bout de 24 heures");
+    expect(policy("legal/confidentialite.en.ts")).toContain("clears the delivery receipt after 24 hours");
+    // Les mises à jour à distance (app.json, « updates ») : dites aussi, avec ce qu'Expo reçoit au lancement.
+    expect(policy("legal/confidentialite.ts")).toContain("À chaque lancement, l'app demande aussi à Expo s'il existe une mise à jour");
+    expect(policy("legal/confidentialite.en.ts")).toContain("the app also asks Expo whether there is an update");
     expect(policy("legal/confidentialite.en.ts")).toContain("Expo (650 Industries, Inc., United States)");
     expect(policy("legal/confidentialite.en.ts")).toContain("never the text of the message or the attached wish");
   });

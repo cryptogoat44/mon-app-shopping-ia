@@ -955,7 +955,8 @@ describe("politique de confidentialité et App Privacy (brouillons « à vérifi
       "jamais qui a cherché ou signalé la pièce",
       "tant que l'une de ces notifications y est activée",
       "elle est effacée quand vous les coupez toutes",
-      "[À vérifier :",
+      // La note « à vérifier » est réglée depuis le 31 décembre 2026.
+      "comme sous-traitant",
     ]) {
       expect(frExpo).toContain(sentence);
     }
@@ -966,7 +967,7 @@ describe("politique de confidentialité et App Privacy (brouillons « à vérifi
       "An alert notification is generic (“Price drop on one of your Wishes”",
       "it contains neither the title of the piece, nor the shop, nor the price, only an identifier of the wish (none for a grouped notification)",
       "it is deleted when you turn them all off",
-      "[To be verified:",
+      "as a processor",
     ]) {
       expect(enExpo).toContain(sentence);
     }
