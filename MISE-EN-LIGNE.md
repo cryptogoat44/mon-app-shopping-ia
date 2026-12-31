@@ -78,6 +78,7 @@ Point 8 de l'avocat (30 décembre 2026). L'app est prête : dès que les deux te
 1. plus aucun passage entre crochets dans les textes (`node apps/mobile/scripts/lister-textes-provisoires.js`), et l'ancien type de téléphone effacé (`apps/backend/supabase/effacements/`) : la politique dit qu'il n'est plus gardé ;
    ⚠️ Trois faits que le code ne peut pas vérifier, à relire dans chaque compte ce jour-là : Sentry garde les erreurs 90 jours au plus ; Render garde les journaux 30 jours au plus ; PostHog garde les statistiques **un an, en offre gratuite seulement** (deux ans ou plus avec une offre payante : corriger alors la phrase, en français et en anglais) ;
    ⚠️ « Réseaux d'affiliation en service : aucun » : à remplacer par le nom du réseau, son pays et la durée de ses témoins **avant** d'allumer les liens affiliés ;
+   ⚠️ La politique dit que nos prestataires agissent pour notre compte : gardez une copie de l'accord sur les données de chacun (Supabase, Render, Sentry, PostHog, SerpApi, Expo, Anthropic). PostHog le crée dans votre compte ; SerpApi le donne sur demande (privacy@serpapi.com) ;
 2. `LEGAL_DOCUMENT_VERSIONS` : la date du jour pour les deux textes, sans « projet- » ;
 3. `ACCEPTED_CONSENT_VERSIONS` : pour `terms` et `privacy_policy`, **seulement** cette nouvelle version. Si une ancienne y reste, rien n'est demandé à ceux qui l'ont acceptée ;
 4. `POLICY_UPDATE_NOTICE.alreadyCovered` : ajouter la nouvelle version, sinon l'ancienne information reviendrait après l'acceptation ;
