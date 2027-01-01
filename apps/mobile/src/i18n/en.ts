@@ -1039,7 +1039,14 @@ export const en: Catalog = {
     },
     // Lot review: title of the "no price" cards once a price read on the site has been written on one during the visit.
     morePiecesTitle: "More suggestions",
-    // Build 7: tappable "Your piece" (components/your-piece.tsx): opens the circling screen, on the same image.
+    // "Compare" (founder's request, January 1, 2027): tapping "Your piece" shows it next to the suggestions.
+    compare: {
+      title: "Compare",
+      see: "View this piece",
+      openLabel: "Your piece, compare with the suggestions",
+      proposal: (name: string) => `Suggestion: ${name}`,
+    },
+    // Build 7, then January 1, 2027: under "Your piece", in "Compare": the circling screen, on the same image.
     circleAgain: "Circle again",
     circleAgainLabel: "Your piece, circle again on this image",
     // Build 9 (batch 7a): long press on “Your piece” from iOS image search: a local line, nothing is sent.

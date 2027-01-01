@@ -1201,7 +1201,14 @@ export const fr = {
     },
     // Relecture du lot : titre des cartes « sans prix » quand un prix lu sur le site s'y est écrit pendant la visite.
     morePiecesTitle: "Plus de propositions",
-    // Build 7 : « Votre pièce » touchable (components/your-piece.tsx) : ouvre l'écran où l'on entoure, sur la même image.
+    // « Comparer » (demande du fondateur, 1er janvier 2027) : toucher « Votre pièce » la montre à côté des propositions.
+    compare: {
+      title: "Comparer",
+      see: "Voir cette pièce",
+      openLabel: "Votre pièce, comparer avec les propositions",
+      proposal: (name: string) => `Proposition : ${name}`,
+    },
+    // Build 7, puis 1er janvier 2027 : sous « Votre pièce », dans « Comparer » : l'écran où l'on entoure, sur la même image.
     circleAgain: "Entourer à nouveau",
     circleAgainLabel: "Votre pièce, entourer à nouveau sur cette image",
     // Build 9 (lot 7a) : appui long sur « Votre pièce » venue de la recherche d'image d'iOS : une ligne locale, rien

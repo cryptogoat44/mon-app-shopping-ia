@@ -10,8 +10,8 @@ import { themedStyles } from "@/theme/themed-styles";
 /** Côté de la vignette ronde de la pastille (croquis 29 : 22 points). */
 const CHIP_THUMB = 22;
 
-/** Ce que fait le toucher de « Votre pièce » (build 7) : « Entourer à nouveau » ; depuis une vidéo gardée, « Une autre
- * pièce de cette vidéo › » (lot « branchement »). Une seule action, jamais deux. */
+/** Ce que fait le toucher de « Votre pièce » : la comparer aux propositions (components/compare-sheet.tsx, demande du
+ * fondateur du 1er janvier 2027 ; avant : « Entourer à nouveau », rangé depuis dans cette feuille). Une seule action. */
 export interface YourPieceAction {
   label: string;
   /** Nom lu par VoiceOver pour toute la pastille (« Votre pièce » et l'action). */

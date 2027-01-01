@@ -87,6 +87,8 @@ import { ShopSizesNote } from "@/components/shop-sizes";
 import { FiltersEmpty, ResultInfoLine, ResultSortBar, WithPriceOnlyEmpty } from "@/components/result-sort-bar";
 import { PriceSortedList } from "@/components/price-sorted-list";
 import { YourPieceChip } from "@/components/your-piece";
+import { CompareSheet } from "@/components/compare-sheet";
+import { comparedPieces } from "@/lib/compare-pieces";
 import { VideoAttestLine } from "@/components/video-attest-line";
 import { AnotherPieceButton, openAnotherPiece, useAnotherPieceLookup } from "@/components/another-piece-link";
 import { EraseThisSearchLink } from "@/components/history-erase-sheet";
@@ -404,6 +406,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const [stockReport, setStockReport] = useState<StockReportTarget | null>(null);
   // Zoom à deux doigts sur place de la grande carte (retours du build 3) : la page ne défile pas pendant le pincement.
   const [zoomState, setZoomState] = useState<ZoomState>("idle");
+  const [compareOpen, setCompareOpen] = useState(false);
   const { session, profile } = useAuth();
   // « Essayer » (croquis validé par le fondateur le 30 décembre 2026) : la cabine s'ouvre par-dessus la page
   // (components/tryon-window.tsx) ; tant qu'elle est là, rien d'autre ne s'ouvre d'ici.
@@ -1601,13 +1604,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // vidéo sans prix), elle reste en bas, à sa place.
   const describeOffered = Boolean(result.searchId && result.complement?.suggestText) && !autoTextRunning;
   const sheetActions = successSheetActions(successList, describeOffered);
-  // Build 7 : « Votre pièce » touchable, « Entourer à nouveau » : ouvre l'écran où l'on entoure, sur la même image
-  // (la même action que dans « Ce n'est pas la bonne pièce ? ») ; jamais une recherche d'un toucher.
-  // Build 7 (lot « branchement ») : UNE seule action — « Une autre pièce de cette vidéo › » (textes et toucher de
-  // components/another-piece-link.tsx) quand la publication est gardée, sinon « Entourer à nouveau », jamais les deux.
   // Croquis 29 (validé par le fondateur le 16 décembre 2026) : « Votre pièce » est une pastille posée sur la grande
-  // image ; « Une autre pièce de cette vidéo › » reste un lien visible, seul à gauche de la rangée du haut (comme sur un
-  // résultat rouvert), et la pastille fait alors seulement voir la zone ; sinon, toucher la pastille l'entoure à nouveau.
+  // image ; « Une autre pièce de cette vidéo › » (components/another-piece-link.tsx) reste un lien visible, seul à gauche
+  // de la rangée du haut, quand la publication est gardée.
   const anotherTarget = anotherPiece.target;
   // Retours du fondateur sur le build 11 (16 décembre 2026, points 17 et 20 : « revenir à la vidéo pour choisir un autre
   // moment ») : une vidéo de la galerie a le même lien, « Une autre pièce de cette vidéo › » : il revient au choix du
@@ -1620,10 +1619,11 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     : galleryVideo
       ? { kind: "video" as const, open: () => returnToVideo(router, galleryVideo) }
       : null;
-  const yourPieceAction =
-    !videoLink && successList.includes("reframe") && !anotherPiece.pending
-      ? { label: t.result.circleAgain, accessibilityLabel: t.result.circleAgainLabel, onPress: corrections.actions.reframe.onPress }
-      : undefined;
+  // Demande du fondateur du 1er janvier 2027 : toucher « Votre pièce » la compare aux propositions, dans tous les cas
+  // (components/compare-sheet.tsx). « Entourer à nouveau », aux mêmes conditions qu'avant, y est rangé sous elle.
+  const yourPieceAction = { label: t.result.compare.title, accessibilityLabel: t.result.compare.openLabel, onPress: () => setCompareOpen(true) };
+  const circleAgain = !videoLink && successList.includes("reframe") && !anotherPiece.pending ? corrections.actions.reframe.onPress : undefined;
+  const compared = comparedPieces({ piece, index: bigIndex }, layout.priceList ?? others, layout.priceList ? null : sections.shopping, layout.priceList ? null : sections.words);
   const showBigCard = layout.bigCard !== null;
   // Build 11 (point 7a) : « Avec prix » ou « En stock » ne retient pas la grande carte de « Pertinence » : elle reste à
   // sa place (la page ne saute plus), son surtitre dit ce qui lui manque ; ses boutons restent utilisables. Plus jamais
@@ -2228,6 +2228,27 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
           onSaved={(saved) => {
             setKeptAlerts((prev) => new Map(prev).set(alertTarget.pieceId, saved));
             setKeptWishes((prev) => new Map(prev).set(alertTarget.pieceId, { wishId: alertTarget.wish.id, alert: bellOn(saved) ? "on" : "off" }));
+          }}
+        />
+      ) : null}
+
+      {yourPiece ? (
+        <CompareSheet
+          visible={compareOpen}
+          onClose={() => setCompareOpen(false)}
+          image={yourPiece}
+          pieces={compared}
+          onCircleAgain={
+            circleAgain
+              ? () => {
+                  setCompareOpen(false);
+                  circleAgain();
+                }
+              : undefined
+          }
+          onSee={(index) => {
+            setCompareOpen(false);
+            if (index !== bigIndex) selectPiece(index);
           }}
         />
       ) : null}
