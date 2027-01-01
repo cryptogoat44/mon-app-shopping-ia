@@ -120,8 +120,8 @@ describe("point 75 · « Statistiques d'usage », « Afficher mes dernières cap
       "app/(app)/settings.tsx",
     ];
     // Les seules autres places d'un interrupteur : la feuille de l'alerte de prix et celle d'un essai publié dans le Fil
-    // (pas des lignes de Réglages).
-    expect(files.filter((file) => /<Switch\b/.test(read(file))).sort()).toEqual(["components/settings-rows.tsx", "components/tryon-publish-sheet.tsx", "components/wish-alert-sheet.tsx"]);
+    // (pas des lignes de Réglages). 1er janvier 2027 (essai du build 16) : et les deux alertes d'une pièce, sur la carte et dans la page.
+    expect(files.filter((file) => /<Switch\b/.test(read(file))).sort()).toEqual(["components/alert-switches.tsx", "components/settings-rows.tsx", "components/tryon-publish-sheet.tsx", "components/wish-alert-sheet.tsx"]);
     // Le plafond de la ligne compte l'interrupteur : « mot entier », marge de la police système comprise.
     const before = row.slice(0, row.search(/<Switch\b/));
     const title = before.slice(before.lastIndexOf("<Text style={styles.title}"));

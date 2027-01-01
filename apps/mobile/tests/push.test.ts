@@ -177,7 +177,9 @@ describe("jamais d'autorisation demandée au lancement", () => {
     expect(using(/usePushOffer\(/)).toEqual(["app/(app)/(tabs)/activite.tsx", "app/(app)/conversation.tsx", "app/(app)/envie.tsx", "app/(app)/spot/result.tsx", "components/push-offer-sheet.tsx"]);
     const screen = read("app/(app)/conversation.tsx");
     // Une seule proposition, une fois le message parti (usePushOffer ne la montre qu'une fois par visite).
-    expect(screen.match(/offerPush\(\);/g)?.length).toBe(1);
+    // 1er janvier 2027 (essai du build 16) : deux chemins (un message simple, une pièce jointe), chacun une fois parti ; jamais pendant que la suite s'écrit.
+    expect(screen.match(/offerPush\(\);/g)?.length).toBe(2);
+    expect(screen.slice(screen.indexOf("onSent: (sent) => {"), screen.indexOf("onFailed: (e) => {"))).toContain("if (composer.caret().end === 0) offerPush();");
     const send = screen.slice(screen.indexOf("async function handleSend("), screen.indexOf("// ---- Lot « messages, plus de confort » ----"));
     expect(send.indexOf("offerPush();")).toBeGreaterThan(send.indexOf("const sent = await sendMessage("));
     // Ménage d'avant le build 16 : le champ ne perd que le texte parti (ce qui a été écrit pendant l'envoi reste).

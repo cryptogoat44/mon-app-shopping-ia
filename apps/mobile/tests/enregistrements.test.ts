@@ -169,7 +169,7 @@ describe("une seule entrée vers chaque chose gardée ; les anciennes adresses m
     // 26 décembre 2026 : le même signet, qui se remplit sous le doigt (components/living-icons.tsx).
     expect(code("app/(app)/spot/result.tsx")).toContain("<KeepIcon");
     expect(code("components/post-card.tsx")).toContain("<KeepIcon");
-    expect(code("components/living-icons.tsx")).toContain("<BookmarkIcon");
+    expect(code("components/living-icons.tsx")).toContain("icon={BookmarkIcon}");
     // Version 6 : l'entrée d'Enregistrements est un titre (« Enregistrements › »), sans signet ; une pièce déjà gardée porte
     // le signet plein après son prix.
     expect(code("components/piece-caption.tsx")).toContain("<BookmarkIcon size={PIECE_CAPTION.kept} tint={color.signeMot} filled />");

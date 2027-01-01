@@ -143,9 +143,10 @@ export function parseInstagramPlayability(input: { status: number; finalUrl: str
 
 function fromBlock(block: Json): IgPlayability {
   const context = isObject(block.context) ? block.context : {};
-  if (context.copyright_blocked === true) return { playable: false, reason: "copyright_blocked" };
   const gql = isObject(block.gql_data) ? block.gql_data : null;
   const media = gql && isObject(gql.shortcode_media) ? gql.shortcode_media : null;
+  // Verrouillée par les droits : aucune relance n'y change rien. Une musique du catalogue, c'est elle (la carte le dit).
+  if (context.copyright_blocked === true) return { playable: false, reason: media && isVideoNode(media) && music(media)?.uses_original_audio === false ? "music_locked" : "copyright_blocked" };
   // Un bloc sans publication : on ne conclut rien (le lecteur essaie).
   if (!media) return { playable: "unknown", reason: "page_changed" };
   const muted = music(media)?.should_mute_audio === true;

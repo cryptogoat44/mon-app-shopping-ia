@@ -12,7 +12,9 @@ import { errorKind, loadErrorMessage } from "@/lib/load-error";
 import type { RefreshOutcome } from "@/lib/refresh-band";
 import { useToast } from "@/lib/toast-context";
 import { useAuth } from "@/lib/auth-context";
-import { knownPeople } from "@/lib/known-content";
+import { knownInbox, knownPeople } from "@/lib/known-content";
+import { INBOX } from "@/lib/prepared-messages";
+import { preparedMessages } from "@/lib/prepare-messages";
 import { usePolling } from "@/lib/use-polling";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useResumeRefresh } from "@/lib/use-resume-refresh";
@@ -26,7 +28,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
 import { Button } from "@/components/button";
 import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
-import { AppRefreshControl, FirstLoadPlaceholder } from "@/components/refresh-control";
+import { AppRefreshControl, LateLoading } from "@/components/refresh-control";
 import { HEADER_ICON_SIZE, HeaderButton, TabRootHeader, useScrolledUnder } from "@/components/screen-header";
 import { ComposeIcon, MessagesIcon } from "@/components/message-icons";
 import { useReportBlock } from "@/components/report-block-menu";
@@ -74,7 +76,9 @@ export default function MessagesScreen() {
   const reportBlock = useReportBlock();
   const reduceMotion = useReduceMotion();
   const { scrolled, scrollProps } = useScrolledUnder();
-  const [page, setPage] = useState<ConversationsPage | null>(null);
+  const viewerId = useAuth().session?.user.id;
+  // Essai du build 16 (1er janvier 2027) : la liste lue d'avance (lib/prepared-messages.ts) est là dès l'arrivée, relue sans bruit.
+  const [page, setPage] = useState<ConversationsPage | null>(() => knownInbox.get(viewerId, INBOX));
   const [older, setOlder] = useState<ConversationSummary[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -88,9 +92,8 @@ export default function MessagesScreen() {
   const loadedOlder = useRef(false);
   // Build 11 (erreurs, point 8) : une liste déjà affichée ne laisse plus clignoter une ligne rouge à chaque relecture
   // ratée (toutes les 5 s sur un réseau qui hoquette) : elle reste, sans un mot ; hors ligne, la capsule le dit.
-  const shownRef = useRef(false);
+  const shownRef = useRef(page !== null);
   const { showToast } = useToast();
-  const viewerId = useAuth().session?.user.id;
   // Retours du build 3 (point 5) : la barre flotte au-dessus de la liste ; la dernière ligne remonte au-dessus d'elle.
   const tabBarSpace = useTabBarSpace();
   // Retours du build 4 (point 2) : toucher « Messages » quand on y est déjà remonte la liste.
@@ -127,6 +130,12 @@ export default function MessagesScreen() {
       load().catch(() => {});
     }, [load])
   );
+  // Les conversations du haut se lisent d'avance : elles s'ouvrent sans attendre (lib/prepared-messages.ts).
+  useEffect(() => {
+    if (!page) return;
+    knownInbox.keep(viewerId, INBOX, page);
+    void preparedMessages.threads(viewerId, page);
+  }, [viewerId, page]);
   usePolling(load);
   // Build 12, lot 7 (fluidité) : un compte bloqué depuis l'appui long d'une conversation : la liste se relit juste après
   // (par cet effet, et non plus directement depuis le menu, que l'écran prépare pendant son rendu : le compilateur
@@ -248,10 +257,10 @@ export default function MessagesScreen() {
       </View>
     );
   const invitationRows = invitations.map((summary) => (
-    <ConversationRow key={summary.id} summary={summary} onPress={() => open(summary)} actions={rowActions(summary)} />
+    <ConversationRow key={summary.id} summary={summary} onPress={() => open(summary)} onPressIn={() => preparedMessages.start(viewerId, summary)} actions={rowActions(summary)} />
   ));
   const conversationRows = shownConversations.map((summary) => (
-    <ConversationRow key={summary.id} summary={summary} onPress={() => open(summary)} actions={rowActions(summary)} />
+    <ConversationRow key={summary.id} summary={summary} onPress={() => open(summary)} onPressIn={() => preparedMessages.start(viewerId, summary)} actions={rowActions(summary)} />
   ));
 
   // Le champ du croquis 53, au-dessus de la liste ; en haut de l'écran pendant la recherche, « Annuler » à sa droite.
@@ -314,7 +323,7 @@ export default function MessagesScreen() {
           {isEmpty ? null : boxes}
           {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
           {page === null ? (
-            <FirstLoadPlaceholder />
+            <LateLoading style={styles.late} />
           ) : isEmpty ? (
             // Analyse « expérience », n° 21 (un écran vide qui montre ce qu'on y gagne, dans le modèle du croquis 26) : la
             // phrase dit ce qui arrivera ici ; sa seule action est « Nouveau message » (croquis 43 : le choix de la
@@ -377,6 +386,7 @@ const styles = themedStyles(() => ({
   content: { paddingHorizontal: space.page, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginBottom: space.md },
   section: { marginBottom: space.md },
+  late: { paddingTop: space.section },
   // « Demandes », « Conversations » : les titres de parties communs, près de leurs lignes.
   sectionTitle: { marginTop: space.sm, marginBottom: space.xs },
   // Croquis 58 : la phrase des demandes, au-dessus de leurs lignes.

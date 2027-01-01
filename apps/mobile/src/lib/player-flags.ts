@@ -41,10 +41,10 @@ export const INSTAGRAM_OUR_CONTROLS = false;
  * ancien), la ligne disparaît d'elle-même au premier toucher, sans phrase d'échec. `false` : la ligne n'existe pas. */
 export const PROBABLE_PIECE_ATTEST = true;
 
-/** Allumée seulement si la sonde E2 (Mac du fondateur) confirme qu'une vidéo sans fichier avec une musique du catalogue
- * est bien refusée pour sa musique : la carte dit alors « Sa musique est réservée à l'application Instagram. ».
- * `false` : « Instagram ne la laisse lire que dans son application. » (toujours vrai). */
-export const IG_MUSIC_REASON_CONFIRMED = false;
+/** Une vidéo sans fichier avec une musique du catalogue est bien refusée pour sa musique : la carte le dit (« Sa musique ne se lit
+ * que dans l'app Instagram. »). ALLUMÉE le 1er janvier 2027 (essai du build 16) : sur 31 vraies vidéos de créateurs, 7 étaient
+ * verrouillées par leurs droits (`copyright_blocked`, aucun fichier), dont 6 avec une musique du catalogue. */
+export const IG_MUSIC_REASON_CONFIRMED = true;
 
 /** Allumée seulement si la sonde montre le cas « lisible sans son » (`should_mute_audio`) : la ligne « Le son de cette
  * vidéo est réservé à Instagram. » sous la vidéo (montée par le lot du lecteur Instagram ; ici, la clé et la constante

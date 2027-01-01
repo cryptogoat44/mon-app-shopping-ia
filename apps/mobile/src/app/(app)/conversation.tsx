@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -33,8 +33,8 @@ import {
   type MessageReaction,
 } from "@monapp/shared-types";
 import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
-import { pressedStyle } from "@/theme/pressed";
-import { DOUBLE_TAP_MS, duration, easing } from "@/theme/motion";
+import { pressedStyle, withPressed } from "@/theme/pressed";
+import { DOUBLE_TAP_MS, duration, easing, MESSAGE_HOLD_MS } from "@/theme/motion";
 import { reduceMotionNow, useReduceMotion } from "@/lib/use-reduce-motion";
 import { getActiveLocale, t } from "@/i18n";
 import { tryonText } from "@/i18n/tryon";
@@ -75,6 +75,7 @@ import {
   newestCreatedAt,
   nextReaction,
   nextSyncedAt,
+  quoteOf,
   quoteText,
   reactionActionLabel,
   reactionActionName,
@@ -102,7 +103,8 @@ import { afterSheetClose } from "@/lib/after-sheet-close";
 import { track } from "@/lib/analytics";
 import { forgetPieceToSend, pieceToSend } from "@/lib/send-to-friend";
 import { errorKind, loadErrorMessage } from "@/lib/load-error";
-import { landedMessage, type UncertainSend } from "@/lib/lost-reply";
+import { outbox, outboxKey, withOutgoing, type Delivery } from "@/lib/outbox";
+import { preparedMessages } from "@/lib/prepare-messages";
 import { useToast, useToastKeepClear } from "@/lib/toast-context";
 import { usePolling } from "@/lib/use-polling";
 import { useAuth } from "@/lib/auth-context";
@@ -132,7 +134,7 @@ import { ActionMenu } from "@/components/action-menu";
 import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
 import { LoadFailure } from "@/components/load-failure";
-import { FirstLoadPlaceholder } from "@/components/refresh-control";
+import { LateLoading } from "@/components/refresh-control";
 import { FadeInImage } from "@/components/fade-in-image";
 import { WishPicker, type PickedWish } from "@/components/wish-picker";
 import { usePushOffer } from "@/components/push-offer-sheet";
@@ -191,8 +193,25 @@ function draftKey(owner: string | undefined, conversation: string | undefined): 
 
 /** La conversation demandée : par son identifiant, sinon avec ce membre ; ni l'un ni l'autre : null. Lot 7 (fluidité,
  * audit du 18 décembre 2026) : hors du composant, car le compilateur React refuse ce choix écrit dans un `try`. */
-async function readConversation(id: string | undefined, userId: string | undefined): Promise<ConversationThread | null> {
-  return id ? fetchConversation(id) : userId ? fetchConversationWith(userId) : null;
+async function readConversation(owner: string | undefined, id: string | undefined, userId: string | undefined): Promise<ConversationThread | null> {
+  // Déjà partie quand le doigt s'est posé sur la ligne (lib/prepared-messages.ts) : la même lecture.
+  return id ? (preparedMessages.take(owner, id) ?? fetchConversation(id)) : userId ? fetchConversationWith(userId) : null;
+}
+
+/** « Envoi… » sous un message qui part : tout de suite là où « Envoyé » va paraître (rien ne bouge), sinon seulement si ça dure. */
+const LATE_SENDING_MS = 1_500;
+function SendingLine({ late }: { late: boolean }) {
+  const [shown, setShown] = useState(!late);
+  useEffect(() => {
+    if (!late) return;
+    const timer = setTimeout(() => setShown(true), LATE_SENDING_MS);
+    return () => clearTimeout(timer);
+  }, [late]);
+  return shown ? (
+    <Text style={styles.receipt} numberOfLines={1} accessibilityLabel={t.messages.leavingLabel} testID="message-part">
+      {t.messages.leaving}
+    </Text>
+  ) : null;
 }
 
 const lastIdOf = (messages: readonly ChatMessage[]): string | undefined => messages[messages.length - 1]?.id;
@@ -546,6 +565,7 @@ function Bubble({
           <Pressable
             onPress={handlePress}
             onLongPress={longPress}
+            delayLongPress={MESSAGE_HOLD_MS}
             style={[styles.message, message.mine ? styles.messageMine : null, lifted && platter ? [styles.platter, { minWidth: frame.width + 2 * PLATTER, alignSelf: message.mine ? "flex-end" : "flex-start" }] : null]}
             accessible
             // Qui l'a écrit, le contenu et l'heure, en une phrase (analyse VoiceOver du 16 décembre 2026) : à l'écran,
@@ -645,6 +665,9 @@ type ThreadGestures = {
   react: (message: ChatMessage, kind: MessageReaction) => void;
   reply: (message: ChatMessage) => void;
   swiping: (active: boolean) => void;
+  /** Un message qui n'est pas parti (son nom dans lib/outbox.ts). */
+  sendAgain: (key: string) => void;
+  dropUnsent: (key: string) => void;
 };
 
 /** Une ligne de la conversation : la bulle, ses gestes et « Vu » ou « Envoyé ».
@@ -667,6 +690,8 @@ const ThreadRow = memo(function ThreadRow({
   rising,
   receiptText,
   receiptLabel,
+  sending,
+  unsent,
   gestures,
 }: {
   message: ChatMessage;
@@ -685,6 +710,10 @@ const ThreadRow = memo(function ThreadRow({
   rising: boolean;
   receiptText: string | null;
   receiptLabel: string | null;
+  /** Il part (lib/outbox.ts) : « Envoi… » tout de suite, ou seulement si ça dure ; null : non. */
+  sending: "now" | "late" | null;
+  /** Il n'est pas parti : pourquoi ; null : non. */
+  unsent: string | null;
   gestures: ThreadGestures;
 }) {
   const actions = actionList === "" ? [] : (actionList.split(" ") as MessageAction[]);
@@ -716,6 +745,22 @@ const ThreadRow = memo(function ThreadRow({
         <Text style={styles.receipt} numberOfLines={1} accessibilityLabel={receiptLabel ?? undefined} accessibilityLiveRegion="polite" testID="confirmation-lecture">
           {receiptText}
         </Text>
+      ) : null}
+      {sending ? <SendingLine late={sending === "late"} /> : null}
+      {unsent !== null ? (
+        <View style={styles.unsent} testID="message-non-envoye">
+          <Text style={styles.unsentText} accessibilityLiveRegion="polite">
+            {unsent}
+          </Text>
+          <View style={styles.unsentActions}>
+            <Pressable onPress={() => gestures.sendAgain(message.id)} style={withPressed(styles.unsentAction)} accessibilityRole="button" accessibilityLabel={t.messages.sendAgainLabel(message.text ?? "")} testID="message-renvoyer">
+              <Text style={styles.unsentLink}>{t.messages.sendAgain}</Text>
+            </Pressable>
+            <Pressable onPress={() => gestures.dropUnsent(message.id)} style={withPressed(styles.unsentAction)} accessibilityRole="button" accessibilityLabel={t.messages.dropUnsentLabel(message.text ?? "")} testID="message-abandonner">
+              <Text style={[styles.unsentLink, styles.unsentQuiet]}>{t.messages.dropUnsent}</Text>
+            </Pressable>
+          </View>
+        </View>
       ) : null}
     </Rise>
   );
@@ -804,10 +849,11 @@ export default function ConversationScreen() {
   /** Le champ, et le brouillon gardé avec lui (vide : oublié). */
   function setDraft(text: string) {
     caretToRestore.current = false;
-    composer.changed(text);
-    setDraftText(text);
+    // Un message qui vient de partir peut encore être annoncé par iOS (sa correction automatique) : il ne revient pas.
+    const shown = composer.changed(text);
+    setDraftText(shown);
     if (!draftFor) return;
-    if (text) drafts.set(draftFor, text);
+    if (shown) drafts.set(draftFor, shown);
     else drafts.delete(draftFor);
   }
   // Message parti : seul son texte quitte le champ et le brouillon gardé ; ce qui a été écrit pendant l'envoi reste
@@ -875,8 +921,6 @@ export default function ConversationScreen() {
   const pushOffer = usePushOffer();
   const offerPush = pushOffer.offer;
   const messagesRef = useRef<ChatMessage[]>([]);
-  // Build 11 (erreurs, point 6) : le dernier envoi resté sans réponse (réseau coupé juste après « Envoyer »).
-  const uncertainSend = useRef<UncertainSend | null>(null);
   const scrollRef = useRef<ScrollView>(null);
   // Version 6 : un filet sous l'en-tête et au-dessus de la zone d'écriture, seulement quand la conversation y passe.
   const { scrolled, scrollProps } = useScrolledUnder();
@@ -909,6 +953,12 @@ export default function ConversationScreen() {
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
+  // La conversation, quand elle existe : un message qui part la relit s'il est resté sans réponse.
+  const threadId = useRef<string | null>(null);
+  const currentId = thread?.id ?? null;
+  useEffect(() => {
+    threadId.current = currentId;
+  }, [currentId]);
   useEffect(() => {
     if (state === "not_found") {
       knownThreads.forget(id ?? userId);
@@ -930,7 +980,7 @@ export default function ConversationScreen() {
   const load = useCallback(async () => {
     const before = messagesRef.current;
     try {
-      const data = await readConversation(id, userId);
+      const data = await readConversation(owner, id, userId);
       if (!data) {
         setState("not_found");
         return;
@@ -942,6 +992,7 @@ export default function ConversationScreen() {
       const reload = messagesAfterReload(shown, data.messages, { before, keepOlder: syncedAt.current !== null });
       if (lastIdOf(reload.messages) !== lastIdOf(shown)) stickToEnd.current = true;
       loadedAt.current = Date.now();
+      outbox.arrived(outboxKey(owner, data.other.id), data.messages);
       setThread((current) => threadAfterReload(current, data, reload.keptOlder));
       setMessages(reload.messages);
       // Des messages plus anciens sont restés : ce qui y a changé se demande depuis la dernière relecture, pas depuis celle-ci.
@@ -954,7 +1005,7 @@ export default function ConversationScreen() {
       // la conversation déjà affichée par une erreur : elle reste, avec ce qui est écrit ; hors ligne, la capsule le dit.
       else setState((current) => (current === "ready" ? current : "error"));
     }
-  }, [id, userId, markRead]);
+  }, [owner, id, userId, markRead]);
 
   useFocusEffect(
     useCallback(() => {
@@ -1012,6 +1063,7 @@ export default function ConversationScreen() {
       throw e;
     }
     const before = messagesRef.current;
+    outbox.arrived(outboxKey(owner, data.other.id), data.messages);
     const merged = mergeMessages(before, data.messages);
     // Ce que l'autre membre a aimé ou supprimé depuis la dernière relecture.
     const next = applyChanges(merged, data.changed);
@@ -1026,7 +1078,7 @@ export default function ConversationScreen() {
     setThread((current) => threadAfterPoll(current, data));
     if (fresh) markRead(conversationId);
     return changed ? "new" : "same";
-  }, [thread?.id, thread?.sendMode, thread?.state, thread?.readReceipts, markRead]);
+  }, [owner, thread?.id, thread?.sendMode, thread?.state, thread?.readReceipts, markRead]);
   const { kick } = usePolling(poll);
 
   // Pas de bannière pour la conversation à l'écran (elle se relit déjà).
@@ -1042,8 +1094,85 @@ export default function ConversationScreen() {
     else router.replace("/messages");
   }
 
+  // Essai du build 16 (1er janvier 2027) : un message sans pièce jointe paraît à sa place dès le toucher et le champ se vide ; il
+  // part derrière (lib/outbox.ts). Avant, il attendait dans le champ, une roue dans le rond d'envoi.
+  const sendingKey = outboxKey(owner, thread?.other.id);
+  const readOutgoing = useCallback(() => outbox.list(sendingKey), [sendingKey]);
+  const outgoing = useSyncExternalStore(outbox.subscribe, readOutgoing, readOutgoing);
+  const onItsWay = outgoing.some((entry) => entry.state === "sending");
+  // Arrivés : ils rejoignent la conversation, sous la même bulle ; ils ne quittent la file qu'une fois là (jamais un instant sans eux).
+  useEffect(() => {
+    const done = outgoing.flatMap((entry) => (entry.message ? [{ key: entry.key, message: entry.message }] : []));
+    if (!sendingKey || done.length === 0) return;
+    const missing = done.filter((entry) => !messages.some((message) => message.id === entry.message.id));
+    if (missing.length > 0) setMessages((current) => mergeMessages(current, missing.map((entry) => entry.message)));
+    else outbox.settle(sendingKey, done.map((entry) => entry.key));
+  }, [outgoing, sendingKey, messages]);
+
+  /** Comment un message de cette conversation part. */
+  function deliveryTo(recipientId: string): Delivery {
+    return {
+      check: async () => {
+        const conversationId = threadId.current;
+        return conversationId ? (await fetchConversation(conversationId)).messages : [];
+      },
+      send: ({ text, quote }) => sendMessage({ recipientId, text, ...(quote ? { replyToId: quote.id } : {}) }),
+      failure: (e) => {
+        const kind = errorKind(e);
+        return {
+          reason: kind === "offline" ? t.messages.notSent : loadErrorMessage(e, t.messages.sendError),
+          uncertain: kind === "offline" || kind === "slow",
+          alone: e instanceof ApiError && e.status === 400,
+        };
+      },
+      onSent: (sent) => {
+        threadId.current = sent.conversationId;
+        setThread((current) => (current ? threadAfterSend(current, sent) : current));
+        kick();
+        // Build 11 (point 10b) : la feuille des notifications, proposée une fois le message parti ; jamais pendant que la suite
+        // s'écrit (elle ferme le clavier) : au message suivant.
+        if (composer.caret().end === 0) offerPush();
+      },
+      onFailed: (e) => {
+        // Invitation en attente, réglage changé : l'état réel est relu.
+        if (e instanceof ApiError && (e.status === 403 || e.status === 409)) void load();
+      },
+    };
+  }
+
+  function sendText(to: string, conversation: string) {
+    const replied = replyTo ? messagesRef.current.find((message) => message.id === replyTo.id) : undefined;
+    const entry = outbox.add(conversation, { text: draft.trim(), quote: replied ? quoteOf(replied) : null }, messagesRef.current, deliveryTo(to));
+    stickToEnd.current = true;
+    setRisingId(entry.key);
+    setSendError(null);
+    setReplyTo(null);
+    const left = composer.leave(draft);
+    caretToRestore.current = left !== "";
+    setDraftText(left);
+    if (!draftFor) return;
+    if (left) drafts.set(draftFor, left);
+    else drafts.delete(draftFor);
+  }
+
+  function sendAgain(key: string) {
+    if (!sendingKey || !thread) return;
+    stickToEnd.current = true;
+    outbox.retry(sendingKey, key, deliveryTo(thread.other.id));
+  }
+
+  function dropUnsent(key: string) {
+    if (sendingKey) outbox.discard(sendingKey, key);
+  }
+
   async function handleSend() {
     if (!thread || sending || !canSend(draft, wish?.id ?? null, MESSAGE_MAX_LENGTH)) return;
+    // Une invitation ne porte qu'un message : le suivant attend de savoir si le premier est parti.
+    if (onItsWay && thread.state !== "open") return;
+    if (!wish && sendingKey) {
+      sendText(thread.other.id, sendingKey);
+      return;
+    }
     setSending(true);
     setSendError(null);
     composer.sending(draft);
@@ -1052,20 +1181,6 @@ export default function ConversationScreen() {
     // se libère après l'envoi, réussi, abandonné (retour anticipé) ou en échec (l'erreur ne relance rien).
     const send = async () => {
       const text = draft.trim();
-      // Build 11 (erreurs, point 6, lib/lost-reply.ts) : le même texte, après un envoi resté sans réponse : la
-      // conversation est relue d'abord ; déjà arrivé, il n'est pas renvoyé (plus de doublon au « Réessayer »).
-      const uncertain = uncertainSend.current;
-      if (uncertain && uncertain.text === text && thread.id && !wish) {
-        await poll().catch(() => "same");
-        if (landedMessage(messagesRef.current, uncertain)) {
-          uncertainSend.current = null;
-          removeSentDraft(draft);
-          removeSentText(draft);
-          setReplyTo(null);
-          return;
-        }
-      }
-      uncertainSend.current = null;
       const sent = await sendMessage({ recipientId: thread.other.id, ...(text ? { text } : {}), ...(replyTo ? { replyToId: replyTo.id } : {}), ...attachmentFor(wish) });
       // Charte (R17) : plus de vibration à chaque message envoyé (seulement aux changements de choix, et pour « enregistré »
       // ou « supprimé »). Le message est parti : son brouillon gardé aussi (R6).
@@ -1098,8 +1213,6 @@ export default function ConversationScreen() {
     try {
       await send();
     } catch (e) {
-      const kind = errorKind(e);
-      if ((kind === "offline" || kind === "slow") && !wish) uncertainSend.current = { text: draft.trim(), startedAt: Date.now() };
       setSendError(loadErrorMessage(e, t.messages.sendError));
       // Invitation en attente, réglage changé : l'état réel est relu.
       if (e instanceof ApiError && (e.status === 403 || e.status === 409)) void load();
@@ -1375,13 +1488,17 @@ export default function ConversationScreen() {
 
   // Groupes de bulles et lignes de date (lib/message-thread.ts) ; calculés quand les messages ou le jour changent, plus à chaque
   // lettre tapée (chaque date passe par le formatage du téléphone).
-  const layout = useMemo(() => threadLayout(messages, getActiveLocale(), new Date(dayStart)), [messages, dayStart]);
+  // Les messages qui partent sont déjà à leur place (lib/outbox.ts).
+  const shown = useMemo(() => withOutgoing(messages, outgoing), [messages, outgoing]);
+  const layout = useMemo(() => threadLayout(shown, getActiveLocale(), new Date(dayStart)), [shown, dayStart]);
   const gestures = useStableHandlers<ThreadGestures>({
     options: openOptions,
     action: handleBubbleAction,
     doubleTap,
     openPost,
     react: (message, kind) => void react(message, kind),
+    sendAgain,
+    dropUnsent,
     reply: replyNow,
     swiping: setSwiping,
   });
@@ -1476,7 +1593,7 @@ export default function ConversationScreen() {
         {header(false)}
         {state === "loading" ? (
           <ScrollView contentContainerStyle={styles.thread} testID="conversation-chargement" showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
-            <FirstLoadPlaceholder label={t.messages.loadingConversation} maxWidth={640} />
+            <LateLoading style={styles.late} label={t.messages.loadingConversation} />
           </ScrollView>
         ) : state === "error" ? (
           <LoadFailure message={t.messages.loadConversationError} onRetry={() => void load()} />
@@ -1490,9 +1607,12 @@ export default function ConversationScreen() {
   const notice = composerNotice(thread.sendMode, other.displayName);
   // `ready` : il y a quelque chose à envoyer (le rond est plein) ; `sendable` : et rien n'est en cours.
   const ready = canSend(draft, wish?.id ?? null, MESSAGE_MAX_LENGTH);
-  const sendable = ready && !sending;
+  const sendable = ready && !sending && !(onItsWay && thread.state !== "open");
   // « Vu » ou « Envoyé », sous votre dernier message seulement (ou rien).
-  const receipt = receiptMention(messages, thread.readReceipts, other.displayName);
+  const arrived = outgoing.filter((entry) => entry.message !== null);
+  const receipt = onItsWay ? null : receiptMention(withOutgoing(messages, arrived), thread.readReceipts, other.displayName);
+  const leaving = new Map(outgoing.map((entry) => [entry.key, entry]));
+  const lastLeaving = outgoing.filter((entry) => entry.state === "sending").at(-1)?.key;
   // Ce qui est joint, en un mot, au-dessus de son nom.
   // Un essai publié : trop petit pour porter la mention, elle s'écrit à côté (la ligne du dessous dit que c'est une publication).
   const attachedKind = wish?.tryon ? tryonText.post.aiImage : wish?.kind === "post" ? t.messageActions.attachedPost : wish?.kind === "match" ? t.messages.attachedPieceKind : t.messages.attachedWishKind;
@@ -1542,13 +1662,16 @@ export default function ConversationScreen() {
               // Charte (R9, R25) : le lien d'action commun ; occupé, la roue à la place du libellé.
               <Button variant="tertiary" label={t.messages.loadOlder} onPress={loadOlder} loading={loadingOlder} style={styles.older} />
             ) : null}
-            {messages.length === 0 ? <Text style={styles.empty}>{t.messages.emptyThread}</Text> : null}
-            {messages.map((message, index) => {
-              const joints = jointsOf(messages, index, layout);
+            {shown.length === 0 ? <Text style={styles.empty}>{t.messages.emptyThread}</Text> : null}
+            {shown.map((message, index) => {
+              const joints = jointsOf(shown, index, layout);
               const seen = receipt?.messageId === message.id ? receipt : null;
+              // La même bulle avant et après la réponse du serveur : elle ne bouge plus.
+              const name = outbox.nameOf(message.id);
+              const entry = leaving.get(message.id);
               return (
                 <ThreadRow
-                  key={message.id}
+                  key={name}
                   message={message}
                   otherName={other.displayName}
                   position={layout[index]?.position ?? "alone"}
@@ -1557,13 +1680,16 @@ export default function ConversationScreen() {
                   opening={index === 0}
                   covered={covered && sheetFor?.id === message.id}
                   separator={layout[index]?.separator ?? null}
-                  actionList={actionsFor(message).join(" ")}
-                  likeable={heartShown(message)}
-                  reactable={reactable(message)}
+                  // Rien à faire d'un message qui n'est pas encore parti.
+                  actionList={entry ? "" : actionsFor(message).join(" ")}
+                  likeable={!entry && heartShown(message)}
+                  reactable={!entry && reactable(message)}
                   reactionKinds={reactionsEnabled}
                   rising={message.id === risingId}
                   receiptText={seen?.text ?? null}
                   receiptLabel={seen?.label ?? null}
+                  sending={entry && entry.key === lastLeaving ? (thread.readReceipts ? "now" : "late") : null}
+                  unsent={entry?.state === "failed" ? (entry.reason ?? t.messages.notSent) : null}
                   gestures={gestures}
                 />
               );
@@ -1761,7 +1887,7 @@ export default function ConversationScreen() {
                   message={menuView.message}
                   otherName={other.displayName}
                   position={menuView.position}
-                  joints={jointsOf(messages, messages.findIndex((message) => message.id === menuView.message.id), layout)}
+                  joints={jointsOf(shown, shown.findIndex((message) => message.id === menuView.message.id), layout)}
                   separator={null}
                   actions={[]}
                   onOptions={() => {}}
@@ -1925,6 +2051,14 @@ const styles = themedStyles(() => ({
   replyText: { flex: 1, minWidth: 0 },
   replyTitle: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre },
   replyExcerpt: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  // Un message qui n'est pas parti : pourquoi, puis « Réessayer » et « Supprimer », du côté de la bulle.
+  unsent: { alignSelf: "flex-end", alignItems: "flex-end", marginTop: 2 },
+  unsentText: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.danger, textAlign: "right" },
+  unsentActions: { flexDirection: "row", columnGap: space.md },
+  unsentAction: { minHeight: size.touchTarget, justifyContent: "center" },
+  unsentLink: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
+  unsentQuiet: { fontWeight: weight.regular, color: color.acier },
+  late: { paddingTop: space.section },
   receipt: { alignSelf: "flex-end", marginTop: 2, lineHeight: lineHeight.caption, fontSize: font.caption, color: color.acier },
   footer: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: space.page, paddingTop: space.sm },
   footerInner: { gap: space.sm, maxWidth: 640, alignSelf: "center", width: "100%" },

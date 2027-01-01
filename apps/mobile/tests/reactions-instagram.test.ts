@@ -216,20 +216,34 @@ describe("le menu (components/message-actions-sheet.tsx)", () => {
     expect(icons).toContain('<Path d="M8 8h11v12H8zM5 16V4h11"');
   });
 
-  it("l'émoji survolé : un rond clair, doux, dans la capsule ; il grandit un peu sans monter (rien ne dépasse du bord)", () => {
-    const constant = (name: string) => Number(new RegExp(`const ${name} = ([0-9.]+);`).exec(sheet)?.[1]);
-    expect(sheet).not.toContain("translateY");
-    expect(sheet).not.toContain("HOVER_LIFT");
-    // Le rond clair (40) tient dans le rond de l'émoji (44), lui-même dans la capsule (52) ; l'émoji agrandi aussi.
+  // 1er janvier 2027 (essai du build 16) : « on ne voit pas assez bien sur quel émoji on clique quand on glisse […] en le mettant plus gros ».
+  // Le croquis 59 le gardait dans la capsule, sous le doigt qui le cachait ; il monte maintenant au-dessus, deux fois plus gros.
+  it("l'émoji touché : deux fois plus gros, au-dessus de la capsule, jamais coupé ni derrière l'encoche ; les autres s'effacent un peu", () => {
+    const constant = (name: string) => Number(new RegExp(`const ${name} = (-?[0-9.]+);`).exec(sheet)?.[1]);
+    expect(constant("GLYPH_TOUCHED")).toBeGreaterThanOrEqual(2 * constant("GLYPH"));
+    expect(constant("GLYPH_BOX")).toBeGreaterThan(constant("GLYPH_TOUCHED"));
+    expect(constant("GLYPH_ASIDE")).toBeLessThan(1);
+    expect(sheet).toContain("CAPSULE_HEIGHT / 2 + GLYPH_CLEAR + GLYPH_TOUCHED / 2");
+    expect(sheet).toContain("capsuleTop + CAPSULE_HEIGHT / 2 - insets.top - GLYPH_TOUCHED / 2");
+    // Dessinés par-dessus le verre, qui coupe ce qu'il contient ; les boutons, eux, restent dans la capsule, seuls lus par VoiceOver.
+    // Devant le menu aussi, quand il s'ouvre au-dessus de la capsule.
+    expect(sheet.indexOf('testID="reactions-dessins"')).toBeGreaterThan(sheet.indexOf('testID="reactions-glisser"'));
+    expect(sheet.indexOf('testID="reactions-dessins"')).toBeGreaterThan(sheet.indexOf("{actions.map((action, index) => ("));
+    expect(sheet).toMatch(/<View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"[^\n]*testID="reactions-dessins">/);
+    // Dès que le doigt se pose ; un glissé garde la main quand le bouton se relâche.
+    expect(sheet).toContain("onPressIn: () => show(spot),");
+    expect(sheet).toContain("if (!sliding.current) show(null);");
+    // Le rond clair reste à sa place, dans la capsule.
     expect(constant("HOVER_SIZE")).toBeLessThanOrEqual(constant("REACTION_SIZE"));
-    expect(constant("REACTION_SIZE")).toBeLessThan(constant("CAPSULE_HEIGHT"));
-    expect(32 * constant("HOVER_SCALE")).toBeLessThanOrEqual(constant("HOVER_SIZE"));
     expect(sheet).toContain("top: (REACTION_SIZE - HOVER_SIZE) / 2,");
     expect(sheet).toContain("backgroundColor: color.filet,");
     expect(sheet).toContain('style={[styles.reactionHover, { opacity: lift.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: "clamp" }) }]}');
-    // « Réduire les animations » : comme avant, le rond seul, sans élan.
-    expect(sheet).toContain("const toValue = hoveredAt === index && !reduceMotion ? 1 : 0;");
-    expect(sheet).toContain("hovered === kind && reduceMotion ? styles.reactionChosen : null");
+  });
+
+  // 1er janvier 2027 (essai du build 16) : « le temps qu'on passe à appuyer sur le message n'est pas assez rapide ».
+  it("l'appui long d'un message : 0,22 s partout (une demi-seconde avant), plus long qu'un double appui lent du doigt", () => {
+    expect(read("theme/motion.ts")).toContain("export const MESSAGE_HOLD_MS = 220;");
+    for (const file of ["app/(app)/conversation.tsx", "components/message-post-card.tsx", "components/tried-piece-line.tsx", "components/tryon-message-image.tsx"]) expect(read(file), file).toContain("delayLongPress={MESSAGE_HOLD_MS}");
   });
 });
 

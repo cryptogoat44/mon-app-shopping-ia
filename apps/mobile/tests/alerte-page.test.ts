@@ -116,7 +116,9 @@ describe("ce que dit la ligne, et ce qu'elle enregistre", () => {
     expect(alertLineState(state({ priceDrop: true, targetPrice: 119 }), 119, false)).toEqual({ kind: "price", below: null });
     expect(alertLineState(state({ priceDrop: true, targetPrice: 100 }), 119, true)).toEqual({ kind: "off" });
     expect(alertLineState(state({ restock: true }), 119, true)).toEqual({ kind: "restock" });
-    expect(alertLineState(state({ restock: true }), 119, false)).toEqual({ kind: "off" });
+    // 1er janvier 2027 (essai du build 16) : « on ne peut mettre « retour en stock » » ; une pièce en stock garde aussi cette alerte, seule ou avec l'autre.
+    expect(alertLineState(state({ restock: true }), 119, false)).toEqual({ kind: "restock" });
+    expect(alertLineState(state({ priceDrop: true, targetPrice: 100, restock: true }), 119, false)).toEqual({ kind: "price", below: 100, restock: true });
   });
 
   it("un choix ne touche pas à l'autre alerte de la pièce ; la première allume aussi l'interrupteur général", () => {

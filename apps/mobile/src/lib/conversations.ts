@@ -4,6 +4,7 @@
 // rien ne bouge ou que le réseau échoue.
 import {
   DEFAULT_MESSAGE_REACTION,
+  MESSAGE_QUOTE_MAX_LENGTH,
   MESSAGE_REACTION_GLYPHS,
   MESSAGE_REACTION_KINDS,
   isMessageReaction,
@@ -290,6 +291,15 @@ export function replyTargetOf(message: ChatMessage, otherName: string): ReplyTar
   return { id: message.id, title: message.mine ? t.messageActions.replyingToSelf : t.messageActions.replyingTo(otherName), excerpt };
 }
 
+/** Le message cité tel que la réponse le montre avant le retour du serveur (qui le cite de la même façon : lib/messageActions.ts
+ * du serveur). */
+export function quoteOf(message: ChatMessage): MessageQuote {
+  const start = (text: string) => text.slice(0, MESSAGE_QUOTE_MAX_LENGTH);
+  if (message.text) return { id: message.id, mine: message.mine, kind: "text", excerpt: start(message.text) };
+  if (message.wish) return { id: message.id, mine: message.mine, kind: "wish", excerpt: start(message.wish.title) };
+  return { id: message.id, mine: message.mine, kind: message.post ? "post" : "unavailable", excerpt: null };
+}
+
 /** Ce que la personne peut faire d'un message, dans l'ordre du menu.
  * Croquis 59 « Réactions comme Instagram » (validé par le fondateur le 18 décembre 2026 : « Croquis 59 validé ») :
  * sous la date, Répondre, Copier, Transférer, puis Signaler en couleur d'alerte ; « Bloquer » quitte le menu d'un
@@ -521,6 +531,10 @@ function fromOtherEnd(length: number, { start, end }: FieldSelection): FieldSele
   return { start: flip(start), end: flip(end) };
 }
 
+/** Après qu'un message a quitté le champ dès le toucher : le temps pendant lequel iOS peut encore l'annoncer (le même message
+ * retapé en entier demande plus longtemps). */
+const ECHO_MS = 600;
+
 /** Le champ d'une conversation, suivi à chaque événement d'iOS sans attendre l'affichage : son texte, son curseur et, le
  * temps d'un envoi, ce que le message en train de partir y montre. iOS pose sa correction automatique au toucher du bouton
  * d'envoi, avant la première lettre de la suite : le champ passe d'un coup du texte parti au texte corrigé, le curseur
@@ -531,7 +545,7 @@ function fromOtherEnd(length: number, { start, end }: FieldSelection): FieldSele
  * Limites acceptées : sans l'annonce du mot entier, une correction qui ne fait que le prolonger (« Oui bonjou », « Oui
  * bonjour ») ne se distingue pas d'une suite, « r » reste ; une proposition du clavier touchée pendant l'envoi, proche du
  * dernier mot, part avec le message ; une correction qui coupe le mot en deux, ou très éloignée, laisse le texte entier. */
-export function composerField(initial: string) {
+export function composerField(initial: string, now: () => number = Date.now) {
   let text = initial;
   let caret: FieldSelection = { start: 0, end: 0 };
   let key: string | null = null;
@@ -539,13 +553,34 @@ export function composerField(initial: string) {
   let corrected: string | null = null;
   // Le dernier message envoyé, et ce qu'il montre dans le champ ; remplacé à l'envoi suivant.
   let leaving: { sent: string; shown: string } | null = null;
+  // Un message qui vient de quitter le champ dès le toucher (lib/outbox.ts) : jusqu'à cette heure, iOS peut encore l'annoncer.
+  let echoUntil = -Infinity;
+  /** Le champ vient d'être vidé, et iOS annonce encore le message parti : sa correction automatique, posée au toucher du bouton,
+   * ou la lettre tapée avant que le champ se vide. Ce qui en reste ; null : autre chose, du nouveau. */
+  const echo = (next: string): string | null => {
+    if (leaving === null || now() > echoUntil) return null;
+    // Une seule lettre tapée dans le champ vide : la suite commence (« ok » parti, « o » tapé).
+    const typed = key !== null && next === key && [...next].length === 1 && next.toLowerCase() !== leaving.sent.toLowerCase();
+    if (typed) return null;
+    const left = draftAfterSend(next, leaving.sent, leaving.shown);
+    if (left !== next) return left;
+    if (!isAutoCorrection(leaving.sent, next, key)) return null;
+    leaving = { sent: leaving.sent, shown: next };
+    return "";
+  };
   return {
     /** Une touche (onKeyPress : iOS l'envoie avant onChangeText, sauf pour un texte collé). */
     pressed(name: string): void {
       key = name;
     },
-    /** Le texte a changé (onChangeText). */
-    changed(next: string): void {
+    /** Le texte a changé (onChangeText) ; ce que le champ doit montrer. */
+    changed(next: string): string {
+      const left = echo(next);
+      if (left !== null) {
+        [text, caret, key, corrected] = [left, { start: 0, end: 0 }, null, null];
+        return text;
+      }
+      echoUntil = -Infinity;
       corrected = caret.start === 0 && caret.end === 0 && isAutoCorrection(text, next, key) ? text : null;
       if (leaving !== null && corrected === leaving.sent) leaving = { sent: leaving.sent, shown: next };
       // Un mot corrigé après le curseur : c'est depuis le début que sa place n'a pas changé.
@@ -553,6 +588,7 @@ export function composerField(initial: string) {
       if (!next.endsWith(text.slice(at.end)) && next.startsWith(text.slice(0, at.end))) caret = fromOtherEnd(next.length, at);
       text = next;
       key = null;
+      return text;
     },
     /** Le curseur a bougé (onSelectionChange : iOS l'envoie après onChangeText). */
     selected(selection: FieldSelection): void {
@@ -561,6 +597,12 @@ export function composerField(initial: string) {
     /** Ce message part ; la correction a pu arriver juste avant, l'écran pas encore redessiné. */
     sending(sent: string): void {
       leaving = { sent, shown: corrected === sent ? text : sent };
+    },
+    /** Ce message part et quitte le champ aussitôt (lib/outbox.ts) : ce qui y reste. */
+    leave(sent: string): string {
+      this.sending(sent);
+      echoUntil = now() + ECHO_MS;
+      return this.removeSent(sent);
     },
     /** Ce que ce message montre dans le champ. */
     shown: (sent: string): string => leaving?.shown ?? sent,

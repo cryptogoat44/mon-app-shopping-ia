@@ -267,7 +267,8 @@ describe("les écrans, lus comme du texte", () => {
     // Chaque message reçoit les deux ; la copie soulevée montre la même pastille, sans actions.
     // Fluidité (30 décembre 2026) : par sa ligne mémorisée (ThreadRow), dont les gestes ne changent jamais d'identité.
     expect(screen).toContain("reactionKinds={reactionKinds}\n        onReact={reactable ? (kind) => gestures.react(message, kind) : undefined}");
-    expect(screen).toContain("reactable={reactable(message)}");
+    // 1er janvier 2027 (essai du build 16) : rien à faire d'un message qui n'est pas encore parti.
+    expect(screen).toContain("reactable={!entry && reactable(message)}");
     expect(screen).toContain("react: (message, kind) => void react(message, kind),");
     expect(screen.match(/reactionKinds=\{reactionsEnabled\}/g)).toHaveLength(2);
   });
@@ -282,8 +283,8 @@ describe("les écrans, lus comme du texte", () => {
     expect(sheet).toContain('accessibilityRole="button"');
     expect(sheet).toContain("const REACTION_SIZE = 44;");
     expect(sheet).toContain("reaction: { width: REACTION_SIZE, height: REACTION_SIZE,");
-    // Retours du build 11 (point 8) : l'émoji survolé en glissant se surligne aussi sous « Réduire les animations ».
-    expect(sheet).toContain("style={({ pressed }) => [styles.reaction, chosen ? styles.reactionChosen : null, pressed ? styles.itemPressed : null, hovered === kind && reduceMotion ? styles.reactionChosen : null]}");
+    // 1er janvier 2027 (essai du build 16) : celui qu'on touche se voit à sa taille (tests/reactions-instagram.test.ts) ; le surlignage ne dit plus que la vôtre.
+    expect(sheet).toContain("style={[styles.reaction, chosen ? styles.reactionChosen : null]}");
     // Choisir ferme le menu, puis l'écran décide (la même une seconde fois : retirée).
     expect(sheet).toMatch(/function react\(kind: MessageReaction\) \{\s*onClose\(\);\s*onReact\?\.\(kind\);\s*\}/);
     // Des couleurs du thème seulement, dans les deux thèmes ; l'ombre, jamais l'encre.

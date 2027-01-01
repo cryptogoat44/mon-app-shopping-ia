@@ -71,6 +71,8 @@ describe("une seule vitrine", () => {
   const FILLED = [
     "components/saved-posts-grid.tsx#cell",
     "components/received-pieces.tsx#photo",
+    // La vignette de la carte de l'alerte, qui la remplit (1er janvier 2027).
+    "components/keep-alert-pop.tsx#thumb",
     "app/(app)/pieces-echangees.tsx#photo",
     "app/(app)/collection-ami.tsx#photo",
     "app/(app)/profil.tsx#cell",

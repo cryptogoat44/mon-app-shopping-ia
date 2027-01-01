@@ -83,14 +83,13 @@ describe("« Réduire les animations » : une seule lecture, suivie en direct", 
     }
   });
 
-  it("le cœur du double toucher : le petit ressort commun ; sous « Réduire les animations », un fondu sans changement de taille", () => {
-    const card = code("components/post-card.tsx");
-    const press = card.slice(card.indexOf("function handleMediaPress()"), card.indexOf("lastTapRef.current = now;", card.indexOf("function handleMediaPress()")));
-    expect(press).toContain("? Animated.timing(heartPop, { toValue: 1, duration: duration.quick, easing: easing.standard, useNativeDriver })");
-    expect(press).toContain(": Animated.spring(heartPop, { toValue: 1, ...spring.pop, useNativeDriver }),");
-    expect(press).not.toMatch(/friction|tension/);
-    expect(card).toContain("transform: reduceMotion ? [] : [{ scale: heartPop.interpolate(");
-    expect(card).toContain("const reduceMotion = useReduceMotion();");
+  // 1er janvier 2027 (essai du build 16) : « un cœur plus sympa […] pas juste un cœur en 2D qui pope » : voir tests/coeur-en-volume.test.ts.
+  it("le cœur du double toucher, en volume ; sous « Réduire les animations », un fondu sans changement de taille", () => {
+    const heart = code("components/heart-burst.tsx");
+    expect(heart).toContain("const reduceMotion = useReduceMotion();");
+    expect(heart).toContain("? { opacity: clock }");
+    expect(heart).toContain("source={reduceMotion ? STILL : TURNING}");
+    expect(heart).not.toMatch(/friction|tension/);
   });
 
   it("les onglets passent en fondu ; les défilements faits par l'app sautent d'un coup", () => {

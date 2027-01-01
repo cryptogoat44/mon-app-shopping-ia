@@ -85,6 +85,11 @@ import { themedStyles } from "@/theme/themed-styles";
 // (+) » ; croquis validé le même jour) : une septième place, le « + », ouvre la grille des autres émojis
 // (components/reaction-picker.tsx). Seulement si le serveur les accepte (`reactions.more`, migration 0061) ; sinon la
 // capsule garde ses six places et sa largeur d'avant. Glisser jusqu'au « + » puis lâcher l'ouvre aussi.
+// Retour du fondateur sur le build 16 (1er janvier 2027 : « on ne voit pas assez bien sur quel émoji on clique quand on
+// glisse […] peut être en le mettant plus gros ») : le doigt cachait l'émoji. Celui qu'on touche monte au-dessus du doigt, deux fois
+// plus gros, et les autres se font plus petits (le croquis 59 le gardait dans la capsule, à peine grandi). Les émojis sont
+// dessinés par-dessus le verre, pas dedans : rien ne peut les couper. Dès que le doigt se pose, pas seulement en glissant.
+// « Réduire les animations » : le même gros émoji, d'un coup.
 
 /** Libellés lus à l'affichage (la langue peut changer pendant que l'app est ouverte). */
 export function actionLabel(action: MessageAction): string {
@@ -143,14 +148,23 @@ type CapsuleSpot = MessageReaction | typeof MORE;
 const capsuleWidthFor = (spots: number) => spots * REACTION_SIZE + (spots - 1) * REACTION_GAP + 2 * CAPSULE_PADDING;
 /** Glisser sur les émojis : le doigt doit bouger de 4 points avant que la capsule le prenne (en deçà, un toucher). */
 const SLIDE_START = 4;
+/** L'élan d'un émoji pendant qu'un autre est touché : un peu sous sa place. */
+const ASIDE = -1;
 /** Le doigt peut déborder d'une hauteur de capsule au-dessus ou au-dessous sans quitter la rangée. */
 const SLIDE_SLOP = CAPSULE_HEIGHT;
-/** L'émoji survolé (croquis 59) : un peu plus grand, à sa place, sur un rond clair de 40 points ; le tout reste dans
- * son rond de 44, dans la capsule de 52 (rien ne dépasse de son bord). */
-const HOVER_SCALE = 1.15;
+/** L'émoji sous le doigt (essai du build 16) : deux fois plus gros, juste au-dessus du bord de la capsule ; les autres se font un
+ * peu plus petits. Chacun est dessiné en grand, puis réduit à sa place : net aux deux tailles. */
+const GLYPH = 26;
+const GLYPH_TOUCHED = 54;
+const GLYPH_BOX = 66;
+const GLYPH_ASIDE = 0.86;
+/** Entre le gros émoji et le bord haut de la capsule. */
+const GLYPH_CLEAR = 4;
+/** Le rond clair qui reste à sa place, dans la capsule. */
 const HOVER_SIZE = 40;
-/** Le rond du « + ». */
+/** Le rond du « + », et sa taille sous le doigt. */
 const MORE_SIZE = 34;
+const MORE_TOUCHED = 52;
 
 function ActionIcon({ action }: { action: MessageAction }) {
   if (action === "like" || action === "unlike") return <HeartIcon size={20} tint={color.encre} filled={action === "unlike"} />;
@@ -288,19 +302,22 @@ export function MessageActionsSheet({
     } else react(spot);
   }
 
-  // Glisser sur les émojis : celui que le doigt survole (null : aucun), et le petit élan de chacun.
+  // L'émoji sous le doigt, qui se pose ou qui glisse (null : aucun), et le petit élan de chacun : 1, touché ; 0, à sa place ;
+  // un peu moins de 0, un autre est touché.
   const [hovered, setHovered] = useState<CapsuleSpot | null>(null);
   const hoveredRef = useRef<CapsuleSpot | null>(null);
+  const sliding = useRef(false);
   const lifts = useRef([...MESSAGE_REACTION_KINDS, MORE].map(() => new Animated.Value(0))).current;
   const hoveredAt = hovered === null ? -1 : hovered === MORE ? shownReactions.length : shownReactions.indexOf(hovered);
   // Un menu qui s'ouvre (ou se ferme) ne garde rien d'un glissé précédent.
   useEffect(() => {
     hoveredRef.current = null;
+    sliding.current = false;
     setHovered(null);
   }, [visible]);
   useEffect(() => {
     lifts.forEach((lift, index) => {
-      const toValue = hoveredAt === index && !reduceMotion ? 1 : 0;
+      const toValue = hoveredAt === index ? 1 : hoveredAt === -1 ? 0 : ASIDE;
       if (reduceMotion) lift.setValue(toValue);
       // Sur le site, sans animation native, react-native-web la fait tourner en JavaScript (comme le menu qui grandit).
       else Animated.spring(lift, { toValue, useNativeDriver: true, ...spring.pop }).start();
@@ -418,6 +435,14 @@ export function MessageActionsSheet({
       ? { right: Math.min(capsuleInset, Math.max(space.md, screenWidth - anchor.x - anchor.width)) }
       : { left: Math.min(capsuleInset, Math.max(space.md, anchor.x)) }
     : { left: (screenWidth - capsuleWidth) / 2 };
+  // Le gros émoji se pose au-dessus de la capsule ; un message tout en haut de l'écran : sous la zone de l'heure, jamais derrière
+  // l'encoche.
+  const glyphRise = Math.max(0, Math.min(CAPSULE_HEIGHT / 2 + GLYPH_CLEAR + GLYPH_TOUCHED / 2, capsuleTop + CAPSULE_HEIGHT / 2 - insets.top - GLYPH_TOUCHED / 2));
+  /** Un émoji (ou le « + ») : à sa place, touché, ou un peu plus petit quand un autre l'est. */
+  const glyphMotion = (index: number, rest: number) => {
+    const lift = lifts[index]!;
+    return { transform: [{ translateY: lift.interpolate({ inputRange: [ASIDE, 0, 1], outputRange: [0, 0, -glyphRise] }) }, { scale: lift.interpolate({ inputRange: [ASIDE, 0, 1], outputRange: [rest * GLYPH_ASIDE, rest, 1] }) }] };
+  };
   // Le bord gauche de la capsule dans la fenêtre (le doigt glisse en points de la fenêtre).
   const capsuleLeft = capsuleSide.left ?? screenWidth - (capsuleSide.right ?? 0) - capsuleWidth;
 
@@ -427,26 +452,38 @@ export function MessageActionsSheet({
     slideLatest.current = { capsuleLeft, capsuleTop, capsuleWidth, shownReactions, more, pickSpot };
   });
   const slide = useMemo(() => {
-    /** L'émoji sous le doigt : surligné, un petit toucher quand il change. */
-    const follow = (x: number, y: number) => {
-      const { capsuleLeft: left, capsuleTop: top, capsuleWidth: width, shownReactions: shown, more: plus } = slideLatest.current;
-      const spots: readonly CapsuleSpot[] = plus ? [...shown, MORE] : shown;
-      const index = reactionIndexAt({ x, y }, { left, top, width, height: CAPSULE_HEIGHT, padding: CAPSULE_PADDING, count: spots.length, slop: SLIDE_SLOP });
-      const kind = index === null ? null : (spots[index] ?? null);
+    /** L'émoji sous le doigt : il monte, un petit toucher quand il change. */
+    const show = (kind: CapsuleSpot | null) => {
       if (kind === hoveredRef.current) return;
       hoveredRef.current = kind;
       setHovered(kind);
       // Le site n'a pas de toucher : la promesse refusée est ignorée (rien de propre au site dans ce menu).
       if (kind) Haptics.selectionAsync().catch(() => {});
     };
-    const stop = () => {
-      hoveredRef.current = null;
-      setHovered(null);
+    const follow = (x: number, y: number) => {
+      const { capsuleLeft: left, capsuleTop: top, capsuleWidth: width, shownReactions: shown, more: plus } = slideLatest.current;
+      const spots: readonly CapsuleSpot[] = plus ? [...shown, MORE] : shown;
+      const index = reactionIndexAt({ x, y }, { left, top, width, height: CAPSULE_HEIGHT, padding: CAPSULE_PADDING, count: spots.length, slop: SLIDE_SLOP });
+      show(index === null ? null : (spots[index] ?? null));
     };
-    return PanResponder.create({
+    const stop = () => {
+      sliding.current = false;
+      show(null);
+    };
+    /** Le doigt qui se pose sur un émoji le montre déjà ; relevé sans glisser, il redescend (un glissé garde la main). */
+    const press = (spot: CapsuleSpot) => ({
+      onPressIn: () => show(spot),
+      onPressOut: () => {
+        if (!sliding.current) show(null);
+      },
+    });
+    const responder = PanResponder.create({
       // Un toucher reste à l'émoji (son bouton) ; le doigt qui bouge sur la capsule est pris par le geste.
       onMoveShouldSetPanResponderCapture: (_event, gesture) => Math.abs(gesture.dx) > SLIDE_START || Math.abs(gesture.dy) > SLIDE_START,
-      onPanResponderGrant: (event) => follow(event.nativeEvent.pageX, event.nativeEvent.pageY),
+      onPanResponderGrant: (event) => {
+        sliding.current = true;
+        follow(event.nativeEvent.pageX, event.nativeEvent.pageY);
+      },
       onPanResponderMove: (event) => follow(event.nativeEvent.pageX, event.nativeEvent.pageY),
       // Lâché sur un émoji : il est choisi (le menu se ferme) ; hors de la rangée : rien.
       onPanResponderRelease: () => {
@@ -457,6 +494,7 @@ export function MessageActionsSheet({
       onPanResponderTerminationRequest: () => false,
       onPanResponderTerminate: stop,
     });
+    return { press, panHandlers: responder.panHandlers };
   }, []);
 
   return (
@@ -488,7 +526,8 @@ export function MessageActionsSheet({
               et son bouton dit qu'il la retire. */}
           {reactions ? (
             <GlassSurface glass={glass} solid={styles.capsuleSolid} style={[styles.capsule, capsuleSide, { top: capsuleTop, width: capsuleWidth }]} testID="reactions-message">
-              {/* Glisser sur les émojis (retours du build 11, point 8) : la rangée prend le doigt qui bouge. */}
+              {/* Glisser sur les émojis (retours du build 11, point 8) : la rangée prend le doigt qui bouge. Elle ne porte que ce
+                  qui se touche et les ronds ; les émojis sont dessinés juste après, par-dessus le verre. */}
               <View style={styles.reactionTrack} {...slide.panHandlers} testID="reactions-glisser">
                 {shownReactions.map((kind, index) => {
                   const chosen = reactions.mine === kind;
@@ -497,36 +536,25 @@ export function MessageActionsSheet({
                     <Pressable
                       key={kind}
                       ref={index === 0 ? firstChoice : undefined}
-                      style={({ pressed }) => [styles.reaction, chosen ? styles.reactionChosen : null, pressed ? styles.itemPressed : null, hovered === kind && reduceMotion ? styles.reactionChosen : null]}
+                      style={[styles.reaction, chosen ? styles.reactionChosen : null]}
                       onPress={() => pickSpot(kind)}
+                      {...slide.press(kind)}
                       accessibilityRole="button"
                       accessibilityLabel={reactionActionLabel(kind, reactions.mine)}
                       accessibilityState={{ selected: chosen }}
                       testID={`reaction-${kind}`}
                     >
-                      {/* Croquis 59 : l'émoji survolé se pose sur un rond clair, doux, qui paraît en fondu, dans la capsule
-                          (« Réduire les animations » : le rond du style, sans fondu). */}
+                      {/* Croquis 59 : un rond clair, doux, à la place de l'émoji touché. */}
                       <Animated.View
                         pointerEvents="none"
                         style={[styles.reactionHover, { opacity: lift.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: "clamp" }) }]}
                       />
-                      {/* … et grandit un peu, à sa place : il ne monte plus au-dessus du bord de la capsule. */}
-                      <Animated.View style={{ transform: [{ scale: lift.interpolate({ inputRange: [0, 1], outputRange: [1, HOVER_SCALE] }) }] }}>
-                        {/* Un dessin, comme une icône : sa taille ne suit pas le texte agrandi (le nom est lu par VoiceOver). */}
-                        <Text style={styles.reactionGlyph} allowFontScaling={false}>
-                          {reactionGlyph(kind)}
-                        </Text>
-                      </Animated.View>
                     </Pressable>
                   );
                 })}
                 {/* Le petit « + » : les autres émojis, dans une feuille par-dessus le menu. */}
                 {more ? (
-                  <Pressable onPress={() => pickSpot(MORE)} style={({ pressed }) => [styles.reaction, pressed ? styles.itemPressed : null]} accessibilityRole="button" accessibilityLabel={t.messageActions.moreReactions} testID="reaction-plus">
-                    <Animated.View style={[styles.reactionMore, { transform: [{ scale: lifts[shownReactions.length]!.interpolate({ inputRange: [0, 1], outputRange: [1, HOVER_SCALE] }) }] }]}>
-                      <PlusIcon size={18} tint={color.encre} />
-                    </Animated.View>
-                  </Pressable>
+                  <Pressable onPress={() => pickSpot(MORE)} {...slide.press(MORE)} style={styles.reaction} accessibilityRole="button" accessibilityLabel={t.messageActions.moreReactions} testID="reaction-plus" />
                 ) : null}
               </View>
             </GlassSurface>
@@ -570,6 +598,31 @@ export function MessageActionsSheet({
               </ScrollView>
             </GlassSurface>
           </Animated.View>
+          {/* Les émojis, à leurs places de la capsule : des dessins (VoiceOver lit les boutons), dont la taille ne suit pas le texte
+              agrandi. En dernier : le menu s'ouvre parfois au-dessus de la capsule (un message long, en bas de l'écran), et celui
+              qu'on touche doit passer devant lui. */}
+          {reactions ? (
+            <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.capsule, capsuleSide, { top: capsuleTop, width: capsuleWidth }]} testID="reactions-dessins">
+              {shownReactions.map((kind, index) => (
+                <View key={kind} style={[styles.reaction, hovered === kind ? styles.glyphTouched : null]}>
+                  <Animated.View style={[styles.glyph, glyphMotion(index, GLYPH / GLYPH_TOUCHED)]}>
+                    <Text style={styles.reactionGlyph} allowFontScaling={false}>
+                      {reactionGlyph(kind)}
+                    </Text>
+                  </Animated.View>
+                </View>
+              ))}
+              {more ? (
+                <View style={[styles.reaction, hovered === MORE ? styles.glyphTouched : null]}>
+                  <Animated.View style={[styles.glyph, glyphMotion(shownReactions.length, MORE_SIZE / MORE_TOUCHED)]}>
+                    <View style={styles.reactionMore}>
+                      <PlusIcon size={28} tint={color.encre} />
+                    </View>
+                  </Animated.View>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
           {/* La grille du « + », dans la fenêtre du menu (sur l'iPhone, une fenêtre ne s'ouvre que depuis celle du dessus). */}
           {more ? <ReactionPicker visible={picking && visible} mine={reactions?.mine ?? null} onClose={closePicker} onPick={react} /> : null}
         </View>
@@ -609,7 +662,7 @@ const styles = themedStyles(() => ({
   reactionTrack: { flex: 1, alignSelf: "stretch", flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   reaction: { width: REACTION_SIZE, height: REACTION_SIZE, borderRadius: REACTION_SIZE / 2, alignItems: "center", justifyContent: "center" },
   reactionChosen: { backgroundColor: color.filet },
-  // Croquis 59 : le rond clair de l'émoji survolé, centré dans son rond de 44 (la matière de la vôtre, le filet).
+  // Croquis 59 : le rond clair de l'émoji touché, centré dans son rond de 44 (la matière de la vôtre, le filet).
   reactionHover: {
     position: "absolute",
     top: (REACTION_SIZE - HOVER_SIZE) / 2,
@@ -619,9 +672,12 @@ const styles = themedStyles(() => ({
     borderRadius: HOVER_SIZE / 2,
     backgroundColor: color.filet,
   },
+  // Un émoji, dessiné à sa grande taille au milieu de sa place ; touché, il passe devant ses voisins.
+  glyph: { position: "absolute", top: (REACTION_SIZE - GLYPH_BOX) / 2, left: (REACTION_SIZE - GLYPH_BOX) / 2, width: GLYPH_BOX, height: GLYPH_BOX, alignItems: "center", justifyContent: "center" },
+  glyphTouched: { zIndex: 1 },
   // Le « + » : un rond plus petit que les émojis, de la même matière que la vôtre.
-  reactionMore: { width: MORE_SIZE, height: MORE_SIZE, borderRadius: MORE_SIZE / 2, backgroundColor: color.filet, alignItems: "center", justifyContent: "center" },
-  reactionGlyph: { fontSize: 26, lineHeight: 32 },
+  reactionMore: { width: MORE_TOUCHED, height: MORE_TOUCHED, borderRadius: MORE_TOUCHED / 2, backgroundColor: color.filet, alignItems: "center", justifyContent: "center" },
+  reactionGlyph: { fontSize: GLYPH_TOUCHED, lineHeight: GLYPH_BOX, textAlign: "center" },
   // Coins du croquis (18). Sans verre : une carte pleine, avec une ombre légère comme le bandeau (notice-banner),
   // d'une couleur d'ombre dans les deux thèmes (`ombre` ; l'encre faisait un halo ivoire en sombre).
   // Rien n'est peint dans les coins (lignes et bande sont à l'intérieur) : pas de découpe, qui couperait l'ombre.

@@ -68,7 +68,7 @@ describe("toucher l'icône de l'onglet ouvert remonte tout en haut", () => {
 
   it("le mécanisme : useScrollToTop d'expo-router (aucune dépendance) ; « Réduire les animations » : remontée sans animation", () => {
     const hook = code("lib/use-tab-scroll-to-top.ts");
-    expect(hook).toContain('import { useScrollToTop } from "expo-router";');
+    expect(hook).toMatch(/import \{[^}]*\buseScrollToTop\b[^}]*\} from "expo-router";/);
     expect(hook).toContain("scrollTargetToTop(latest.current.target(), !latest.current.reduceMotion);");
     expect(hook).toContain("useScrollToTop(proxy);");
     // La barre maison annonce toujours `tabPress` avant de changer d'onglet (venir d'ailleurs ne remonte pas).

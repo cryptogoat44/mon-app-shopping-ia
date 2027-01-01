@@ -236,7 +236,9 @@ describe("invitations : accepter, refuser, bloquer", () => {
     // (Lot « messages vus » : chaque message est dans un bloc qui porte sa clé, avec sa mention « Vu » ou « Envoyé ».
     // Version 9 : ce bloc est celui qui monte à sa place quand on vient d'envoyer, components/rise.tsx.)
     // Fluidité (30 décembre 2026) : ce bloc est la ligne mémorisée ThreadRow, qui porte la clé ; ses gestes ne changent jamais d'identité.
-    expect(screen).toMatch(/<ThreadRow\s+key=\{message\.id\}\s+message=\{message\}/);
+    // 1er janvier 2027 (essai du build 16) : le nom de la ligne est celui du message qui part, avant et après la réponse du serveur (lib/outbox.ts).
+    expect(screen).toContain("const name = outbox.nameOf(message.id);");
+    expect(screen).toMatch(/<ThreadRow\s+key=\{name\}\s+message=\{message\}/);
     expect(screen).toContain("rising={message.id === risingId}");
     expect(screen).toMatch(/<Rise active=\{rising\} shift=\{SENT_SHIFT\}>\s*<Bubble\s+message=\{message\}/);
     expect(screen).toContain("onOptions={(anchor) => gestures.options(message, anchor, position)}");
@@ -731,7 +733,10 @@ describe("envoi et envie jointe", () => {
     const screen = readFileSync(join(__dirname, "../src/app/(app)/conversation.tsx"), "utf8");
     const send = screen.slice(screen.indexOf("async function handleSend("), screen.indexOf("// ---- Lot « messages, plus de confort » ----"));
     // 31 déc. 2026 : le curseur retrouve sa place dans ce qui reste (il sautait à la fin) ; une lettre tapée entre-temps l'annule.
-    expect(screen).toContain("caretToRestore.current = false;\n    composer.changed(text);\n    setDraftText(text);");
+    // 1er janvier 2027 (essai du build 16) : le message quitte le champ dès le toucher ; iOS peut encore l'annoncer (sa correction), il ne revient pas.
+    expect(screen).toContain("const shown = composer.changed(text);\n    setDraftText(shown);");
+    expect(screen).toMatch(/caretToRestore\.current = false;\n[^\n]*\n    const shown = composer/);
+    expect(screen).toContain('const left = composer.leave(draft);\n    caretToRestore.current = left !== "";\n    setDraftText(left);');
     expect(screen).toContain("caretToRestore.current = true;\n    setDraftText(composer.removeSent(sent));");
     expect(screen).toContain("const { start, end } = composer.caret();");
     expect(screen).toContain("inputRef.current.setSelection(start, end)");
@@ -744,8 +749,10 @@ describe("envoi et envie jointe", () => {
     expect(screen).toContain('const left = draftAfterSend(drafts.get(draftFor) ?? "", sent, composer.shown(sent));');
     expect(send.indexOf("composer.sending(draft);")).toBeGreaterThan(-1);
     expect(send.indexOf("composer.sending(draft);")).toBeLessThan(send.indexOf("const send = async () => {"));
-    expect(send.match(/removeSentDraft\(draft\);/g)).toHaveLength(2);
-    expect(send.match(/removeSentText\(draft\);/g)).toHaveLength(2);
+    // 1er janvier 2027 (essai du build 16) : cet envoi-là ne sert plus qu'aux pièces jointes ; un message simple part par la file (sendText).
+    expect(send.match(/removeSentDraft\(draft\);/g)).toHaveLength(1);
+    expect(send.match(/removeSentText\(draft\);/g)).toHaveLength(1);
+    expect(send).toMatch(/if \(!wish && sendingKey\) \{\s*sendText\(thread\.other\.id, sendingKey\);\s*return;/);
     expect(send).not.toContain('setDraft("")');
     expect(send).not.toContain("drafts.delete(");
   });

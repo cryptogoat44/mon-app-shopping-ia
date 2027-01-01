@@ -430,8 +430,12 @@ describe("relire au retour, garder ce qui est affiché", () => {
     // Le même texte envoyé bien avant : un autre message.
     expect(landedMessage(messages, { text: "Bonjour", startedAt: at })).toBeNull();
     expect(LOST_REPLY_CLOCK_MARGIN_MS).toBe(120_000);
+    // 1er janvier 2027 (essai du build 16) : la file des messages qui partent s'en charge (lib/outbox.ts, tests/messages-qui-partent.test.ts) ; l'écran lui
+    // donne de quoi relire la conversation avant de renvoyer.
+    expect(read("lib/outbox.ts")).toContain("const message = landedMessage(");
     const conversation = read("app/(app)/conversation.tsx");
-    expect(conversation).toContain("if (landedMessage(messagesRef.current, uncertain)) {");
+    expect(conversation).toContain("return conversationId ? (await fetchConversation(conversationId)).messages : [];");
+    expect(conversation).toContain('uncertain: kind === "offline" || kind === "slow",');
   });
 });
 

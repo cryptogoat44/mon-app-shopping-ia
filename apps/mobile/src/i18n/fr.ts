@@ -1450,6 +1450,14 @@ export const fr = {
     // Lus par VoiceOver à la place de « Vu » et « Envoyé ».
     receiptSeenLabel: (name: string) => `Votre dernier message a été vu par ${name}`,
     receiptSentLabel: "Votre dernier message est envoyé",
+    /** Sous un message qui part (lib/outbox.ts) ; non envoyé, il reste à sa place, à renvoyer ou à supprimer. */
+    leaving: "Envoi…",
+    leavingLabel: "Votre message est en cours d'envoi",
+    notSent: "Non envoyé",
+    sendAgain: "Réessayer",
+    sendAgainLabel: (text: string) => `Réessayer d'envoyer : ${text}`,
+    dropUnsent: "Supprimer",
+    dropUnsentLabel: (text: string) => `Supprimer ce message non envoyé : ${text}`,
     messageOptions: "Options pour ce message",
     // Lu par VoiceOver après le nom du bouton « ••• » d'un message reçu.
     messageOptionsHint: "Répondre à ce message, le copier, le transférer ou le signaler",
@@ -1536,6 +1544,14 @@ export const fr = {
     restockShort: "Me prévenir",
     restockOn: "On vous prévient de son retour",
     rulerLabel: "Votre prix",
+    // Retour du fondateur sur le build 16 (1er janvier 2027) : la carte qui paraît après « Garder », et « Retour en stock » à
+    // côté de la baisse de prix, même pour une pièce en stock (components/keep-alert-pop.tsx, alert-switches.tsx).
+    popTitle: "Gardée dans vos Envies",
+    anyDrop: "Dès qu'il baisse",
+    under: (price: string) => `Sous ${price}`,
+    restockHint: "Quand elle revient dans cette boutique",
+    priceAndRestockOn: (price: string) => `On vous prévient sous ${price}, et de son retour`,
+    dropAndRestockOn: "On vous prévient s'il baisse, et de son retour",
   },
   // Lot 2 : alertes prix et stock (cloche des envies, Réglages, « Plus
   // disponible »). « Épuisé » est construit mais caché (SOLD_OUT_ALERTS_VISIBLE).

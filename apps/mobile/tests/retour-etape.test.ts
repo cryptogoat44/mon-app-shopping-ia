@@ -288,7 +288,7 @@ describe("point 21 et point 23", () => {
   it("la photo s'ouvre en grand d'un toucher ; la page rouverte par l'effet « zoom » ne se referme que depuis le bord gauche", () => {
     expect(source("components/image-viewer.tsx")).toContain("onPress={onOpen}");
     const screen = source("app/(app)/spot/result.tsx");
-    expect(screen).toContain('import { useLocalSearchParams, useNavigation, usePreventZoomTransitionDismissal, useRouter } from "expo-router";');
+    expect(screen).toMatch(/import \{[^}]*\busePreventZoomTransitionDismissal\b[^}]*\} from "expo-router";/);
     expect(screen).toContain("usePreventZoomTransitionDismissal({ unstable_dismissalBoundsRect: ZOOM_DISMISS_EDGE });");
   });
 

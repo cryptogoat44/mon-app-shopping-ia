@@ -53,7 +53,7 @@ import { HeaderButton, TabRootHeader } from "@/components/screen-header";
 import { FriendShelvesNotice } from "@/components/friend-shelves-notice";
 import { themedStyles } from "@/theme/themed-styles";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
-import { useTabScrollToTop, type ScrollTopTarget } from "@/lib/use-tab-scroll-to-top";
+import { scrollTargetToTop, useTabScrollToTop, useTopFromAnotherTab, type ScrollTopTarget } from "@/lib/use-tab-scroll-to-top";
 import { ZoomLink } from "@/components/zoom-transition";
 import { oneAtATime } from "@/lib/attempt";
 import { keepUnchanged } from "@/lib/same-list";
@@ -145,6 +145,8 @@ export default function ProfileScreen() {
   const lifestyleList = useRef<ScrollView>(null);
   const shownList = () => (segment === "wishlist" ? wishlistList.current : segment === "vault" ? vaultList.current : lifestyleList.current);
   useTabScrollToTop(shownList);
+  // Retour du fondateur sur le build 16 (1er janvier 2027) : aller voir ses Envies les montre toujours depuis le haut.
+  useTopFromAnotherTab(() => wishlistList.current);
   // Tirer pour relire : la barre du haut (@pseudo, réglages) reste en place, la bande s'ouvre dessous, quel que soit l'onglet.
   const pinned = usePinnedTitle(shownList);
   // Une liste qu'on relit n'appelle pas sa suite.
@@ -198,6 +200,8 @@ export default function ProfileScreen() {
       const requested = requestedProfileSegment(segmentParam);
       if (!requested) return;
       setSegment(requested);
+      // Déjà sur les Envies, plus bas : « Voir mes Envies » les remontre depuis le haut.
+      if (requested === "wishlist") scrollTargetToTop(wishlistList.current, false);
       router.setParams({ segment: undefined });
     }, [segmentParam, router])
   );

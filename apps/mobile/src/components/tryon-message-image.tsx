@@ -5,7 +5,7 @@ import { tryonText } from "@/i18n/tryon";
 import { useTryonMessageImage } from "@/lib/use-tryon-message-image";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { PhotoEdge } from "@/components/photo-edge";
-import { duration } from "@/theme/motion";
+import { duration, MESSAGE_HOLD_MS } from "@/theme/motion";
 import { withPressed } from "@/theme/pressed";
 import { color, radius } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
@@ -28,7 +28,7 @@ export function TryonMessageImage({ messageId, width, height, moderation = false
           testID="image-essai-envoye"
         />
       ) : failed ? (
-        <Pressable onPress={retry} onLongPress={onLongPress} style={withPressed(StyleSheet.absoluteFill)} accessibilityRole="button" accessibilityLabel={`${t.common.imageUnavailable}. ${t.common.retry}`} testID="relire-essai-envoye">
+        <Pressable onPress={retry} onLongPress={onLongPress} delayLongPress={MESSAGE_HOLD_MS} style={withPressed(StyleSheet.absoluteFill)} accessibilityRole="button" accessibilityLabel={`${t.common.imageUnavailable}. ${t.common.retry}`} testID="relire-essai-envoye">
           <ImageUnavailable variant="tile" accessible={false} />
         </Pressable>
       ) : null}

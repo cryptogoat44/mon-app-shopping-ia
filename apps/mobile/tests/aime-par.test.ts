@@ -45,7 +45,8 @@ describe("le nombre de « j'aime » sous une publication", () => {
     const card = read("components/post-card.tsx");
     const heart = card.slice(card.indexOf("onPress={handleReactButton}"), card.indexOf("{likeCountOpensList(reactionCount) ? ("));
     expect(heart).toContain("accessibilityLabel={reacted ? t.post.unlike : t.post.like}");
-    expect(heart).toContain("<HeartIcon");
+    // 1er janvier 2027 (essai du build 16) : le même cœur, qui se remplit de bronze (components/living-icons.tsx).
+    expect(heart).toContain("<LikeIcon liked={reacted}");
     expect(heart).not.toContain("likesListRoute");
     // Toucher deux fois l'image aime toujours.
     expect(card).toContain("onPress={handleMediaPress}");
@@ -84,7 +85,7 @@ describe("le nombre de « j'aime » sous une publication", () => {
     const beforeCount = style("likeButtonBeforeCount");
     const alone = style("likeButtonAlone");
     const count = style("likeCount");
-    expect(heart).toContain("<HeartIcon size={HEART_ICON}");
+    expect(heart).toContain("<LikeIcon liked={reacted} size={HEART_ICON}");
     expect(button).toMatchObject({ minHeight: 44, minWidth: 44, flexDirection: "row", alignItems: "center" });
     // Suivi du nombre cliquable : 44 de large, tout en remplissage réel (43, et `minWidth` donne le dernier point).
     expect(Number(button.paddingLeft) + HEART + Number(beforeCount.paddingRight)).toBe(43);

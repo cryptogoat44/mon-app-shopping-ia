@@ -5,7 +5,7 @@
 // Mêmes règles que les Envies gardées (lib/wishlist-cache.ts) : un seul compte à la fois (un autre compte sur ce téléphone ne
 // retrouve jamais rien du précédent), et rien n'est écrit sur l'appareil.
 // Logique pure, testée ; aucun import de React Native.
-import type { ChatMessage, ConversationThread, Post, PostAuthor, SharedCollectionSummary, UserProfile, VaultItem, VaultItemDetail, WishlistItemDetail } from "@monapp/shared-types";
+import type { ChatMessage, ConversationsPage, ConversationThread, Post, PostAuthor, SharedCollectionSummary, UserProfile, VaultItem, VaultItemDetail, WishlistItemDetail } from "@monapp/shared-types";
 import type { Piece } from "../api/types";
 
 export interface KnownContent<T> {
@@ -57,7 +57,9 @@ export const knownProfiles = createKnownContent<{ profile: UserProfile; posts: P
 export const knownFriendCollections = createKnownContent<{ list: SharedCollectionSummary[]; followed: string; fresh: boolean }>(10);
 /** Le membre d'une conversation touchée dans la liste : l'en-tête s'ouvre avec son nom et sa photo. */
 export const knownPeople = createKnownContent<PostAuthor>(60);
-/** Une conversation déjà ouverte : ses derniers messages. */
+/** La liste des conversations (une seule), lue d'avance (lib/prepared-messages.ts) ou déjà montrée. */
+export const knownInbox = createKnownContent<ConversationsPage>(1);
+/** Une conversation déjà ouverte, ou lue d'avance : ses derniers messages. */
 export const knownThreads = createKnownContent<{ thread: ConversationThread; messages: ChatMessage[] }>(20);
 
 /** Une lecture partie avec un écran, que la partie de l'écran concernée reprend une seule fois si elle n'est pas encore arrivée : jamais
@@ -110,10 +112,15 @@ export function withinTime<T>(reading: Promise<T>, waitMs: number): Promise<T | 
   });
 }
 
+let forgotten = 0;
+/** Combien de fois tout a été oublié : une lecture partie avant ne se garde plus après. */
+export const timesForgotten = (): number => forgotten;
+
 /** Un membre vient d'être bloqué : tout est oublié (son profil, ses publications, ses messages), sans chercher ce qui le
  * concerne ; le prochain écran se relit, comme avant. */
 export function forgetKnownContent(): void {
-  for (const known of [knownPosts, knownWishes, knownVaultItems, knownProfiles, knownFriendCollections, knownPeople, knownThreads]) known.clear();
+  forgotten += 1;
+  for (const known of [knownPosts, knownWishes, knownVaultItems, knownProfiles, knownFriendCollections, knownPeople, knownInbox, knownThreads]) known.clear();
   startedFriendCollections.drop();
 }
 

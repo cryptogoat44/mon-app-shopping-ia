@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { FlatList, Platform, Pressable, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { FlatList, Platform, Pressable, Text, View, type GestureResponderEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import type { PostPhoto } from "@monapp/shared-types";
 import { SpotImage } from "@/components/spot-image";
 import { PostedPhoto } from "@/components/tryon-photo";
@@ -40,7 +40,7 @@ export function PostCarousel({
   photos: PostPhoto[];
   label: string;
   recyclingKey: string;
-  onPress: () => void;
+  onPress: (event?: GestureResponderEvent) => void;
   menuActions?: readonly MenuAction[];
   /** Des essais publiés (quatre ou cinq) : leur cadre, sans la bande du serveur (components/tryon-photo.tsx). */
   tryon?: boolean;

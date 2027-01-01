@@ -60,6 +60,17 @@ describe("parseInstagramPlayability : non lisible (la vraie carte « Regarder su
     expect(read(page(video(), { copyright_blocked: true }))).toEqual({ playable: false, reason: "copyright_blocked" });
   });
 
+  // 1er janvier 2027 (essai du build 16) : les pages verrouillées des vraies vidéos portent les deux à la fois ; la carte dit la
+  // musique quand c'est elle, et « seulement dans son app » quand on ne le sait pas.
+  it("verrouillée par les droits : avec une musique du catalogue → music_locked ; un son d'origine, une photo, aucune publication → copyright_blocked", () => {
+    const locked = { copyright_blocked: true };
+    const song = (own: boolean) => video({ video_url: null, clips_music_attribution_info: { uses_original_audio: own, artist_name: "Artiste inventé", song_name: "Titre inventé" } });
+    expect(read(page(song(false), locked))).toEqual({ playable: false, reason: "music_locked" });
+    expect(read(page(song(true), locked))).toEqual({ playable: false, reason: "copyright_blocked" });
+    expect(read(page(photo(), locked))).toEqual({ playable: false, reason: "copyright_blocked" });
+    expect(read(page(null, locked))).toEqual({ playable: false, reason: "copyright_blocked" });
+  });
+
   it("carrousel entièrement verrouillé → no_video_url", () => {
     const locked = { __typename: "GraphSidecar", edge_sidecar_to_children: { edges: [{ node: video({ video_url: null }) }, { node: video({ video_url: "" }) }] } };
     expect(read(page(locked))).toEqual({ playable: false, reason: "no_video_url" });
@@ -131,9 +142,9 @@ describe("igCardDecision : ce que voit la personne", () => {
     expect(igCardDecision({ precheck: { playable: false, reason: "copyright_blocked" }, embed: "pending" }, true)).toEqual({ show: "card", reason: "app_only" });
     expect(igCardDecision({ precheck: { playable: false, reason: "no_video_url" }, embed: "ok" }, true)).toEqual({ show: "card", reason: "app_only" });
     expect(igCardDecision({ precheck: { playable: false, reason: "not_embeddable" }, embed: "pending" })).toEqual({ show: "card", reason: "refused" });
-    // Par défaut, la constante : éteinte (pas encore de sonde E2).
-    expect(IG_MUSIC_REASON_CONFIRMED).toBe(false);
-    expect(igCardDecision({ precheck: { playable: false, reason: "music_locked" }, embed: "pending" })).toEqual({ show: "card", reason: "app_only" });
+    // 1er janvier 2027 (essai du build 16) : la constante est allumée, la raison mesurée sur de vraies vidéos.
+    expect(IG_MUSIC_REASON_CONFIRMED).toBe(true);
+    expect(igCardDecision({ precheck: { playable: false, reason: "music_locked" }, embed: "pending" })).toEqual({ show: "card", reason: "music" });
   });
 
   it("oEmbed refusé par notre serveur (404 embed_unavailable) → la carte « refusée », quelle que soit la pré-lecture", () => {

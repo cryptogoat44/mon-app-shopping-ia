@@ -90,17 +90,25 @@ export function keepAlertOffRequest(): UpdateWishAlertRequest {
 
 // ---- La ligne de l'alerte, dans la page (components/price-alert-card.tsx) ----
 
-/** Ce que la ligne dit : rien d'allumé, la baisse de prix (sous un prix choisi, ou dès qu'il baisse), ou le retour. */
-export type AlertLineState = { kind: "off" } | { kind: "price"; below: number | null } | { kind: "restock" };
-/** Ce qu'on y choisit : son prix, le retour en stock, ou ne plus être prévenu. */
-export type AlertLineChoice = { below: number } | "restock" | "none";
+/** Ce que la ligne dit : rien d'allumé, la baisse de prix (sous un prix choisi, ou dès qu'il baisse ; `restock` : et son
+ * retour en stock aussi), ou le retour seul. */
+export type AlertLineState = { kind: "off" } | { kind: "price"; below: number | null; restock?: true } | { kind: "restock" };
+/** Ce qu'on y choisit : son prix, la baisse sans prix choisi, le retour en stock, couper l'une ou l'autre, ou ne plus être
+ * prévenu du tout. Retour du fondateur sur le build 16 (1er janvier 2027 : « on ne peut mettre « retour en stock » ») : les
+ * deux alertes se règlent séparément, même pour une pièce en stock (sa taille peut partir demain). */
+export type AlertLineChoice = { below: number } | "price" | "restock" | "noPrice" | "noRestock" | "none";
 
-/** La ligne d'une pièce : épuisée, elle ne parle que de son retour ; en stock, que de son prix. `price` : le prix de la
- * boutique ; un seuil au-dessus ne se dit pas (« si le prix baisse »). */
+/** Ce choix allume-t-il une alerte ? (Sinon il en coupe une.) */
+export function alertChoiceTurnsOn(choice: AlertLineChoice): boolean {
+  return typeof choice === "object" || choice === "price" || choice === "restock";
+}
+
+/** La ligne d'une pièce : épuisée, elle ne parle que de son retour ; en stock, de son prix, et de son retour s'il est demandé.
+ * `price` : le prix de la boutique ; un seuil au-dessus ne se dit pas (« si le prix baisse »). */
 export function alertLineState(saved: Pick<WishAlertState, "priceDrop" | "restock" | "targetPrice"> | null | undefined, price: number, soldOut: boolean): AlertLineState {
   if (soldOut) return saved?.restock === true ? { kind: "restock" } : { kind: "off" };
-  if (saved?.priceDrop !== true) return { kind: "off" };
-  return { kind: "price", below: saved.targetPrice !== null && saved.targetPrice < price ? saved.targetPrice : null };
+  if (saved?.priceDrop !== true) return saved?.restock === true ? { kind: "restock" } : { kind: "off" };
+  return { kind: "price", below: saved.targetPrice !== null && saved.targetPrice < price ? saved.targetPrice : null, ...(saved.restock === true ? { restock: true as const } : null) };
 }
 
 /** Le corps envoyé : le choix fait ici, sans toucher à l'autre alerte de la pièce ; comme depuis la cloche, la première
@@ -109,7 +117,11 @@ export function alertLineState(saved: Pick<WishAlertState, "priceDrop" | "restoc
 export function alertLineRequest(choice: AlertLineChoice, before: Pick<WishAlertState, "priceDrop" | "restock" | "soldOut"> | null, status: Pick<WishAlertsStatus, "enabled">): UpdateWishAlertRequest {
   if (choice === "none") return keepAlertOffRequest();
   const kept = choiceOf(before);
+  // En couper une n'allume jamais l'interrupteur général.
+  if (choice === "noRestock") return watchRequest({ ...kept, restock: false }, { enabled: true });
+  if (choice === "noPrice") return watchRequest({ ...kept, price_drop: false }, { enabled: true });
   if (choice === "restock") return watchRequest({ ...kept, restock: true }, status);
+  if (choice === "price") return watchRequest({ ...kept, price_drop: true }, status);
   return watchRequest({ ...kept, price_drop: true }, status, undefined, choice.below);
 }
 

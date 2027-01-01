@@ -54,14 +54,15 @@ describe("les courbes : tout part de zéro et y revient", () => {
 describe("« Garder » et la cloche (components/living-icons.tsx)", () => {
   it("sur le fil de l'affichage ; rien ne joue sous « Réduire les animations », ni pour une pièce déjà gardée à l'ouverture", () => {
     expect(icons).toContain('const useNativeDriver = Platform.OS !== "web";');
-    expect(icons).toContain("useState({ kept, run: 0 })");
-    expect(icons).toContain("kept && !reduceMotionNow() ? now.run + 1 : 0");
+    // 1er janvier 2027 (essai du build 16) : le signet et le cœur d'une publication, la même icône qui se remplit (FillingIcon).
+    expect(icons).toContain("useState({ on, run: 0 })");
+    expect(icons).toContain("on && !reduceMotionNow() ? now.run + 1 : 0");
     expect(icons).toContain("run: reduceMotionNow() ? 0 : now.run + 1");
     expect(icons).not.toMatch(/Haptics|setInterval|requestAnimationFrame/);
   });
 
   it("avant et après, l'icône de toujours : pleine et bronze une fois gardée", () => {
-    expect(icons).toContain("if (now.run === 0) return <BookmarkIcon size={size} tint={kept ? paint.signeMot : tint} strokeWidth={strokeWidth} filled={kept} />;");
+    expect(icons).toContain("if (now.run === 0) return <Icon size={size} tint={on ? paint.signeMot : tint} strokeWidth={strokeWidth} filled={on} />;");
     expect(icons).toContain("<BellIcon size={size} tint={on ? color.signeMot : tint} strokeWidth={strokeWidth} filled={on} slashed={slashed} />");
   });
 

@@ -70,6 +70,11 @@ export const beat = { scale: 1.15, up: 100, down: 150 } as const;
  * 0,6 s (un chargement rapide ne montre aucun mouvement). */
 export const breath = { delay: 600, half: 1200, low: 0.6 } as const;
 
+/** Un appui long sur un message ouvre son menu au bout de ce temps (essai du build 16, 1er janvier 2027 : « le temps qu'on passe à
+ * appuyer sur le message n'est pas assez rapide » ; React Native attend sinon une demi-seconde). Un doigt qui fait défiler
+ * la conversation bouge avant : il n'ouvre rien. */
+export const MESSAGE_HOLD_MS = 220;
+
 /** Deux touchers comptent pour un double toucher dans cette fenêtre (publications, messages, image en grand). */
 export const DOUBLE_TAP_MS = 300;
 
@@ -113,7 +118,11 @@ export const welcomeWater = { words: 1567, sentence: 367, top: 467, cta: 500, lo
  * - `swap` : dans les résultats, l'autre proposition monte jusqu'à la grande image : la page d'avant s'efface (`out`), la nouvelle
  *   paraît (`in`) ; la photo voyage au-dessus (`photoFlight.fly`) ;
  * - `keepEcho` : « Garder » réussi, l'icône Profil prend le bronze (`up`), le garde un instant (`hold`) et le rend (`down`) ;
- *   elle saute à peine (`bounce` : hauteur en points, part de sa taille, allers-retours par seconde, amortissement). */
+ *   elle saute à peine (`bounce` : hauteur en points, part de sa taille, allers-retours par seconde, amortissement) ;
+ * - `likeHeart` (essai du build 16, 1er janvier 2027 : « un cœur plus sympa […] pas juste un cœur en 2D qui pope ») : deux appuis sur
+ *   une photo, un cœur de bronze poli naît sous le doigt (`from`, sa taille de départ ; `settle` et `swing`, son ressort), tourne
+ *   sur lui-même (30 images calculées en volume, components/heart-burst.tsx), bat deux fois (`beats` : quand, de combien), puis
+ *   s'envole de `rise` points à partir de `leave`. */
 export const keepFill = { fill: 560, tilt: 9, outline: 0.43 } as const;
 export const bellSwing = { swing: 1500, fill: 180, angle: 15, turns: 3.1, fade: 330, wait: 280 } as const;
 export const priceRoll = { wait: 500, roll: 900, note: 950, shift: 6 } as const;
@@ -121,6 +130,7 @@ export const glint = { wait: 700, cross: 1200 } as const;
 export const photoFlight = { fly: 380, read: 120, guard: 1200, pixels: 1200 } as const;
 export const floors = { glide: 700, tiles: 260 } as const;
 export const swap = { out: 180, in: 330 } as const;
+export const likeHeart = { lasts: 1050, appear: 80, from: 0.45, settle: 125, swing: 72, beats: [{ at: 400, by: 0.1 }, { at: 560, by: 0.06 }], beat: 170, leave: 770, rise: 46 } as const;
 export const keepEcho = { up: 230, hold: 680, down: 600, bounce: { lift: 2.2, scale: 0.16, turns: 2.1, fade: 200 } } as const;
 
 /** La bande de rechargement (validée par le fondateur le 26 décembre 2026 : on doit SENTIR que l'app recharge ; components/refresh-band.tsx).

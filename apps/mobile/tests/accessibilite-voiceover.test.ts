@@ -43,7 +43,6 @@ describe("les chargements disent « Chargement… » (silhouettes, R25)", () => 
       "app/(app)/(tabs)/activite.tsx",
       "app/(app)/(tabs)/feed/index.tsx",
       "app/(app)/(tabs)/profile/index.tsx",
-      "app/(app)/(tabs)/messages.tsx",
       "app/(app)/profil.tsx",
       "components/saved-posts-grid.tsx",
       "components/member-list.tsx",
@@ -51,7 +50,11 @@ describe("les chargements disent « Chargement… » (silhouettes, R25)", () => 
       expect(read(file), file).toContain("<FirstLoadPlaceholder");
     }
     expect(read("components/wishlist-panel.tsx")).toContain("<LoadingIndicator style={styles.firstLoader} />");
-    expect(read("app/(app)/conversation.tsx")).toContain("<FirstLoadPlaceholder label={t.messages.loadingConversation} maxWidth={640} />");
+    // 1er janvier 2027 (essai du build 16) : les Messages sont lus d'avance ; s'il faut attendre, « Chargement… » se lit tout de suite, la roue ne se
+    // montre qu'après un instant (LateLoading).
+    expect(refresh).toMatch(/export function LateLoading[\s\S]*?\{\.\.\.loadingAccessibility\(label \?\? t\.common\.loading\)\}/);
+    expect(read("app/(app)/(tabs)/messages.tsx")).toContain("<LateLoading style={styles.late} />");
+    expect(read("app/(app)/conversation.tsx")).toContain("<LateLoading style={styles.late} label={t.messages.loadingConversation} />");
     for (const file of [
       "app/(app)/looks-partages.tsx",
       "app/(app)/blocked-users.tsx",

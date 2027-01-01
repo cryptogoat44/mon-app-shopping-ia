@@ -1,6 +1,7 @@
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import type { MessagePostCard as PostCard } from "@monapp/shared-types";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
+import { MESSAGE_HOLD_MS } from "@/theme/motion";
 import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { tryonText } from "@/i18n/tryon";
@@ -39,6 +40,7 @@ export function MessagePostCard({ card, onOpen, onLongPress }: { card: PostCard;
     <Pressable
       onPress={() => onOpen(card.id)}
       onLongPress={onLongPress}
+      delayLongPress={MESSAGE_HOLD_MS}
       style={withPressed([styles.card, { width }])}
       testID="carte-publication"
       accessibilityRole="link"

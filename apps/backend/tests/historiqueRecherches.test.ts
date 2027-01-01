@@ -215,9 +215,9 @@ describe("les mentions « Gardée » et « Achetée » des cases", () => {
     });
     for (let i = 0; i < count; i += 1) for (let rank = 3; rank <= ranks; rank += 1) fake.table("product_matches").push(matchRow(ALICE, i, rank));
     let n = 0;
-    const keep = (i: number, rank: number, { owner = ALICE, watch, boughtOn = null }: { owner?: string; watch?: Row; boughtOn?: string | null } = {}) => {
+    const keep = (i: number, rank: number, { owner = ALICE, watch, boughtOn = null, keptAt = at(0) }: { owner?: string; watch?: Row; boughtOn?: string | null; keptAt?: string } = {}) => {
       const id = `e1000000-0000-4000-8000-${String((n += 1)).padStart(12, "0")}`;
-      fake.table("wishlist_items").push({ id, user_id: owner, product_match_id: matchId(ALICE, i, rank), created_at: at(0) });
+      fake.table("wishlist_items").push({ id, user_id: owner, product_match_id: matchId(ALICE, i, rank), created_at: keptAt });
       fake.table("wish_tracking").push({ wishlist_item_id: id, user_id: owner, bought_on: boughtOn });
       if (watch) fake.table("wish_watches").push({ wishlist_item_id: id, user_id: owner, notify_price_drop: false, notify_restock: false, notify_sold_out: false, ...watch });
     };
@@ -225,13 +225,16 @@ describe("les mentions « Gardée » et « Achetée » des cases", () => {
     return { fake, keep, buy };
   }
 
-  it("l'ordre : l'alerte allumée, puis une pièce gardée, puis une achetée, puis la première ; la cloche seulement pour une alerte qui peut partir", async () => {
+  // 1er janvier 2027 (essai du build 16 : « ce n'était pas la pièce que j'ai gardée qui était présentée avec la petite cloche ») : la
+  // DERNIÈRE gardée, et non plus d'abord celle dont l'alerte est allumée (tests/derniereGardee.test.ts).
+  it("l'ordre : la dernière pièce gardée, puis une achetée, puis la première ; la cloche seulement pour une alerte qui peut partir", async () => {
     const { fake, keep, buy } = withAlerts(9);
-    // 0 : gardées 2 et 3, l'alerte sur la 3. 1 : gardées 2 et 3 sans alerte. 2 : la 1 achetée, la 3 gardée. 3 : la 2 achetée.
-    keep(0, 2);
-    keep(0, 3, { watch: { notify_price_drop: true } });
-    keep(1, 2);
-    keep(1, 3);
+    // 0 : gardée 2, puis 3 avec son alerte. 1 : gardée 3 avec son alerte, puis 2 sans. 2 : la 1 achetée, la 3 gardée. 3 : la 2 achetée.
+    const [before, after] = ["2026-11-20T10:00:00.000Z", "2026-11-20T11:00:00.000Z"];
+    keep(0, 2, { keptAt: before });
+    keep(0, 3, { keptAt: after, watch: { notify_price_drop: true } });
+    keep(1, 3, { keptAt: before, watch: { notify_price_drop: true } });
+    keep(1, 2, { keptAt: after });
     buy(2, 1);
     keep(2, 3, { watch: { notify_restock: true } });
     buy(3, 2);

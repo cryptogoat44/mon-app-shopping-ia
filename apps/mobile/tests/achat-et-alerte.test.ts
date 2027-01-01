@@ -166,7 +166,9 @@ describe("1. « Garder » allume l'alerte de baisse de prix", () => {
     const keep = body(screen, "async function handleKeep()", "function startKeep(");
     expect(keep).toContain("await addToWishlist(piece);");
     // 30 décembre 2026 : depuis la cabine de l'essayage, l'échec se dit aussi par-dessus elle (la page est cachée).
-    expect(keep).toContain('if (await keepPiece(piece, "save")) return;');
+    // 1er janvier 2027 (essai du build 16) : gardée ici, la carte de l'alerte paraît où l'on est (components/keep-alert-pop.tsx).
+    expect(keep).toContain("if (await keepAndPop(piece, pops)) return;");
+    expect(keep).toContain('const saved = await keepPiece(target, "save");');
     expect(keep).toContain("setActionError(t.result.keepError);");
     expect(keep).toContain("if (tryonOpen.current) showToast(t.result.keepError);");
     expect(keep).toContain("turnOnKeepAlert(wish.id, piece, { country: keepAlertCountry, bought: bought.has(piece.id) }, origin).catch(() => null)");

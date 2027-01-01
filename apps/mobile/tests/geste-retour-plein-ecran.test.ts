@@ -210,6 +210,7 @@ const HARMLESS: Record<string, string> = {
   "components/sheet.tsx": "dans un Modal (hors de la pile), glissé vers le bas",
   "components/avatar-crop.tsx": "dans le Modal du recadrage de la photo",
   "components/message-actions-sheet.tsx": "dans un Modal (le menu d'un message)",
+  "components/keep-alert-pop.tsx": "la carte de l'alerte après « Garder » (1er janvier 2027) : vers le bas seulement (plus bas que de côté), jamais de côté",
   "components/search-ready-banner.tsx": "posé à côté de la pile (app/(app)/_layout.tsx), glissé vers le haut",
   "lib/toast-context.tsx": "posé hors de la pile, glissé vers le bas",
 };

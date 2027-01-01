@@ -75,7 +75,8 @@ describe("un seul indicateur de chargement (retours du build 11, point 9)", () =
     expect(refresh).toContain("<ActivityIndicator color={color.encre} />");
     expect(refresh).not.toMatch(/size=["{]/);
     // VoiceOver : un seul élément « Chargement… », occupé, pour les deux.
-    expect(refresh.match(/\{\.\.\.loadingAccessibility\(/g)).toHaveLength(2);
+    // 1er janvier 2027 (essai du build 16) : et pour l'attente qui ne se montre pas encore (`LateLoading`).
+    expect(refresh.match(/\{\.\.\.loadingAccessibility\(/g)).toHaveLength(3);
   });
 
   it("premier chargement : la liste est posée et la bande est dans son contenu", () => {
@@ -83,12 +84,15 @@ describe("un seul indicateur de chargement (retours du build 11, point 9)", () =
     expect(feed).toContain("{forYouPosts === null ? <FirstLoadPlaceholder /> : null}");
     expect(feed).toMatch(/posts === null \? \(\s*<FirstLoadPlaceholder \/>/);
     expect(read("app/(app)/(tabs)/activite.tsx")).toMatch(/notifications === null \? \(\s*<FirstLoadPlaceholder \/>/);
-    expect(read("app/(app)/(tabs)/messages.tsx")).toMatch(/page === null \? \(\s*<FirstLoadPlaceholder \/>/);
+    // 1er janvier 2027 (essai du build 16) : « j'aime pas ce chargement nul » : les Messages sont lus d'avance (tests/messages-prets.test.ts) ;
+    // s'il faut attendre quand même, la petite roue commune, après un instant seulement.
+    expect(read("app/(app)/(tabs)/messages.tsx")).toMatch(/page === null \? \(\s*<LateLoading style=\{styles\.late\} \/>/);
     for (const name of ["components/member-list.tsx", "components/saved-posts-grid.tsx"]) expect(read(name), name).toMatch(/loading \? \(\s*<FirstLoadPlaceholder \/>/);
     // Le profil : la liste de l'onglet ouvert (Mes achats, Lifestyle) est posée dès le début, la bande sous les onglets.
     expect(read("app/(app)/(tabs)/profile/index.tsx").match(/loading \? \(\s*<FirstLoadPlaceholder maxWidth=\{PROFILE_GRID_MAX_WIDTH\} \/>/g)).toHaveLength(2);
     // Un écran poussé encore vide (une conversation, le profil d'un ami) : la bande en haut, sous sa barre.
-    expect(read("app/(app)/conversation.tsx")).toMatch(/<ScrollView contentContainerStyle=\{styles\.thread\}[^\n]*>\s*<FirstLoadPlaceholder label=/);
+    // 1er janvier 2027 (essai du build 16) : une conversation ne montre la petite roue que si l'attente dure.
+    expect(read("app/(app)/conversation.tsx")).toMatch(/<ScrollView contentContainerStyle=\{styles\.thread\}[^\n]*>\s*<LateLoading style=\{styles\.late\} label=/);
     expect(read("app/(app)/profil.tsx")).toMatch(/<ScrollView contentContainerStyle=\{styles\.content\}[^\n]*>\s*<FirstLoadPlaceholder /);
   });
 

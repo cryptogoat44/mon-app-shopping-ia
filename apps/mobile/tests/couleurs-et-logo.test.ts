@@ -36,8 +36,8 @@ describe("interrupteurs : couleurs communes (theme/accent.ts)", () => {
     const tous = sources.flatMap(({ fichier, code }) => interrupteurs(code).map((bloc) => ({ fichier, bloc })));
     // Version 6 : chaque réglage prend LA ligne commune (components/settings-rows.tsx), qui dessine le seul interrupteur des
     // Réglages ; les autres sont celui des alertes d'une envie et celui de l'avis demandé dans le Fil (30 décembre 2026,
-    // relu). Un quatrième fichier qui en dessine un est à relire ici.
-    expect(tous.map(({ fichier }) => fichier).sort()).toEqual(["components/settings-rows.tsx", "components/tryon-publish-sheet.tsx", "components/wish-alert-sheet.tsx"]);
+    // relu), et ceux des deux alertes d'une pièce (1er janvier 2027 (essai du build 16), relus). Un cinquième fichier qui en dessine un est à relire ici.
+    expect(tous.map(({ fichier }) => fichier).sort()).toEqual(["components/alert-switches.tsx", "components/settings-rows.tsx", "components/tryon-publish-sheet.tsx", "components/wish-alert-sheet.tsx"]);
     for (const { fichier, bloc } of tous) {
       expect(interrupteurConforme(bloc), `${fichier} : ${bloc}`).toBe(true);
     }

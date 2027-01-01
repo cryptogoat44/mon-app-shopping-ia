@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from "react";
-import { Animated, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import type { CollectionSummary, Post } from "@monapp/shared-types";
@@ -8,7 +8,7 @@ import { RollingNumber } from "@/components/rolling-number";
 import { likeCountOpensList, likesListRoute } from "@/lib/member-lists";
 import { openMerchantLink } from "@/lib/merchant-links";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
-import { CommentIcon, HeartIcon, MoreIcon, SendIcon, TaggedPeopleIcon, iconEdge, iconStroke } from "@/components/icons";
+import { CommentIcon, MoreIcon, SendIcon, TaggedPeopleIcon, iconEdge, iconStroke } from "@/components/icons";
 import { copyPostLink, sharePost } from "@/lib/share-post";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { FadeInImage } from "@/components/fade-in-image";
@@ -43,22 +43,19 @@ import { SavePostSheet } from "@/components/save-post-sheet";
 import { SendSheet } from "@/components/send-sheet";
 import { bookmarkA11y, bookmarkShown, bookmarkTapAction, filedMessage, saveReducer, saveRequestCollection, saveStateOf, type SaveState } from "@/lib/saved-posts";
 import type { MenuAction } from "@/lib/native-menus";
-import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
 import { rowWidth } from "@/lib/cell-width";
 import { cappedType } from "@/lib/capped-type";
 import { asOneWord, contentWidth, sideBySideMaxScale, widestWord, wordSafeMaxScale } from "@/lib/text-fit";
 import { pressedStyle, withPressed } from "@/theme/pressed";
-import { DOUBLE_TAP_MS, duration, easing, keepFill, spring } from "@/theme/motion";
-import { KeepIcon } from "@/components/living-icons";
+import { DOUBLE_TAP_MS, keepFill } from "@/theme/motion";
+import { KeepIcon, LikeIcon } from "@/components/living-icons";
+import { useHeartBurst } from "@/components/heart-burst";
 import { Pop } from "@/components/pop";
 import { VerifiedMark } from "@/components/verified-mark";
 
 /** Deux touchers dans cette fenêtre font un double toucher (la même partout : publications, messages ; theme/motion.ts). */
 const DOUBLE_TAP_DELAY_MS = DOUBLE_TAP_MS;
-/** Le cœur du double toucher reste ce temps à l'écran avant de s'effacer. */
-const HEART_HOLD_MS = 300;
-const useNativeDriver = Platform.OS !== "web";
 
 // Charte d'homogénéité (16 décembre 2026, règles R2, R4, R7, R13, R17, R31 ; croquis 24 « Publication », validé par le
 // fondateur le même jour : « Comme Instagram : icônes seules avec leur nombre, cibles de 44 pt, Enregistrer à droite.
@@ -137,7 +134,6 @@ export function PostCard({
   // Croquis 41 « Annuler plutôt que confirmer » : « Retirer des enregistrées » avec « Annuler » (lib/use-undo-removal.ts).
   const removeWithUndo = useUndoableRemoval();
   const router = useRouter();
-  const reduceMotion = useReduceMotion();
   // Point 41 (retours du build 12 dans le simulateur, 17 décembre 2026) : la largeur de la photo dans le menu d'appui
   // long d'iOS, calculée (la fenêtre, 480 pt au plus, les marges de 16 pt de la carte : lib/cell-width.ts).
   const { width: windowWidth, fontScale } = useWindowDimensions();
@@ -155,9 +151,8 @@ export function PostCard({
   const { reacted, count: reactionCount } = likes;
   const [busy, setBusy] = useState(false);
   const lastTapRef = useRef(0);
-  // Lot 7 (fluidité, audit du 18 décembre 2026) : gardée par useState (la même valeur pour toute la vie de la carte), plus
-  // lue dans une référence pendant le rendu, que le compilateur React refuse.
-  const [heartPop] = useState(() => new Animated.Value(0));
+  // Essai du build 16 (1er janvier 2027) : deux appuis, un cœur en volume naît sous le doigt (components/heart-burst.tsx).
+  const heartBurst = useHeartBurst();
   // Plusieurs photos, personnes identifiées (migration 0047) : absents d'un serveur sans elles.
   const { session } = useAuth();
   // Relecture finale du lot 7, puis point 74 des retours du build 12 : l'heure de l'horloge commune (lib/use-clock.ts,
@@ -292,20 +287,11 @@ export function PostCard({
     if (outcome === "copied") showToast(t.comments.linkCopied);
   }
 
-  function handleMediaPress() {
+  function handleMediaPress(event?: GestureResponderEvent) {
     const now = Date.now();
     if (now - lastTapRef.current < DOUBLE_TAP_DELAY_MS) {
       like();
-      heartPop.setValue(0);
-      // « Réduire les animations » (suivi en direct) : le cœur paraît et s'efface en fondu, sans rebond ni changement
-      // de taille. Sinon le petit ressort commun (`spring.pop`, celui du menu des messages : vif, à peine un rebond ;
-      // avant, un ressort très souple qui rebondissait près d'une seconde), puis le fondu court commun.
-      Animated.sequence([
-        reduceMotion
-          ? Animated.timing(heartPop, { toValue: 1, duration: duration.quick, easing: easing.standard, useNativeDriver })
-          : Animated.spring(heartPop, { toValue: 1, ...spring.pop, useNativeDriver }),
-        Animated.timing(heartPop, { toValue: 0, duration: duration.quick, delay: HEART_HOLD_MS, easing: easing.standard, useNativeDriver }),
-      ]).start();
+      heartBurst.play(event);
     }
     lastTapRef.current = now;
   }
@@ -390,18 +376,7 @@ export function PostCard({
         )}
       </ActionContextMenu>
       )}
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.heartOverlay,
-            {
-              opacity: heartPop,
-              transform: reduceMotion ? [] : [{ scale: heartPop.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1.15] }) }],
-            },
-          ]}
-        >
-          <HeartIcon size={64} tint={color.surImage} filled />
-        </Animated.View>
+        {heartBurst.layer}
         {/* Plusieurs photos : la marque reste sur le cadre, quelle que soit la photo. */}
         {verified && photos.length > 1 && !tryon ? <VerifiedMark /> : null}
         {/* Personnes identifiées : une icône posée sur la photo, qui ouvre la liste (la rangée des actions ne change pas). */}
@@ -436,10 +411,11 @@ export function PostCard({
             accessibilityState={{ selected: reacted }}
             testID="bouton-jaime"
           >
-            {/* Analyse « expérience » (n° 23) : le cœur du bouton prend un petit ressort quand on aime (rien sous « Réduire
-                les animations », aucune vibration de plus) ; une autre publication dans la même case repart sans ressort. */}
-            <Pop key={post.id} active={reacted}>
-              <HeartIcon size={HEART_ICON} tint={reacted ? color.signeMot : color.encre} filled={reacted} strokeWidth={HEART_STROKE} />
+            {/* Analyse « expérience » (n° 23) : le cœur du bouton prend vie quand on aime (rien sous « Réduire les animations »,
+                aucune vibration de plus) : il se remplit de bronze comme le signet à côté, puis bat ; une autre publication dans
+                la même case repart sans rien jouer. */}
+            <Pop key={post.id} active={reacted} delay={keepFill.fill}>
+              <LikeIcon liked={reacted} size={HEART_ICON} tint={color.encre} strokeWidth={HEART_STROKE} />
             </Pop>
             {likeCountOpensList(reactionCount) ? null : <RollingNumber value={reactionCount} text={reactionCount.toLocaleString(getActiveLocale())} style={styles.reactCount} />}
           </Pressable>
@@ -658,7 +634,6 @@ const styles = themedStyles(() => ({
   moreButton: { marginLeft: "auto", marginRight: -((44 - MORE_ICON) / 2 + iconEdge("more", MORE_ICON)) },
   // Carrée, comme le carrousel (components/post-carousel.tsx) et l'app d'avant.
   media: { width: "100%", aspectRatio: 1, borderRadius: radius.photo, borderCurve: "continuous", overflow: "hidden" },
-  heartOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
   // Cible de 44 points, l'icône de 28 dans le coin bas gauche de la photo.
   peopleButton: { position: "absolute", left: 0, bottom: 0, width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   peopleBadge: { width: 28, height: 28, borderRadius: radius.full, backgroundColor: color.voileImage, alignItems: "center", justifyContent: "center" },

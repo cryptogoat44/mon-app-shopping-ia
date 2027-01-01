@@ -52,9 +52,9 @@ describe("les réglages du lecteur (lib/player-flags.ts)", () => {
     expect(INSTAGRAM_OUR_CONTROLS).toBe(false);
     // Build 9 (lot « branchement ») : le lecteur de Spotto des builds 7-8 et les portes éteintes des lots sont retirés
     // (le lecteur officiel EST le lecteur, « Mes vidéos et photos » garde des traces) ; « C'est bien cette pièce » est allumé ;
-    // les deux constantes de la sonde E2 restent éteintes.
+    // des deux constantes de la sonde E2, celle de la musique est allumée le 1er janvier 2027 (mesurée), l'autre reste éteinte.
     for (const name of ["NATIVE_VIEWER", "OFFICIAL_TIKTOK_SPOT", "INSTAGRAM_ELSEWHERE_CARD", "MOMENT_TRACES"]) expect(name in flags, name).toBe(false);
-    expect([PROBABLE_PIECE_ATTEST, IG_MUSIC_REASON_CONFIRMED, IG_MUTED_LINE_CONFIRMED]).toEqual([true, false, false]);
+    expect([PROBABLE_PIECE_ATTEST, IG_MUSIC_REASON_CONFIRMED, IG_MUTED_LINE_CONFIRMED]).toEqual([true, true, false]);
     // Chacune a sa ligne d'explication en français (huit : les cinq du lecteur, les trois du lot « Instagram prévisible »).
     expect(read("src/lib/player-flags.ts").match(/\/\*\*[\s\S]*?\*\/\s*export const/g)).toHaveLength(8);
   });

@@ -249,7 +249,8 @@ describe("l'écran de la conversation (lu comme du texte)", () => {
   });
 
   it("une seule mention, sous votre dernier message, lue par VoiceOver, sur une ligne de hauteur fixe", () => {
-    expect(screen).toContain("const receipt = receiptMention(messages, thread.readReceipts, other.displayName);");
+    // 1er janvier 2027 (essai du build 16) : « Envoi… » tant qu'un message part, puis la mention du dernier message arrivé (jamais d'un message raté).
+    expect(screen).toContain("const receipt = onItsWay ? null : receiptMention(withOutgoing(messages, arrived), thread.readReceipts, other.displayName);");
     // Fluidité (30 décembre 2026) : la ligne mémorisée (ThreadRow) reçoit la mention de SON message seulement, ou rien.
     expect(screen).toContain("const seen = receipt?.messageId === message.id ? receipt : null;");
     expect(screen).toContain("receiptText={seen?.text ?? null}");

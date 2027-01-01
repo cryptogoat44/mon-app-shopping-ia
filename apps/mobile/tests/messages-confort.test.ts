@@ -447,7 +447,8 @@ describe("les écrans, lus comme du texte", () => {
     // Fluidité (30 décembre 2026) : chaque ligne est mémorisée (ThreadRow, dans le même fichier) et reçoit des gestes qui ne changent
     // jamais d'identité ; le double appui n'existe que si le message peut être aimé (likeable).
     expect(screen).toContain("onLike={likeable ? () => gestures.doubleTap(message) : undefined}");
-    expect(screen).toContain("likeable={heartShown(message)}");
+    // 1er janvier 2027 (essai du build 16) : rien à aimer dans un message qui n'est pas encore parti.
+    expect(screen).toContain("likeable={!entry && heartShown(message)}");
     const chosen = screen.slice(screen.indexOf("function heartToggleFor("), screen.indexOf("function doubleTap("));
     expect(chosen).toContain('if (reactable(message)) return () => react(message, "heart");');
     expect(chosen).toContain('if (list.includes("like")) return () => toggleLike(message, true);');

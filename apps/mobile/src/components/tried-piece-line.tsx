@@ -12,6 +12,7 @@ import { AffiliateMention } from "@/components/affiliate-mention";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { SpotImage } from "@/components/spot-image";
 import { LeaveSign } from "@/components/text-signs";
+import { MESSAGE_HOLD_MS } from "@/theme/motion";
 import { withPressed } from "@/theme/pressed";
 import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
@@ -97,6 +98,7 @@ export function TriedPieceLine({ piece, context, width, first, onLongPress }: { 
       <Pressable
         onPress={() => void openTriedPiece(piece, context).then(setBlockedUrl)}
         onLongPress={onLongPress}
+        delayLongPress={MESSAGE_HOLD_MS}
         style={withPressed(box)}
         accessibilityRole="link"
         accessibilityLabel={triedPieceLabel(piece)}

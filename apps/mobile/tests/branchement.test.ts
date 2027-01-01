@@ -169,9 +169,9 @@ describe("retraits : le chemin de téléchargement des builds 7-8, le relais, l'
     }
   });
 
-  it("permis : « C'est bien cette pièce » est allumé ; les constantes de la sonde E2 restent éteintes", () => {
+  it("permis : « C'est bien cette pièce » est allumé ; la raison « musique » aussi (mesurée le 1er janvier 2027) ; « sans son » reste éteinte", () => {
     expect(flags.PROBABLE_PIECE_ATTEST).toBe(true);
-    expect(flags.IG_MUSIC_REASON_CONFIRMED).toBe(false);
+    expect(flags.IG_MUSIC_REASON_CONFIRMED).toBe(true);
     expect(flags.IG_MUTED_LINE_CONFIRMED).toBe(false);
   });
 

@@ -1,10 +1,10 @@
 import { formatDayMonth, formatLongDate, formatPrice } from "@/lib/format";
 import { useClockText } from "@/lib/use-clock";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { AccessibilityInfo, Animated, Keyboard, Platform, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SafeAreaView } from "@/components/safe-area";
-import { useLocalSearchParams, useNavigation, usePreventZoomTransitionDismissal, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useNavigation, usePreventZoomTransitionDismissal, useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import * as Haptics from "expo-haptics";
@@ -111,6 +111,7 @@ import { ACTION_ROW_ICON_SIZE, ActionCell, ActionCellMenu, ActionRow } from "@/c
 import { verdictToTrack } from "@/lib/verdict";
 import { LuxuryResaleEntry } from "@/components/luxury-resale";
 import { luxuryResaleToTrack } from "@/lib/luxury-resale";
+import { KeepAlertPop } from "@/components/keep-alert-pop";
 import { KeptNotice } from "@/components/kept-notice";
 import { KeepIcon } from "@/components/living-icons";
 import { WishAlertSheet } from "@/components/wish-alert-sheet";
@@ -121,6 +122,7 @@ import { PurchaseQuestionSheet, type PurchaseQuestionActions } from "@/component
 import { StockReportLink, StockReportSheet } from "@/components/stock-report-sheet";
 import { useAuth } from "@/lib/auth-context";
 import { alertLineState, keepAlertAllowed, keptEarlier, keptNoticeAlert, turnOffKeepAlert, turnOnKeepAlert, type AlertLineChoice, type AlertLineState, type KeepAlertOrigin, type KeptWish } from "@/lib/keep-alert";
+import { keepAlertPops, keepAlertReady } from "@/lib/keep-alert-pop";
 import { useAlertLine } from "@/lib/use-alert-line";
 import { addToVaultFromQuestion, noStepFor, type QuestionTarget } from "@/lib/purchase-question";
 import { ShopWatchContext, usePurchaseQuestion } from "@/lib/use-purchase-question";
@@ -422,6 +424,19 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // « Garder » qui allume une alerte, « Gardée. On vous prévient si le prix baisse ? », puis la demande d'iOS ; une seule
   // fois (rien n'est proposé quand cet appareil a déjà répondu pour les alertes), jamais au lancement de l'app.
   const alertsPushOffer = usePushOffer("alerts");
+  // Retour du fondateur sur le build 16 (1er janvier 2027) : la pièce qu'on vient de garder, dont l'alerte se propose là où on
+  // est (components/keep-alert-pop.tsx) ; null : pas de carte. Page quittée : elle ne l'attend pas au retour.
+  const [alertPop, setAlertPop] = useState<Piece | null>(null);
+  const alertPopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        if (alertPopTimer.current) clearTimeout(alertPopTimer.current);
+        setAlertPop(null);
+      },
+      []
+    )
+  );
   const saveAlertLine = useAlertLine(alertsPushOffer.offer);
 
   // Retours du build 5 (prix lu sur le site, lib/shop-offer.ts) : les prix lus arrivés pendant la visite (`arrivedOffers`)
@@ -829,12 +844,14 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     setActionError(null);
     // Point 7 : « Gardée » touchée retire la pièce des Envies, avec « Annuler ».
     if (kept.has(piece.id)) return void handleUnkeep(piece);
-    noticeToShow.current = piece.id;
+    // La carte de l'alerte dit « Gardée » là où on est : la page ne bouge plus. Sans alerte possible, son message, en vue.
+    const pops = alertPops(piece);
+    noticeToShow.current = pops ? null : piece.id;
     // Retirée il y a moins de 4 s : la garder de nouveau annule le retrait (comme keepPiece), et « Gardée » remplace
     // « Retirée de vos Envies · Annuler », dont le bouton ne ferait plus rien.
     const pendingWish = pendingUnkeep.current.get(piece.id);
     if (pendingWish && removals.cancel("wish", pendingWish)) return void showToast(t.result.kept);
-    if (await keepPiece(piece, "save")) return;
+    if (await keepAndPop(piece, pops)) return;
     setActionError(t.result.keepError);
     // La page est sous la cabine : le message court passe au-dessus.
     if (tryonOpen.current) showToast(t.result.keepError);
@@ -904,8 +921,27 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
    * le dit (la carte n'a pas la ligne « Ajoutée à vos Envies » de la grande carte). */
   async function keepCard(target: Piece) {
     if (kept.has(target.id)) return;
-    if (await keepPiece(target, "save")) showToast(t.result.kept);
+    const pops = alertPops(target);
+    const saved = await keepAndPop(target, pops);
+    if (saved && pops) return;
+    if (saved) showToast(t.result.kept);
     else showToast(t.result.keepError);
+  }
+
+  /** « Garder » cette pièce fera paraître la carte de l'alerte (lib/keep-alert-pop.ts). */
+  function alertPops(target: Piece): boolean {
+    return keepAlertPops(alerts, target, { country: keepAlertCountry, bought: bought.has(target.id) }, tryonOpen.current);
+  }
+
+  /** « Garder », puis la carte de l'alerte, une fois le signet rempli. Jamais pour une pièce déjà retirée entre-temps. */
+  async function keepAndPop(target: Piece, pops: boolean): Promise<KeptWish | null> {
+    const touchedAt = Date.now();
+    const saved = await keepPiece(target, "save");
+    if (pops && keepAlertReady(saved) && !unkeepAfterKeep.current.has(target.id)) {
+      if (alertPopTimer.current) clearTimeout(alertPopTimer.current);
+      alertPopTimer.current = setTimeout(() => setAlertPop(target), reduceMotionNow() ? 0 : Math.max(0, keepFill.fill - (Date.now() - touchedAt)));
+    }
+    return saved;
   }
 
   /** Garder `piece` : la grande carte (« Garder »), ou la pièce visée par
@@ -1047,6 +1083,13 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     } catch (error) {
       return watchErrorMessage(error);
     }
+  }
+
+  /** Ce que la carte de l'alerte montre allumé (components/keep-alert-pop.tsx). */
+  function alertPopState(target: Piece): { below: number | null; priceOn: boolean; restockOn: boolean } {
+    const saved = knownAlert(target.id);
+    const below = saved?.priceDrop === true && saved.targetPrice !== null && (target.priceFrom === null || saved.targetPrice < target.priceFrom) ? saved.targetPrice : null;
+    return { below, priceOn: saved?.priceDrop === true, restockOn: saved?.restock === true };
   }
 
   /** « Régler l'alerte », sous la grande carte : la feuille de la cloche, la même que dans les Envies. */
@@ -2194,6 +2237,18 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
           <CorrectionButtons list={successList} actions={corrections.actions} onAddVideo={fromSheet(corrections.actions.add_video).onPress} importing={corrections.importing} />
         ) : null}
       </CorrectionsSheet>
+
+      {/* L'alerte de la pièce qu'on vient de garder, là où on est ; après la proposition des notifications, jamais dessous. */}
+      {alertPop && kept.has(alertPop.id) && !alertsPushOffer.open ? (
+        <KeepAlertPop
+          key={alertPop.id}
+          piece={{ name: alertPop.name, imageUrl: alertPop.imageUrl, imageHdUrl: alertPop.imageHdUrl, price: alertPop.priceFrom, currency: alertPop.currency }}
+          {...alertPopState(alertPop)}
+          bottom={resultBottomSpace(insets.bottom, barHeight, 0)}
+          onChoose={(choice) => setAlertFromPage(alertPop, choice)}
+          onClose={() => setAlertPop(null)}
+        />
+      ) : null}
 
       {/* Croquis 30 : la proposition des notifications d'alertes, après le premier « Garder ». */}
       {alertsPushOffer.sheet}
