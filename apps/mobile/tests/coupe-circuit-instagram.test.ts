@@ -30,7 +30,8 @@ describe("lookupVideoLink garde le coupe-circuit du serveur `instagramControls`"
   it("coupé par le serveur : `false` arrive jusqu'au lecteur", async () => {
     expect(await playersFor({ tiktok: true, instagram: true, instagramControls: false })).toEqual({ tiktok: true, instagram: true, instagramControls: false });
     const gate = readFileSync(join(__dirname, "..", "src", "components", "official-gate.tsx"), "utf8");
-    expect(gate).toContain("controlsAllowed={lookup?.players.instagramControls !== false}");
+    expect(gate).toContain("const driven = lookup?.players.instagramControls !== false;");
+    expect(gate).toContain("controlsAllowed={driven}");
   });
 
   it("absent (serveur plus ancien, ou réglage par défaut), ou toute autre valeur : rien n'est coupé, le champ n'existe pas", async () => {

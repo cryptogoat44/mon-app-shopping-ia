@@ -107,7 +107,7 @@ describe("la capture proposée pendant que les essais continuent", () => {
   it("le guide est posé par-dessus le lecteur qui se prépare, sans jamais le remonter, et s'en va dès qu'il est prêt", () => {
     expect(gate).toContain('<View style={styles.guide} testID="guide-en-attendant">');
     expect(gate.match(/onReady=\{onReady\}/g)).toHaveLength(2);
-    expect(gate).toMatch(/const onReady = useCallback\(\(\) => \{\s*opened\.current = true;\s*settled\(\);/);
+    expect(gate).toMatch(/const onReady = useCallback\(\s*\(raw: boolean\) => \{\s*if \(!raw\) opened\.current = true;[^}]*\}[^}]*\}[^}]*settled\(\);/);
     expect(gate).toContain("collapsable={false}");
     expect(read("components/official-spot.tsx")).toContain("const settled = revealed || hook.notice !== null;");
     // Refusé : le bouton « Réessayer », sur cet écran comme dans le lecteur.
@@ -116,7 +116,7 @@ describe("la capture proposée pendant que les essais continuent", () => {
   });
 
   it("le membre a commencé autre chose (capture, app de la vidéo, pièces, autre écran) : plus d'essai, rien ne prend sa place", () => {
-    expect(gate).toContain("usePlayerPatience({ paused: !focused || elsewhere !== null, onAttempt })");
+    expect(gate).toContain("usePlayerPatience({ paused: !focused || elsewhere !== null || occupied, onAttempt })");
     expect(gate).toContain("const heldBack = guideShown && elsewhere !== null;");
     expect(gate).toContain('setElsewhere("choosing");');
     // Il renonce à choisir une photo : les essais reprennent. Il préfère la vidéo : un bouton la lui rend.
@@ -141,7 +141,7 @@ describe("un vrai refus de notre serveur est dit tout de suite, sans essai", () 
   it("seules les pannes passagères repartent : serveur muet, plateforme muette, nos limites", () => {
     expect(gate).toContain('if (reason === "embed_busy" || reason === "embed_limited") return failed(reason, "embed", error);');
     // 1er janvier 2027 : un refus de Meta n'en est plus un à lui seul (tests/instagram-verdict.test.ts).
-    expect(gate).toContain("{ ...current, html, readings: igRefused(current.readings) } : { kind: \"fallback\", reason }");
+    expect(gate).toContain("{ ...current, html, readings: igRefused(current.readings, driven) } : { kind: \"fallback\", reason }");
     expect(gate).toContain('if (!absent && (reason === "embed_busy" || error instanceof NoSessionError)) return failed("server_unknown", "lookup");');
     // Build 16 : une page sans la vidéo, ou de connexion, est passagère aussi ; jamais un refus.
     expect(gate).toContain("if (SILENT_PAGE.includes(reason)) return pageSilent();");
@@ -158,9 +158,10 @@ describe("un vrai refus de notre serveur est dit tout de suite, sans essai", () 
   });
 
   it("la page d'Instagram arrêtée par iOS repart une fois aussitôt, puis comme une panne passagère", () => {
-    const crash = gate.slice(gate.indexOf("onCrash={(seconds) => {"), gate.indexOf("onShot={onShot}", gate.indexOf("onCrash={(seconds) => {")));
+    const crash = gate.slice(gate.indexOf("onCrash={(from) => {"), gate.indexOf("onShot={onShot}", gate.indexOf("onCrash={(from) => {")));
     expect(crash).toContain('if (stage.mount >= 1) return toFallback("webview_error");');
-    expect(crash).toContain("mount: current.mount + 1, resumeAt: seconds");
+    expect(crash).toContain("resumePlayer(from);");
+    expect(gate).toContain("{ ...current, mount: current.mount + 1, resume }");
     expect(crash).not.toContain('kind: "fallback"');
   });
 
@@ -182,13 +183,13 @@ describe("la page d'Instagram arrivée sans la vidéo est rouverte, sous le mêm
     expect(gate).toContain("key={`${stage.mount}-${stage.reopened}`}");
     expect(gate).toContain("onReopen={stage.silent >= PLAYER_PAGE_REOPENINGS ? undefined : pageSilent}");
     expect(gate).toContain('pageFailedOffline.current = connectivity.state() === "offline";');
-    expect(gate).toContain("playWhenReady={stage.playNow && stage.mount === 0}");
+    expect(gate).toContain("playWhenReady={stage.playNow && (resume === null || resume.play)}");
     expect(spot).toContain("const reopening = onReopen !== undefined && driver.card && worthReopening(driver.cardReason);");
     const effect = spot.slice(spot.indexOf("if (reopening) {"), spot.indexOf("}, [reopening, reopen,"));
     expect(effect).toContain('if (driver.cardReason === "no_video") fallback("embed_busy");');
     expect(effect).toContain('else if (driver.cardReason === "no_answer") fallback("no_answer");');
     expect(read("lib/use-instagram-player.ts")).toContain("}, PLAYER_TIMINGS.noAnswerMs)");
-    expect(spot).toContain("driver={veiled ? { ...driver, card: false, revealed: false, layersShown: true } : driver}");
+    expect(spot).toContain("driver={veiled ? { ...driver, ...page.current, card: false, revealed: false, layersShown: true } : driver}");
     // 1er janvier 2027 : le voile reste baissé tant que la porte cherche encore, même après la dernière réouverture : sinon la
     // page vide était prise pour une vidéo prête (onReady), et les essais comme le guide repartaient de zéro, sans fin.
     expect(spot).toContain('const veiled = reopening || lost || (driver.card && (driver.cardReason === "no_video" || driver.cardReason === "no_answer" || driver.cardReason === "not_playable"));');

@@ -844,10 +844,13 @@ d'images refusées dit si l'instantané voit la vidéo sur l'iPhone) ; et
 
 Derrière l'interrupteur `INSTAGRAM_ELSEWHERE_CARD` (éteint tant que le build 9
 n'est pas assemblé). Dans l'app iPhone, pour un lien Instagram, le téléphone
-lit une fois la page d'intégration de la publication et n'en garde que
-quelques oui/non. Deux événements :
+lit la page d'intégration de la publication et n'en garde que quelques
+oui/non ; depuis le build 17, un « non » est relu (jusqu'à trois fois), puis
+vérifié derrière la carte. Deux événements :
 
-- **`ig_playability`** : ce que cette lecture a dit.
+- **`ig_playability`** : ce que la PREMIÈRE lecture a dit (les relectures ne
+  sont pas comptées). Ce n'est donc pas le nombre de cartes « À voir dans
+  Instagram » montrées : une première lecture « non » peut être démentie.
   - `verdict` = `playable` (la publication se lira), ou la raison :
     `music_locked` (pas de fichier, musique du catalogue d'Instagram — règle à
     confirmer par la sonde), `copyright_blocked` (signalée pour droit
@@ -862,8 +865,8 @@ quelques oui/non. Deux événements :
   - `source` = `precheck` (la lecture du téléphone) ; `oembed` (la réponse de
     notre serveur) est prévu pour le lot du lecteur Instagram.
   - `kind` = `video`, `photos`, `mixed`, ou `unknown` (pas de verdict lisible).
-  - `late` = `yes` quand le verdict est arrivé après l'attente de 1,5 s : il
-    est seulement compté, l'écran ne change pas.
+  - `late` = `yes` quand le verdict est arrivé après l'attente de 1,5 s
+    (depuis le build 17, il compte quand même, sauf si la vidéo est déjà là).
 - **`ig_not_playable_action`** : sur la carte « À voir dans Instagram »,
   `action` = `open_instagram` (« Ouvrir dans Instagram »), `open_piece` (une
   pièce déjà trouvée touchée), `screenshot_steps` (« Ou revenir avec une

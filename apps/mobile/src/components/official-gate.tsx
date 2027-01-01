@@ -63,11 +63,11 @@ import { useOwnPieces } from "@/lib/use-own-pieces";
 import { useMomentTraceRecorder, useTraceStart, type TraceShot } from "@/lib/use-moment-trace";
 import { beginPhotoSearch, pendingVideoLinks } from "@/lib/video-context";
 import { standardInstagramEmbed } from "@/lib/instagram-standard-embed";
-import { IG_NO_READINGS, igCard, igRead, igRefused, type IgReading, type IgReadings } from "@/lib/instagram-verdict";
+import { IG_NO_READINGS, igCard, igRead, igRefused, type IgReader, type IgReading, type IgReadings } from "@/lib/instagram-verdict";
 import { Button } from "@/components/button";
 import { MediaPreparing } from "@/components/media-preparing";
 import { SpotFlowHeader } from "@/components/spot-flow-header";
-import { OfficialInstagramSpot, OfficialSpot, type OfficialShot, type OfficialStart } from "@/components/official-spot";
+import { OfficialInstagramSpot, OfficialSpot, type OfficialResume, type OfficialShot, type OfficialStart } from "@/components/official-spot";
 import { IgKnownKindContext, IgPreReadContext, InstagramPrecheckGate } from "@/components/instagram-precheck-gate";
 import { PlayIcon, PlayerControls } from "@/components/player-controls";
 import { VideoFallback } from "@/components/video-fallback";
@@ -95,8 +95,9 @@ type Stage =
   /** `html` null : le code d'intégration est demandé à notre serveur. `readings` : ce que disent Meta et les lectures de la
    * page d'Instagram ; la carte « À voir dans Instagram » ne vient que lorsqu'elles s'accordent (lib/instagram-verdict.ts).
    * `reopened` : la page chargée sans la vidéo a été rouverte tant de fois, toute seule ; `silent` : ces pages-là, réseau
-   * présent (après PLAYER_PAGE_REOPENINGS, la carte ; sans réseau, une page vide ne prouve rien). */
-  | { kind: "instagram"; html: string | null; canonicalUrl: string; playNow: boolean; readings: IgReadings; mount: number; resumeAt: number | null; reopened: number; silent: number }
+   * présent (après PLAYER_PAGE_REOPENINGS, la carte ; sans réseau, une page vide ne prouve rien). `resume` : le lecteur
+   * s'est arrêté (vidéo perdue, vue web arrêtée par iOS) et rend au membre ce qu'il voyait. */
+  | { kind: "instagram"; html: string | null; canonicalUrl: string; playNow: boolean; readings: IgReadings; mount: number; resume: OfficialResume | null; reopened: number; silent: number }
   /** Un refus, ou un lecteur absent : le guide de capture, sans autre essai. */
   | { kind: "fallback"; reason: FallbackReason };
 
@@ -137,15 +138,19 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
   // Le membre a commencé autre chose : il choisit sa capture, ou il est parti la faire dans l'app de la vidéo. Plus rien ne
   // part et rien ne prend la place du guide, jusqu'à ce qu'il renonce ou demande la vidéo.
   const [elsewhere, setElsewhere] = useState<"choosing" | "away" | null>(null);
+  /** Il entoure une pièce, écrit ses mots ou attend sa recherche, sur l'image posée : rien ne recharge ni ne recouvre le
+   * lecteur avant qu'il ait fini (relecture du 1er janvier 2027 : une réouverture effaçait sa pièce et sa recherche). */
+  const [occupied, setOccupied] = useState(false);
   const focused = useIsFocused();
   const pageFailedOffline = useRef(false);
   /** La publication se lit ou se voit dans le lecteur : un « non » du téléphone arrivé après ne l'arrête plus. */
   const opened = useRef(false);
   /** Une lecture de la page d'Instagram, par le téléphone ou par le lecteur. */
-  const onRead = useCallback((reading: IgReading) => {
+  const note = useCallback((reading: IgReading, reader: IgReader) => {
     if (opened.current && reading.playable !== true) return;
-    setStage((current) => (current.kind === "instagram" ? { ...current, readings: igRead(current.readings, reading) } : current));
+    setStage((current) => (current.kind === "instagram" ? { ...current, readings: igRead(current.readings, reading, reader) } : current));
   }, []);
+  const onRead = useCallback((reading: IgReading) => note(reading, "phone"), [note]);
   const onAttempt = useCallback((kind: RetryKind) => {
     // Le lien est relu ; sinon ce qui est su est gardé, et seul ce qui a manqué est redemandé.
     if (kind === "lookup" || kind === "shortLink") return setLookup(undefined);
@@ -157,25 +162,43 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
       );
     }
   }, []);
-  const patience = usePlayerPatience({ paused: !focused || elsewhere !== null, onAttempt });
+  const patience = usePlayerPatience({ paused: !focused || elsewhere !== null || occupied, onAttempt });
   const { waiting, failed, settled, begin } = patience;
   const pageSilent = useCallback(() => {
     pageFailedOffline.current = connectivity.state() === "offline";
     failed("no_answer", "page");
   }, [failed]);
-  /** Les oui/non lus dans la page du lecteur. Un « non » : la page repart, sous le voile, sauf si la carte est sûre. */
+  /** Ce que dit la page du lecteur : ses oui/non, ou rien (arrivée sans la publication, ou muette ; sans réseau, cela ne
+   * prouve rien). Un « non » : la page repart, sous le voile, sauf si la carte est sûre. */
   const onSaid = useCallback(
     (flags: IgReading) => {
       if (flags.playable === true) opened.current = true;
-      onRead(flags);
+      if (flags.playable === "unknown" && connectivity.state() === "offline") return;
+      note(flags, "player");
       if (flags.playable === false) failed("embed_busy", "page");
     },
-    [failed, onRead]
+    [failed, note]
   );
-  const onReady = useCallback(() => {
-    opened.current = true;
-    settled();
-  }, [settled]);
+  /** L'écran est prêt. `raw` : c'est la carte d'Instagram telle quelle (script coupé par le serveur, ou sans effet) ; rien
+   * ne dit qu'elle se lit, et le téléphone peut encore montrer « À voir dans Instagram ». Sinon la publication est là :
+   * plus aucune relecture. */
+  const onReady = useCallback(
+    (raw: boolean) => {
+      if (!raw) opened.current = true;
+      note(raw ? { playable: "unknown", reason: "timeout" } : { playable: true }, "player");
+      settled();
+    },
+    [note, settled]
+  );
+  /** Le lecteur s'est arrêté : une page neuve, à ce que le membre voyait ; son attente commence maintenant. */
+  const resumePlayer = useCallback(
+    (resume: OfficialResume) => {
+      opened.current = false;
+      setStage((current) => (current.kind !== "instagram" ? current : { ...current, mount: current.mount + 1, resume }));
+      begin();
+    },
+    [begin]
+  );
 
   // ---- 1. Les lectures : le lien sur notre serveur (gratuit), l'accord, la trace ----
   const needsLookup = lookup === undefined && !waiting;
@@ -239,7 +262,7 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
         if (!target) return setStage({ kind: "fallback", reason: "player_error" });
         return setStage({ kind: "tiktok", videoId: target.videoId, tiktokKind: target.kind, canonicalUrl: target.canonicalUrl, playNow, reopened: 0 });
       }
-      setStage({ kind: "instagram", html: null, canonicalUrl: resolved, playNow, readings: IG_NO_READINGS, mount: 0, resumeAt: null, reopened: 0, silent: 0 });
+      setStage({ kind: "instagram", html: null, canonicalUrl: resolved, playNow, readings: IG_NO_READINGS, mount: 0, resume: null, reopened: 0, silent: 0 });
     },
     [platform, url, failed]
   );
@@ -258,7 +281,8 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
   // Instagram : le code d'intégration officiel, demandé à notre serveur (oEmbed de Meta), comme au build 6.
   const igCanonical = stage.kind === "instagram" ? stage.canonicalUrl : null;
   // La carte « À voir dans Instagram » a pris la place du lecteur : plus rien à demander, sauf si une lecture la retire.
-  const cardReason = stage.kind === "instagram" ? igCard(stage.readings) : null;
+  const cardReason = stage.kind === "instagram" && !occupied ? igCard(stage.readings) : null;
+  const driven = lookup?.players.instagramControls !== false;
   const igNeedsHtml = stage.kind === "instagram" && stage.html === null && cardReason === null && !waiting;
   useEffect(() => {
     if (!igNeedsHtml || !igCanonical) return;
@@ -284,12 +308,12 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
         // Meta refuse d'intégrer la publication (compte privé, retirée, partage désactivé… ou à tort) : le lecteur s'ouvre
         // quand même, et la page d'Instagram confirme (la carte, raison « refusée ») ou montre la vidéo.
         const html = reason === "embed_refused" ? instagramHostPage(standardInstagramEmbed(igCanonical), title) : null;
-        setStage((current) => (current.kind !== "instagram" ? current : html ? { ...current, html, readings: igRefused(current.readings) } : { kind: "fallback", reason }));
+        setStage((current) => (current.kind !== "instagram" ? current : html ? { ...current, html, readings: igRefused(current.readings, driven) } : { kind: "fallback", reason }));
       });
     return () => {
       live = false;
     };
-  }, [igNeedsHtml, igCanonical, platformName, url, failed]);
+  }, [igNeedsHtml, igCanonical, platformName, url, failed, driven]);
 
   /** Notre Lecture, la toute première fois : vaut accord (retenu par plateforme, retirable dans Réglages). */
   const acceptAndPlay = useCallback(async () => {
@@ -317,7 +341,14 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
   useEffect(() => {
     if (answered) settled();
   }, [answered, settled]);
-  const guide = answered ? null : patience.guide;
+  // La carte vient d'être retirée : la vidéo est demandée à nouveau, l'attente repart de zéro.
+  const carded = cardReason !== null;
+  const wasCarded = useRef(false);
+  useEffect(() => {
+    if (wasCarded.current && !carded) begin();
+    wasCarded.current = carded;
+  }, [carded, begin]);
+  const guide = answered || occupied ? null : patience.guide;
   const guideShown = guide !== null;
   const fallbackShown = stage.kind === "fallback" || guideShown;
   useEffect(() => {
@@ -431,6 +462,7 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
         playWhenReady={stage.playNow}
         onFallback={(reason) => toFallback(reason ?? "player_error")}
         onReady={onReady}
+        onBusy={setOccupied}
         onShot={onShot}
         onKind={onKind}
         {...below}
@@ -439,34 +471,34 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
     );
   } else if (stage.kind === "instagram") {
     const html = heldBack ? null : stage.html;
-    const initialKind: OfficialKind = opening?.startAt.photoIndex ? "photos" : "video";
+    const { resume } = stage;
+    const initialKind: OfficialKind = (resume ? resume.item : opening?.startAt.photoIndex) ? "photos" : "video";
     screen = (
-      <InstagramPrecheckGate url={stage.canonicalUrl} readings={stage.readings} paused={!focused} onRead={onRead}>
+      <InstagramPrecheckGate url={stage.canonicalUrl} readings={stage.readings} paused={!focused} held={occupied} onRead={onRead}>
         <InstagramMount post={isInstagramPost(stage.canonicalUrl)} waiting={<InstagramWaiting platform={platform} url={url} handle={handle} openUrl={openUrl} since={openedAt} />}>
           {html ? (
             <OfficialInstagramSpot
               key={`${stage.mount}-${stage.reopened}`}
               html={html}
               kind={initialKind}
-              controlsAllowed={lookup?.players.instagramControls !== false}
+              controlsAllowed={driven}
               url={stage.canonicalUrl}
               creatorHandle={handle}
-              startAt={stage.resumeAt !== null ? { ...opening?.startAt, seconds: stage.resumeAt } : opening?.startAt}
+              startAt={resume ? { key: opening?.startAt.key ?? "", photoIndex: resume.item, seconds: resume.seconds } : opening?.startAt}
               momentImage={stage.mount === 0 ? (opening?.image ?? null) : null}
-              playWhenReady={stage.playNow && stage.mount === 0}
+              playWhenReady={stage.playNow && (resume === null || resume.play)}
               onFallback={(reason) => toFallback(reason ?? "player_error")}
               onReady={onReady}
               onReopen={stage.silent >= PLAYER_PAGE_REOPENINGS ? undefined : pageSilent}
               onSaid={onSaid}
-              onLost={
-                // La vidéo jouait, et la page l'a perdue : rouverte une fois au même instant, comme après l'arrêt d'une vue web.
-                stage.mount === 0 ? (seconds) => setStage((current) => (current.kind !== "instagram" ? current : { ...current, mount: current.mount + 1, resumeAt: seconds })) : undefined
-              }
-              onCrash={(seconds) => {
+              onBusy={setOccupied}
+              // La vidéo était là, et la page l'a perdue : rouverte une fois au même endroit, comme après l'arrêt d'une vue web.
+              onLost={stage.mount === 0 ? resumePlayer : undefined}
+              onCrash={(from) => {
                 // Une première fois, la page repart aussitôt ; ensuite c'est une panne passagère comme une autre : rouverte
                 // toute seule, avec des attentes qui s'allongent (avant : « ne peut pas être lue ici », sans autre essai).
                 if (stage.mount >= 1) return toFallback("webview_error");
-                setStage((current) => (current.kind !== "instagram" ? current : { ...current, mount: current.mount + 1, resumeAt: seconds }));
+                resumePlayer(from);
               }}
               onShot={onShot}
               {...below}

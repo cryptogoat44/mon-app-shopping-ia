@@ -24,7 +24,7 @@ import { track } from "@/lib/analytics";
 import { fetchFoundPieces } from "@/lib/api";
 import { precheckInstagram } from "@/lib/instagram-precheck";
 import { playabilityKind, playabilityVerdict } from "@/lib/instagram-playability";
-import { IG_CARD_LOOKS_MAX, igCard, igNextLook, type IgReading, type IgReadings } from "@/lib/instagram-verdict";
+import { IG_CARD_LOOKS_MAX, igCard, igDisputed, igNextLook, type IgReading, type IgReadings } from "@/lib/instagram-verdict";
 import { isNetworkError } from "@/lib/network-error";
 import { readPlayerConsent } from "@/lib/player-access";
 import { autoRetryBudget } from "@/lib/player-patience";
@@ -70,8 +70,9 @@ export function InstagramNotStartingLine({ url }: { url: string }) {
   );
 }
 
-/** `readings` : toutes les lectures, comptées par l'appelant ; `paused` : l'écran est recouvert, rien ne part. */
-export function InstagramPrecheckGate({ url, readings, paused, onRead, children }: { url: string; readings: IgReadings; paused: boolean; onRead: (reading: IgReading) => void; children: ReactNode }) {
+/** `readings` : toutes les lectures, comptées par l'appelant ; `paused` : l'écran est recouvert, rien ne part ; `held` : le
+ * membre a une pièce entourée ou une recherche en cours sur le lecteur, la carte attend qu'il ait fini. */
+export function InstagramPrecheckGate({ url, readings, paused, held, onRead, children }: { url: string; readings: IgReadings; paused: boolean; held: boolean; onRead: (reading: IgReading) => void; children: ReactNode }) {
   const router = useRouter();
   const link = normalizeVideoLink(url);
   const openUrl = link?.canonicalUrl ?? url;
@@ -133,11 +134,11 @@ export function InstagramPrecheckGate({ url, readings, paused, onRead, children 
     // Une visite par lien (lecteur.tsx monte un nouvel écran pour un autre lien).
   }, [url]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const cardReason = igCard(readings);
+  const cardReason = held ? null : igCard(readings);
   const carded = cardReason !== null;
   // Un « non » relu, puis la carte vérifiée : une lecture à la fois, comptée avec les autres essais automatiques de l'heure.
   const wait = igNextLook({ readings, looks, cardLooks });
-  const watched = !paused && (wait !== null || (carded && cardLooks < IG_CARD_LOOKS_MAX));
+  const watched = !paused && !held && (wait !== null || (carded && cardLooks < IG_CARD_LOOKS_MAX && !igDisputed(readings)));
   useEffect(() => {
     if (!watched) return;
     const run = new AbortController();
@@ -152,6 +153,11 @@ export function InstagramPrecheckGate({ url, readings, paused, onRead, children 
         if (run.signal.aborted) return;
         if (carded) setCardLooks((count) => count + 1);
         else setLooks((count) => count + 1);
+        // La sorte et le format d'abord : le lecteur rouvert prend le bon cadre dès son montage.
+        if (precheck?.playable === true) {
+          setKnownKind(precheck.kind);
+          setKnownAspect(precheck.aspect);
+        }
         if (precheck) onRead(precheck);
       });
     };

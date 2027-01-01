@@ -146,7 +146,7 @@ describe("« C'est bien cette pièce » sous « Votre pièce » : lien probable 
 describe("l'écran vidéo (build 9) : la pré-lecture tourne EN MÊME TEMPS que le lecteur officiel d'Instagram, dans l'app iPhone", () => {
   it("la porte entoure le lecteur officiel d'Instagram (OfficialGate) ; plus d'interrupteur ; jamais l'écran du build 8", () => {
     const official = read("components/official-gate.tsx");
-    expect(official).toContain("<InstagramPrecheckGate url={stage.canonicalUrl} readings={stage.readings} paused={!focused} onRead={onRead}>");
+    expect(official).toContain("<InstagramPrecheckGate url={stage.canonicalUrl} readings={stage.readings} paused={!focused} held={occupied} onRead={onRead}>");
     expect(official.match(/<InstagramPrecheckGate/g)).toHaveLength(1);
     const screen = read("app/(app)/spot/lecteur.tsx");
     expect(screen).not.toMatch(/InstagramPrecheckGate|INSTAGRAM_ELSEWHERE_CARD/);
@@ -165,7 +165,7 @@ describe("l'écran vidéo (build 9) : la pré-lecture tourne EN MÊME TEMPS que 
     // Build 11 : avec le format lu et la fin de la pré-lecture (celui d'une publication attend cette fin : official-gate).
     expect(gate).toMatch(/if \(cardReason === null\)\s*return \(\s*<IgKnownKindContext\.Provider value=\{knownKind\}>\s*<IgPreReadContext\.Provider value=\{preRead\}>\{children\}<\/IgPreReadContext\.Provider>\s*<\/IgKnownKindContext\.Provider>\s*\);/);
     // 1er janvier 2027 : la carte vient des lectures comptées ensemble (téléphone, lecteur, Meta), jamais d'une seule.
-    expect(gate).toContain("const cardReason = igCard(readings);");
+    expect(gate).toContain("const cardReason = held ? null : igCard(readings);");
     // La phrase des 10 minutes est vraie : le lien est mis en attente quand la carte s'affiche.
     expect(gate.match(/void pendingVideoLinks\.hold\(\{ url: openUrl, platform: "instagram", creatorHandle: link\?\.creatorHandle \?\? null \}\);/g)).toHaveLength(1);
   });

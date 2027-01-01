@@ -5,9 +5,11 @@ import {
   IG_CARD_LOOKS_MAX,
   IG_CARD_LOOKS_MS,
   IG_DOUBT_LOOKS_MS,
+  IG_BLANK_PAGES,
   IG_NO_READINGS,
   IG_RIGHTS_CARD_LOOKS_MS,
   igCard,
+  igDisputed,
   igNextLook,
   igRead,
   igRefused,
@@ -25,6 +27,7 @@ import { instagramHostPage } from "../src/lib/player-host-page";
 const read = (path: string) => readFileSync(join(__dirname, "..", "src", path), "utf8");
 const gate = read("components/official-gate.tsx");
 const precheckGate = read("components/instagram-precheck-gate.tsx");
+const spot = read("components/official-spot.tsx");
 
 const YES: IgReading = { playable: true };
 const RIGHTS: IgReading = { playable: false, reason: "copyright_blocked" };
@@ -37,40 +40,82 @@ const PASSING: IgReading[] = [
   { playable: "unknown", reason: "timeout" },
   { playable: "unknown", reason: "unreachable" },
 ];
-const after = (readings: IgReading[], from: IgReadings = IG_NO_READINGS) => readings.reduce(igRead, from);
-const REFUSED = igRefused(IG_NO_READINGS);
+/** Le téléphone lit ; le lecteur, dans sa propre page. */
+const after = (readings: IgReading[], from: IgReadings = IG_NO_READINGS) => readings.reduce((all, one) => igRead(all, one, "phone"), from);
+const player = (readings: IgReading[], from: IgReadings = IG_NO_READINGS) => readings.reduce((all, one) => igRead(all, one, "player"), from);
+/** Une page du lecteur muette jusqu'au bout : il a eu sa chance. */
+const SILENT: IgReading = { playable: "unknown", reason: "timeout" };
+const HEARD = player([SILENT]);
+const REFUSED = igRefused(IG_NO_READINGS, true);
 
 describe("la carte « À voir dans Instagram » : jamais sur une seule lecture", () => {
   it("un seul « non », quel qu'il soit : rien n'est montré, la vidéo est encore demandée", () => {
-    for (const reading of [RIGHTS, MUSIC, NO_FILE, MISSING, EMPTY, ...PASSING]) expect(igCard(after([reading])), JSON.stringify(reading)).toBeNull();
+    for (const reading of [RIGHTS, MUSIC, NO_FILE, MISSING, EMPTY, ...PASSING]) {
+      expect(igCard(after([reading])), JSON.stringify(reading)).toBeNull();
+      expect(igCard(player([reading])), JSON.stringify(reading)).toBeNull();
+    }
     expect(igCard(IG_NO_READINGS)).toBeNull();
   });
 
   it("les droits lus deux fois : la carte, avec la musique quand une lecture la nomme", () => {
-    expect(igCard(after([RIGHTS, RIGHTS]))).toBe("app_only");
-    expect(igCard(after([MUSIC, RIGHTS]))).toBe("music");
-    expect(igCard(after([RIGHTS, MUSIC]))).toBe("music");
+    expect(igCard(player([RIGHTS], after([RIGHTS])))).toBe("app_only");
+    expect(igCard(player([RIGHTS], after([MUSIC])))).toBe("music");
+    expect(igCard(after([MUSIC], player([RIGHTS])))).toBe("music");
+    expect(igCard(after([RIGHTS, RIGHTS], HEARD))).toBe("app_only");
     // La raison « musique » a été mesurée sur de vraies vidéos (essai du build 16) : la constante reste allumée.
     expect(IG_MUSIC_REASON_CONFIRMED).toBe(true);
   });
 
   it("pas de fichier vidéo, page introuvable : trois lectures (cela peut passer)", () => {
-    expect(igCard(after([NO_FILE, NO_FILE]))).toBeNull();
-    expect(igCard(after([NO_FILE, MISSING, NO_FILE]))).toBe("app_only");
-    expect(igCard(after([NO_FILE, RIGHTS, NO_FILE]))).toBe("app_only");
+    expect(igCard(after([NO_FILE, NO_FILE], HEARD))).toBeNull();
+    expect(igCard(after([NO_FILE, MISSING, NO_FILE], HEARD))).toBe("app_only");
+    expect(igCard(after([NO_FILE, RIGHTS, NO_FILE], HEARD))).toBe("app_only");
+    // Introuvable à chaque lecture : « compte privé, publication retirée… », même sans refus de Meta (notre serveur garde
+    // son code 24 h).
+    expect(igCard(after([MISSING, MISSING, MISSING], HEARD))).toBe("refused");
   });
 
-  it("un seul « oui » efface tous les « non »", () => {
-    expect(igCard(after([RIGHTS, YES, RIGHTS]))).toBeNull();
-    expect(igCard(after([NO_FILE, NO_FILE, YES, NO_FILE, NO_FILE]))).toBeNull();
-    expect(igCard(after([RIGHTS, RIGHTS, YES]))).toBeNull();
+  it("jamais avant que la page du lecteur ait eu sa chance de parler ; les droits, eux, lus trois fois, suffisent", () => {
+    expect(igCard(after([RIGHTS, RIGHTS]))).toBeNull();
+    expect(igCard(after([RIGHTS, RIGHTS, RIGHTS]))).toBe("app_only");
+    expect(igCard(after([NO_FILE, NO_FILE, NO_FILE, MISSING]))).toBeNull();
+    expect(igCard(player([SILENT], after([NO_FILE, NO_FILE, NO_FILE])))).toBe("app_only");
+    expect(igCard(player([EMPTY], after([NO_FILE, NO_FILE, NO_FILE])))).toBe("app_only");
+  });
+
+  it("un « oui » du lecteur efface tout ; celui du téléphone, seulement les « non » du téléphone", () => {
+    expect(igCard(after([RIGHTS, YES, RIGHTS], HEARD))).toBeNull();
+    expect(igCard(after([NO_FILE, NO_FILE, YES, NO_FILE, NO_FILE], HEARD))).toBeNull();
+    expect(igCard(player([RIGHTS, YES], after([RIGHTS, RIGHTS])))).toBeNull();
+    expect(igCard(player([RIGHTS], after([YES], player([RIGHTS]))))).toBe("app_only");
+    expect(igCard(player([NO_FILE, NO_FILE], after([YES], player([NO_FILE]))))).toBe("app_only");
+  });
+
+  // Relecture du 1er janvier 2027 : le téléphone lisait « oui », le lecteur « non » ; la carte venait et repartait, quinze
+  // pages d'Instagram en deux minutes.
+  it("un « oui » du téléphone retire la carte une fois ; démentie par le lecteur, elle reste", () => {
+    const card = player([NO_FILE], after([NO_FILE, NO_FILE]));
+    expect(igCard(card)).toBe("app_only");
+    const lifted = after([YES], card);
+    expect(igCard(lifted)).toBeNull();
+    expect(igCard(player([NO_FILE], lifted))).toBeNull();
+    const back = player([NO_FILE, NO_FILE], lifted);
+    expect(igCard(back)).toBe("app_only");
+    expect(igDisputed(back)).toBe(true);
+    expect(igCard(after([YES, YES, YES], back))).toBe("app_only");
+    expect(igNextLook({ readings: back, looks: 3, cardLooks: 1 })).toBeNull();
+    // Ses droits : une fois suffit. Et s'il la lit enfin, elle s'ouvre.
+    expect(igCard(player([MUSIC], lifted))).toBe("music");
+    expect(igCard(player([YES], back))).toBeNull();
   });
 
   it("un mur de connexion, une lenteur, un réseau absent ne disent jamais rien, même répétés", () => {
     expect(igCard(after([...PASSING, ...PASSING, ...PASSING]))).toBeNull();
     expect(igCard(after([...PASSING, ...PASSING], REFUSED))).toBeNull();
+    expect(igCard(player([SILENT, SILENT, SILENT, SILENT], REFUSED))).toBeNull();
     // Une page vide non plus, sans refus de Meta : c'est la réouverture et le guide (lib/player-patience.ts).
     expect(igCard(after([EMPTY, EMPTY, EMPTY, EMPTY]))).toBeNull();
+    expect(igCard(player([EMPTY, EMPTY, EMPTY, EMPTY]))).toBeNull();
   });
 });
 
@@ -78,10 +123,22 @@ describe("Meta refuse le code d'intégration", () => {
   it("seul, il n'arrête plus rien ; la page d'Instagram le confirme, dans un sens ou dans l'autre, quel que soit l'ordre", () => {
     expect(igCard(REFUSED)).toBeNull();
     expect(igCard(after([EMPTY], REFUSED))).toBe("refused");
-    expect(igCard(igRefused(after([EMPTY])))).toBe("refused");
+    expect(igCard(igRefused(after([EMPTY]), true))).toBe("refused");
     expect(igCard(after([MISSING], REFUSED))).toBe("refused");
     expect(igCard(after([MUSIC], REFUSED))).toBe("music");
     expect(igCard(after([YES], REFUSED))).toBeNull();
+  });
+
+  it("le téléphone ne lit rien (page de connexion) : deux pages du lecteur arrivées vides confirment le refus", () => {
+    expect(IG_BLANK_PAGES).toBe(2);
+    expect(igCard(player([EMPTY], after([PASSING[0]!], REFUSED)))).toBeNull();
+    expect(igCard(player([EMPTY, EMPTY], after([PASSING[0]!], REFUSED)))).toBe("refused");
+    expect(igCard(player([YES, EMPTY, EMPTY], REFUSED))).toBeNull();
+  });
+
+  it("script coupé par le serveur : la page du lecteur ne dira jamais rien, le refus vaut réponse", () => {
+    expect(igCard(igRefused(IG_NO_READINGS, false))).toBe("refused");
+    expect(igCard(igRefused(after([YES]), false))).toBeNull();
   });
 
   it("la publication a été vue lisible : une page vide ensuite n'est qu'une page vide", () => {
@@ -122,7 +179,7 @@ describe("les relectures, sans que le membre le voie", () => {
     const refused = after([EMPTY], REFUSED);
     expect(IG_CARD_LOOKS_MS.map((_, index) => igNextLook({ readings: refused, looks: 1, cardLooks: index }))).toEqual([5_000, 15_000, 40_000, 60_000]);
     expect(igNextLook({ readings: refused, looks: 1, cardLooks: IG_CARD_LOOKS_MS.length })).toBeNull();
-    const rights = after([RIGHTS, RIGHTS]);
+    const rights = player([RIGHTS], after([RIGHTS]));
     expect(igNextLook({ readings: rights, looks: 2, cardLooks: 0 })).toBe(IG_RIGHTS_CARD_LOOKS_MS[0]);
     expect(igNextLook({ readings: rights, looks: 2, cardLooks: 1 })).toBeNull();
     expect(IG_CARD_LOOKS_MAX).toBeGreaterThanOrEqual(IG_CARD_LOOKS_MS.length);
@@ -131,10 +188,54 @@ describe("les relectures, sans que le membre le voie", () => {
   it("branché : chaque lecture passe par la porte ; comptée à part des réouvertures ; aussi au retour dans l'app ; rien écran recouvert", () => {
     expect(precheckGate).toContain('const allowed = autoRetryBudget.waitMs("look", now) === 0;');
     expect(precheckGate).toContain('if (carded && next === "active") look();');
-    expect(precheckGate).toContain("const watched = !paused && (wait !== null || (carded && cardLooks < IG_CARD_LOOKS_MAX));");
-    expect(gate).toContain("paused={!focused} onRead={onRead}>");
+    expect(precheckGate).toContain("const watched = !paused && !held && (wait !== null || (carded && cardLooks < IG_CARD_LOOKS_MAX && !igDisputed(readings)));");
+    expect(gate).toContain("paused={!focused} held={occupied} onRead={onRead}>");
     expect(gate).toContain("onSaid={onSaid}");
     // Une vidéo déjà à l'écran n'est jamais retirée par une lecture tardive.
     expect(gate).toContain("if (opened.current && reading.playable !== true) return;");
+  });
+});
+
+// Relecture du 1er janvier 2027, sur le vrai écran avec un faux Instagram : les cas que la première version manquait.
+describe("le lecteur rouvert ne fait rien perdre", () => {
+  it("une pièce entourée, des mots, une recherche partie ou ses résultats : rien ne recharge ni ne recouvre le lecteur", () => {
+    expect(spot).toContain("const occupied = tracing || circled || searchUnderway(question.flow);");
+    expect(spot).toContain("if (lost) return busy || !inFront ? undefined : resume(shown.current);");
+    expect(gate).toContain("usePlayerPatience({ paused: !focused || elsewhere !== null || occupied, onAttempt })");
+    expect(gate).toContain('const cardReason = stage.kind === "instagram" && !occupied ? igCard(stage.readings) : null;');
+    expect(gate).toContain("const guide = answered || occupied ? null : patience.guide;");
+    expect(precheckGate).toContain("const cardReason = held ? null : igCard(readings);");
+  });
+
+  it("rouvert au même élément et au même instant ; il joue s'il jouait, s'il n'avait pas encore joué, ou si le membre le demande", () => {
+    expect(spot).toContain("shown.current = { item: photoIndex, seconds: itemPlays ? currentTime : 0, play: playing || !played.current };");
+    expect(spot).toContain("if (!value && playWanted) shown.current = { ...shown.current, play: true };");
+    expect(gate).toContain('startAt={resume ? { key: opening?.startAt.key ?? "", photoIndex: resume.item, seconds: resume.seconds } : opening?.startAt}');
+    expect(gate).toContain("playWhenReady={stage.playNow && (resume === null || resume.play)}");
+  });
+
+  it("la copie du moment effacée avec le premier lecteur n'est jamais reposée ni cherchée", () => {
+    expect(spot).toContain("const initialPosed: Posed | null = momentImage && !erasedCopies.has(momentImage.uri)");
+    expect(spot).toContain("erasedCopies.add(current.uri);");
+    expect(spot).toContain("const image = momentRef.current && !erasedCopies.has(momentRef.current.uri) ? momentRef.current : null;");
+  });
+
+  it("l'attente repart de zéro à chaque réouverture et quand la carte est retirée : la capture est proposée à l'heure", () => {
+    const body = gate.slice(gate.indexOf("const resumePlayer = useCallback("), gate.indexOf("// ---- 1. Les lectures"));
+    expect(body).toContain("begin();");
+    expect(body).toContain("opened.current = false;");
+    expect(gate).toContain("if (wasCarded.current && !carded) begin();");
+  });
+
+  it("la carte d'Instagram telle quelle n'est pas une vidéo ouverte ; une vidéo ouverte n'est plus relue", () => {
+    expect(gate).toContain("if (!raw) opened.current = true;");
+    expect(gate).toContain('note(raw ? { playable: "unknown", reason: "timeout" } : { playable: true }, "player");');
+    expect(igNextLook({ readings: player([YES], after([NO_FILE])), looks: 1, cardLooks: 0 })).toBeNull();
+  });
+
+  it("une relecture du téléphone donne aussi la sorte et le format, avant le lecteur", () => {
+    const look = precheckGate.slice(precheckGate.indexOf("const look = () => {"));
+    expect(look.indexOf("setKnownAspect(precheck.aspect);")).toBeGreaterThan(0);
+    expect(look.indexOf("setKnownAspect(precheck.aspect);")).toBeLessThan(look.indexOf("onRead(precheck);"));
   });
 });

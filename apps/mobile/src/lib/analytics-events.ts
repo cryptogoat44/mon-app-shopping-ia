@@ -371,9 +371,9 @@ export const ANALYTICS_EVENTS = {
   player_error: { link_platform: PLAYER_PLATFORM, code: oneOf(["1001", "2001", "3001", "3002"]) },
   player_zoom: { gesture: oneOf(["double_tap", "pinch"]) },
   // Build 9, lot « Instagram prévisible » (rangé ici, avant les événements que leurs tests veulent en fin de catalogue) :
-  // ce que la pré-lecture de la page d'intégration d'Instagram a dit d'une publication (verdict : lisible, ou la
+  // ce que la première pré-lecture de la page d'intégration d'Instagram a dit d'une publication (verdict : lisible, ou la
   // raison ; source : la pré-lecture du téléphone, ou l'oEmbed de notre serveur ; kind : la sorte, « unknown » sans
-  // verdict lisible ; late : verdict arrivé après l'attente de 1,5 s, donc pas appliqué) ; puis, sur la carte « À voir
+  // verdict lisible ; late : verdict arrivé après l'attente de 1,5 s) ; puis, sur la carte « À voir
   // dans Instagram », le geste de la personne. Jamais le lien, le code de la publication, le compte, la musique, la
   // pièce ni une adresse.
   ig_playability: {

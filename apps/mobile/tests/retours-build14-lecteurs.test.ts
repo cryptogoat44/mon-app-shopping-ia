@@ -49,10 +49,11 @@ describe("toute vidéo se lit toute seule dès qu'elle est chargée", () => {
     expect(seek).toMatch(/if \(hook\.layersShown\) \{\s*playedItem\.current = tkRef\.current\.photoIndex;\s*setMomentToSeek\(null\);\s*\}\s*hook\.seek\(seconds\);/);
   });
 
-  it("revenu à un lecteur déjà ouvert pour une autre pièce, ou rouvert après un arrêt de sa vue web : en pause à son moment", () => {
-    expect(between(SCREEN, "if (startKey) setResultBehind(startKey);", "const image = momentRef.current;")).toContain("playedItem.current = startAt?.photoIndex ?? tkRef.current.photoIndex;");
+  it("revenu à un lecteur déjà ouvert pour une autre pièce, ou rouvert après s'être arrêté en pause : en pause à son moment", () => {
+    expect(between(SCREEN, "if (startKey) setResultBehind(startKey);", "const image = momentRef.current")).toContain("playedItem.current = startAt?.photoIndex ?? tkRef.current.photoIndex;");
     expect(SCREEN).toContain("const playedItem = useRef<number | null>(playWhenReady ? null : arrivalStart);");
-    expect(read("src", "components", "official-gate.tsx")).toContain("playWhenReady={stage.playNow && stage.mount === 0}");
+    // 1er janvier 2027 : un lecteur arrêté pendant qu'il jouait, ou avant d'avoir joué, se relance tout seul.
+    expect(read("src", "components", "official-gate.tsx")).toContain("playWhenReady={stage.playNow && (resume === null || resume.play)}");
   });
 
   it("une recherche rouverte sur le 3e élément d'une publication mêlée : la vidéo du 1er ne part pas avant", () => {

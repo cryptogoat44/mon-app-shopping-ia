@@ -77,7 +77,7 @@ import { zoneFromCrop, type PieceZone } from "@/lib/piece-trace";
 import { FINE_STEP_SECONDS, arrowTarget, itemArrows } from "@/lib/circled-row";
 import { playerBaseUrl, videoOpenUrl, type PlayerPlatform } from "@/lib/player-link";
 import type { FallbackReason } from "@/lib/player-decision";
-import type { IgFrameFlags } from "@/lib/instagram-frame-script";
+import type { IgReading } from "@/lib/instagram-verdict";
 import { REOPEN_AFTER_NO_VIDEO_MS, worthReopening } from "@/lib/player-patience";
 import { captureFrame, createPlayerCapturer, freezeFrame, holdFrame, releaseHeldFrame } from "@/lib/player-capture";
 import { captureAllowed, stillWantsImage } from "@/lib/player-capture-rules";
@@ -144,8 +144,8 @@ interface CommonProps {
   startAt?: OfficialStart;
   /** La copie du moment spotté, posée aussitôt (entourable tout de suite) pendant que le lecteur se charge. */
   momentImage?: OfficialMomentImage | null;
-  /** La vidéo joue dès qu'elle est prête (toujours, depuis le retour du build 14), sauf un lecteur rouvert après l'arrêt
-   * de sa vue web par iOS : il revient en pause à l'instant montré. */
+  /** La vidéo joue dès qu'elle est prête (toujours, depuis le retour du build 14), sauf un lecteur rouvert après s'être
+   * arrêté alors que le membre l'avait mis en pause : il revient en pause à l'instant montré. */
   playWhenReady?: boolean;
   /** Appelé une seule fois, sans rien afficher : l'appelant rend le guide de capture (avec la raison, si elle est
    * connue : l'image n'a pas pu être prise, le lecteur ne répond pas). */
@@ -165,8 +165,12 @@ interface CommonProps {
    * des photos ; la liste des pièces dit alors « cette publication »). */
   onKind?: (kind: OfficialKind) => void;
   /** Le voile est levé, ou la plateforme a donné une réponse nette (publication retirée, toucher demandé) : la porte arrête
-   * ses essais automatiques et retire le guide posé par-dessus (lib/player-patience.ts). */
-  onReady?: () => void;
+   * ses essais automatiques et retire le guide posé par-dessus (lib/player-patience.ts). `raw` : c'est la carte d'Instagram
+   * telle quelle, sans notre pilotage. */
+  onReady?: (raw: boolean) => void;
+  /** Le membre trace, a entouré une pièce ou attend sa recherche : rien ne doit recharger ce lecteur. `playWanted` : une
+   * lecture est demandée (« Reprendre la vidéo »), ou reste à faire. */
+  onBusy?: (busy: boolean, playWanted: boolean) => void;
   /** Build 10 : l'heure où l'attente a commencé (la porte) : « Préparation… » continue d'elle, sans repartir de zéro. */
   waitingSince?: number;
 }
@@ -177,6 +181,13 @@ export interface OfficialSpotProps extends CommonProps {
   kind: TikTokKind;
 }
 
+/** Ce que le membre voyait quand le lecteur s'est arrêté : l'élément, l'instant, et s'il jouait (ou allait jouer). */
+export interface OfficialResume {
+  item: number;
+  seconds: number;
+  play: boolean;
+}
+
 export interface OfficialInstagramSpotProps extends CommonProps {
   /** La page hôte avec le code d'intégration officiel (lib/player-host-page.ts, instagramHostPage). */
   html: string;
@@ -185,14 +196,15 @@ export interface OfficialInstagramSpotProps extends CommonProps {
   /** Faux : le serveur coupe le script (`instagramControls: false`) : la carte d'Instagram telle quelle. */
   controlsAllowed: boolean;
   /** La page du lecteur dit elle-même si la publication se lit ici : une lecture de plus pour la porte, qui décide
-   * (lib/instagram-verdict.ts). Un cas inconnu n'est pas transmis. */
-  onSaid: (flags: Extract<IgFrameFlags, { playable: boolean }>) => void;
+   * (lib/instagram-verdict.ts). Une page restée sans la vidéo le dit aussi : « page_changed », arrivée sans la
+   * publication ; « timeout », muette. */
+  onSaid: (reading: IgReading) => void;
   /** La page d'Instagram est arrivée sans la vidéo : l'appelant la rouvre, sous le même voile (absent : assez essayé). */
   onReopen?: () => void;
-  /** La vue web arrêtée par iOS : l'appelant rouvre le lecteur à l'instant montré. */
-  onCrash?: (seconds: number) => void;
+  /** La vue web arrêtée par iOS : l'appelant rouvre le lecteur à ce que le membre voyait. */
+  onCrash?: (from: OfficialResume) => void;
   /** La vidéo était là et la page l'a perdue : de même (absent : déjà fait une fois, la carte d'Instagram reste). */
-  onLost?: (seconds: number) => void;
+  onLost?: (from: OfficialResume) => void;
 }
 
 /** Build 10, pause tenue : une zone tracée sur la vue figée (le lecteur tel qu'il jouait) rapportée à l'image posée
@@ -206,6 +218,10 @@ const HOLD_REFRESH_TRIES = 2;
 const BRIDGE_AFTER_MS = 48;
 /** Instagram : une prise ratée (rien de dessiné encore) est retentée une fois, ce délai plus tard. */
 const CAPTURE_RETRY_MS = 400;
+
+/** Les copies du moment déjà effacées (`forgetEarly`) : un lecteur rouvert ne repose pas une image qui n'existe plus, et
+ * ne la cherche pas (relecture du 1er janvier 2027). */
+const erasedCopies = new Set<string>();
 
 /** Appelle `onFallback` une seule fois, quoi qu'il arrive ensuite. */
 function useOnce<A extends unknown[]>(callback: (...args: A) => void) {
@@ -285,7 +301,7 @@ export function OfficialSpot({ videoId, kind, startAt, onFallback, ...rest }: Of
 }
 
 /** La carte officielle d'Instagram, son en-tête gardé, pilotée par nos commandes, dans l'écran commun. */
-export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, onFallback, onSaid, onReopen, onCrash, onLost, ...rest }: OfficialInstagramSpotProps) {
+export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, onFallback, onSaid, onReopen, onCrash, onLost, onBusy, ...rest }: OfficialInstagramSpotProps) {
   const fallback = useOnce(onFallback);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -298,7 +314,22 @@ export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, on
   const guess = known ?? (rest.url && isInstagramPost(rest.url) ? "photos" : null);
   // Build 11 : le format lu par la pré-lecture ; le pilote ne garde que celui de l'ouverture (le cadre ne change plus).
   const { aspect } = useContext(IgPreReadContext);
-  const driver = useInstagramDriver({ html, baseUrl: BASE_URL, kind, guess, aspect, startAt: startAt?.seconds, startItem: startAt?.photoIndex, allowed: controlsAllowed, safe, onFallback: () => fallback("webview_error"), onCrash });
+  // La vue web arrêtée par iOS : rouverte dès que le membre n'a plus rien en cours sur l'image posée.
+  const [crashed, setCrashed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const inFront = useIsFocused();
+  // Ce que le membre voit, tant que la page tient. Pas encore lue une seule fois : sa lecture d'arrivée reste à faire.
+  const played = useRef(rest.playWhenReady !== true);
+  const shown = useRef<OfficialResume>({ item: startAt?.photoIndex ?? 0, seconds: startAt?.seconds ?? 0, play: !played.current });
+  const onBusyHere = useCallback(
+    (value: boolean, playWanted: boolean) => {
+      if (!value && playWanted) shown.current = { ...shown.current, play: true };
+      setBusy(value);
+      onBusy?.(value, playWanted);
+    },
+    [onBusy]
+  );
+  const driver = useInstagramDriver({ html, baseUrl: BASE_URL, kind, guess, aspect, startAt: startAt?.seconds, startItem: startAt?.photoIndex, allowed: controlsAllowed, safe, onFallback: () => fallback("webview_error"), onCrash: onCrash ? () => setCrashed(true) : undefined });
   // Les oui/non de la page, dès que le script les lit (une fois par page) : la porte les compte avec les autres lectures.
   const said = useRef(onSaid);
   useEffect(() => {
@@ -309,9 +340,16 @@ export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, on
     if (flags !== null && flags.playable !== "unknown") said.current(flags);
   }, [flags]);
   const reopen = useOnce(onReopen ?? noop);
-  const resume = useOnce(onLost ?? noop);
-  const lost = onLost !== undefined && driver.card && driver.cardReason === "lost";
-  const lostAt = driver.state.currentTime;
+  const resume = useOnce((from: OfficialResume) => (crashed ? onCrash : onLost)?.(from));
+  const lost = (onLost !== undefined && driver.card && driver.cardReason === "lost") || crashed;
+  const { photoIndex, currentTime, playing, itemPlays } = driver.state;
+  useEffect(() => {
+    if (driver.card || crashed) return;
+    // Un autre élément : sa lecture d'arrivée est à faire.
+    if (photoIndex !== shown.current.item) played.current = false;
+    if (playing) played.current = true;
+    shown.current = { item: photoIndex, seconds: itemPlays ? currentTime : 0, play: playing || !played.current };
+  }, [driver.card, crashed, photoIndex, currentTime, playing, itemPlays]);
   // Retour du fondateur sur le build 15 (« quand on tape réessayer, la plupart du temps ça refonctionne ») : avant toute carte,
   // la page est rouverte toute seule (la porte compte : lib/player-patience.ts) ; le voile reste baissé jusqu'à la suivante.
   const reopening = onReopen !== undefined && driver.card && worthReopening(driver.cardReason);
@@ -324,13 +362,29 @@ export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, on
       const timer = setTimeout(reopen, driver.cardReason === "no_video" ? REOPEN_AFTER_NO_VIDEO_MS : 0);
       return () => clearTimeout(timer);
     }
-    if (lost) return resume(lostAt);
+    // Une pièce entourée, une recherche partie, ses résultats par-dessus : le lecteur attend sous l'image posée, et ne se
+    // rouvre qu'ensuite.
+    if (lost) return busy || !inFront ? undefined : resume(shown.current);
     if (!driver.card) return;
     // Une page vide ou muette est passagère : la porte la rouvre. « not_playable » : sa lecture est déjà partie (onSaid).
     if (driver.cardReason === "no_video") fallback("embed_busy");
     else if (driver.cardReason === "no_answer") fallback("no_answer");
-  }, [reopening, reopen, lost, resume, lostAt, driver.card, driver.cardReason, fallback]);
-  return <OfficialSpotView driver={veiled ? { ...driver, card: false, revealed: false, layersShown: true } : driver} openKind={kind} startAt={startAt} onFallback={fallback} {...rest} />;
+  }, [reopening, reopen, lost, busy, inFront, resume, driver.card, driver.cardReason, fallback]);
+  // La page s'est arrêtée là sans la vidéo : la porte le compte avec les autres lectures (une page de connexion ne dit rien
+  // de la publication, comme une page muette).
+  const ended = driver.card && !lost && driver.cardReason !== "not_playable" && driver.cardReason !== "script_off" ? driver.cardReason : null;
+  useEffect(() => {
+    if (ended === null) return;
+    const elsewhere = flags?.playable === "unknown" && flags.reason !== "page_changed";
+    said.current({ playable: "unknown", reason: ended === "no_video" && !elsewhere ? "page_changed" : "timeout" });
+    // Une fois par page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ended]);
+  // Le lecteur sera rouvert : la carte sans script que la machine recharge d'elle-même ne part pas (une page de moins chez
+  // Instagram, et rien ne bouge sous l'image posée).
+  const page = useRef({ generation: driver.generation, frameScript: driver.frameScript, frameScriptAtStart: driver.frameScriptAtStart });
+  if (!lost) page.current = { generation: driver.generation, frameScript: driver.frameScript, frameScriptAtStart: driver.frameScriptAtStart };
+  return <OfficialSpotView driver={veiled ? { ...driver, ...page.current, card: false, revealed: false, layersShown: true } : driver} openKind={kind} startAt={startAt} onFallback={fallback} onBusy={onBusyHere} {...rest} />;
 }
 
 interface ViewProps extends CommonProps {
@@ -339,7 +393,7 @@ interface ViewProps extends CommonProps {
   openKind: OfficialKind;
 }
 
-function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momentImage, playWhenReady, onFallback, onBack, onShot, onKind, onReady, found = null, onOpenOwn = noop, nothingFound, waitingSince }: ViewProps) {
+function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momentImage, playWhenReady, onFallback, onBack, onShot, onKind, onReady, onBusy, found = null, onOpenOwn = noop, nothingFound, waitingSince }: ViewProps) {
   const router = useRouter();
   const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -408,9 +462,10 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   const layersShown = hook.layersShown || frozen;
   const revealed = hook.revealed || !hook.layersShown;
   const settled = revealed || hook.notice !== null;
+  const raw = hook.card;
   useEffect(() => {
-    if (settled) onReady?.();
-  }, [settled, onReady]);
+    if (settled) onReady?.(raw);
+  }, [settled, raw, onReady]);
   // Publication Instagram, d'une vidéo à une autre (~0,3 s d'amorçage) : le script garde l'élément quitté à l'écran. Le
   // voile « Préparation… » ne se repose que si la vidéo rejointe tarde ; il clignotait à chaque changement, depuis que
   // chaque vidéo se lit toute seule (plus d'image de pause à garder en pont). Rien n'est entourable pendant ce temps.
@@ -430,7 +485,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   // Un preneur d'images par écran (lib/player-capture.ts) : redessin, puis script (si la vue web le porte), puis le
   // guide ; une seule image posée non cherchée à la fois ; player_capture (méthode, issue, durée).
   const capturer = useMemo(() => createPlayerCapturer(), []);
-  const initialPosed: Posed | null = momentImage
+  const initialPosed: Posed | null = momentImage && !erasedCopies.has(momentImage.uri)
     ? { ...momentImage, still: -1, seconds: startAt?.seconds ?? 0, photoIndex: startAt?.photoIndex ?? 0, early: true }
     : null;
   const [posed, setPosed] = useState<Posed | null>(initialPosed);
@@ -450,7 +505,10 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   /** La copie du moment spotté (posée avant le lecteur) n'est pas dans le preneur : effacée ici, sauf si cherchée. */
   const forgetEarly = useCallback((keep?: string) => {
     const current = posedRef.current;
-    if (current?.early && current.uri !== keep && !ownImages.current.has(current.uri)) discardLocalFile(current.uri);
+    if (current?.early && current.uri !== keep && !ownImages.current.has(current.uri)) {
+      erasedCopies.add(current.uri);
+      discardLocalFile(current.uri);
+    }
   }, []);
 
   // Pause tenue : les reprises d'image demandées pour cet arrêt sans qu'aucune image n'arrive (jamais sans fin).
@@ -1108,7 +1166,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
       setMomentToSeek(keptMoment(startAt));
     }
     else if (!isPhotos && startAt?.seconds !== undefined) seek(startAt.seconds);
-    const image = momentRef.current;
+    const image = momentRef.current && !erasedCopies.has(momentRef.current.uri) ? momentRef.current : null;
     if (image) {
       const early: Posed = { ...image, still: -1, seconds: startAt?.seconds ?? 0, photoIndex: startAt?.photoIndex ?? 0, early: true };
       posedRef.current = early;
@@ -1210,6 +1268,12 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   // (la barre de lecture et le tracé, plus à l'intérieur, gardent leurs gestes) ; coupé pendant la recherche et son
   // attente, qui couvre le lecteur. Aucun réglage du lecteur ne change.
   useBackGesture(!searchUnderway(question.flow));
+  // Rien ne recharge ni ne recouvre ce lecteur pendant que le membre trace, garde une pièce entourée ou attend sa recherche.
+  const occupied = tracing || circled || searchUnderway(question.flow);
+  useEffect(() => {
+    onBusy?.(occupied, playedItem.current === null);
+  }, [occupied, onBusy]);
+  useEffect(() => () => onBusy?.(false, false), [onBusy]);
 
   // Retours du fondateur sur le build 11 (16 décembre 2026, point 19 : « Flèche retour… sur l'écran d'entourage : ramène
   // à l'accueil de Spotter au lieu de l'étape d'avant (la vidéo) ») : ici, la vidéo et le tracé sont le même écran. La
