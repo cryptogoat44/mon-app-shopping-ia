@@ -274,9 +274,9 @@ describe("statistiques : ajouts seulement, sans la pièce", () => {
     expect(ANALYTICS_EVENTS.luxury_resale_opened).toEqual({ sites_count: { kind: "count" } });
     expect(ANALYTICS_EVENTS.luxury_resale_site_opened).toEqual({ position: { kind: "count" }, sites_count: { kind: "count" } });
     // Les derniers événements du catalogue restent ceux que leurs tests attendent.
-    // Assemblage : la page look ajoute ensuite ses trois événements à la fin, puis la galerie d'une pièce (retours du build 4) le sien.
-    expect(keys.slice(-6, -4)).toEqual(["news_banner_shown", "news_line_opened"]);
-    expect(keys.slice(-4, -1)).toEqual(["look_shared", "look_stopped", "look_signup"]);
+    // Assemblage : la page look ajoute ensuite ses deux événements à la fin, puis la galerie d'une pièce (retours du build 4) le sien.
+    expect(keys.slice(-5, -3)).toEqual(["news_banner_shown", "news_line_opened"]);
+    expect(keys.slice(-3, -1)).toEqual(["look_shared", "look_stopped"]);
     expect(keys.slice(-1)).toEqual(["piece_gallery_swiped"]);
   });
 

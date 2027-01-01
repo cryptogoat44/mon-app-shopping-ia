@@ -61,7 +61,6 @@ export const ANALYTICS_EVENTS = {
   // la durée de la première requête au serveur qui aboutit (ok) ou échoue ;
   // au-dessus de 10 s, le serveur dormait (server-first-response.ts).
   server_first_response: { wait_ms: duration, context: oneOf(["launch", "resume"]), ok: bool },
-  signup_completed: { locale: oneOf(["fr", "en"]) },
   // Lot « mesure du parcours » : où commence un parcours (journey-entries.ts),
   // une fois, dès que l'app accepte l'entrée (lien reconnu, fichier lisible),
   // avant toute analyse — jamais le lien ni le fichier.
@@ -423,7 +422,6 @@ export const ANALYTICS_EVENTS = {
   // prix, le lien ni un identifiant.
   look_shared: { method: oneOf(["native", "copy"]), reused: bool },
   look_stopped: { from: oneOf(["settings"]) },
-  look_signup: {},
   // Retours du build 4 (galerie d'une pièce, lot 9b) : sur la grande carte
   // d'un résultat, le membre est passé à une autre photo de la pièce (balayage,
   // flèche du site ou VoiceOver), une fois au plus par pièce montrée. Aucune

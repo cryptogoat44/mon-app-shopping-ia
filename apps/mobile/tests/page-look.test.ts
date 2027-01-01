@@ -20,15 +20,13 @@ import {
   lookStockText,
   lookTokenFrom,
   lookVerdictSentence,
-  markSignupFromLook,
   parsePublicLook,
   readLookPagesStatus,
-  takeSignupFromLook,
 } from "../src/lib/look-page";
 import { verdictSentence } from "../src/lib/verdict";
 import { affiliateMentionForm } from "../src/lib/affiliate-link";
 import { ANALYTICS_EVENTS, sanitizeProps } from "../src/lib/analytics-events";
-import { __setAnalyticsTestHooks, setAnalyticsUser, track } from "../src/lib/analytics";
+import { __setAnalyticsTestHooks, setAnalyticsUser } from "../src/lib/analytics";
 import { privacyPolicy } from "../src/legal/confidentialite";
 import { privacyPolicyEn } from "../src/legal/confidentialite.en";
 import { termsOfUse } from "../src/legal/conditions";
@@ -367,31 +365,16 @@ describe("statistiques : rien chez le visiteur, catalogue fermé chez le membre"
     setAnalyticsUser(null, false);
   });
 
-  it("refusé : look_signup jamais sans compte ni sans accord ; permis : avec les deux", () => {
-    track("look_signup", {});
-    setAnalyticsUser("u-1", false);
-    track("look_signup", {});
-    expect(sent).toHaveLength(0);
-    setAnalyticsUser("u-1", true);
-    track("look_signup", {});
-    expect(sent).toHaveLength(1);
-  });
-
   it("aucune propriété hors du catalogue (ni pièce, ni boutique, ni lien, ni « platform »)", () => {
     expect(ANALYTICS_EVENTS.look_shared).toBeDefined();
     expect(sanitizeProps("look_shared", { method: "copy", reused: true, piece: "Robe", url: "https://x", platform: "ios", shop: "Zara" })).toEqual({ method: "copy", reused: true });
     expect(sanitizeProps("look_stopped", { from: "settings", id: "abc" })).toEqual({ from: "settings" });
-    expect(sanitizeProps("look_signup", { token: TOKEN })).toEqual({});
   });
 
-  it("le drapeau « inscription venue d'une page » : en mémoire, lu une seule fois", () => {
-    expect(takeSignupFromLook()).toBe(false);
-    markSignupFromLook();
-    expect(takeSignupFromLook()).toBe(true);
-    expect(takeSignupFromLook()).toBe(false);
-    expect(source("lib/look-page.ts")).not.toMatch(/AsyncStorage|localStorage|sessionStorage|SecureStore/);
-    const profile = source("app/complete-profile.tsx");
-    expect(profile.indexOf('track("look_signup", {})')).toBeGreaterThan(profile.indexOf('track("signup_completed"'));
+  // Plus aucune statistique à l'inscription (1er janvier 2027) : « Trouver la mienne » ne laisse aucun drapeau.
+  it("rien n'est retenu de la page pour l'inscription", () => {
+    expect(source("lib/look-page.ts")).not.toMatch(/AsyncStorage|localStorage|sessionStorage|SecureStore|[sS]ignupFromLook/);
+    expect(source("app/look.tsx")).not.toMatch(/[sS]ignupFromLook/);
   });
 });
 

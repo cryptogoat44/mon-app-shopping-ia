@@ -90,12 +90,11 @@ describe("les règles du pays : la réponse du serveur, sinon ce que dit l'appar
     __setAnalyticsTestHooks({ apiKey: null });
   });
 
-  it("aucun écran ne demande l'accord là où elles sont éteintes : inscription, dernière étape, message discret, Réglages", () => {
+  it("jamais demandées à l'inscription ; ni là où elles sont éteintes : message discret, Réglages", () => {
     for (const screen of ["app/sign-up.tsx", "app/complete-profile.tsx"]) {
-      expect(source(screen), screen).toMatch(/\{rules\.usageStats \? \(\s+<CheckboxRow style=\{CONSENT_ROW\} label=\{t\.auth\.signUp\.analyticsConsent\}/);
+      expect(source(screen), screen).not.toMatch(/usageStats|recordAnalyticsChoice/);
     }
-    expect(source("app/complete-profile.tsx")).toContain("const analytics = rules.usageStats && (await recordAnalyticsChoice(analyticsChecked)");
-    expect(source("components/app-notices.tsx")).toContain("if (shouldAskAnalytics(statuses) && countryRules().usageStats)");
+    expect(source("components/app-notices.tsx")).toContain("if (settledIn && shouldAskAnalytics(statuses) && countryRules().usageStats)");
     expect(source("app/(app)/settings.tsx")).toMatch(/\{usageStats \? \(\s+<SettingsRow\s+title=\{t\.settings\.analyticsTitle\}/);
   });
 });
@@ -104,19 +103,20 @@ describe("les règles du pays : la réponse du serveur, sinon ce que dit l'appar
 describe("l'âge demandé à l'inscription", () => {
   afterEach(() => setActiveLocale("fr"));
 
-  it("le texte porte l'âge du pays ; à 15 ans, mot pour mot celui d'avant", () => {
+  it("la phrase porte l'âge du pays, et dit tout ce que le bouton accepte, dans les deux langues", () => {
     const spaces = (text: string) => text.replace(/\u00a0/g, " ");
-    expect(spaces(t.auth.signUp.ageDeclaration(15))).toBe("Je certifie avoir au moins 15 ans.");
-    expect(spaces(t.legal.ageDeclaration(15))).toBe("Je certifie avoir au moins 15 ans.");
-    expect(spaces(t.auth.signUp.ageRequired(18))).toContain("au moins 18 ans : merci");
+    const accepted = "vous certifiez avoir au moins 15 ans et vous acceptez les conditions d'utilisation, la politique de confidentialité et l'envoi à Google des images de vos recherches.";
+    expect(spaces(t.auth.signUp.agreement(15))).toBe(`En créant votre compte, ${accepted}`);
+    expect(spaces(t.completeProfile.agreement(15))).toBe(`En continuant, ${accepted}`);
+    expect(spaces(t.legal.acceptCertifies(18))).toBe("En acceptant, vous certifiez avoir au moins 18 ans.");
     setActiveLocale("en");
-    expect(t.auth.signUp.ageDeclaration(18)).toBe("I confirm that I am at least 18 years old.");
+    expect(t.auth.signUp.agreement(18)).toBe("By creating your account, you confirm that you are at least 18 years old and you accept the terms of use, the privacy policy and the sending of your search images to Google.");
   });
 
-  it("une case cochée ne vaut que pour l'âge affiché : si le pays change l'âge, elle est à cocher de nouveau", () => {
-    for (const screen of ["app/sign-up.tsx", "app/complete-profile.tsx", "components/legal-document-view.tsx"]) {
-      expect(source(screen), screen).toContain("const ageChecked = certified === rules.minimumAge;");
-      expect(source(screen), screen).toContain("ageDeclaration(rules.minimumAge)}");
+  it("l'accord ne vaut que pour l'âge affiché : si le pays change l'âge après l'inscription, la phrase revient à la dernière étape", () => {
+    for (const [screen, sentence] of [["app/sign-up.tsx", "t.auth.signUp.agreement"], ["app/complete-profile.tsx", "t.completeProfile.agreement"], ["components/legal-document-view.tsx", "t.legal.acceptCertifies"]] as const) {
+      expect(source(screen), screen).toContain("const rules = useCountryRules();");
+      expect(source(screen), screen).toContain(`${sentence}(rules.minimumAge)}`);
     }
     expect(source("app/complete-profile.tsx")).toContain("const needsConsents = signedUpAt < rules.minimumAge;");
     expect(source("lib/api.ts")).toContain('type === "age_declaration" ? ageDeclarationVersion(countryRules().minimumAge)');

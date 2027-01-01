@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { forgetSignupConsents, hasSignupConsents, rememberSignupConsents, signupAge } from "../src/lib/signup-consents";
 
-describe("cases cochées à l'inscription (Dernière étape)", () => {
+describe("ce qui a été accepté à l'inscription (Dernière étape)", () => {
   afterEach(() => forgetSignupConsents());
 
-  it("par défaut, rien n'est considéré comme coché : les cases seront demandées", () => {
+  it("par défaut, rien n'est considéré comme accepté : la phrase sera écrite de nouveau", () => {
     expect(hasSignupConsents("a@example.com")).toBe(false);
     expect(hasSignupConsents(null)).toBe(false);
     expect(hasSignupConsents(undefined)).toBe(false);

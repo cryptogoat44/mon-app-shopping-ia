@@ -10,8 +10,7 @@ import { supabase } from "@/lib/supabase";
 import { getActiveLocale, t } from "@/i18n";
 import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { Button } from "@/components/button";
-import { CheckboxRow } from "@/components/checkbox-row";
-import { CONSENT_ROW, ExistingAccountNotice, FormError, LegalLinks, ResendEmailButton, consentMaxScale } from "@/components/signup-help";
+import { ExistingAccountNotice, FormError, ResendEmailButton, SignupAgreement } from "@/components/signup-help";
 import { useRobotCheck } from "@/components/robot-check";
 import { AuthField, AuthScreen, AuthSwitch } from "@/components/auth-form";
 import { MailWait } from "@/components/mail-wait";
@@ -39,13 +38,10 @@ export default function SignUpScreen() {
   // Lot « simplicité » : un seul champ de mot de passe ; l'œil pour le relire est dans le champ (AuthField secure).
   // « Suivant » du clavier de l'e-mail : passe au mot de passe.
   const passwordRef = useRef<TextInput>(null);
-  const [consentChecked, setConsentChecked] = useState(false);
-  // L'âge coché : celui demandé dans ce pays (18 ans aux États-Unis) ; s'il change, la case est à cocher de nouveau.
+  // Demande du fondateur du 1er janvier 2027 : plus aucune case à cocher. « Créer mon compte » accepte la phrase écrite
+  // au-dessus de lui (l'âge de ce pays, 18 ans aux États-Unis, les conditions, la politique, l'envoi des images à Google).
+  // Les statistiques d'usage ne sont plus demandées ici : une seule fois, plus tard (components/app-notices.tsx).
   const rules = useCountryRules();
-  const [certified, setCertified] = useState<number | null>(null);
-  const ageChecked = certified === rules.minimumAge;
-  // Facultatif, décoché par défaut (lot 2).
-  const [analyticsChecked, setAnalyticsChecked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // L'erreur du mot de passe, sous son champ (R28) ; le texte tapé reste.
   const [passwordError, setPasswordError] = useState<string | null>(null);
@@ -63,7 +59,7 @@ export default function SignUpScreen() {
   useAccessibilityFocus(confirmTitleRef, confirmationSentAt !== null);
 
   // Ce qui manque encore, dit sous le bouton tant qu'il est grisé (lot « premier essai »).
-  const missingText = missingFieldsText(missingSignUpFields({ email, password, ageChecked, consentChecked }));
+  const missingText = missingFieldsText(missingSignUpFields({ email, password }));
   const ctaDisabled = submitting || missingText !== null || !robot.ready;
 
   function handleEmail(value: string) {
@@ -83,14 +79,6 @@ export default function SignUpScreen() {
       passwordRef.current?.focus();
       return;
     }
-    if (!ageChecked) {
-      setError(t.auth.signUp.ageRequired(rules.minimumAge));
-      return;
-    }
-    if (!consentChecked) {
-      setError(t.auth.signUp.consentRequired);
-      return;
-    }
 
     // Jeton anti-robots pris juste avant l'appel (après les contrôles ci-dessus).
     const check = robot.take();
@@ -98,7 +86,7 @@ export default function SignUpScreen() {
     setSubmitting(true);
     // Mémorisé AVANT l'appel : la session peut s'ouvrir (et la « Dernière
     // étape » s'afficher) avant la fin de l'appel. Effacé en cas d'échec.
-    rememberSignupConsents(email, rules.minimumAge, rules.usageStats && analyticsChecked);
+    rememberSignupConsents(email, rules.minimumAge);
     const { data, error: signUpError } = await supabase.auth.signUp(
       withCaptchaOption(
         {
@@ -131,7 +119,7 @@ export default function SignUpScreen() {
         setConfirmationSentAt(Date.now());
         return;
       // Compte déjà confirmé : aucun e-mail ne partira (voir signUpOutcome).
-      // Rien n'a été créé : les cases cochées ne valent pas inscription.
+      // Rien n'a été créé : rien n'a été accepté.
       case "already_registered":
         forgetSignupConsents();
         setExistingAccount(true);
@@ -224,16 +212,7 @@ export default function SignUpScreen() {
       />
       {/* La règle dès le départ, plutôt qu'après un échec (lot « premier essai ») ; l'erreur, qui la répète, prend sa place. */}
       {passwordError ? null : <Text style={styles.fieldHint}>{t.firstTry.signUp.passwordHint}</Text>}
-      <View style={styles.consents}>
-        <CheckboxRow label={t.auth.signUp.ageDeclaration(rules.minimumAge)} checked={ageChecked} onToggle={() => setCertified(ageChecked ? null : rules.minimumAge)} />
-        <CheckboxRow style={CONSENT_ROW} label={t.auth.signUp.consent} maxFontSizeMultiplier={consentMaxScale(width)} checked={consentChecked} onToggle={() => setConsentChecked((c) => !c)} />
-        {/* Version 6 : les documents juste sous la case qui les accepte. */}
-        <LegalLinks />
-        {/* Jamais demandé là où les statistiques sont éteintes (les États-Unis : lib/app-country.ts). */}
-        {rules.usageStats ? (
-          <CheckboxRow style={CONSENT_ROW} label={t.auth.signUp.analyticsConsent} checked={analyticsChecked} onToggle={() => setAnalyticsChecked((c) => !c)} />
-        ) : null}
-      </View>
+      <SignupAgreement text={t.auth.signUp.agreement(rules.minimumAge)} />
 
       {robot.widget}
 
@@ -257,8 +236,8 @@ export default function SignUpScreen() {
       {existingAccount ? (
         <ExistingAccountNotice onSignIn={() => router.replace("/sign-in")} onForgot={() => router.push("/mot-de-passe-oublie")} />
       ) : null}
-      {/* « Continuer avec Apple » (décision du fondateur du 16 décembre 2026) : rien tant que l'option est éteinte. Les
-          cases d'âge et des conditions sont alors demandées à la « Dernière étape ». */}
+      {/* « Continuer avec Apple » (décision du fondateur du 16 décembre 2026) : rien tant que l'option est éteinte. La phrase
+          des conditions est alors écrite à la « Dernière étape ». */}
       <AppleSignInButton style={styles.apple} />
     </AuthScreen>
   );
@@ -271,7 +250,6 @@ const styles = themedStyles(() => ({
   resend: { marginTop: space.md },
   gap: { height: space.cell },
   fieldHint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs, paddingHorizontal: space.page },
-  consents: { marginTop: space.cell },
   cta: { marginTop: space.cell },
   apple: { marginTop: space.sm },
   missing: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.cell },

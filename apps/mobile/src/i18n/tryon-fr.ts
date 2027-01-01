@@ -205,8 +205,9 @@ export const tryonFr = {
     chooseAnother: "Choisir une autre photo",
     preparing: "Préparation de la photo…",
     previewLabel: "La photo choisie",
-    /** La case obligatoire, dans l'app et sur le site (texte de l'avocat, 30 décembre 2026). */
-    attest: "Vous êtes la personne sur cette photo et vous avez 18 ans ou plus.",
+    /** Au-dessus du bouton, dans l'app et sur le site : le toucher vaut confirmation. Les mots de l'avocat (30 décembre 2026),
+     * sans la case à cocher depuis le 1er janvier 2027 (demande du fondateur). */
+    attest: "En lançant l'essai, vous confirmez être la personne sur cette photo et avoir 18 ans ou plus.",
     launch: "Lancer l'essai",
     refusedFormat: "Format non accepté : choisissez une photo JPEG, PNG, WebP ou HEIC.",
     refusedTooLarge: (megabytes: number) => `Cette photo est trop lourde (${megabytes} Mo maximum). Choisissez-en une autre.`,
@@ -263,7 +264,7 @@ export const tryonFr = {
     tryon_birth_date_invalid: "Cette date n'est pas valide. Vérifiez-la, puis réessayez.",
     tryon_consent_required: "Acceptez d'abord le texte de consentement.",
     tryon_consent_outdated: "Le texte de consentement a changé : relisez-le et acceptez-le pour continuer.",
-    tryon_attest_required: "Cochez la case sous votre photo pour continuer.",
+    tryon_attest_required: "Cet essai n'a pas pu être confirmé. Réessayez.",
     tryon_item_not_found: "Cette pièce est introuvable.",
     tryon_item_not_eligible: "Cette pièce ne peut pas être essayée : il lui faut une image et un lien d'achat.",
     tryon_photo_invalid: "Cette photo n'a pas pu être lue. Choisissez une photo JPEG, PNG ou WebP.",

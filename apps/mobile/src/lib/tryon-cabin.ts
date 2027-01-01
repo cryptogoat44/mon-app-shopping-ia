@@ -95,12 +95,6 @@ export interface OwnPhoto {
 
 export type OwnPhotoPick = { kind: "picked"; photo: OwnPhoto } | { kind: "cancelled" } | { kind: "refused"; reason: PhotoRefusal | "camera_denied" };
 
-/** La case obligatoire (avocat, 30 décembre 2026) ne vaut que pour l'image devant laquelle elle a été cochée : une autre photo,
- * une autre prise, une photo effacée, et elle est à recocher. Rien à remettre à zéro, donc rien à oublier. */
-export function attestedFor(ticked: string | null, shown: string | null): boolean {
-  return shown !== null && ticked === shown;
-}
-
 /** « <compte>_<largeur>x<hauteur>_<instant>.jpg » : l'instant change le nom à chaque photo, jamais l'ancienne image montrée. */
 export function ownPhotoFileName(userId: string, size: { width: number; height: number }, at: number): string {
   return `${userId}_${Math.round(size.width)}x${Math.round(size.height)}_${at}.jpg`;

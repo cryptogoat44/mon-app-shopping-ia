@@ -21,7 +21,6 @@ import {
   lookTokenFrom,
   lookVerdictSentence,
   lookVerdictShort,
-  markSignupFromLook,
 } from "@/lib/look-page";
 import { fetchPublicLook, wakeServer } from "@/lib/look-public";
 import { WAKING_NOTICE_AFTER_MS } from "@/lib/root-route";
@@ -140,7 +139,6 @@ export default function LookScreen() {
       router.replace("/");
       return;
     }
-    markSignupFromLook();
     router.push("/sign-up");
   }, [router, session]);
 

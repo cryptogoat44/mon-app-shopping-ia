@@ -18,6 +18,8 @@
 // (closest first, price and stock make no difference), the same rule as "How we rank results" in the app.
 // 30 December 2026, lawyer's opinion (points 4 and 27), still WITHOUT changing LEGAL_DOCUMENT_VERSIONS: same facts as the
 // French text (reports, removals, suspensions, and where a plan's searches stop).
+// 1 January 2027 (founder's request), still WITHOUT changing LEGAL_DOCUMENT_VERSIONS: "What you allow", same facts as the French text,
+// and the age confirmed by creating the account, with no box to tick.
 import { APP_NAME_DISPLAY as BRAND, BRAND_EMAILS } from "../constants/brand";
 import { HOSTS_EN, PUBLISHER_EN } from "./publisher";
 import type { LegalDocument } from "./types";
@@ -47,11 +49,25 @@ export const termsOfUseEn: LegalDocument = {
       title: "Your account",
       blocks: [
         [
-          "You must be at least 15 years old to create an account. In the United States, you must be at least 18. You confirm this when signing up. In US states where the law requires it, the iPhone app also takes into account the age range shared by your Apple Account.",
+          "You must be at least 15 years old to create an account. In the United States, you must be at least 18. You confirm this by creating your account. In US states where the law requires it, the iPhone app also takes into account the age range shared by your Apple Account.",
           "The information you provide must be accurate. Your password is personal: keep it confidential.",
           "You can delete your account at any time: Settings → Delete my account. Deletion is immediate and permanent.",
           "An account with no sign-in for 3 years is deleted, after a warning email.",
         ],
+      ],
+    },
+    {
+      title: "What you allow",
+      blocks: [
+        "By creating your account, you allow the following, once and for all:",
+        [
+          "Your search images: to find a piece, the image you submit, or the part you circle, is passed on to our search provider, SerpApi, then to Google.",
+          "Your words and the titles found: the words you add to a search may be passed on to the same providers. The titles and site names of the first results may be read by Anthropic's AI, to look for the same piece at other shops; no image is sent to it for this.",
+          "TikTok and Instagram links: the post is shown in the platform's official player, which loads it itself from TikTok or from Meta. Your first tap on the play button counts as your consent.",
+          "Your search photos: you confirm that you have the right to use them to look for a piece.",
+        ],
+        "A few choices are asked separately, when they are needed, because the law or Apple requires it: usage statistics, opening an affiliate link with a reference tied to your account, and access on your iPhone (photos, camera, notifications). You can refuse each of them, and change your mind in Settings.",
+        "The details of what is passed on, to whom and why, are in the privacy policy.",
       ],
     },
     {

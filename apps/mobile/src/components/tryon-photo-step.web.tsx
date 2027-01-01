@@ -10,7 +10,6 @@ import { color, font, lineHeight, radius, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 import { tryonText } from "@/i18n/tryon";
 import { hasTriesLeft, remainingText, type FailureView } from "@/lib/tryon-flow";
-import { CheckboxRow } from "@/components/checkbox-row";
 import { ErrorMessage } from "@/components/error-message";
 import { BulletList, Paragraph, PrimaryButton, SecondaryButton, StepTitle, SubTitle } from "./tryon-ui.web";
 
@@ -18,12 +17,10 @@ export function PhotoStep({
   remaining,
   quotaText,
   photoUrl,
-  attested,
   preparing,
   refusal,
   failure,
   onChoose,
-  onToggleAttest,
   onLaunch,
 }: {
   /** Essais restants (null : statut relu entre-temps comme éteint). */
@@ -31,20 +28,18 @@ export function PhotoStep({
   /** Plus aucun essai : le message daté des prochains. */
   quotaText: string;
   photoUrl: string | null;
-  attested: boolean;
   preparing: boolean;
   /** Photo refusée sur l'appareil (format, poids, HEIC illisible). */
   refusal: string | null;
   /** Refus du serveur au dernier essai. */
   failure: FailureView | null;
   onChoose: () => void;
-  onToggleAttest: () => void;
   onLaunch: () => void;
 }) {
   const triesLeft = remaining === null || hasTriesLeft(remaining);
   // Sans limite du mois (lot quotas) : aucun compteur.
   const counter = remaining ? (triesLeft ? remainingText(remaining) : quotaText) : null;
-  const canLaunch = photoUrl !== null && attested && triesLeft && !preparing;
+  const canLaunch = photoUrl !== null && triesLeft && !preparing;
   const chooseLabel = preparing ? tryonText.photo.preparing : photoUrl ? tryonText.photo.chooseAnother : tryonText.photo.choose;
   return (
     <View>
@@ -68,7 +63,7 @@ export function PhotoStep({
       ) : null}
       <SecondaryButton label={chooseLabel} onPress={onChoose} busy={preparing} />
       {refusal ? <ErrorMessage style={styles.error}>{refusal}</ErrorMessage> : null}
-      {photoUrl ? <CheckboxRow label={tryonText.photo.attest} checked={attested} onToggle={onToggleAttest} style={styles.attest} /> : null}
+      {photoUrl ? <Text style={styles.attest}>{tryonText.photo.attest}</Text> : null}
       {counter ? <Text style={styles.counter}>{counter}</Text> : null}
       <PrimaryButton label={tryonText.photo.launch} onPress={onLaunch} disabled={!canLaunch} testID="lancer-essai" />
     </View>
@@ -93,7 +88,7 @@ const styles = themedStyles(() => ({
   error: { fontSize: font.secondary, marginBottom: space.sm, lineHeight: lineHeight.secondary },
   previewFrame: { height: 280, borderRadius: radius.sm, overflow: "hidden", backgroundColor: color.plinthe, marginTop: space.sm },
   preview: { width: "100%", height: "100%" },
-  attest: { marginTop: space.md },
+  attest: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.md },
   counter: { fontSize: font.caption, color: color.acier, marginTop: space.md },
   running: { alignItems: "center", gap: space.sm, paddingVertical: space.xl },
   runningTitle: { fontSize: font.body, fontWeight: "600", color: color.encre, textAlign: "center", marginTop: space.sm },

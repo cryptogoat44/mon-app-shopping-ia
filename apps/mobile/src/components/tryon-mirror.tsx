@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 import type { MembershipStatus, TryonStatus } from "@monapp/shared-types";
 import { Button } from "@/components/button";
-import { CheckboxRow } from "@/components/checkbox-row";
 import { CabinPill } from "@/components/tryon-cabin-frame";
 import type { TryonModeProps } from "@/components/tryon-cabin-modes";
 import { MirrorChooseSheet } from "@/components/tryon-mirror-choose-sheet";
@@ -21,7 +20,7 @@ import { useMembership } from "@/lib/use-membership";
 import { useTryonMirror } from "@/lib/use-tryon-mirror";
 import { useMirrorTray } from "@/lib/use-tryon-mirror-pieces";
 import { useTryonStatus } from "@/lib/use-tryon-status";
-import { space } from "@/theme/tokens";
+import { color, font, lineHeight, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Le mode « Miroir » de la cabine (croquis validés par le fondateur le 30 décembre 2026) : la caméra en direct, la pièce posée
@@ -49,7 +48,6 @@ export function TryonMirror(props: TryonModeProps) {
   const { tray, seen, refuse } = trayed;
   const { mirror, state } = useTryonMirror(userId, refuse);
   const [choosing, setChoosing] = useState(false);
-  const [attested, setAttested] = useState(false);
   /** Les photos dont le sort est réglé. */
   const [settled, setSettled] = useState<ReadonlySet<string>>(() => new Set());
   const status = useTryonStatus();
@@ -57,10 +55,6 @@ export function TryonMirror(props: TryonModeProps) {
   const dark = darkWords(state, status, member);
   const { phase, pictures, end, counted, maxSeconds } = state;
   const running = RUNNING.has(phase);
-  // La case obligatoire : à cocher pour chaque séance. Le miroir en marche l'a utilisée.
-  useEffect(() => {
-    if (running) setAttested(false);
-  }, [running]);
   useAnnounce(dark && !running ? `${dark.title}. ${dark.body}` : null);
   // Le direct a duré, ou n'a pas pris mais le serveur l'a compté : dit sur la glace éteinte comme au-dessus des photos. Au bout
   // du temps, la phrase dit déjà combien.
@@ -102,7 +96,7 @@ export function TryonMirror(props: TryonModeProps) {
 
   /** Rien ne part, et la caméra ne s'allume pas, avant l'accord. La pièce portée la dernière fois revient d'abord. */
   async function start() {
-    if (!attested || !(await cabin.askConsent(text.acceptAndTurnOn))) return;
+    if (!(await cabin.askConsent(text.acceptAndTurnOn))) return;
     const first = tray.find((other) => other.itemId === state.itemId) ?? tray[0]!;
     await mirror.turnOn(first.itemId);
   }
@@ -123,8 +117,8 @@ export function TryonMirror(props: TryonModeProps) {
             shop
           ) : (
             <>
-              <CheckboxRow label={tryonLiveText.attest.miroir} checked={attested} onToggle={() => setAttested(!attested)} />
-              <Button label={end ? text.turnOnAgain : text.turnOn} onPress={() => void start()} disabled={!attested} loading={phase === "opening"} fullWidth testID="allumer-le-miroir" />
+              <Text style={styles.note}>{tryonLiveText.attest.miroir}</Text>
+              <Button label={end ? text.turnOnAgain : text.turnOn} onPress={() => void start()} loading={phase === "opening"} fullWidth testID="allumer-le-miroir" />
               <DecartReminder />
             </>
           )}
@@ -138,4 +132,5 @@ export function TryonMirror(props: TryonModeProps) {
 
 const styles = themedStyles(() => ({
   see: { top: space.cell, right: space.cell },
+  note: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.brume, textAlign: "center" },
 }));

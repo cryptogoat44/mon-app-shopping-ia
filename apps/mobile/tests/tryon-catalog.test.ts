@@ -70,7 +70,7 @@ describe("catalogue de l'essayage (app et site)", () => {
     setActiveLocale("en");
     expect(tryonText.entry.button).toBe("Try on");
     expect(tryonText.consent.accept).toBe("I agree");
-    expect(tryonText.photo.attest).toBe("You are the person in this photo and you are 18 or over.");
+    expect(tryonText.photo.attest).toBe("By starting the try-on, you confirm that you're the person in this photo and 18 or over.");
   });
 });
 
@@ -106,10 +106,10 @@ describe("textes demandés par le lot", () => {
     expect(tryonEn.consent.kept).toContain("30 days at most");
   });
 
-  it("photo : conseils, case obligatoire (texte de l'avocat, 30 décembre 2026 ; avant : « Cette photo est la mienne »), « Lancer l'essai », durée annoncée", () => {
+  it("photo : conseils, la phrase au-dessus du bouton (mots de l'avocat, 30 décembre 2026 ; sans case à cocher depuis le 1er janvier 2027), « Lancer l'essai », durée annoncée", () => {
     // Glossaire (16 décembre 2026) : ni « (e) » ni « · ».
     expect(tryonFr.photo.tips).toEqual(["Personne d'autre sur la photo", "En pied ou à mi-corps", "Une bonne lumière", "Des vêtements ajustés"]);
-    expect(tryonFr.photo.attest).toBe("Vous êtes la personne sur cette photo et vous avez 18 ans ou plus.");
+    expect(tryonFr.photo.attest).toBe("En lançant l'essai, vous confirmez être la personne sur cette photo et avoir 18 ans ou plus.");
     expect(tryonFr.photo.launch).toBe("Lancer l'essai");
     expect(tryonFr.running.duration).toBe("Environ 10 secondes.");
     expect([tryonFr.result.save, tryonFr.result.report]).toEqual(["Enregistrer l'image", "Signaler"]);

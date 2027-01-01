@@ -27,6 +27,9 @@
 // 30 décembre 2026, avis de l'avocat (points 4 et 27), toujours SANS changer LEGAL_DOCUMENT_VERSIONS : ce que l'app fait déjà
 // d'un signalement, d'un retrait et d'une suspension (routes/reports.ts, routes/moderation.ts, écran Activité), et où la
 // recherche d'une formule s'arrête.
+// 1er janvier 2027 (demande du fondateur : « toutes les autorisations qu'on peut mettre dans les conditions générales, on les
+// met dans les conditions générales »), toujours SANS changer LEGAL_DOCUMENT_VERSIONS : « Ce que vous autorisez », et l'âge
+// certifié en créant le compte, sans case à cocher. Ce que la loi ou Apple imposent de demander à part y est annoncé.
 import { APP_NAME_DISPLAY as BRAND, BRAND_EMAILS } from "../constants/brand";
 import { HOSTS, PUBLISHER } from "./publisher";
 import type { LegalDocument } from "./types";
@@ -57,11 +60,25 @@ export const termsOfUse: LegalDocument = {
       title: "Votre compte",
       blocks: [
         [
-          "Vous devez avoir au moins 15 ans pour créer un compte. Aux États-Unis, vous devez avoir au moins 18 ans. Vous le certifiez à l'inscription. Dans les États américains où la loi l'exige, l'app iPhone tient aussi compte de la tranche d'âge communiquée par votre compte Apple.",
+          "Vous devez avoir au moins 15 ans pour créer un compte. Aux États-Unis, vous devez avoir au moins 18 ans. Vous le certifiez en créant votre compte. Dans les États américains où la loi l'exige, l'app iPhone tient aussi compte de la tranche d'âge communiquée par votre compte Apple.",
           "Les informations que vous donnez doivent être exactes. Votre mot de passe est personnel : gardez-le confidentiel.",
           "Vous pouvez supprimer votre compte à tout moment : Réglages → Supprimer mon compte. La suppression est immédiate et définitive.",
           "Un compte sans aucune connexion pendant 3 ans est supprimé, après un e-mail d'avertissement.",
         ],
+      ],
+    },
+    {
+      title: "Ce que vous autorisez",
+      blocks: [
+        "En créant votre compte, vous autorisez ce qui suit, une fois pour toutes :",
+        [
+          "Vos images de recherche : pour trouver une pièce, l'image que vous soumettez, ou la partie que vous entourez, est transmise à notre prestataire de recherche, SerpApi, puis à Google.",
+          "Vos mots et les titres trouvés : les mots que vous ajoutez à une recherche peuvent être transmis aux mêmes prestataires. Les titres et les noms de sites des premiers résultats peuvent être lus par l'IA d'Anthropic, pour chercher la même pièce dans d'autres boutiques ; aucune image ne lui est envoyée pour cela.",
+          "Les liens TikTok et Instagram : la publication s'affiche dans le lecteur officiel de la plateforme, qui la charge lui-même chez TikTok ou chez Meta. Votre premier appui sur le bouton de lecture vaut accord.",
+          "Vos photos de recherche : vous confirmez avoir le droit de les utiliser pour chercher une pièce.",
+        ],
+        "Quelques choix vous sont demandés à part, quand ils servent, parce que la loi ou Apple l'exige : les statistiques d'usage, l'ouverture d'un lien affilié avec une référence liée à votre compte, et les accès de votre iPhone (photos, appareil photo, notifications). Vous pouvez refuser chacun d'eux, et changer d'avis dans les Réglages.",
+        "Le détail de ce qui est transmis, à qui et pourquoi, est dans la politique de confidentialité.",
       ],
     },
     {

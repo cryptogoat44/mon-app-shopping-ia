@@ -32,6 +32,14 @@ export function textsToAccept(statuses: readonly ConsentStatus[], versions: Reco
   return documents.filter((document) => !hasCurrentConsent(statuses, document));
 }
 
+/** Une question facultative attend trois jours après la création du compte : jamais à la première ouverture (demande du
+ * fondateur du 1er janvier 2027, pour ne pas multiplier les « accepter » au début). Date inconnue : rien n'est demandé. */
+export const QUESTIONS_AFTER_MS = 3 * 24 * 60 * 60_000;
+export function canAskQuestions(accountCreatedAt: string | null | undefined, now: number): boolean {
+  const created = Date.parse(accountCreatedAt ?? "");
+  return Number.isFinite(created) && now - created >= QUESTIONS_AFTER_MS;
+}
+
 /** Demande « statistiques d'usage » : une seule fois, tant qu'aucun choix
  * (accord ou refus) n'a été enregistré pour ce compte. Le choix est gardé
  * sur le serveur : la demande ne revient sur aucun appareil. */

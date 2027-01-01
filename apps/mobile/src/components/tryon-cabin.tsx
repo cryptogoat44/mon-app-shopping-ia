@@ -5,7 +5,6 @@ import { StatusBar } from "expo-status-bar";
 import type { TryonReportReason } from "@monapp/shared-types";
 import { ACTION_ROW_ICON_SIZE, ActionCell, ActionCellMenu, ActionRow } from "@/components/action-row";
 import { Button } from "@/components/button";
-import { CHECKBOX_SIZE, CheckboxRow } from "@/components/checkbox-row";
 import { ErrorMessage } from "@/components/error-message";
 import { CloseIcon, DownloadIcon, MoreIcon, SendIcon } from "@/components/icons";
 import { KeepIcon } from "@/components/living-icons";
@@ -34,7 +33,7 @@ import { holdLightStatusBar } from "@/lib/preferences-context";
 import { ACCESSIBILITY_TEXT_SCALE_FROM, contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { useToast } from "@/lib/toast-context";
 import { reportTryonResult, runTryon } from "@/lib/tryon-api";
-import { attestedFor, cabinFailure, isQuotaFailure, opinionMessage, outOfTries, triesLeftText, type OwnPhoto, type OwnPhotoPick, type TryonPiece } from "@/lib/tryon-cabin";
+import { cabinFailure, isQuotaFailure, opinionMessage, outOfTries, triesLeftText, type OwnPhoto, type OwnPhotoPick, type TryonPiece } from "@/lib/tryon-cabin";
 import {
   CLIENT_TIMEOUT_MS,
   failureNeedsCounter,
@@ -82,9 +81,9 @@ const IDLE: Try = { step: "idle" };
  * de sa pastille (« Maintenir : avant »). */
 const FRAME_MIN = 220;
 const FRAME_MIN_LARGE = 360;
-/** La case à cocher de la photo, sur deux lignes : un peu plus haute qu'un bouton. */
-const ATTEST_HEIGHT = 2 * lineHeight.caption + (size.touchTarget - CHECKBOX_SIZE);
-/** Le bas de la cabine garde sa hauteur d'une étape à l'autre (la ligne de la pièce, un bouton et la case, marges comprises) :
+/** La phrase au-dessus du bouton, sur deux lignes. */
+const ATTEST_HEIGHT = 2 * lineHeight.caption;
+/** Le bas de la cabine garde sa hauteur d'une étape à l'autre (la ligne de la pièce, un bouton et la phrase, marges comprises) :
  * la photo ne bouge pas entre le choix, l'attente et le résultat. En passant d'un mode à l'autre, la glace ne change pas de
  * taille (components/tryon-mode-screen.tsx a le même pied). Texte très agrandi : la hauteur de ce qui est écrit. */
 export const CABIN_FOOT_MIN = space.cell + 52 + space.cell + size.button + space.cell + ATTEST_HEIGHT + space.sm;
@@ -155,9 +154,6 @@ function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, onFormula
   const sharing = status.enabled && status.sharing === true;
   const publishing = status.enabled && status.publishing === true;
   const [photo, setPhoto] = useState<OwnPhoto | null>(() => readOwnPhoto(userId));
-  // La case obligatoire (avocat, 30 décembre 2026) : à cocher pour chaque photo, et à chaque ouverture de la cabine.
-  const [ticked, setTicked] = useState<string | null>(null);
-  const attested = attestedFor(ticked, photo?.uri ?? null);
   // « Changer » : l'écran du choix, la photo d'avant gardée tant qu'une autre n'est pas choisie.
   const [changing, setChanging] = useState(false);
   const [attempt, setAttempt] = useState<Try>(IDLE);
@@ -257,7 +253,7 @@ function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, onFormula
 
   async function launch() {
     // `running` est posé avant toute attente : un second appui ne relance rien.
-    if (running.current || !photo || !attested || asksAccess()) return;
+    if (running.current || !photo || asksAccess()) return;
     // Effacée entre-temps (Réglages, iPhone à court de place) : on en redemande une.
     if (!readOwnPhoto(userId)) return setPhoto(null);
     const controller = new AbortController();
@@ -404,8 +400,8 @@ function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, onFormula
     return (
       <>
         {line}
-        <CheckboxRow label={tryonText.photo.attest} checked={attested} onToggle={() => setTicked(attested ? null : photo.uri)} />
-        <Button label={tryonText.cabin.tryOn} onPress={() => void launch()} disabled={!attested} fullWidth testID="essayer-sur-moi" />
+        <Text style={styles.note}>{tryonText.photo.attest}</Text>
+        <Button label={tryonText.cabin.tryOn} onPress={() => void launch()} fullWidth testID="essayer-sur-moi" />
       </>
     );
   }

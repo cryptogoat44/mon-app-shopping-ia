@@ -4,7 +4,6 @@ import { Link } from "expo-router";
 import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
-import { CHECKBOX_SIZE } from "@/components/checkbox-row";
 import { LinkPressable } from "@/components/link-pressable";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/button";
@@ -18,19 +17,22 @@ import { themedStyles } from "@/theme/themed-styles";
 // Charte d'homogénéité (R9, 16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… ») : les
 // boutons communs (components/button.tsx) ; occupé, la roue dans le bouton. Version 6 : plus aucun encadré.
 
-/** Texte très grand : la case d'acceptation et ses deux documents gardent entier leur mot le plus long. */
-export function consentMaxScale(windowWidth: number): number {
-  return wordSafeMaxScale(`${t.auth.signUp.consent} ${t.firstTry.signUp.readTerms} ${t.firstTry.signUp.readPrivacy}`, font.caption, contentWidth(windowWidth) - CHECKBOX_SIZE - space.cell);
+/** Ce que le bouton d'en dessous accepte (inscription, « Dernière étape ») : une phrase et ses deux documents, plus aucune case
+ * à cocher (demande du fondateur du 1er janvier 2027). Les liens : chacun 44 pt sous le doigt (R13), côte à côte, ou l'un sous
+ * l'autre si le texte agrandi ne tient plus. */
+export function SignupAgreement({ text }: { text: string }) {
+  const { width } = useWindowDimensions();
+  // Texte très grand : la phrase et ses deux documents gardent entier leur mot le plus long.
+  const maxScale = wordSafeMaxScale(`${text} ${t.firstTry.signUp.readTerms} ${t.firstTry.signUp.readPrivacy}`, font.caption, contentWidth(width));
+  return (
+    <View style={styles.agreement}>
+      <Text style={styles.agreementText} maxFontSizeMultiplier={maxScale}>{text}</Text>
+      <LegalLinks maxScale={maxScale} />
+    </View>
+  );
 }
 
-/** Entre deux cases, 16 visibles : leurs zones de 44 pt se touchent, celle du dessous remonte de 6. */
-export const CONSENT_ROW: ViewStyle = { marginTop: -6 };
-
-/** Les deux documents, sous la case qui les accepte (inscription, « Dernière étape ») : alignés sur son texte, côte à côte,
- * chacun 44 pt sous le doigt (R13) ; l'un sous l'autre si le texte agrandi ne tient plus. */
-export function LegalLinks() {
-  const { width } = useWindowDimensions();
-  const maxScale = consentMaxScale(width);
+function LegalLinks({ maxScale }: { maxScale: number }) {
   return (
     <View style={styles.legal}>
       <Link href="/conditions" asChild>
@@ -109,7 +111,9 @@ export function ExistingAccountNotice({ onSignIn, onForgot, style }: { onSignIn:
 }
 
 const styles = themedStyles(() => ({
-  legal: { marginLeft: CHECKBOX_SIZE + space.cell, marginTop: -space.cell, marginBottom: -2, flexDirection: "row", flexWrap: "wrap", columnGap: space.page },
+  agreement: { marginTop: space.page },
+  agreementText: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  legal: { flexDirection: "row", flexWrap: "wrap", columnGap: space.page },
   legalPress: { maxWidth: "100%", minHeight: size.touchTarget, justifyContent: "center" },
   legalLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
   formError: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.cell },

@@ -16,7 +16,6 @@ import { APP_NAME_DISPLAY } from "@/constants/brand";
 import { getActiveLocale, t } from "@/i18n";
 import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { ErrorMessage } from "@/components/error-message";
-import { CheckboxRow } from "@/components/checkbox-row";
 import { Button } from "@/components/button";
 import { LoadFailure } from "@/components/load-failure";
 import { SectionTitle } from "@/components/section-title";
@@ -32,7 +31,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // que tu rates aucun endroit ») : la barre commune des écrans poussés, le titre du document dedans (version 6), un filet
 // quand la page passe dessous (R11, R32), 16 pt de marge (R19), le titre de partie commun (SectionTitle). L'état de l'acceptation : une ligne grisée
 // pendant la lecture (R25), l'état d'erreur commun et « Réessayer » (R16), puis LE bouton plein commun (R9), occupé
-// pendant l'envoi, grisé tant que la case de l'âge n'est pas cochée (la case, juste au-dessus, dit pourquoi).
+// pendant l'envoi ; l'âge à certifier est une phrase au-dessus de lui, plus une case (1er janvier 2027).
 
 function Paragraph({ text, style, maxScale }: { text: string; style: StyleProp<TextStyle>; maxScale: number }) {
   const { fontScale } = useWindowDimensions();
@@ -53,10 +52,7 @@ function Acceptance({ document }: { document: LegalDocument }) {
   const [state, setState] = useState<AcceptanceState>({ kind: "loading" });
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
-  // L'âge coché : celui demandé dans ce pays ; s'il change, la case est à cocher de nouveau.
   const rules = useCountryRules();
-  const [certified, setCertified] = useState<number | null>(null);
-  const ageChecked = certified === rules.minimumAge;
 
   const load = useCallback(() => {
     setState({ kind: "loading" });
@@ -104,20 +100,16 @@ function Acceptance({ document }: { document: LegalDocument }) {
   }
   const pending = state.pending;
   const needsAge = pending.includes("age_declaration");
-  const disabled = needsAge && !ageChecked;
   return (
     <View style={styles.acceptance}>
       {saveError ? <ErrorMessage style={styles.body}>{t.legal.acceptFailed}</ErrorMessage> : null}
-      {needsAge ? (
-        <CheckboxRow style={styles.ageRow} label={t.legal.ageDeclaration(rules.minimumAge)} checked={ageChecked} onToggle={() => setCertified(ageChecked ? null : rules.minimumAge)} />
-      ) : null}
+      {needsAge ? <Text style={styles.age}>{t.legal.acceptCertifies(rules.minimumAge)}</Text> : null}
       {/* Occupé : la roue à la place du libellé ; VoiceOver lit « Enregistrement… ». */}
       <Button
         fullWidth
         label={t.legal.accept}
         accessibilityLabel={saving ? t.legal.accepting : undefined}
         loading={saving}
-        disabled={disabled}
         onPress={() => accept(pending)}
       />
     </View>
@@ -198,5 +190,5 @@ const styles = themedStyles(() => ({
   acceptance: { marginTop: space.section },
   // La ligne grisée de « J'accepte… » / « Acceptée le… » pendant la lecture (R25).
   skeletonLine: { width: "70%", height: 15, borderRadius: radius.sm },
-  ageRow: { marginBottom: space.cell },
+  age: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.cell },
 }));

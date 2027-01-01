@@ -15,7 +15,7 @@ vi.mock("../src/lib/supabase", () => ({ supabase: { auth: { getSession: async ()
 vi.mock("../src/lib/image-file", () => ({ imageFileFromUri: vi.fn() }));
 
 import { recordAnalyticsChoice, recordPieceTrendsChoice } from "../src/lib/api";
-import { pieceTrendsShown, shouldAskAnalytics, shouldAskPieceTrends } from "../src/lib/policy-notice";
+import { canAskQuestions, pieceTrendsShown, shouldAskAnalytics, shouldAskPieceTrends } from "../src/lib/policy-notice";
 import { privacyPolicy } from "../src/legal/confidentialite";
 import { privacyPolicyEn } from "../src/legal/confidentialite.en";
 import { fr } from "../src/i18n/fr";
@@ -34,7 +34,6 @@ describe("les textes", () => {
     expect(plain(fr.legal.pieceTrendsConsent)).toBe(
       "Facultatif : nous aider à savoir quelles pièces plaisent. Quand vous cherchez une pièce, ouvrez une boutique, ajoutez ou retirez une Envie, ou signalez un achat, Spotto note le jour, l'action, la pièce, sa marque, sa catégorie, son prix et le pays réglé sur votre téléphone. Pour une recherche, c'est la première pièce proposée. Ces informations sont rattachées à votre compte. Jamais vos photos, vos mots, la boutique ni l'heure. Le détail est effacé après 3 mois, ou dès que vous retirez votre accord dans Réglages. Les tendances par mois, sans lien avec un compte, sont conservées."
     );
-    for (const catalogue of [fr, en]) expect(catalogue.auth.signUp.analyticsConsent).toBe(catalogue.legal.analyticsPrompt);
   });
 
   it("anglais : les mêmes informations", () => {
@@ -69,13 +68,19 @@ describe("à qui la question est posée", () => {
   });
 
   it("une question à la fois : jamais les deux à la même ouverture ; jamais les pièces à l'inscription, où l'âge n'est pas connu", () => {
-    expect(source("components/app-notices.tsx")).toContain('next.push("analytics");\n        else if (shouldAskPieceTrends(statuses)) next.push("pieces");');
+    expect(source("components/app-notices.tsx")).toContain('next.push("analytics");\n        else if (settledIn && shouldAskPieceTrends(statuses)) next.push("pieces");');
     for (const screen of ["app/sign-up.tsx", "app/complete-profile.tsx"]) expect(source(screen), screen).not.toMatch(/pieceTrends|piece_trends/i);
   });
 
-  it("les cases d'inscription partent décochées, et une case facultative n'empêche jamais de s'inscrire", () => {
-    expect(source("app/sign-up.tsx")).toContain("const [analyticsChecked, setAnalyticsChecked] = useState(false);");
-    expect(source("app/complete-profile.tsx")).toContain("recordAnalyticsChoice(analyticsChecked).then(() => analyticsChecked, () => false)");
+  // Demande du fondateur du 1er janvier 2027 : rien de facultatif à l'inscription, ni pendant les trois premiers jours.
+  it("jamais à l'inscription, ni à la dernière étape, ni pendant les trois premiers jours du compte", () => {
+    for (const screen of ["app/sign-up.tsx", "app/complete-profile.tsx"]) expect(source(screen), screen).not.toMatch(/analytics|CheckboxRow/i);
+    const created = Date.parse("2027-01-01T10:00:00Z");
+    const day = 24 * 60 * 60_000;
+    expect([0, 1, 2.9, 3, 30].map((days) => canAskQuestions("2027-01-01T10:00:00Z", created + days * day))).toEqual([false, false, false, true, true]);
+    // Date inconnue ou illisible : rien n'est demandé.
+    for (const unknown of [null, undefined, "", "hier"]) expect(canAskQuestions(unknown, created + 30 * day)).toBe(false);
+    expect(source("components/app-notices.tsx")).toContain("const settledIn = canAskQuestions(createdAt, Date.now());");
   });
 });
 

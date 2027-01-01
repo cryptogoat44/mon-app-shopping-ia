@@ -23,8 +23,8 @@ export const tryonLiveEn: TryonLiveCatalog = {
     },
   },
   attest: {
-    video: "You are the person in this video and you are 18 or over.",
-    miroir: "You are the person in front of the camera and you are 18 or over.",
+    video: "By sending it, you confirm that you're the person in this video and 18 or over.",
+    miroir: "By turning on the mirror, you confirm that you're the person in front of the camera and 18 or over.",
   },
   reminder: "Decart may use these images to train its AI.",
   consent: {

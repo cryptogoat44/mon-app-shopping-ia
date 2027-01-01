@@ -19,8 +19,8 @@ import {
 // « Créer mon compte » est grisé, « Renvoyer l'e-mail » avec une minute
 // d'attente, le compte qui existe déjà, l'e-mail repris d'un écran à l'autre.
 
-const empty: SignUpForm = { email: "", password: "", ageChecked: false, consentChecked: false };
-const complete: SignUpForm = { email: "camille@exemple.fr", password: "secret-123", ageChecked: true, consentChecked: true };
+const empty: SignUpForm = { email: "", password: "" };
+const complete: SignUpForm = { email: "camille@exemple.fr", password: "secret-123" };
 
 afterEach(() => {
   setActiveLocale("fr");
@@ -29,12 +29,8 @@ afterEach(() => {
 
 describe("« Créer mon compte » grisé : dire ce qui manque", () => {
   it("tout, dans l'ordre de l'écran, au départ ; rien une fois le formulaire rempli", () => {
-    expect(missingSignUpFields(empty)).toEqual(["email", "password", "age", "consent"]);
+    expect(missingSignUpFields(empty)).toEqual(["email", "password"]);
     expect(missingSignUpFields(complete)).toEqual([]);
-  });
-
-  it("les cases à cocher seules : le cas qui n'affichait jamais aucun message", () => {
-    expect(missingSignUpFields({ ...complete, ageChecked: false, consentChecked: false })).toEqual(["age", "consent"]);
   });
 
   it("un e-mail fait d'espaces manque encore", () => {
@@ -42,14 +38,13 @@ describe("« Créer mon compte » grisé : dire ce qui manque", () => {
   });
 
   it("une phrase dans la langue active, avec « et » avant le dernier élément ; rien quand tout est là", () => {
-    expect(missingFieldsText(["consent"])).toBe("Pour continuer, il reste à accepter les conditions.");
-    expect(missingFieldsText(["age", "consent"])).toBe("Pour continuer, il reste à certifier votre âge et accepter les conditions.");
+    expect(missingFieldsText(["password"])).toBe("Pour continuer, il reste à choisir un mot de passe.");
     expect(missingFieldsText(missingSignUpFields(empty))).toBe(
-      "Pour continuer, il reste à indiquer votre e-mail, choisir un mot de passe, certifier votre âge et accepter les conditions."
+      "Pour continuer, il reste à indiquer votre e-mail et choisir un mot de passe."
     );
     expect(missingFieldsText([])).toBeNull();
     setActiveLocale("en");
-    expect(missingFieldsText(["age", "consent"])).toBe("To continue, confirm your age and accept the terms.");
+    expect(missingFieldsText(["email", "password"])).toBe("To continue, enter your email and choose a password.");
   });
 
   it("la règle des 8 caractères est écrite dès le départ, dans les deux langues", () => {
@@ -145,17 +140,18 @@ describe("inscription plus courte", () => {
   const authForm = readFileSync(join(SRC, "components/text-field.tsx"), "utf8");
   const completeProfile = readFileSync(join(SRC, "app/complete-profile.tsx"), "utf8");
 
-  it("permis : la création est possible sans « confirmer le mot de passe » ; refusé : jamais sans les cases d'âge et de conditions", () => {
-    expect(missingSignUpFields({ email: "camille@exemple.fr", password: "secret-123", ageChecked: true, consentChecked: true })).toEqual([]);
-    expect(missingSignUpFields({ ...complete, ageChecked: false })).toEqual(["age"]);
-    expect(missingSignUpFields({ ...complete, consentChecked: false })).toEqual(["consent"]);
+  it("un e-mail et un mot de passe suffisent ; aucune case à cocher, et la phrase acceptée est écrite juste au-dessus du bouton", () => {
+    expect(missingSignUpFields(complete)).toEqual([]);
     expect(signUp).not.toContain("confirmPassword");
     expect(signUp).not.toContain("t.auth.reset.mismatch");
-    // Les trois cases restent, séparées ; les deux obligatoires restent vérifiées à l'appui.
-    expect(signUp.match(/<CheckboxRow/g)).toHaveLength(3);
-    // L'âge du pays (30 décembre 2026) : 18 ans aux États-Unis, 15 ailleurs.
-    expect(signUp).toContain("setError(t.auth.signUp.ageRequired(rules.minimumAge));");
-    expect(signUp).toContain("setError(t.auth.signUp.consentRequired);");
+    // Demande du fondateur du 1er janvier 2027 : plus aucune case ; « Créer mon compte » accepte la phrase, avec l'âge du pays.
+    const agreement = "<SignupAgreement text={t.auth.signUp.agreement(rules.minimumAge)} />";
+    for (const screen of [signUp, completeProfile]) expect(screen).not.toMatch(/CheckboxRow|analytics/i);
+    expect(signUp.split(agreement)).toHaveLength(2);
+    expect(signUp.indexOf(agreement)).toBeLessThan(signUp.indexOf("label={t.auth.signUp.cta}"));
+    expect(signUp).toContain("rememberSignupConsents(email, rules.minimumAge);");
+    expect(completeProfile).toContain("{needsConsents ? <SignupAgreement text={t.completeProfile.agreement(rules.minimumAge)} /> : null}");
+    expect(completeProfile).toContain('await acceptConsents(["terms", "privacy_policy", "age_declaration"]);');
     // Le mot de passe fort d'iOS continue de marcher.
     expect(signUp).toContain('textContentType="newPassword"');
   });

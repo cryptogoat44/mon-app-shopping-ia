@@ -89,7 +89,6 @@ export function TryonSheet({ itemId, title, onClose }: { itemId: string; title: 
   const [flow, dispatch] = useReducer(tryonFlow, LOADING);
   const blobs = useBlobUrls();
   const [photo, setPhoto] = useState<ChosenPhoto | null>(null);
-  const [attested, setAttested] = useState(false);
   const [refusal, setRefusal] = useState<PhotoRefusal | null>(null);
   const [preparing, setPreparing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -177,7 +176,6 @@ export function TryonSheet({ itemId, title, onClose }: { itemId: string; title: 
     const chosen = next ? { blob: next.blob, url: blobs.create(next.blob) } : null;
     photoRef.current = chosen;
     setPhoto(chosen);
-    setAttested(false);
   }
 
   /** Appelée directement par l'appui : le navigateur n'ouvre le choix du fichier qu'à la suite d'un geste. */
@@ -201,7 +199,7 @@ export function TryonSheet({ itemId, title, onClose }: { itemId: string; title: 
   async function launch() {
     const chosen = photoRef.current;
     // `running` est posé avant toute attente : un second appui ne relance rien.
-    if (running.current || !chosen || !attested || flow.step !== "photo") return;
+    if (running.current || !chosen || flow.step !== "photo") return;
     dispatch({ type: "run" });
     const controller = new AbortController();
     running.current = controller;
@@ -288,12 +286,10 @@ export function TryonSheet({ itemId, title, onClose }: { itemId: string; title: 
             remaining={status.enabled ? status.remaining : null}
             quotaText={quotaMessage(status, locale)}
             photoUrl={photo?.url ?? null}
-            attested={attested}
             preparing={preparing}
             refusal={refusal ? photoRefusalMessage(refusal) : null}
             failure={flow.failure ? failureView(flow.failure, status, locale) : null}
             onChoose={() => void choosePhoto()}
-            onToggleAttest={() => setAttested(!attested)}
             onLaunch={() => void launch()}
           />
         );

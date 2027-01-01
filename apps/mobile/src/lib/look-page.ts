@@ -228,24 +228,6 @@ export function dayOf(iso: string | undefined): string | null {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
-// ---- « Trouver la mienne » : inscription venue d'une page (statistiques) ----
-// Drapeau gardé en MÉMOIRE seulement (jamais sur l'appareil ni dans
-// l'adresse) : l'inscription est partie de « Trouver la mienne » dans cette
-// session de l'onglet. Lu une fois par complete-profile.tsx pour look_signup.
-
-let signupFromLook = false;
-
-export function markSignupFromLook(): void {
-  signupFromLook = true;
-}
-
-/** Vrai une seule fois, puis oublié. */
-export function takeSignupFromLook(): boolean {
-  const value = signupFromLook;
-  signupFromLook = false;
-  return value;
-}
-
 /** Le statut reçu de GET /api/looks/status, seulement sous une forme connue ;
  * tout le reste (ancien serveur : 404, réponse illisible) : tout caché. */
 export function readLookPagesStatus(body: unknown): LookPagesStatus {

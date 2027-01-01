@@ -36,10 +36,11 @@ export const tryonLiveFr = {
       body: "Préparez jusqu'à 5 pièces, puis passez de l'une à l'autre. Éteignez quand vous voulez.",
     },
   },
-  /** La case à cocher pour chaque prise envoyée et chaque séance de miroir (la phrase de l'avocat pour la photo, à relire). */
+  /** Au-dessus du bouton, pour chaque prise envoyée et chaque séance de miroir : le toucher vaut confirmation (plus de case à
+   * cocher depuis le 1er janvier 2027). */
   attest: {
-    video: "Vous êtes la personne sur cette vidéo et vous avez 18 ans ou plus.",
-    miroir: "Vous êtes la personne devant la caméra et vous avez 18 ans ou plus.",
+    video: "En l'envoyant, vous confirmez être la personne sur cette vidéo et avoir 18 ans ou plus.",
+    miroir: "En allumant le miroir, vous confirmez être la personne devant la caméra et avoir 18 ans ou plus.",
   },
   /** Sous le bouton qui filme, envoie ou allume, à chaque séance, accord donné ou non (avocat, 30 décembre 2026). */
   reminder: "Decart peut utiliser ces images pour entraîner son IA.",

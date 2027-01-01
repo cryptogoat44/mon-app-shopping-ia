@@ -117,6 +117,8 @@ export const en: Catalog = {
     recentRemoveAction: "Remove from recent",
   },
   completeProfile: {
+    agreement: (age: number) =>
+      `By continuing, you confirm that you are at least ${age} years old and you accept the terms of use, the privacy policy and the sending of your search images to Google.`,
     title: "One last step",
     subtitle: "Choose how others will recognize you.",
     // Croquis 31 (validé par le fondateur le 16 décembre 2026) : le nom d'utilisateur est proposé à partir de l'e-mail.
@@ -362,8 +364,6 @@ export const en: Catalog = {
       missingItem: {
         email: "enter your email",
         password: "choose a password",
-        age: "confirm your age",
-        consent: "accept the terms",
         username: "choose a username",
         displayName: "enter a display name",
       },
@@ -1941,7 +1941,7 @@ export const en: Catalog = {
     version: (label: string) => `Version: ${label}`,
     draftVersion: (date: string) => `draft of ${date}`,
     accept: "I accept this version",
-    ageDeclaration: (age: number) => `I confirm that I am at least ${age} years old.`,
+    acceptCertifies: (age: number) => `By accepting, you confirm that you are at least ${age} years old.`,
     accepting: "Saving…",
     accepted: (date: string) => `You accepted this version on ${date}.`,
     acceptedEarlier: (date: string) =>
@@ -2354,11 +2354,8 @@ export const en: Catalog = {
     signUp: {
       title: "Create an account",
       subtitle: "Find where to buy the pieces you spot.",
-      consent: "I accept the terms of use and the privacy policy.",
-      ageDeclaration: (age: number) => `I confirm that I am at least ${age} years old.`,
-      consentRequired: "Accept the terms of use and the privacy policy to continue.",
-      analyticsConsent: USAGE_STATS_CONSENT,
-      ageRequired: (age: number) => `You must be ${age} or older to use ${BRAND}. Confirm your age to continue.`,
+      agreement: (age: number) =>
+        `By creating your account, you confirm that you are at least ${age} years old and you accept the terms of use, the privacy policy and the sending of your search images to Google.`,
       cta: "Create my account",
       ctaLoading: "Creating…",
       // Build 11: the question, then the outlined “Sign in” button, at the bottom of the screen (as on sign-in).

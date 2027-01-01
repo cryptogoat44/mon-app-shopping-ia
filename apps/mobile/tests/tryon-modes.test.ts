@@ -69,9 +69,7 @@ describe("« Essayer » : la cabine, ou la feuille du premier essayage d'abord",
   it("la photo le demande alors à son premier geste, et la vidéo ni le miroir n'en ont besoin", () => {
     const cabin = readFileSync(join(__dirname, "../src/components/tryon-cabin.tsx"), "utf8");
     expect(cabin).toContain("if (choosing.current || !userId || asksAccess()) return;");
-    // Adapté le 30 décembre 2026 (avocat) : la case obligatoire passe avant l'accord, dans l'app comme sur le site.
-    expect(cabin).toContain("if (running.current || !photo || !attested || asksAccess()) return;");
-    expect(cabin).toContain("disabled={!attested}");
+    expect(cabin).toContain("if (running.current || !photo || asksAccess()) return;");
     // La photo seule : rien de plus qu'avant, le serveur garde le dernier mot.
     expect(cabin).toContain('if (row === null || stepForStatus(status).step === "photo") return false;');
   });

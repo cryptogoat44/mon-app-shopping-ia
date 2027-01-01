@@ -3,20 +3,17 @@ import { Text, TextInput, View, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import { useAuth } from "@/lib/auth-context";
 import { confirmDestructive } from "@/lib/confirm";
-import { ApiError, acceptConsents, fetchCountryRules, recordAnalyticsChoice, updateMyProfile } from "@/lib/api";
+import { ApiError, acceptConsents, fetchCountryRules, updateMyProfile } from "@/lib/api";
 import { setCountryRules } from "@/lib/app-country";
-import { forgetSignupConsents, signupAge, signupAnalyticsChoice } from "@/lib/signup-consents";
-import { setAnalyticsUser, track } from "@/lib/analytics";
-import { getActiveLocale, t } from "@/i18n";
+import { forgetSignupConsents, signupAge } from "@/lib/signup-consents";
+import { t } from "@/i18n";
 import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, space } from "@/theme/tokens";
-import { CheckboxRow } from "@/components/checkbox-row";
-import { CONSENT_ROW, FormError, LegalLinks, consentMaxScale } from "@/components/signup-help";
+import { FormError, SignupAgreement } from "@/components/signup-help";
 import { AuthScreen } from "@/components/auth-form";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/button";
 import { LARGE_TITLE_MAX_SCALE } from "@/components/screen-header";
 import { themedStyles } from "@/theme/themed-styles";
-import { takeSignupFromLook } from "@/lib/look-page";
 import { displayNameAfterUsername, missingFieldsText, missingProfileFields } from "@/lib/signup-help";
 import { buttonLabelMaxScale, contentWidth } from "@/lib/text-fit";
 import { suggestUsername } from "@/lib/username-suggestion";
@@ -48,19 +45,13 @@ export default function CompleteProfileScreen() {
   // lancement » du 16 décembre 2026 ; un partage refusé, lui, n'attend rien).
   const pendingShared = usePendingSharedItem();
   const sharedWaiting = pendingShared !== null && pendingShared.kind !== "refused";
-  // Cases déjà cochées à l'inscription, dans cette session : on ne les
-  // redemande pas. Sinon (compte créé ailleurs, autre appareil, page
-  // rechargée…), elles sont affichées et obligatoires.
-  // Une case cochée à 15 ans ne vaut pas là où 18 ans sont demandés (pays appris après l'inscription).
+  // Ce qui a été accepté à l'inscription, dans cette session, n'est pas redemandé. Sinon (compte créé ailleurs, autre
+  // appareil, page rechargée…), la phrase est écrite au-dessus de « Continuer », qui l'accepte : aucune case à cocher
+  // (demande du fondateur du 1er janvier 2027).
+  // Avoir accepté à 15 ans ne vaut pas là où 18 ans sont demandés (pays appris après l'inscription).
   const rules = useCountryRules();
   const [signedUpAt] = useState(() => signupAge(session?.user.email));
   const needsConsents = signedUpAt < rules.minimumAge;
-  const [certified, setCertified] = useState<number | null>(null);
-  const ageChecked = certified === rules.minimumAge;
-  const [documentsChecked, setDocumentsChecked] = useState(false);
-  // Facultatif : choix de l'inscription si elle vient d'avoir lieu, sinon décoché.
-  const [analyticsChecked, setAnalyticsChecked] = useState(() => signupAnalyticsChoice(session?.user.email));
-  const consentsMissing = needsConsents && (!ageChecked || !documentsChecked);
   // Croquis 31 (validé par le fondateur le 16 décembre 2026) : un nom d'utilisateur proposé à partir de l'e-mail
   // (lib/username-suggestion.ts), que le membre peut changer ; le nom affiché le suit comme s'il l'avait tapé (sauf un
   // nom affiché déjà là). Rien de proposé (e-mail qui ne donne pas un nom valable, adresse masquée d'Apple) : vide.
@@ -76,9 +67,9 @@ export default function CompleteProfileScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const displayNameRef = useRef<TextInput>(null);
-  const ctaDisabled = submitting || !username || !displayName || consentsMissing;
+  const ctaDisabled = submitting || !username || !displayName;
   // Ce qui manque encore, dit sous « Continuer » tant qu'il est grisé (et lu par VoiceOver sur le bouton).
-  const missingText = missingFieldsText(missingProfileFields({ username, displayName, needsConsents, ageChecked, consentChecked: documentsChecked }));
+  const missingText = missingFieldsText(missingProfileFields({ username, displayName }));
 
   function askSignOut() {
     confirmDestructive({
@@ -105,36 +96,16 @@ export default function CompleteProfileScreen() {
       setDisplayNameError(t.editProfile.displayNameError);
       return;
     }
-    if (needsConsents && !ageChecked) {
-      setError(t.auth.signUp.ageRequired(rules.minimumAge));
-      return;
-    }
-    if (needsConsents && !documentsChecked) {
-      setError(t.auth.signUp.consentRequired);
-      return;
-    }
 
     setSubmitting(true);
     try {
-      // Consentements (cases de l'inscription dans cette session, ou cases
-      // de cet écran) enregistrés ici, premier moment où une session existe,
+      // Ce que le membre vient d'accepter (à l'inscription, ou sur
+      // cet écran) enregistrés ici, premier moment où une session existe,
       // AVANT d'ouvrir l'app : sans preuve enregistrée (avec la version
       // acceptée), pas d'accès (audit Lot Q, PRO-04).
       await acceptConsents(["terms", "privacy_policy", "age_declaration"]);
-      // Choix « statistiques d'usage » enregistré, accord ou refus : la demande
-      // discrète ne sera donc pas montrée à ce compte. Là où elles sont éteintes
-      // (les États-Unis), rien n'est demandé ni enregistré. Case FACULTATIVE : un
-      // enregistrement qui échoue n'empêche jamais de s'inscrire ; rien n'est
-      // alors partagé, et la demande revient à une prochaine ouverture.
-      const analytics = rules.usageStats && (await recordAnalyticsChoice(analyticsChecked).then(() => analyticsChecked, () => false));
       forgetSignupConsents();
       await updateMyProfile({ username: normalizedUsername, displayName: displayName.trim() });
-      if (session?.user.id) {
-        setAnalyticsUser(session.user.id, analytics);
-        track("signup_completed", { locale: getActiveLocale() });
-        // Inscription partie de « Trouver la mienne » (page look) dans cette session de l'onglet.
-        if (takeSignupFromLook()) track("look_signup", {});
-      }
       await refreshProfile();
       // Le layout racine redirige automatiquement vers (app) une fois le profil complet.
     } catch (e) {
@@ -144,7 +115,7 @@ export default function CompleteProfileScreen() {
         // Chantier 3 : nom refusé par le filtre des mots interdits (message du serveur, dans la langue de l'app).
         setError(e.message);
       } else if (e instanceof ApiError && e.body.error === "minimum_age") {
-        // Le serveur connaît un pays que l'app ignorait : la case de l'âge demandé là s'affiche.
+        // Le serveur connaît un pays que l'app ignorait : la phrase, avec l'âge demandé là, s'affiche au-dessus de « Continuer ».
         setError(e.message);
         const latest = await fetchCountryRules().catch(() => null);
         if (latest) setCountryRules(latest);
@@ -223,17 +194,7 @@ export default function CompleteProfileScreen() {
         containerStyle={styles.field}
       />
 
-      {needsConsents ? (
-        <View style={styles.consents}>
-          <CheckboxRow label={t.auth.signUp.ageDeclaration(rules.minimumAge)} checked={ageChecked} onToggle={() => setCertified(ageChecked ? null : rules.minimumAge)} />
-          <CheckboxRow style={CONSENT_ROW} label={t.auth.signUp.consent} maxFontSizeMultiplier={consentMaxScale(width)} checked={documentsChecked} onToggle={() => setDocumentsChecked((c) => !c)} />
-          {/* Les documents juste sous la case qui les accepte. */}
-          <LegalLinks />
-          {rules.usageStats ? (
-            <CheckboxRow style={CONSENT_ROW} label={t.auth.signUp.analyticsConsent} checked={analyticsChecked} onToggle={() => setAnalyticsChecked((c) => !c)} />
-          ) : null}
-        </View>
-      ) : null}
+      {needsConsents ? <SignupAgreement text={t.completeProfile.agreement(rules.minimumAge)} /> : null}
 
       {/* Occupé : la roue à la place du libellé ; VoiceOver lit « Enregistrement… ». Grisé : la raison dessous. */}
       <Button
@@ -242,7 +203,7 @@ export default function CompleteProfileScreen() {
         accessibilityLabel={submitting ? t.editProfile.saving : undefined}
         accessibilityHint={missingText ?? undefined}
         loading={submitting}
-        disabled={!username || !displayName || consentsMissing}
+        disabled={!username || !displayName}
         onPress={handleSubmit}
         style={styles.cta}
       />
@@ -265,7 +226,6 @@ const styles = themedStyles(() => ({
   // Le champ suivi de sa règle : la règle se colle à lui, l'écart vient après elle.
   fieldWithHint: { marginBottom: space.sm },
   fieldHint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.page, paddingHorizontal: space.page },
-  consents: { marginTop: -space.sm },
   cta: { marginTop: space.cell },
   missing: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.cell },
   // « Aide » à gauche, « Se déconnecter » à droite, sur les marges ; l'un sous l'autre si le texte agrandi ne tient plus (R20).

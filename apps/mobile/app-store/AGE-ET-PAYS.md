@@ -68,7 +68,7 @@ Sources (relues le 21 novembre 2026) : les définitions, https://developer.apple
 - [ ] **18+ partout** : sans discussion possible avec Apple, mais les 16-17 ans français dont l'iPhone a un contrôle parental ne pourront plus installer l'app.
 À faire trancher par l'avocat avec la question du Texas : là-bas, changer le classement plus tard compte comme un « changement important ».
 
-🙋 **L'âge de l'app et celui d'Apple : votre choix** (décision D de l'audit). L'app demande 15 ans, par une case à cocher, sans contrôle (`apps/mobile/src/app/sign-up.tsx`) ; Apple n'a pas de « 15+ ». Les options :
+🙋 **L'âge de l'app et celui d'Apple : votre choix** (décision D de l'audit). L'app demande 15 ans, par une phrase au-dessus de « Créer mon compte » (plus de case à cocher depuis le 1er janvier 2027), sans contrôle (`apps/mobile/src/app/sign-up.tsx`) ; Apple n'a pas de « 15+ ». Les options :
 - [ ] **16+, par « Override to Higher Age Rating »** (conseillé : c'est ce que demande la page d'Apple citée plus haut, tant que les conditions disent 15 ans). À savoir : avec les contrôles parentaux d'iOS, des personnes de 15 ans que l'inscription accepterait ne pourront pas télécharger l'app ; en échange, l'App Store ne la propose plus à des 13-14 ans que l'inscription refuse.
 - [ ] **13+ calculé** : seulement si les conditions d'utilisation et l'app descendaient à 13 ans (textes légaux et `MINIMUM_AGE` à changer, hors de ce dossier). Garder 13+ avec des conditions à 15 ans contredirait la consigne d'Apple.
 

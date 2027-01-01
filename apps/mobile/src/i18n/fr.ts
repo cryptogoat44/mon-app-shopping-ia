@@ -134,6 +134,9 @@ export const fr = {
     recentRemoveAction: "Retirer des récents",
   },
   completeProfile: {
+    /** La même phrase qu'à l'inscription, pour un compte créé ailleurs ou un pays qui demande un autre âge. */
+    agreement: (age: number) =>
+      `En continuant, vous certifiez avoir au moins ${age} ans et vous acceptez les conditions d'utilisation, la politique de confidentialité et l'envoi à Google des images de vos recherches.`,
     title: "Dernière étape",
     subtitle: "Choisissez comment on vous reconnaît sur l'app.",
     // Croquis 31 (validé par le fondateur le 16 décembre 2026) : le nom d'utilisateur est proposé à partir de l'e-mail.
@@ -396,8 +399,6 @@ export const fr = {
       missingItem: {
         email: "indiquer votre e-mail",
         password: "choisir un mot de passe",
-        age: "certifier votre âge",
-        consent: "accepter les conditions",
         // « Dernière étape » (complete-profile) : ce qui manque se dit aussi sous « Continuer » (R28).
         username: "choisir un nom d'utilisateur",
         displayName: "indiquer un nom affiché",
@@ -2246,7 +2247,8 @@ export const fr = {
     version: (label: string) => `Version : ${label}`,
     draftVersion: (date: string) => `projet du ${date}`,
     accept: "J'accepte cette version",
-    ageDeclaration: (age: number) => `Je certifie avoir au moins ${age} ans.`,
+    /** Au-dessus du bouton « J'accepte cette version » : le toucher vaut déclaration (1er janvier 2027, plus de case). */
+    acceptCertifies: (age: number) => `En acceptant, vous certifiez avoir au moins ${age} ans.`,
     accepting: "Enregistrement…",
     accepted: (date: string) => `Vous avez accepté cette version le ${date}.`,
     acceptedEarlier: (date: string) =>
@@ -2707,11 +2709,10 @@ export const fr = {
       title: "Créer un compte",
       // La promesse plutôt qu'un « vault » encore inconnu (lot « premier essai »).
       subtitle: "Retrouvez où acheter ce que vous repérez.",
-      consent: "J'accepte les conditions d'utilisation et la politique de confidentialité.",
-      ageDeclaration: (age: number) => `Je certifie avoir au moins ${age} ans.`,
-      consentRequired: "Merci d'accepter les conditions d'utilisation et la politique de confidentialité pour continuer.",
-      analyticsConsent: USAGE_STATS_CONSENT,
-      ageRequired: (age: number) => `${BRAND} est réservé aux personnes âgées d'au moins ${age} ans : merci de le certifier pour continuer.`,
+      // Demande du fondateur du 1er janvier 2027 : une seule phrase au-dessus du bouton, plus aucune case ; le reste est dans
+      // les conditions (« Ce que vous autorisez »). L'envoi à Google est nommé : Apple l'exige (règle 5.1.2 (i)).
+      agreement: (age: number) =>
+        `En créant votre compte, vous certifiez avoir au moins ${age} ans et vous acceptez les conditions d'utilisation, la politique de confidentialité et l'envoi à Google des images de vos recherches.`,
       cta: "Créer mon compte",
       ctaLoading: "Création…",
       // Build 11 : la question, puis le bouton encadré « Se connecter », en bas de l'écran (comme à la connexion).

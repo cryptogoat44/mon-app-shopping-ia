@@ -6,7 +6,7 @@ import { acceptConsents, fetchLaunchConsents, recordAnalyticsChoice, recordPiece
 import { useAuth } from "@/lib/auth-context";
 import { countryRules } from "@/lib/app-country";
 import { useCountryRules } from "@/lib/use-app-country";
-import { parseSeenNotices, seenNoticesKey, shouldAskAnalytics, shouldAskPieceTrends, shouldShowNotice, textsToAccept } from "@/lib/policy-notice";
+import { canAskQuestions, parseSeenNotices, seenNoticesKey, shouldAskAnalytics, shouldAskPieceTrends, shouldShowNotice, textsToAccept } from "@/lib/policy-notice";
 import { t } from "@/i18n";
 import { NoticeBanner } from "@/components/notice-banner";
 
@@ -16,7 +16,8 @@ import { NoticeBanner } from "@/components/notice-banner";
 // 1. information après une mise à jour de la politique sans nouvelle
 //    acceptation (une fois par compte et par appareil) ;
 // 2. demande « statistiques d'usage » aux comptes qui n'ont jamais choisi
-//    (une seule fois : le choix, accord ou refus, est gardé sur le serveur) ;
+//    (une seule fois : le choix, accord ou refus, est gardé sur le serveur ; jamais pendant les trois premiers jours du
+//    compte, et plus du tout à l'inscription depuis le 1er janvier 2027) ;
 // 3. demande « pièces qui plaisent », un autre choix, aux seuls membres à qui le
 //    serveur la propose, une seule fois aussi, et jamais à la même ouverture
 //    que la précédente : une question à la fois.
@@ -29,6 +30,7 @@ export function AppNotices() {
   const router = useRouter();
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
+  const createdAt = session?.user.created_at ?? null;
   const [queue, setQueue] = useState<Notice[]>([]);
   const [documents, setDocuments] = useState<LegalDocumentType[]>([]);
   const [saving, setSaving] = useState(false);
@@ -48,8 +50,9 @@ export function AppNotices() {
         if (texts.length > 0) next.push("accept");
         else if (shouldShowNotice(statuses, seen, POLICY_UPDATE_NOTICE)) next.push("policy");
         // Jamais demandé là où les statistiques sont éteintes (les États-Unis : lib/app-country.ts).
-        if (shouldAskAnalytics(statuses) && countryRules().usageStats) next.push("analytics");
-        else if (shouldAskPieceTrends(statuses)) next.push("pieces");
+        const settledIn = canAskQuestions(createdAt, Date.now());
+        if (settledIn && shouldAskAnalytics(statuses) && countryRules().usageStats) next.push("analytics");
+        else if (settledIn && shouldAskPieceTrends(statuses)) next.push("pieces");
         if (cancelled) return;
         setDocuments(texts);
         setQueue(next);
@@ -60,7 +63,7 @@ export function AppNotices() {
     return () => {
       cancelled = true;
     };
-  }, [userId]);
+  }, [userId, createdAt]);
 
   // Le pays appris après coup : la question en attente disparaît.
   const { usageStats } = useCountryRules();
