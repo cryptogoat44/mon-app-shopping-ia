@@ -250,6 +250,7 @@ describe("les écrans, lus comme du texte", () => {
   const glass = read("components/message-glass.tsx");
   const sheet = read("components/message-actions-sheet.tsx");
   const list = read("app/(app)/(tabs)/messages.tsx");
+  const card = read("components/writing-card.tsx");
   const row = read("components/conversation-row.tsx");
 
   it("le verre : seulement sur l'iPhone qui l'a, jamais avec « Réduire la transparence », au thème de l'app (pas du téléphone)", () => {
@@ -264,15 +265,20 @@ describe("les écrans, lus comme du texte", () => {
 
   it("l'en-tête et la zone d'écriture en verre, la conversation défile dessous ; pleins (porcelaine) sans verre", () => {
     expect(conversation).toContain("const glass = useMessageGlass();");
-    expect(conversation.match(/solid=\{styles\.barSolid\}/g)).toHaveLength(2);
-    expect(conversation).toMatch(/<GlassSurface\s+glass=\{glass\}\s+solid=\{styles\.barSolid\}\s+style=\{\[styles\.footer,/);
+    // 1er janvier 2027 (retour du fondateur, Spotto filmé à côté d'Instagram) : la zone d'écriture n'est plus une bande, mais une seule pièce qui flotte
+    // (components/writing-card.tsx) : en verre, ou sur la surface.
+    expect(conversation.match(/solid=\{styles\.barSolid\}/g)).toHaveLength(1);
+    expect(conversation).toMatch(/<DockedBar dock=\{dock\} pointerEvents="box-none" style=\{\[styles\.footer, [^\n]*>\s*<WritingFade \/>\s*<View style=\{styles\.footerInner\}[^>]*>\s*<WritingCard glass=\{glass\}>/);
+    expect(card).toContain("{glass ? <GlassSurface glass solid={null} pointerEvents=\"none\" style={styles.glass} /> : null}");
+    expect(card).toContain("backgroundColor: color.surface,");
+    expect(conversation).not.toMatch(/KeyboardAvoidingView/);
     expect(conversation).toContain("barSolid: { backgroundColor: color.porcelaine },");
     // La conversation commence sous l'en-tête et finit au-dessus de la zone d'écriture.
     // Essai du build 16 (30 décembre 2026) : hors ligne, plus la place de la capsule « Pas de connexion » (0 sinon).
-    expect(conversation).toContain("contentContainerStyle={[styles.thread, { paddingTop: headerHeight + space.sm + capsule, paddingBottom: footerHeight + space.md }]}");
+    expect(conversation).toContain("contentContainerStyle={[styles.thread, { paddingTop: headerHeight + space.sm + capsule, paddingBottom: footerHeight + space.md + dock.room }]}");
     expect(conversation).toContain("onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}");
     expect(conversation).toContain('headerFloating: { position: "absolute", top: 0, left: 0, right: 0 },');
-    expect(conversation).toContain('footer: { position: "absolute", left: 0, right: 0, bottom: 0,');
+    expect(read("components/typing-dock.tsx")).toContain('[style, { position: "absolute", left: 0, right: 0, bottom: dock.settled } as const]');
     // Le clavier qui s'ouvre garde la fin de la conversation en vue ; le défilement suit toujours `stickToEnd`.
     // 29 décembre 2026 : à la hauteur qu'elle aura une fois le clavier monté, pas à celle du moment (threadEndOffset).
     expect(conversation).toMatch(/onLayout=\{\(event\) => \{\s*threadSize\.current\.view = event\.nativeEvent\.layout\.height;\s*scrollToEndIfStuck\(\);/);
@@ -290,10 +296,10 @@ describe("les écrans, lus comme du texte", () => {
     expect(conversation).toMatch(/accessibilityLabel=\{t\.messages\.back\}>\s*<ChevronIcon direction="left"/);
   });
 
-  it("la zone d'écriture : un « + » rond, la capsule et, dedans, le rond d'envoi, qui paraît quand il y a quelque chose à envoyer, lu « Envoyer »", () => {
+  it("la zone d'écriture : dans une seule capsule, un « + » rond, les mots et l'envoi, qui paraît quand il y a quelque chose à envoyer, lu « Envoyer »", () => {
     const composer = conversation.slice(conversation.indexOf("<View style={styles.composer}>"), conversation.indexOf("{draft.length >= MESSAGE_COUNTER_FROM ? ("));
-    expect(composer.indexOf('testID="joindre-envie"')).toBeLessThan(composer.indexOf("<View style={styles.capsule}>"));
-    expect(composer.indexOf("<View style={styles.capsule}>")).toBeLessThan(composer.indexOf("<TextInput"));
+    expect(composer.indexOf('testID="joindre-envie"')).toBeGreaterThan(-1);
+    expect(composer.indexOf('testID="joindre-envie"')).toBeLessThan(composer.indexOf("<TextInput"));
     expect(composer.indexOf("<TextInput")).toBeLessThan(composer.indexOf("<SendArrowIcon"));
     // Le champ : plusieurs lignes, 1 000 caractères au plus, le clavier au thème de l'app.
     for (const prop of ["multiline", "maxLength={MESSAGE_MAX_LENGTH}", "keyboardAppearance={getActiveScheme()}", "accessibilityLabel={t.messages.placeholder}"]) expect(composer).toContain(prop);
@@ -307,10 +313,11 @@ describe("les écrans, lus comme du texte", () => {
     ]) {
       expect(composer).toContain(prop);
     }
-    expect(conversation).toContain("const SEND_SIZE = 32;");
-    expect(conversation).toContain("const SEND_SLOP = (size.touchTarget - SEND_SIZE) / 2;");
-    expect(conversation).toContain("send: { width: SEND_SIZE, height: SEND_SIZE,");
-    expect(composer).toContain("{sending ? <ActivityIndicator size=\"small\" color={color.surAction} /> : <SendArrowIcon size={18} tint={color.surAction} />}");
+    // 1er janvier 2027 (retour du fondateur, Spotto filmé à côté d'Instagram) : une pastille pleine, comme la sienne.
+    expect(conversation).toContain("const SEND_SLOP = (size.touchTarget - SEND_HEIGHT) / 2;");
+    expect(conversation).toContain("const SEND_WIDTH = 46;");
+    expect(conversation).toContain("send: { width: SEND_WIDTH, height: SEND_HEIGHT, borderRadius: radius.full, backgroundColor: color.action,");
+    expect(composer).toContain("{sending ? <ActivityIndicator size=\"small\" color={color.surAction} /> : <SendArrowIcon size={20} tint={color.surAction} />}");
     // Version 6 : rien à envoyer, pas de rond (avant, un rond pâle) : ni vu, ni touché, ni lu par VoiceOver ; il paraît avec
     // le premier caractère ou la première carte jointe, et reste là pendant l'envoi. « Réduire les animations » : un fondu.
     expect(composer).toContain("<SendRise shown={ready || sending}>");
@@ -363,7 +370,7 @@ describe("les écrans, lus comme du texte", () => {
     expect(sheet).toMatch(/top: usableTop,\s*bottom,\s*gap: ANCHOR_GAP,\s*capsuleHeight: reactions \? CAPSULE_HEIGHT : 0,\s*messageTop: headerHeight \+ space\.sm,/);
     expect(sheet).toContain("Math.max(usableTop + capsuleRoom, Math.min((screenHeight - height) / 2, bottom - height))");
     // L'écran donne la hauteur de son en-tête et celle de sa zone d'écriture.
-    expect(conversation).toMatch(/headerHeight=\{headerHeight\}\s*composerHeight=\{footerHeight\}/);
+    expect(conversation).toMatch(/headerHeight=\{headerHeight\}\s*composerHeight=\{footerHeight - \(dock\.settled > 0 \? dock\.gap : 0\)\}/);
     // Le menu grandit depuis le message (vers le haut quand il est au-dessus) ; « Réduire les animations » : le fondu seul.
     expect(sheet).toContain('const growOrigin = place ? `${place.side === "above" ? "bottom" : "top"} ${mine ? "right" : "left"}` : "center";');
     expect(sheet).toContain("transformOrigin: growOrigin, transform: [{ scale: growScale }]");

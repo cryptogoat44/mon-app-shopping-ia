@@ -19,7 +19,7 @@ import { useWindowOpen } from "@/lib/open-windows";
 import { WindowBelow, useWindowsAbove } from "@/lib/windows-above";
 import { useDayStart } from "@/lib/use-clock";
 import { FeedIcon, HeartIcon, PlusIcon, SendIcon } from "@/components/icons";
-import { CopyIcon, FlagIcon, ReplyIcon, TrashIcon } from "@/components/message-icons";
+import { CopyIcon, FlagIcon, ReplyIcon, TrashIcon, UnsendIcon } from "@/components/message-icons";
 import { GlassSurface, useMessageGlass } from "@/components/message-glass";
 import { ReactionPicker } from "@/components/reaction-picker";
 import { themedStyles } from "@/theme/themed-styles";
@@ -100,14 +100,15 @@ export function actionLabel(action: MessageAction): string {
     reply: t.messageActions.reply,
     copy: t.messageActions.copy,
     forward: t.messageActions.forward,
+    unsend: t.messageActions.unsend,
     delete: t.messageActions.delete,
     report: t.messageActions.report,
   };
   return labels[action];
 }
 
-/** En rouge, en bas du menu (croquis 59 : « Signaler » ; « Supprimer » pour vos messages). */
-const DESTRUCTIVE: readonly MessageAction[] = ["delete", "report"];
+/** En rouge, en bas du menu (croquis 59 : « Signaler » ; « Retirer » ou « Supprimer » pour vos messages). */
+const DESTRUCTIVE: readonly MessageAction[] = ["unsend", "delete", "report"];
 
 /** Le message touché, dans la fenêtre (measureInWindow). */
 export interface MessageMenuAnchor {
@@ -173,6 +174,7 @@ function ActionIcon({ action }: { action: MessageAction }) {
   // L'avion de papier d'« Envoyer » (envoyer à un ami) : « Transférer » prend le même chemin.
   if (action === "forward") return <SendIcon size={20} tint={color.encre} />;
   if (action === "openPost") return <FeedIcon size={20} />;
+  if (action === "unsend") return <UnsendIcon />;
   if (action === "delete") return <TrashIcon />;
   return <FlagIcon />;
 }

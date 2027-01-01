@@ -266,7 +266,7 @@ describe("l'écran de la conversation (lu comme du texte)", () => {
     // Sous la bulle, dans le bloc du message (jamais dans la bulle, qui ne change pas).
     // (Lot « messages, plus de confort » : la bulle reçoit aussi les actions du message ; la mention reste juste dessous.)
     // (Version 6 : ce bloc est `Rise`, qui fait monter le message qu'on vient d'envoyer.)
-    expect(screen).toMatch(/<Rise active=\{rising\} shift=\{SENT_SHIFT\}>\s*<Bubble\s+message=\{message\}[\s\S]*?\/>\s*\{\/\*[^*]*\*\/\}\s*\{receiptText !== null \? \(/);
+    expect(screen).toMatch(/<Rise active=\{rising\} shift=\{SENT_SHIFT\} lasts=\{SENT_RISE_MS\}>\s*<Bubble\s+message=\{message\}[\s\S]*?\/>\s*\{\/\*[^*]*\*\/\}\s*\{receiptText !== null \? \(/);
     // « Envoyé » et « Vu » occupent la même ligne : rien ne bouge quand l'un remplace l'autre.
     expect(screen).toContain('receipt: { alignSelf: "flex-end", marginTop: 2, lineHeight: lineHeight.caption, fontSize: font.caption, color: color.acier },');
     // Aucun texte en dur : les deux mentions viennent des catalogues.

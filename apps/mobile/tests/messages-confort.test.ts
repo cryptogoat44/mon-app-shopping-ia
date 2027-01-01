@@ -397,7 +397,7 @@ describe("les écrans, lus comme du texte", () => {
   });
 
   it("toutes les actions sont dans la feuille (le site n'a pas d'appui long) ; « Supprimer » est confirmé avant de partir", () => {
-    for (const action of ["like", "unlike", "reply", "copy", "forward", "delete", "report"]) expect(sheet).toContain(`${action}: t.messageActions.${action},`);
+    for (const action of ["like", "unlike", "reply", "copy", "forward", "unsend", "delete", "report"]) expect(sheet).toContain(`${action}: t.messageActions.${action},`);
     // Croquis 59 : « Bloquer » n'est plus une action du menu d'un message.
     expect(sheet).not.toContain("t.messageActions.block");
     expect("block" in fr.messageActions).toBe(false);
@@ -406,15 +406,17 @@ describe("les écrans, lus comme du texte", () => {
     // Charte d'homogénéité (R3, 16 décembre 2026) : le menu en verre se ferme, puis l'écran pose l'alerte au centre
     // (lib/confirm.ts : celle d'iOS sur l'iPhone, la boîte au centre de la page sur le site) ; seul « Supprimer » supprime.
     expect(sheet).not.toContain("confirmDelete");
-    expect(screen).toContain("confirmDestructive({ title: t.messageActions.deleteConfirm, confirmLabel: t.messageActions.delete, onConfirm: () => void handleDelete(message) });");
-    expect(screen).toContain('else if (action === "delete") afterSheet.schedule(() => askDelete(message));');
+    // 1er janvier 2027 : « Retirer » et « Supprimer » passent tous les deux par la question (tests/messages-fluides.test.ts).
+    expect(screen.match(/void handleDelete\(/g)).toHaveLength(2);
+    expect(screen).toMatch(/confirmDestructive\(\{[\s\S]{0,400}?onConfirm: \(\) => void handleDelete\(message, true\)/);
+    expect(screen).toMatch(/confirmDestructive\(\{[\s\S]{0,400}?onConfirm: \(\) => void handleDelete\(message, false\)/);
     expect(sheet).not.toContain("Platform.OS");
     expect(sheet).not.toContain("onLongPress");
     expect(fr.messageActions.deleteConfirm).toBe("Supprimer ce message pour vous deux ?");
     // L'écran ne propose ces actions que si le serveur les a.
     expect(screen).toContain("const actionsEnabled = useMessagesStatus().actions === true;");
-    expect(screen).toContain(
-      'return messageActionsFor(message, { actions: actionsEnabled, open: thread?.state === "open", canWrite: thread ? canWrite(thread.sendMode) : false, reactions: reactionsEnabled });'
+    expect(screen.replace(/^\s*\/\/.*$/gm, "").replace(/\s+/g, " ")).toContain(
+      'return messageActionsFor(message, { actions: actionsEnabled, open: thread?.state === "open", canWrite: thread ? canWrite(thread.sendMode) : false, reactions: reactionsEnabled, unsend: canUnsend(thread, message.createdAt), });'
     );
   });
 
@@ -560,12 +562,12 @@ describe("politique de confidentialité", () => {
     expect(french).toContain(
       "Dans une conversation, vous pouvez réagir à un message (cœur ou autre réaction), y répondre, envoyer une publication et supprimer vos propres messages."
     );
-    expect(french).toContain("Un message supprimé est effacé pour vous deux ; seule la mention « Message supprimé » reste. L'autre membre a pu le lire avant.");
+    expect(french).toContain("Un message supprimé est effacé pour vous deux. S'il n'avait pas encore été ouvert dans une conversation acceptée, rien n'en reste ; sinon, seule la mention « Message supprimé » reste chez l'autre membre, qui a pu le lire avant.");
     expect(french).toContain("S'il avait été signalé avant d'être supprimé, son contenu est conservé pour la modération : l'autre membre ne peut plus le lire, et vous le retrouvez dans l'export de vos données.");
     expect(french).toContain("Une publication envoyée n'est montrée à l'autre membre que s'il a le droit de la voir, au moment où il regarde.");
     const english = text(privacyPolicyEn, /^Who can see what/);
     expect(english).toContain("In a conversation you can react to a message (a heart or another reaction), reply to it, send a post and delete your own messages.");
-    expect(english).toContain("A deleted message is erased for both of you; only the line “Message deleted” remains. The other member may have read it before.");
+    expect(english).toContain("A deleted message is erased for both of you. If it hadn't been opened yet in an accepted conversation, nothing of it remains; otherwise, only the line “Message deleted” remains on the side of the other member, who may have read it before.");
     expect(english).toContain("If it had been reported before being deleted, its content is kept for moderation: the other member can no longer read it, and you will find it in your data export.");
     expect(english).toContain("A post you send is shown to the other member only if they are allowed to see it, at the time they look.");
   });

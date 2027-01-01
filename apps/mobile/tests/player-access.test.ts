@@ -174,10 +174,15 @@ describe("module natif de l'image du lecteur : takeSnapshot et le redessin (crea
     ]);
   });
 
-  it("aucun autre code natif dans l'app : ce module, la recherche d'image d'iOS (plugin), le contour de la pièce entourée, la page d'une boutique et la photo du miroir", () => {
+  it("aucun autre code natif dans l'app : ce module, la recherche d'image d'iOS (plugin), le contour de la pièce entourée, la page d'une boutique, la photo du miroir et la zone d'écriture qui suit le clavier", () => {
     const native = files(MOBILE, /\.(swift|m|mm|h|podspec)$/).map((path) => relative(MOBILE, path).split("\\").join("/"));
     expect(native.sort()).toEqual(
       [
+        // 1er janvier 2027 : la zone d'écriture des messages, sur la courbe du clavier de l'iPhone.
+        "modules/typing-dock/ios/TypingDock.podspec",
+        "modules/typing-dock/ios/TypingDockModule.swift",
+        "modules/typing-dock/ios/TypingDockView.swift",
+        "modules/typing-dock/ios/TypingWatch.swift",
         "modules/spotto-player-snapshot/ios/SpottoPlayerSnapshot.podspec",
         "modules/spotto-player-snapshot/ios/SpottoPlayerSnapshotModule.swift",
         "plugins/recherche-image/SpottoRechercheImage.swift",
@@ -194,7 +199,11 @@ describe("module natif de l'image du lecteur : takeSnapshot et le redessin (crea
         "modules/shop-browser/ios/ShopBrowserModule.swift",
       ].sort()
     );
-    expect(readdirSync(join(MOBILE, "modules")).sort()).toEqual(["mirror-picture", "piece-outline", "shop-browser", "spotto-player-snapshot"]);
+    expect(readdirSync(join(MOBILE, "modules")).sort()).toEqual(["mirror-picture", "piece-outline", "shop-browser", "spotto-player-snapshot", "typing-dock"]);
+    // La zone d'écriture ne lit que la place du clavier : aucune image, aucun média, aucun mot tapé.
+    for (const path of native.filter((name) => name.startsWith("modules/typing-dock/") && name.endsWith(".swift"))) {
+      expect(swiftCode(join(MOBILE, path)), path).not.toMatch(/WebKit|WKWebView|AVFoundation|drawHierarchy|takeSnapshot|createPDF|UITextField|UITextView|URLSession/);
+    }
     for (const path of native.filter((name) => /^modules\/(piece-outline|shop-browser|mirror-picture)\//.test(name) && name.endsWith(".swift"))) {
       const swift = swiftCode(join(MOBILE, path));
       expect(swift, path).not.toMatch(/WebKit|WKWebView|UIScreen|drawHierarchy|takeSnapshot|createPDF/);

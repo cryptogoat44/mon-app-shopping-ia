@@ -425,7 +425,8 @@ describe("point 69 · les autres mots coupés ou sortis de l'écran à la recett
         if (cap > SMALLEST_TEXT_CAP) for (const word of textWords(label)) expect(wordFits(word, BUTTON_LABEL.regular.size, cap, half - 2 * BUTTON_LABEL.regular.padding - 2)).toBe(true);
       }
     }
-    expect(read("app/(app)/conversation.tsx")).toContain('const answerCap = buttonPairMaxScale([t.messages.accept, t.messages.decline], frameInnerWidth(screenWidth, { maxWidth: 640 + 2 * space.page }), "regular");');
+    expect(read("app/(app)/conversation.tsx")).toContain('const answerCap = buttonPairMaxScale([t.messages.accept, t.messages.decline], frameInnerWidth(screenWidth, { maxWidth: 640 + 2 * space.page }) - 2 * WRITING_SIDE, "regular");');
+    expect(read("app/(app)/conversation.tsx")).toMatch(/\n {2}answerRow: \{[^}]*paddingHorizontal: WRITING_SIDE[,\s]/);
     expect(read("app/(app)/conversation.tsx")).toMatch(/\n {2}footer: \{[^}]*paddingHorizontal: space\.page[,\s]/);
     expect(read("app/(app)/profil.tsx")).toContain('const buttonsCap = messages.enabled ? buttonPairMaxScale([follow.label, t.messages.messageButton], headerWidth, "compact") : buttonLabelMaxScale(follow.label, headerWidth, "compact");');
   });

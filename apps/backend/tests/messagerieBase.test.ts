@@ -62,7 +62,7 @@ describe.skipIf(!migrated)("messages privés, sur la base de développement (003
     // `push` dépend de PUSH_ENABLED et de la migration 0035 sur cette base (lot notifications) ;
     // `actions` (aimer, répondre, supprimer) dépend de la migration 0044, `reactions` de la 0060, `reactionEmojis` (le
     // « + ») de la 0061.
-    expect((await request(alice, "GET", "/api/messages/status")).json()).toEqual({ enabled: true, unreadCount: 0, push: expect.any(Boolean), actions: expect.any(Boolean), reactions: expect.any(Boolean), reactionEmojis: expect.any(Boolean), activityPush: expect.any(Boolean) });
+    expect((await request(alice, "GET", "/api/messages/status")).json()).toEqual({ enabled: true, unreadCount: 0, push: expect.any(Boolean), actions: expect.any(Boolean), reactions: expect.any(Boolean), reactionEmojis: expect.any(Boolean), unsend: expect.any(Boolean), activityPush: expect.any(Boolean) });
     expect((await request(alice, "GET", "/api/me")).json().messagesFrom).toBe("everyone");
   });
 

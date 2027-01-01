@@ -114,6 +114,12 @@ export function withoutContent(messages: readonly ChatMessage[], messageId: stri
     });
 }
 
+/** Les messages à l'écran : sans ceux que vous avez supprimés ou retirés (1er janvier 2027, comparaison avec Instagram : une
+ * suite de « Message supprimé » chez leur auteur n'apprend rien). Ceux de l'autre membre gardent leur ligne. */
+export function withoutOwnDeleted(messages: readonly ChatMessage[]): readonly ChatMessage[] {
+  return messages.some((message) => message.mine && message.deleted) ? messages.filter((message) => !(message.mine && message.deleted)) : messages;
+}
+
 /** Un message avec votre « j'aime » posé ou retiré, en attendant la réponse du serveur.
  * Lot réactions : « aimer » garde votre réaction si vous en aviez une (comme le
  * serveur), sinon pose un cœur ; ne plus aimer la retire. */
@@ -312,13 +318,14 @@ export function quoteOf(message: ChatMessage): MessageQuote {
  * - transférer : ce que montre le message, tel quel (canForward) ;
  * - voir la publication envoyée, si elle est disponible : pour VoiceOver, qui lit la bulle comme un seul élément (la
  *   carte ne peut pas y être touchée) ;
- * - supprimer : ses propres messages ;
+ * - supprimer : ses propres messages ; « Retirer » à la place (`unsend`) tant que l'autre membre ne l'a pas ouvert, quand
+ *   on le sait (1er janvier 2027, demande du fondateur) : il disparaît alors sans laisser de trace ;
  * - signaler : les messages reçus, toujours (règle 1.2 d'Apple), même supprimés, même sur un serveur plus ancien. */
-export type MessageAction = "openPost" | "like" | "unlike" | "reply" | "copy" | "forward" | "delete" | "report";
+export type MessageAction = "openPost" | "like" | "unlike" | "reply" | "copy" | "forward" | "unsend" | "delete" | "report";
 
 export function messageActionsFor(
   message: Pick<ChatMessage, "mine" | "deleted" | "liked" | "post"> & Partial<Pick<ChatMessage, "text" | "wish">>,
-  context: { actions: boolean; open: boolean; canWrite: boolean; reactions?: boolean }
+  context: { actions: boolean; open: boolean; canWrite: boolean; reactions?: boolean; unsend?: boolean }
 ): MessageAction[] {
   const list: MessageAction[] = [];
   const live = context.actions && message.deleted !== true;
@@ -327,7 +334,7 @@ export function messageActionsFor(
   if (copyableText(message) !== null) list.push("copy");
   if (canForward(message, context)) list.push("forward");
   if (message.deleted !== true && message.post?.available === true) list.push("openPost");
-  if (live && message.mine) list.push("delete");
+  if (live && message.mine) list.push(context.unsend === true && context.open ? "unsend" : "delete");
   if (!message.mine) list.push("report");
   return list;
 }
@@ -386,7 +393,7 @@ export function hasNewFromOther(before: readonly ChatMessage[], after: readonly 
  * ne sont jamais proposées. */
 export function readMessagesStatus(body: unknown): MessagesStatus {
   if (typeof body !== "object" || body === null) return { enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, reactionEmojis: false, activityPush: false };
-  const { enabled, unreadCount, push, actions, reactions, reactionEmojis, activityPush } = body as Record<string, unknown>;
+  const { enabled, unreadCount, push, actions, reactions, reactionEmojis, unsend, activityPush } = body as Record<string, unknown>;
   const count = typeof unreadCount === "number" && Number.isInteger(unreadCount) && unreadCount > 0 ? unreadCount : 0;
   // `activityPush` (lot « découverte ») : vrai seulement si le serveur le dit exactement, avec ou sans la messagerie.
   const activity = activityPush === true;
@@ -395,7 +402,7 @@ export function readMessagesStatus(body: unknown): MessagesStatus {
   // absent ou faux, seul le cœur est proposé, comme avant. `reactionEmojis` (le « + », 0061) : de même, avec les six.
   const six = actions === true && reactions === true;
   return enabled === true
-    ? { enabled: true, unreadCount: count, push: push === true, actions: actions === true, reactions: six, reactionEmojis: six && reactionEmojis === true, activityPush: activity }
+    ? { enabled: true, unreadCount: count, push: push === true, actions: actions === true, reactions: six, reactionEmojis: six && reactionEmojis === true, unsend: actions === true && unsend === true, activityPush: activity }
     : { enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, reactionEmojis: false, activityPush: activity };
 }
 
@@ -663,6 +670,7 @@ export function setMessagesStatus(next: MessagesStatus): void {
     (next.actions === true) === (current.actions === true) &&
     (next.reactions === true) === (current.reactions === true) &&
     (next.reactionEmojis === true) === (current.reactionEmojis === true) &&
+    (next.unsend === true) === (current.unsend === true) &&
     (next.activityPush === true) === (current.activityPush === true)
   )
     return;

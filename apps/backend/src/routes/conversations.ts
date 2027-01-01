@@ -107,6 +107,7 @@ import { withoutSuspendedFaces } from "../lib/profileModeration.js";
 import { speaksV2 } from "../lib/clientLevel.js";
 import { requestLocale } from "../lib/locale.js";
 import { eraseMessage } from "../lib/ownErase.js";
+import { afterOwnErase } from "../lib/unsend.js";
 import { isDeleted, previewOf, reactionColumns, reactionOfRow, toShownMessages, type MessageReader, type ShownOptions } from "../lib/messageActions.js";
 
 /** Messages par page d'une conversation. */
@@ -372,12 +373,15 @@ async function readThreadMessages(
     options.changed && query.changedSince
       ? parseDbRows(MESSAGE_ROWS, await shown().gt("updated_at", query.changedSince).order("updated_at", { ascending: true }).limit(POLL_MAX), "Messages changés")
       : null;
+  // 1er janvier 2027 : ses propres messages supprimés ne sont plus montrés à leur auteur (une suite de « Message supprimé » ne lui
+  // apprend rien). Ceux de l'autre membre gardent leur ligne. `changed` les dit encore : un autre de ses appareils les retire.
+  const pageOf = () => (options.actions ? shown().or(`deleted_at.is.null,sender_id.eq.${side.other_user_id}`) : shown());
   const readPage = async () => {
     if (query.after) {
-      const rows = parseDbRows(MESSAGE_ROWS, await shown().gt("created_at", query.after).order("created_at", { ascending: true }).limit(POLL_MAX), "Nouveaux messages");
+      const rows = parseDbRows(MESSAGE_ROWS, await pageOf().gt("created_at", query.after).order("created_at", { ascending: true }).limit(POLL_MAX), "Nouveaux messages");
       return { rows, hasOlder: false };
     }
-    let builder = shown();
+    let builder = pageOf();
     if (query.before) builder = builder.lt("created_at", query.before);
     const rows = parseDbRows(MESSAGE_ROWS, await builder.order("created_at", { ascending: false }).limit(THREAD_PAGE_SIZE + 1), "Messages d'une conversation");
     return { rows: rows.slice(0, THREAD_PAGE_SIZE).reverse(), hasOlder: rows.length > THREAD_PAGE_SIZE };
@@ -418,7 +422,7 @@ async function buildThread(
     ]);
     return { sync, messages, hasOlder, changed, changedMessages };
   };
-  const [other, theirs, relation, read, readReceipts] = await Promise.all([
+  const [other, theirs, relation, read, receipts] = await Promise.all([
     otherRead,
     theirsRead,
     needsRelation(side)
@@ -436,7 +440,7 @@ async function buildThread(
     sendMode: sendModeFor(side, theirs, relation, Date.now()),
     messages,
     hasOlder,
-    readReceipts,
+    ...receipts,
   };
   if (!sync) return thread;
   if (changedMessages) thread.changed = changedMessages;
@@ -463,8 +467,17 @@ async function lastMessages(fastify: FastifyInstance, request: FastifyRequest, u
   ]);
   const reportedIds = new Set(reported);
   const clearedAt = new Map(sides.map((side) => [side.conversation_id, side.cleared_at]));
+  // Le dernier est un des siens, supprimé : l'aperçu est celui du message d'avant, tel que sa conversation le montre (une lecture
+  // par conversation dans ce cas, rare). Aucun : pas d'aperçu.
+  const own = rows.filter((row) => row.sender_id === userId && isDeleted(row));
+  const earlier = await Promise.all(
+    own.map(async (row) => {
+      const before = fastify.supabaseAdmin.from("messages").select(messageColumns(true)).eq("conversation_id", row.conversation_id).or(`deleted_at.is.null,sender_id.neq.${userId}`);
+      return parseDbRows(MESSAGE_ROWS, await before.order("created_at", { ascending: false }).limit(1), "Aperçu d'avant un message supprimé");
+    })
+  );
   const previews = new Map<string, ConversationLastMessage>();
-  for (const row of rows) {
+  for (const row of [...rows.filter((row) => !own.includes(row)), ...earlier.flat()]) {
     const cleared = clearedAt.get(row.conversation_id);
     if (cleared && row.created_at <= cleared) continue;
     const hidden = row.hidden_at !== null || reportedIds.has(row.id);
@@ -497,7 +510,7 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
     const schema = await messagesSchemaState(fastify);
     if (schema === "unknown") return reply.code(500).send(SERVER_ERROR);
     if (schema === "absent") {
-      return reply.send({ enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, reactionEmojis: false, activityPush: await activityPushAvailable(fastify) } satisfies MessagesStatus);
+      return reply.send({ enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, reactionEmojis: false, unsend: false, activityPush: await activityPushAvailable(fastify) } satisfies MessagesStatus);
     }
     const userId = request.user!.id;
     const blocked = blockedFilter(await fetchBlockedUserIds(fastify, userId));
@@ -527,6 +540,7 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
       actions,
       reactions,
       reactionEmojis: reactions && (await messageReactionEmojisReady(fastify)),
+      unsend: actions,
       activityPush: await activityPushAvailable(fastify),
     } satisfies MessagesStatus);
   });
@@ -573,7 +587,9 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
       unread: side.unread,
     });
     const page: ConversationsPage = {
-      conversations: pageRows.map(summary),
+      // Ouverte, mais plus un seul message à montrer (le premier a été retiré) : elle n'encombre pas la liste ; « Message », sur
+      // le profil, la retrouve.
+      conversations: pageRows.filter((side) => side.invitation !== "none" || previews.has(side.conversation_id)).map(summary),
       invitations: invitationRows.map(summary),
       nextCursor: mainRows.length > LIST_PAGE_SIZE ? (pageRows.at(-1)?.last_message_at ?? null) : null,
     };
@@ -917,7 +933,7 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
       state: viewerState({ invitation: written.mine }),
       sendMode: written.mine === "sent" ? "waiting" : "direct",
       // Lot « messages vus » : rien pour une invitation envoyée.
-      readReceipts: written.mine === "none" ? await readReceiptsAfterSend(fastify, request.log, written.conversationId, userId) : null,
+      ...(written.mine === "none" ? await readReceiptsAfterSend(fastify, request.log, written.conversationId, userId) : { readReceipts: null }),
     };
     return reply.code(201).send(response);
   }
@@ -1052,7 +1068,8 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
   );
 
   // Supprimer un de SES messages, pour les deux membres : il reste la ligne
-  // « Message supprimé ». Possible aussi pour un compte suspendu (retirer un
+  // « Message supprimé » chez l'autre membre, ou rien s'il ne l'avait pas
+  // encore ouvert (1er janvier 2027, « Retirer », lib/unsend.ts). Possible aussi pour un compte suspendu (retirer un
   // contenu reste permis), sans limite de temps. Le texte, la carte et la
   // copie de l'image sont effacés de la base et du stockage.
   // Exception, pour la modération : si ce message a déjà été signalé (que le
@@ -1071,6 +1088,8 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
     // Le message d'un autre : la même réponse qu'un message inexistant.
     if (!found || found.row.sender_id !== userId) return reply.code(404).send(MESSAGE_NOT_FOUND);
     if (!(await eraseMessage(fastify, request.log, userId, found.row))) return reply.code(500).send(SERVER_ERROR);
+    // Pas encore ouvert par l'autre membre : sans laisser de trace. La réponse est la même : elle ne dit pas s'il l'avait vu.
+    await afterOwnErase(fastify, request.log, found.side, found.row);
     return reply.code(204).send();
   });
 }

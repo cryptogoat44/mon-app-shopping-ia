@@ -290,7 +290,7 @@ function topLevelParts(text: string): string[] {
   return parts;
 }
 
-/** Un terme d'un filtre `or` de PostgREST : « col.eq.v », « col.is.null »,
+/** Un terme d'un filtre `or` de PostgREST : « col.eq.v », « col.neq.v », « col.is.null »,
  * « col.in.(a,b) », « col.not.in.(a,b) » ou « and(terme,terme) ». Tout autre
  * terme relève une erreur : jamais un filtre ignoré en silence. */
 function orTerm(term: string): Filter {
@@ -302,6 +302,7 @@ function orTerm(term: string): Filter {
   const expression = rest.join(".");
   if (!column) throw new Error(`fakeSupabase : filtre « or » illisible (${term})`);
   if (expression.startsWith("eq.")) return (row) => String(row[column]) === expression.slice(3);
+  if (expression.startsWith("neq.")) return (row) => (row[column] ?? null) !== null && String(row[column]) !== expression.slice(4);
   if (expression === "is.null") return (row) => (row[column] ?? null) === null;
   if (expression.startsWith("not.in.")) {
     const excluded = listOf(expression.slice(7));

@@ -2,8 +2,6 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import {
   ActivityIndicator,
   Animated,
-  Keyboard,
-  KeyboardAvoidingView,
   LayoutAnimation,
   Platform,
   Pressable,
@@ -14,9 +12,6 @@ import {
   View,
   useWindowDimensions,
   type AccessibilityActionEvent,
-  type KeyboardEvent,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
   type TextStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -34,7 +29,7 @@ import {
 } from "@monapp/shared-types";
 import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { pressedStyle, withPressed } from "@/theme/pressed";
-import { DOUBLE_TAP_MS, duration, easing, MESSAGE_HOLD_MS } from "@/theme/motion";
+import { DOUBLE_TAP_MS, duration, easing, FADE_LAYOUT, MESSAGE_HOLD_MS, SEARCH_LAYOUT } from "@/theme/motion";
 import { reduceMotionNow, useReduceMotion } from "@/lib/use-reduce-motion";
 import { getActiveLocale, t } from "@/i18n";
 import { tryonText } from "@/i18n/tryon";
@@ -87,10 +82,11 @@ import {
   withLike,
   withReaction,
   withoutContent,
+  withoutOwnDeleted,
   type MessageAction,
   type ReplyTarget,
 } from "@/lib/conversations";
-import { bubbleCorners, joinedAbove, offsetAfterShift, REACTION_BADGE_OVERHANG, REACTION_GLYPH_ROOM, REACTION_HEART, reactionPillWidth, threadEndOffset, threadLayout, type BubblePosition, type ThreadSlot } from "@/lib/message-thread";
+import { bubbleCorners, endInView, joinedAbove, offsetAfterShift, REACTION_BADGE_OVERHANG, REACTION_GLYPH_ROOM, REACTION_HEART, reactionPillWidth, threadEndOffset, threadLayout, type BubblePosition, type ThreadSlot } from "@/lib/message-thread";
 import { useDayStart } from "@/lib/use-clock";
 import { keepMarksTogether } from "@/lib/format";
 import { frameInnerWidth } from "@/lib/cell-width";
@@ -98,7 +94,7 @@ import { buttonPairMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
 import { useStableHandlers } from "@/lib/use-stable-handlers";
 import { knownPeople, knownThreads, messagesAfterReload, threadToKeep } from "@/lib/known-content";
 import { useMessagesStatus } from "@/lib/use-messages-status";
-import { readReadReceipts, receiptMention, sameReceipts, threadAfterPoll, threadAfterReload, threadAfterSend } from "@/lib/read-receipts";
+import { canUnsend, readReadReceipts, receiptMention, sameReceipts, threadAfterPoll, threadAfterReload, threadAfterSend } from "@/lib/read-receipts";
 import { afterSheetClose } from "@/lib/after-sheet-close";
 import { track } from "@/lib/analytics";
 import { forgetPieceToSend, pieceToSend } from "@/lib/send-to-friend";
@@ -115,6 +111,8 @@ import { ChevronIcon, CloseIcon, HeartIcon, iconEdge, MoreIcon, PlusIcon, TagIco
 import { SendArrowIcon } from "@/components/message-icons";
 import { Rise } from "@/components/rise";
 import { GlassSurface, useMessageGlass } from "@/components/message-glass";
+import { DockedBar, DockedThread, useTypingDock } from "@/components/typing-dock";
+import { WRITING_HEIGHT, WritingCard, WritingFade } from "@/components/writing-card";
 import { ErrorMessage } from "@/components/error-message";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { MessageActionsSheet, actionLabel, type MessageMenuAnchor } from "@/components/message-actions-sheet";
@@ -144,8 +142,10 @@ import { Avatar } from "@/components/avatar";
 
 /** Juste après le chargement, la fin de la conversation s'affiche d'un coup (les bulles et leurs images se mesurent). */
 const OPENING_SETTLE_MS = 600;
-/** Le message envoyé part du champ : la hauteur d'une bulle, à peu près (points). */
+/** Le message envoyé part du champ : la hauteur d'une bulle, à peu près (points). 1er janvier 2027 (filmé à côté d'Instagram) : il
+ * est à sa place en un quart de seconde, deux fois plus vite. */
 const SENT_SHIFT = 44;
+const SENT_RISE_MS = duration.standard;
 /** Deux appuis en moins de ce délai : « j'aime » (comme sur une publication ; la fenêtre commune, theme/motion.ts). */
 const DOUBLE_TAP_DELAY_MS = DOUBLE_TAP_MS;
 /** Coins d'une bulle : arrondis, plus petits seulement là où deux bulles d'un groupe se touchent. */
@@ -160,19 +160,26 @@ function bubbleTextWidth(windowWidth: number): number {
   return Math.floor(frameInnerWidth(windowWidth, { maxWidth: 640 }) * BUBBLE_MAX_SHARE) - 2 * BUBBLE_PADDING;
 }
 const JOINED_RADIUS = 8;
+/** Le portrait de l'autre membre, au pied de ses messages. */
+const FACE = 28;
 /** Hauteur de l'en-tête, sous la zone de l'heure (au moins : avec le texte agrandi, il grandit et se mesure). */
 const NAV_HEIGHT = HEADER_HEIGHT;
-/** Le « + » nu : 24 points dans une zone de 44, son dessin sur la marge ; le champ commence 12 points après lui. */
-const PLUS_SIZE = 24;
-const PLUS_SIDE = (size.touchTarget - PLUS_SIZE) / 2 + iconEdge("plus", PLUS_SIZE);
-/** Une croix de 20 points dans sa zone de 44 : son dessin sur la marge. */
+/** Le « + » dans son rond, au bout gauche de la zone d'écriture ; toute sa hauteur se touche. */
+const PLUS_SIZE = 20;
+const PLUS_DISC = 36;
+/** Une croix de 20 points dans sa zone de 44. */
 const CLOSE_SIZE = 20;
-/** Le rond d'envoi : il paraît au premier caractère, en 150 ms (direction de la version 6). */
-const SEND_SIZE = 32;
-const SEND_SLOP = (size.touchTarget - SEND_SIZE) / 2;
+/** L'envoi, au bout droit : il paraît au premier caractère, en 150 ms (direction de la version 6) ; plus large que haut, comme la
+ * zone d'écriture (1er janvier 2027). */
+const SEND_WIDTH = 46;
+const SEND_HEIGHT = 36;
+const SEND_SLOP = (size.touchTarget - SEND_HEIGHT) / 2;
+const SEND_INSET = (WRITING_HEIGHT - SEND_HEIGHT) / 2;
 const SEND_RISE_MS = 150;
 /** Le début du texte dans le champ : la ligne d'erreur s'y cale. */
-const FIELD_TEXT = size.touchTarget + space.cell - 2 * PLUS_SIDE + space.md;
+const FIELD_TEXT = WRITING_HEIGHT + space.xs;
+/** Ce qui s'écrit au-dessus du champ, dans la même pièce : à cette distance de ses bords. */
+const WRITING_SIDE = 14;
 /** Un partage soulevé par le menu : posé sur un plateau (la matière du menu), 12 points tout autour de lui. */
 const PLATTER = space.cell;
 /** Sur le site, un champ de plusieurs lignes n'en montre qu'une tant qu'il est vide, puis grandit avec le texte. */
@@ -216,34 +223,6 @@ function SendingLine({ late }: { late: boolean }) {
 
 const lastIdOf = (messages: readonly ChatMessage[]): string | undefined => messages[messages.length - 1]?.id;
 
-/** Le clavier est-il ouvert ? La zone d'écriture garde alors sa seule petite
- * marge : le bas de l'écran (la barre d'accueil de l'iPhone) est sous le clavier. */
-function useKeyboardShown(): boolean {
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    const ios = Platform.OS === "ios";
-    // Analyse « mouvement » du 16 décembre 2026 : la marge du bas de la zone d'écriture change sur le mouvement même du
-    // clavier (sa durée, sa courbe), comme la place que lui fait l'écran : un seul mouvement, jamais un petit saut
-    // juste après lui. iPhone seulement (ailleurs, le clavier est déjà là quand on l'apprend).
-    const follow = (event: KeyboardEvent) => {
-      if (ios && event.duration > 0) LayoutAnimation.configureNext({ duration: event.duration, update: { type: LayoutAnimation.Types.keyboard } });
-    };
-    const show = Keyboard.addListener(ios ? "keyboardWillShow" : "keyboardDidShow", (event) => {
-      follow(event);
-      setShown(true);
-    });
-    const hide = Keyboard.addListener(ios ? "keyboardWillHide" : "keyboardDidHide", (event) => {
-      follow(event);
-      setShown(false);
-    });
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
-  return shown;
-}
-
 /** L'action de VoiceOver qui ouvre une pièce essayée. */
 const pieceActionName = (index: number) => `piece-${index}`;
 
@@ -266,31 +245,15 @@ interface Joints {
   below: boolean;
 }
 
-/** Deux bulles de texte d'un même groupe se touchent ; un partage, ou la pastille d'une réaction, les écarte. */
+/** Deux bulles de texte d'un même groupe se touchent ; un partage, un message supprimé ou la pastille d'une réaction les écarte. */
 function jointsOf(messages: readonly ChatMessage[], index: number, layout: readonly ThreadSlot[]): Joints {
-  const isBubble = (message: ChatMessage) => message.deleted || !(message.post || message.wish);
+  const isBubble = (message: ChatMessage) => !message.deleted && !(message.post || message.wish);
   const touch = (upper: number) => {
     const above = messages[upper];
     const below = messages[upper + 1];
     return Boolean(above && below && joinedAbove(layout[upper + 1]?.position ?? "alone") && isBubble(above) && isBubble(below) && !hasReactionBadge(above));
   };
   return { above: touch(index - 1), below: touch(index) };
-}
-
-/** Le filet au-dessus de la zone d'écriture : seulement quand la suite de la conversation passe dessous (le pendant de
- * celui de l'en-tête, components/screen-header.tsx). Une valeur animée : aucun rendu pendant le défilement. */
-function useMoreBelow(): { below: Animated.Value; follow: (event: NativeSyntheticEvent<NativeScrollEvent>) => void } {
-  const [below] = useState(() => new Animated.Value(0));
-  const shown = useRef(false);
-  return {
-    below,
-    follow: ({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
-      const more = contentSize.height - layoutMeasurement.height - contentOffset.y > space.md;
-      if (more === shown.current) return;
-      shown.current = more;
-      Animated.timing(below, { toValue: more ? 1 : 0, duration: duration.quick, easing: easing.standard, useNativeDriver: Platform.OS !== "web" }).start();
-    },
-  };
 }
 
 /** Le rond d'envoi paraît quand il y a quelque chose à envoyer, et s'en va avec le dernier caractère ; « Réduire les
@@ -418,6 +381,7 @@ function Bubble({
   onSwipeReply,
   onSwiping,
   previewLines = null,
+  face = null,
 }: {
   message: ChatMessage;
   otherName: string;
@@ -455,6 +419,9 @@ function Bubble({
   /** La copie soulevée d'un long message (recette du lot 8, point 77) : seulement ses premières lignes, terminées par
    * « … », à la taille du texte de la conversation ; null : tout le texte. */
   previewLines?: number | null;
+  /** Le portrait de l'autre membre, au pied de chaque groupe de ses messages (1er janvier 2027, comme Instagram) ; null : sa place
+   * seule (la copie soulevée au-dessus du menu). */
+  face?: { uri: string | null; id: string; handle: string | null } | null;
 }) {
   const lastTap = useRef(0);
   const row = useRef<View>(null);
@@ -465,6 +432,7 @@ function Bubble({
   const mineReaction = reactionsOf(message).mine;
   const quote = message.replyTo ?? null;
   const corners = bubbleCorners(position);
+  const foot = position === "last" || position === "alone";
   // Version 6 : un partage (publication, envie) n'a jamais de bulle autour de lui ; les mots écrits avec lui ont la
   // leur, dessous. Un message cité sans texte se pose à même la page, au-dessus de la photo : une bulle pleine ferait
   // croire que vous avez écrit ses mots.
@@ -560,7 +528,7 @@ function Bubble({
         </Text>
       ) : null}
       <View ref={row} collapsable={false} style={[styles.bubbleRow, message.mine ? styles.rowMine : styles.rowTheirs]} testID={lifted ? undefined : `message-${message.id}`}>
-        {message.mine ? aside : null}
+        {message.mine ? aside : <View style={styles.face}>{face && foot ? <Avatar uri={face.uri} userId={face.id} displayName={otherName} username={face.handle} size={FACE} /> : null}</View>}
         <SwipeToReply style={styles.bubbleWrap} onReply={lifted ? undefined : onSwipeReply} onSwiping={onSwiping}>
           <Pressable
             onPress={handlePress}
@@ -575,7 +543,7 @@ function Bubble({
             onAccessibilityAction={handleAccessibilityAction}
           >
             {message.deleted ? (
-              <Text style={[styles.bubble, styles.bubbleTheirs, styles.bubbleDeleted, joined]}>{t.messageActions.deleted}</Text>
+              <Text style={styles.gone}>{t.messageActions.deleted}</Text>
             ) : (
               <>
                 {quoteFirst && quote ? <Quote quote={quote} otherName={otherName} width={frame.width} /> : null}
@@ -692,6 +660,9 @@ const ThreadRow = memo(function ThreadRow({
   receiptLabel,
   sending,
   unsent,
+  faceId,
+  faceUri,
+  faceHandle,
   gestures,
 }: {
   message: ChatMessage;
@@ -714,11 +685,15 @@ const ThreadRow = memo(function ThreadRow({
   sending: "now" | "late" | null;
   /** Il n'est pas parti : pourquoi ; null : non. */
   unsent: string | null;
+  /** Le portrait de l'autre membre, à côté de ses messages ; `faceId` null : un des vôtres. */
+  faceId: string | null;
+  faceUri: string | null;
+  faceHandle: string | null;
   gestures: ThreadGestures;
 }) {
   const actions = actionList === "" ? [] : (actionList.split(" ") as MessageAction[]);
   return (
-    <Rise active={rising} shift={SENT_SHIFT}>
+    <Rise active={rising} shift={SENT_SHIFT} lasts={SENT_RISE_MS}>
       <Bubble
         message={message}
         otherName={otherName}
@@ -739,6 +714,7 @@ const ThreadRow = memo(function ThreadRow({
         // Croquis 43 : glissée vers la droite, y répondre. Absent : pas de « Répondre » pour ce message, ou le site (il garde son « ••• »).
         onSwipeReply={Platform.OS !== "web" && actions.includes("reply") ? () => gestures.reply(message) : undefined}
         onSwiping={gestures.swiping}
+        face={faceId === null ? null : { uri: faceUri, id: faceId, handle: faceHandle }}
       />
       {/* Une ligne de hauteur fixe : « Envoyé » devient « Vu » sans rien déplacer. */}
       {receiptText !== null ? (
@@ -821,10 +797,13 @@ export default function ConversationScreen() {
   const router = useRouter();
   const { showToast } = useToast();
   // Build 11 (point 15) : « Notifications activées » couvrait la zone d'écriture ; le message passe au-dessus d'elle.
-  const keepToastClear = useToastKeepClear();
   const insets = useSafeAreaInsets();
+  // 1er janvier 2027 : la zone d'écriture et la conversation suivent le clavier d'un seul bloc (components/typing-dock.tsx). Sous elle,
+  // elle garde toujours la même marge ; clavier ouvert, ce qui dépasse 8 points passe derrière lui.
+  const underBar = Math.max(insets.bottom, space.sm);
+  const dock = useTypingDock(underBar - space.sm);
+  const keepToastClear = useToastKeepClear(dock.settled);
   const glass = useMessageGlass();
-  const keyboardShown = useKeyboardShown();
   const reportBlock = useReportBlock();
   const owner = useAuth().session?.user.id;
   // Fluidité (30 décembre 2026, lib/known-content.ts) : une conversation déjà ouverte pendant cette session s'affiche tout de
@@ -902,12 +881,14 @@ export default function ConversationScreen() {
   const reactionsEnabled = useMessagesStatus().reactions === true;
   // Le « + » de la capsule (migration 0061) : les autres émojis.
   const emojisEnabled = useMessagesStatus().reactionEmojis === true;
+  // 1er janvier 2027 : ce que l'autre membre n'a pas ouvert se retire sans laisser de trace (« Retirer »).
+  const unsendEnabled = useMessagesStatus().unsend === true;
   // Lot 7 (fluidité) : le jour de cet affichage (« Aujourd'hui », « Hier » des lignes de date, lib/message-thread.ts) ;
   // point 74 : celui de l'horloge commune (lib/use-clock.ts), qui prévient l'écran à minuit et au retour.
   const dayStart = useDayStart();
   // Recette AX5 : « Accepter · Refuser » d'une invitation, dans la barre du bas (16 pt de marge, 640 au plus).
   const { width: screenWidth } = useWindowDimensions();
-  const answerCap = buttonPairMaxScale([t.messages.accept, t.messages.decline], frameInnerWidth(screenWidth, { maxWidth: 640 + 2 * space.page }), "regular");
+  const answerCap = buttonPairMaxScale([t.messages.accept, t.messages.decline], frameInnerWidth(screenWidth, { maxWidth: 640 + 2 * space.page }) - 2 * WRITING_SIDE, "regular");
   // Date de la dernière réponse du serveur : il renvoie ce qui a changé depuis.
   const syncedAt = useRef<string | null>(null);
   const [answering, setAnswering] = useState(false);
@@ -922,10 +903,11 @@ export default function ConversationScreen() {
   const offerPush = pushOffer.offer;
   const messagesRef = useRef<ChatMessage[]>([]);
   const scrollRef = useRef<ScrollView>(null);
-  // Version 6 : un filet sous l'en-tête et au-dessus de la zone d'écriture, seulement quand la conversation y passe.
+  // Version 6 : un filet sous l'en-tête, seulement quand la conversation y passe.
   const { scrolled, scrollProps } = useScrolledUnder();
-  const { below, follow } = useMoreBelow();
   const stickToEnd = useRef(true);
+  // Le doigt fait défiler : c'est lui qui dit si la fin reste en vue (avant, une réaction posée sur un ancien message y ramenait).
+  const dragged = useRef(false);
   // Essai du build 16 (30 décembre 2026) : hors ligne, la capsule couvrait le premier message ; il descend d'autant. Dans une
   // conversation déjà défilée, ce qu'on lit reste où il est (le défilement suit ce que la place ajoute, ou retire, au-dessus).
   const capsule = useCapsuleRoom();
@@ -1230,7 +1212,14 @@ export default function ConversationScreen() {
 
   /** Ce que la personne peut faire de ce message (lib/conversations.ts). */
   function actionsFor(message: ChatMessage): MessageAction[] {
-    return messageActionsFor(message, { actions: actionsEnabled, open: thread?.state === "open", canWrite: thread ? canWrite(thread.sendMode) : false, reactions: reactionsEnabled });
+    return messageActionsFor(message, {
+      actions: actionsEnabled,
+      open: thread?.state === "open",
+      canWrite: thread ? canWrite(thread.sendMode) : false,
+      reactions: reactionsEnabled,
+      // Seulement quand le serveur en est sûr ; sinon « Supprimer », et il retire la trace de lui-même s'il le peut.
+      unsend: canUnsend(thread, message.createdAt),
+    });
   }
 
   /** Lot réactions : peut-on réagir à ce message (capsule, actions de VoiceOver, le cœur des deux appuis) ? */
@@ -1336,20 +1325,37 @@ export default function ConversationScreen() {
 
   /** « Supprimer » (charte d'homogénéité, R3, 16 décembre 2026) : l'alerte au centre (lib/confirm.ts : celle d'iOS sur
    * l'iPhone, la boîte au centre de la page sur le site), « Annuler » et « Supprimer » en rouge ; seul ce bouton
-   * supprime. Plus de confirmation dans le menu en verre : il se ferme d'abord. */
-  function askDelete(message: ChatMessage) {
-    confirmDestructive({ title: t.messageActions.deleteConfirm, confirmLabel: t.messageActions.delete, onConfirm: () => void handleDelete(message) });
+   * supprime. Plus de confirmation dans le menu en verre : il se ferme d'abord.
+   * 1er janvier 2027 (demande du fondateur) : pas encore ouvert par l'autre membre, « Retirer », sans trace ; sinon
+   * « Supprimer », qui dit ce qui reste chez lui. Invitation, ou serveur plus ancien : la question d'avant. */
+  function askDelete(message: ChatMessage, unsend: boolean) {
+    const name = thread?.other.displayName ?? "";
+    if (unsend) {
+      confirmDestructive({ title: t.messageActions.unsendConfirm, message: t.messageActions.unsendLine(name), confirmLabel: t.messageActions.unsend, onConfirm: () => void handleDelete(message, true) });
+      return;
+    }
+    const told = unsendEnabled && thread?.state === "open";
+    confirmDestructive({
+      title: told ? t.messageActions.deleteOwnConfirm : t.messageActions.deleteConfirm,
+      message: told ? t.messageActions.deleteOwnLine(name) : undefined,
+      confirmLabel: t.messageActions.delete,
+      onConfirm: () => void handleDelete(message, false),
+    });
   }
 
-  /** Supprimer un de ses messages, pour les deux membres (une fois confirmé par l'alerte au centre). */
-  async function handleDelete(message: ChatMessage) {
+  /** Supprimer ou retirer un de ses messages (une fois confirmé par l'alerte au centre) : il quitte votre conversation ; ce
+   * qui en reste chez l'autre membre, le serveur seul le décide. */
+  async function handleDelete(message: ChatMessage, unsend: boolean) {
+    const failed = unsend ? t.messageActions.unsendError : t.messageActions.deleteError;
     try {
       await deleteMessage(message.id);
-      setMessages((current) => withoutContent(current, message.id, false));
-      setReplyTo((current) => (current?.id === message.id ? null : current));
     } catch (e) {
-      showToast(e instanceof ApiError ? e.message : t.messageActions.deleteError);
+      showToast(e instanceof ApiError ? e.message : failed);
+      return;
     }
+    if (Platform.OS !== "web") LayoutAnimation.configureNext(reduceMotionNow() ? FADE_LAYOUT : SEARCH_LAYOUT);
+    setMessages((current) => withoutContent(current, message.id, true));
+    setReplyTo((current) => (current?.id === message.id ? null : current));
   }
 
   function openPost(openedId: string) {
@@ -1380,7 +1386,7 @@ export default function ConversationScreen() {
     }
     // L'alerte une fois le menu en verre fermé : sur l'iPhone, une alerte demandée pendant qu'une fenêtre se referme
     // n'est jamais montrée (lib/after-sheet-close.ts).
-    else if (action === "delete") afterSheet.schedule(() => askDelete(message));
+    else if (action === "delete" || action === "unsend") afterSheet.schedule(() => askDelete(message, action === "unsend"));
     else if (action === "openPost") {
       // Même chemin que la carte dans la bulle (VoiceOver ne peut pas la toucher).
       if (message.post?.available) openPost(message.post.id);
@@ -1404,8 +1410,8 @@ export default function ConversationScreen() {
    * des raisons ; « Copier » et « Transférer » (croquis 59), tout de suite ;
    * le reste, comme depuis le menu. */
   function handleBubbleAction(message: ChatMessage, action: MessageAction) {
-    if (action === "delete") {
-      askDelete(message);
+    if (action === "delete" || action === "unsend") {
+      askDelete(message, action === "unsend");
     } else if (action === "report") {
       setMenuStep("report");
       setMenuFor(message);
@@ -1476,12 +1482,18 @@ export default function ConversationScreen() {
     setLoadingOlder(false);
   }
 
+  /** Où s'arrête la conversation : au-dessus de la zone d'écriture, clavier compris. */
+  function threadEnd(): number | null {
+    return threadEndOffset(threadSize.current.content, threadSize.current.view - dock.beyond.current);
+  }
+
   /** La fin reste en vue (clavier qui s'ouvre ou se ferme, message envoyé ou reçu) : en glissant, sauf juste après le
    * chargement (d'un coup) et sous « Réduire les animations » (le réglage commun, lu à cet instant). */
   function scrollToEndIfStuck() {
     if (!stickToEnd.current) return;
+    dragged.current = false;
     const animated = Date.now() - loadedAt.current > OPENING_SETTLE_MS && !reduceMotionNow();
-    const end = threadEndOffset(threadSize.current.content, threadSize.current.view);
+    const end = threadEnd();
     if (end === null) scrollRef.current?.scrollToEnd({ animated });
     else scrollRef.current?.scrollTo({ y: end, animated });
   }
@@ -1489,7 +1501,7 @@ export default function ConversationScreen() {
   // Groupes de bulles et lignes de date (lib/message-thread.ts) ; calculés quand les messages ou le jour changent, plus à chaque
   // lettre tapée (chaque date passe par le formatage du téléphone).
   // Les messages qui partent sont déjà à leur place (lib/outbox.ts).
-  const shown = useMemo(() => withOutgoing(messages, outgoing), [messages, outgoing]);
+  const shown = useMemo(() => withOutgoing(withoutOwnDeleted(messages), outgoing), [messages, outgoing]);
   const layout = useMemo(() => threadLayout(shown, getActiveLocale(), new Date(dayStart)), [shown, dayStart]);
   const gestures = useStableHandlers<ThreadGestures>({
     options: openOptions,
@@ -1605,6 +1617,7 @@ export default function ConversationScreen() {
   }
 
   const notice = composerNotice(thread.sendMode, other.displayName);
+  const writable = canWrite(thread.sendMode);
   // `ready` : il y a quelque chose à envoyer (le rond est plein) ; `sendable` : et rien n'est en cours.
   const ready = canSend(draft, wish?.id ?? null, MESSAGE_MAX_LENGTH);
   const sendable = ready && !sending && !(onItsWay && thread.state !== "open");
@@ -1619,227 +1632,228 @@ export default function ConversationScreen() {
 
   return (
     <View style={styles.screen}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <View style={styles.flex}>
-          <ScrollView
-            ref={scrollRef}
-            style={styles.flex}
-            contentContainerStyle={[styles.thread, { paddingTop: headerHeight + space.sm + capsule, paddingBottom: footerHeight + space.md }]}
-            scrollIndicatorInsets={{ top: headerHeight, bottom: footerHeight }}
-            keyboardShouldPersistTaps="handled"
-            // Charte (R24) : glisser la conversation range le clavier.
-            keyboardDismissMode="on-drag"
-            // Croquis 43 : pendant qu'une bulle glisse pour répondre, la conversation ne défile pas.
-            scrollEnabled={!swiping}
-            onScroll={(event) => {
-              offset.current = event.nativeEvent.contentOffset.y;
-              scrollProps.onScroll(event);
-              follow(event);
-            }}
-            scrollEventThrottle={scrollProps.scrollEventThrottle}
-            // Le clavier qui s'ouvre rétrécit la conversation : la fin reste en vue, en glissant avec lui. Demandée dès le
-            // début de son mouvement, elle est encore au-delà de la limite de défilement (`scrollToOverflowEnabled`, iOS).
-            scrollToOverflowEnabled
-            onLayout={(event) => {
-              threadSize.current.view = event.nativeEvent.layout.height;
-              scrollToEndIfStuck();
-            }}
-            onContentSizeChange={(_width, height) => {
-              const end = threadEndOffset(threadSize.current.content, threadSize.current.view);
-              threadSize.current.content = height;
-              const shift = capsuleShift.current;
-              capsuleShift.current = 0;
-              // Juste après l'ouverture, la fin est toujours demandée : le défilement n'a pas encore dit où il en est.
-              const opening = Date.now() - loadedAt.current <= OPENING_SETTLE_MS;
-              const kept = opening ? null : offsetAfterShift(shift, offset.current, end);
-              if (kept !== null) scrollRef.current?.scrollTo({ y: kept, animated: false });
-              else scrollToEndIfStuck();
-            }}
-            showsVerticalScrollIndicator={false}
-            showsHorizontalScrollIndicator={false}
-          >
-            {thread.hasOlder ? (
-              // Charte (R9, R25) : le lien d'action commun ; occupé, la roue à la place du libellé.
-              <Button variant="tertiary" label={t.messages.loadOlder} onPress={loadOlder} loading={loadingOlder} style={styles.older} />
-            ) : null}
-            {shown.length === 0 ? <Text style={styles.empty}>{t.messages.emptyThread}</Text> : null}
-            {shown.map((message, index) => {
-              const joints = jointsOf(shown, index, layout);
-              const seen = receipt?.messageId === message.id ? receipt : null;
-              // La même bulle avant et après la réponse du serveur : elle ne bouge plus.
-              const name = outbox.nameOf(message.id);
-              const entry = leaving.get(message.id);
-              return (
-                <ThreadRow
-                  key={name}
-                  message={message}
-                  otherName={other.displayName}
-                  position={layout[index]?.position ?? "alone"}
-                  touchAbove={joints.above}
-                  touchBelow={joints.below}
-                  opening={index === 0}
-                  covered={covered && sheetFor?.id === message.id}
-                  separator={layout[index]?.separator ?? null}
-                  // Rien à faire d'un message qui n'est pas encore parti.
-                  actionList={entry ? "" : actionsFor(message).join(" ")}
-                  likeable={!entry && heartShown(message)}
-                  reactable={!entry && reactable(message)}
-                  reactionKinds={reactionsEnabled}
-                  rising={message.id === risingId}
-                  receiptText={seen?.text ?? null}
-                  receiptLabel={seen?.label ?? null}
-                  sending={entry && entry.key === lastLeaving ? (thread.readReceipts ? "now" : "late") : null}
-                  unsent={entry?.state === "failed" ? (entry.reason ?? t.messages.notSent) : null}
-                  gestures={gestures}
-                />
-              );
-            })}
-          </ScrollView>
+      <DockedThread dock={dock} style={styles.flex}>
+        <ScrollView
+          ref={scrollRef}
+          style={styles.flex}
+          contentContainerStyle={[styles.thread, { paddingTop: headerHeight + space.sm + capsule, paddingBottom: footerHeight + space.md + dock.room }]}
+          scrollIndicatorInsets={{ top: headerHeight, bottom: footerHeight }}
+          keyboardShouldPersistTaps="handled"
+          // Charte (R24) : glisser la conversation range le clavier.
+          // Le site : jamais (react-native-web range le clavier à tout défilement ; le champ se désactivait à la deuxième ligne).
+          keyboardDismissMode={Platform.OS === "web" ? "none" : "on-drag"}
+          // Croquis 43 : pendant qu'une bulle glisse pour répondre, la conversation ne défile pas.
+          scrollEnabled={!swiping}
+          onScrollBeginDrag={() => {
+            dragged.current = true;
+          }}
+          onScroll={(event) => {
+            offset.current = event.nativeEvent.contentOffset.y;
+            if (dragged.current) stickToEnd.current = endInView(offset.current, threadEnd());
+            scrollProps.onScroll(event);
+          }}
+          scrollEventThrottle={scrollProps.scrollEventThrottle}
+          // La fin demandée pendant que le clavier bouge est encore au-delà de la limite de défilement (`scrollToOverflowEnabled`, iOS).
+          scrollToOverflowEnabled
+          onLayout={(event) => {
+            threadSize.current.view = event.nativeEvent.layout.height;
+            scrollToEndIfStuck();
+          }}
+          onContentSizeChange={(_width, height) => {
+            const end = threadEnd();
+            threadSize.current.content = height;
+            const shift = capsuleShift.current;
+            capsuleShift.current = 0;
+            // Juste après l'ouverture, la fin est toujours demandée : le défilement n'a pas encore dit où il en est.
+            const opening = Date.now() - loadedAt.current <= OPENING_SETTLE_MS;
+            const kept = opening ? null : offsetAfterShift(shift, offset.current, end);
+            if (kept !== null) scrollRef.current?.scrollTo({ y: kept, animated: false });
+            else scrollToEndIfStuck();
+          }}
+          showsVerticalScrollIndicator={false}
+          showsHorizontalScrollIndicator={false}
+        >
+          {thread.hasOlder ? (
+            // Charte (R9, R25) : le lien d'action commun ; occupé, la roue à la place du libellé.
+            <Button variant="tertiary" label={t.messages.loadOlder} onPress={loadOlder} loading={loadingOlder} style={styles.older} />
+          ) : null}
+          {shown.length === 0 ? <Text style={styles.empty}>{t.messages.emptyThread}</Text> : null}
+          {shown.map((message, index) => {
+            const joints = jointsOf(shown, index, layout);
+            const seen = receipt?.messageId === message.id ? receipt : null;
+            // La même bulle avant et après la réponse du serveur : elle ne bouge plus.
+            const name = outbox.nameOf(message.id);
+            const entry = leaving.get(message.id);
+            return (
+              <ThreadRow
+                key={name}
+                message={message}
+                otherName={other.displayName}
+                position={layout[index]?.position ?? "alone"}
+                touchAbove={joints.above}
+                touchBelow={joints.below}
+                opening={index === 0}
+                covered={covered && sheetFor?.id === message.id}
+                separator={layout[index]?.separator ?? null}
+                // Rien à faire d'un message qui n'est pas encore parti.
+                actionList={entry ? "" : actionsFor(message).join(" ")}
+                likeable={!entry && heartShown(message)}
+                reactable={!entry && reactable(message)}
+                reactionKinds={reactionsEnabled}
+                rising={message.id === risingId}
+                receiptText={seen?.text ?? null}
+                receiptLabel={seen?.label ?? null}
+                sending={entry && entry.key === lastLeaving ? (thread.readReceipts ? "now" : "late") : null}
+                unsent={entry?.state === "failed" ? (entry.reason ?? t.messages.notSent) : null}
+                faceId={message.mine ? null : other.id}
+                faceUri={other.avatarUrl}
+                faceHandle={other.username}
+                gestures={gestures}
+              />
+            );
+          })}
+        </ScrollView>
+      </DockedThread>
 
-          <GlassSurface
-            glass={glass}
-            solid={styles.barSolid}
-            style={[styles.footer, { paddingBottom: keyboardShown ? space.sm : Math.max(insets.bottom, space.sm) }]}
-            onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
-          >
-            <Animated.View pointerEvents="none" style={[styles.hairlineTop, { opacity: below }]} />
-            <View style={styles.footerInner} ref={keepToastClear}>
-              {notice ? <Text style={styles.notice}>{notice}</Text> : null}
-              {thread.sendMode === "answer" ? (
-                // Charte d'homogénéité (R3, R9) : les boutons communs ; « Refuser » et « Bloquer » demandent l'alerte au
-                // centre (la question, une ligne, « Annuler » et le verbe en rouge), plus une confirmation écrite ici.
-                // Recette AX5 : « Accepter » et « Refuser », côte à côte, ne grandissent que tant que chacun de leurs mots
-                // tient dans sa moitié de la barre (lib/text-fit.ts, la même taille pour les deux).
-                <View style={styles.answerRow}>
-                  <Button label={t.messages.accept} onPress={handleAccept} loading={answering} style={styles.answerButton} maxFontSizeMultiplier={answerCap} />
-                  <Button variant="secondary" label={t.messages.decline} onPress={askDecline} disabled={answering} style={styles.answerButton} maxFontSizeMultiplier={answerCap} />
-                  <Button
-                    variant="destructive"
-                    label={t.messages.block}
-                    onPress={() => reportBlock.askBlock(other.id, { name: other.displayName, onBlocked: () => goBack() })}
-                    disabled={answering}
-                  />
-                </View>
-              ) : canWrite(thread.sendMode) ? (
-                <>
-                  {/* Réponse à un message précis : rappelé au-dessus du champ, avec un bouton pour l'annuler. */}
-                  {replyTo ? (
-                    <View style={styles.attached} testID="reponse-a">
-                      <View style={styles.replyBar} />
-                      <View style={styles.replyText}>
-                        <Text style={styles.replyTitle} numberOfLines={1}>
-                          {replyTo.title}
+      <DockedBar dock={dock} pointerEvents="box-none" style={[styles.footer, { paddingBottom: underBar }]} onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}>
+        <WritingFade />
+        <View style={styles.footerInner} ref={keepToastClear}>
+          <WritingCard glass={glass}>
+            {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+            {thread.sendMode === "answer" ? (
+              // Charte d'homogénéité (R3, R9) : les boutons communs ; « Refuser » et « Bloquer » demandent l'alerte au
+              // centre (la question, une ligne, « Annuler » et le verbe en rouge), plus une confirmation écrite ici.
+              // Recette AX5 : « Accepter » et « Refuser », côte à côte, ne grandissent que tant que chacun de leurs mots
+              // tient dans sa moitié de la barre (lib/text-fit.ts, la même taille pour les deux).
+              <View style={styles.answerRow}>
+                <Button label={t.messages.accept} onPress={handleAccept} loading={answering} style={styles.answerButton} maxFontSizeMultiplier={answerCap} />
+                <Button variant="secondary" label={t.messages.decline} onPress={askDecline} disabled={answering} style={styles.answerButton} maxFontSizeMultiplier={answerCap} />
+                <Button
+                  variant="destructive"
+                  label={t.messages.block}
+                  onPress={() => reportBlock.askBlock(other.id, { name: other.displayName, onBlocked: () => goBack() })}
+                  disabled={answering}
+                />
+              </View>
+            ) : writable ? (
+              <>
+                {/* Réponse à un message précis : rappelé au-dessus du champ, avec un bouton pour l'annuler. */}
+                {replyTo ? (
+                  <View style={styles.attached} testID="reponse-a">
+                    <View style={styles.replyBar} />
+                    <View style={styles.replyText}>
+                      <Text style={styles.replyTitle} numberOfLines={1}>
+                        {replyTo.title}
+                      </Text>
+                      {replyTo.excerpt ? (
+                        <Text style={styles.replyExcerpt} numberOfLines={1}>
+                          {replyTo.excerpt}
                         </Text>
-                        {replyTo.excerpt ? (
-                          <Text style={styles.replyExcerpt} numberOfLines={1}>
-                            {replyTo.excerpt}
-                          </Text>
-                        ) : null}
-                      </View>
-                      <Pressable
-                        onPress={() => setReplyTo(null)}
-                        style={({ pressed }) => [styles.remove, pressed ? pressedStyle : null]}
-                        accessibilityRole="button"
-                        accessibilityLabel={t.messageActions.cancelReply}
-                      >
-                        <CloseIcon size={CLOSE_SIZE} tint={color.encre} />
-                      </Pressable>
+                      ) : null}
                     </View>
-                  ) : null}
-                  {wish ? (
-                    <View style={styles.attached}>
-                      {wish.imageUrl && wish.tryon ? (
-                        <TryonFrame style={[styles.attachedThumb, styles.attachedNoPhoto]}>
-                          <SpotImage size="small" hdUri={null} fallbackUri={wish.imageUrl} style={StyleSheet.absoluteFill} fit="cover" position="top" />
-                        </TryonFrame>
-                      ) : wish.imageUrl ? (
-                        <FadeInImage source={wish.imageUrl} corner="vignette" style={styles.attachedThumb} />
-                      ) : (
-                        <View style={[styles.attachedThumb, styles.attachedNoPhoto]}>
-                          <ImageUnavailable variant="thumb" />
-                        </View>
-                      )}
-                      <View style={styles.replyText} accessible accessibilityLabel={attachedLabels(wish).title}>
-                        {/* « Image générée par IA » ne se coupe jamais : deux lignes en très grand texte. */}
-                        <Text style={styles.replyTitle} numberOfLines={wish.tryon ? 2 : 1} maxFontSizeMultiplier={wish.tryon ? 2 : undefined}>
-                          {attachedKind}
-                        </Text>
-                        {wish.title !== attachedKind ? (
-                          <Text style={styles.replyExcerpt} numberOfLines={1}>
-                            {wish.title}
-                          </Text>
-                        ) : null}
-                      </View>
-                      <Pressable
-                        onPress={() => setWish(null)}
-                        style={({ pressed }) => [styles.remove, pressed ? pressedStyle : null]}
-                        accessibilityRole="button"
-                        accessibilityLabel={attachedLabels(wish).remove}
-                      >
-                        <CloseIcon size={CLOSE_SIZE} tint={color.encre} />
-                      </Pressable>
-                    </View>
-                  ) : null}
-                  <View style={styles.composer}>
                     <Pressable
-                      onPress={() => setPickerOpen(true)}
-                      style={({ pressed }) => [styles.attach, pressed ? pressedStyle : null]}
+                      onPress={() => setReplyTo(null)}
+                      style={({ pressed }) => [styles.remove, pressed ? pressedStyle : null]}
                       accessibilityRole="button"
-                      accessibilityLabel={t.messages.attachWish}
-                      testID="joindre-envie"
+                      accessibilityLabel={t.messageActions.cancelReply}
                     >
-                      <PlusIcon size={PLUS_SIZE} tint={color.encre} />
+                      <CloseIcon size={CLOSE_SIZE} tint={color.encre} />
                     </Pressable>
-                    <View style={styles.capsule}>
-                      {/* La soie du logo au bout du champ vide, comme dans tous les autres ; elle s'efface dès qu'on écrit. */}
-                      {draft || ready || sending ? null : (
-                        <View style={styles.capsuleSilk} pointerEvents="none">
-                          <FieldSilk text={t.messages.placeholder} textStyle={styles.inputWords} left={space.md} />
-                        </View>
-                      )}
-                      <TextInput
-                        ref={inputRef}
-                        {...WEB_INPUT}
-                        style={[styles.input, WEB_INPUT_STYLE]}
-                        value={draft}
-                        onKeyPress={(event) => composer.pressed(event.nativeEvent.key)}
-                        onChangeText={setDraft}
-                        onSelectionChange={(event) => composer.selected(event.nativeEvent.selection)}
-                        placeholder={t.messages.placeholder}
-                        placeholderTextColor={color.acier}
-                        multiline
-                        maxLength={MESSAGE_MAX_LENGTH}
-                        keyboardAppearance={getActiveScheme()}
-                        accessibilityLabel={t.messages.placeholder}
-                      />
-                      <SendRise shown={ready || sending}>
-                        <Pressable
-                          onPress={() => void handleSend()}
-                          disabled={!sendable}
-                          hitSlop={SEND_SLOP}
-                          style={({ pressed }) => [styles.send, pressed ? pressedStyle : null]}
-                          accessibilityRole="button"
-                          accessibilityLabel={t.messages.send}
-                          accessibilityState={{ disabled: !sendable, busy: sending }}
-                          testID="envoyer-message"
-                        >
-                          {sending ? <ActivityIndicator size="small" color={color.surAction} /> : <SendArrowIcon size={18} tint={color.surAction} />}
-                        </Pressable>
-                      </SendRise>
-                    </View>
                   </View>
-                  {draft.length >= MESSAGE_COUNTER_FROM ? (
-                    <Text style={styles.counter} accessibilityLiveRegion="polite">
-                      {draft.length} / {MESSAGE_MAX_LENGTH}
-                    </Text>
-                  ) : null}
-                </>
-              ) : null}
-              {sendError ? <ErrorMessage style={styles.sendError}>{sendError}</ErrorMessage> : null}
-            </View>
-          </GlassSurface>
+                ) : null}
+                {wish ? (
+                  <View style={styles.attached}>
+                    {wish.imageUrl && wish.tryon ? (
+                      <TryonFrame style={[styles.attachedThumb, styles.attachedNoPhoto]}>
+                        <SpotImage size="small" hdUri={null} fallbackUri={wish.imageUrl} style={StyleSheet.absoluteFill} fit="cover" position="top" />
+                      </TryonFrame>
+                    ) : wish.imageUrl ? (
+                      <FadeInImage source={wish.imageUrl} corner="vignette" style={styles.attachedThumb} />
+                    ) : (
+                      <View style={[styles.attachedThumb, styles.attachedNoPhoto]}>
+                        <ImageUnavailable variant="thumb" />
+                      </View>
+                    )}
+                    <View style={styles.replyText} accessible accessibilityLabel={attachedLabels(wish).title}>
+                      {/* « Image générée par IA » ne se coupe jamais : deux lignes en très grand texte. */}
+                      <Text style={styles.replyTitle} numberOfLines={wish.tryon ? 2 : 1} maxFontSizeMultiplier={wish.tryon ? 2 : undefined}>
+                        {attachedKind}
+                      </Text>
+                      {wish.title !== attachedKind ? (
+                        <Text style={styles.replyExcerpt} numberOfLines={1}>
+                          {wish.title}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <Pressable
+                      onPress={() => setWish(null)}
+                      style={({ pressed }) => [styles.remove, pressed ? pressedStyle : null]}
+                      accessibilityRole="button"
+                      accessibilityLabel={attachedLabels(wish).remove}
+                    >
+                      <CloseIcon size={CLOSE_SIZE} tint={color.encre} />
+                    </Pressable>
+                  </View>
+                ) : null}
+                <View style={styles.composer}>
+                  {/* La soie du logo au bout du champ vide, comme dans tous les autres ; elle s'efface dès qu'on écrit ou qu'on répond. */}
+                  {draft || ready || sending || replyTo || notice ? null : (
+                    <View style={styles.capsuleSilk} pointerEvents="none">
+                      <FieldSilk text={t.messages.placeholder} textStyle={styles.inputWords} left={FIELD_TEXT} />
+                    </View>
+                  )}
+                  <Pressable
+                    onPress={() => setPickerOpen(true)}
+                    style={({ pressed }) => [styles.attach, pressed ? pressedStyle : null]}
+                    accessibilityRole="button"
+                    accessibilityLabel={t.messages.attachWish}
+                    testID="joindre-envie"
+                  >
+                    <View style={styles.plus}>
+                      <PlusIcon size={PLUS_SIZE} tint={color.encre} />
+                    </View>
+                  </Pressable>
+                  <TextInput
+                    ref={inputRef}
+                    {...WEB_INPUT}
+                    style={[styles.input, WEB_INPUT_STYLE]}
+                    value={draft}
+                    onKeyPress={(event) => composer.pressed(event.nativeEvent.key)}
+                    onChangeText={setDraft}
+                    onSelectionChange={(event) => composer.selected(event.nativeEvent.selection)}
+                    placeholder={t.messages.placeholder}
+                    placeholderTextColor={color.acier}
+                    multiline
+                    maxLength={MESSAGE_MAX_LENGTH}
+                    keyboardAppearance={getActiveScheme()}
+                    accessibilityLabel={t.messages.placeholder}
+                  />
+                  <SendRise shown={ready || sending}>
+                    <Pressable
+                      onPress={() => void handleSend()}
+                      disabled={!sendable}
+                      hitSlop={SEND_SLOP}
+                      style={({ pressed }) => [styles.send, pressed ? pressedStyle : null]}
+                      accessibilityRole="button"
+                      accessibilityLabel={t.messages.send}
+                      accessibilityState={{ disabled: !sendable, busy: sending }}
+                      testID="envoyer-message"
+                    >
+                      {sending ? <ActivityIndicator size="small" color={color.surAction} /> : <SendArrowIcon size={20} tint={color.surAction} />}
+                    </Pressable>
+                  </SendRise>
+                </View>
+                {draft.length >= MESSAGE_COUNTER_FROM ? (
+                  <Text style={styles.counter} accessibilityLiveRegion="polite">
+                    {draft.length} / {MESSAGE_MAX_LENGTH}
+                  </Text>
+                ) : null}
+              </>
+            ) : null}
+            {sendError ? <ErrorMessage style={styles.sendError}>{sendError}</ErrorMessage> : null}
+          </WritingCard>
         </View>
-      </KeyboardAvoidingView>
+      </DockedBar>
 
       {header(true)}
 
@@ -1875,7 +1889,7 @@ export default function ConversationScreen() {
         // Retour du fondateur du 15 décembre 2026 : le menu ne se pose plus sur la zone d'écriture (il s'ouvre au-dessus
         // du message quand la place manque dessous) ; le message soulevé ne passe jamais sous l'en-tête.
         headerHeight={headerHeight}
-        composerHeight={footerHeight}
+        composerHeight={footerHeight - (dock.settled > 0 ? dock.gap : 0)}
         // Croquis 59 : la date en tête du menu ; la pastille des réactions qui pend sous le message soulevé reste libre.
         date={menuView?.message.createdAt ?? null}
         // (sur un partage, la pastille est dans la photo : rien ne pend)
@@ -1937,7 +1951,7 @@ export default function ConversationScreen() {
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   flex: { flex: 1 },
-  // En-tête et zone d'écriture : pleins (porcelaine) quand le verre n'est pas là.
+  // L'en-tête : plein (porcelaine) quand le verre n'est pas là.
   barSolid: { backgroundColor: color.porcelaine },
   headerFloating: { position: "absolute", top: 0, left: 0, right: 0 },
   // La hauteur de toutes les barres, 44 (la photo de 32, le nom et le @ y tiennent) ; R20 : avec le texte agrandi, le nom et le @ passent sur plus de hauteur, jamais rognés.
@@ -1952,9 +1966,7 @@ const styles = themedStyles(() => ({
   navPieces: { width: size.touchTarget, height: size.touchTarget, alignItems: "center", justifyContent: "center", marginRight: -space.xs },
   navName: { flexShrink: 1, fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
   navHandle: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  // Le filet du verre : une vue à part, posée au-dessus de lui (une bordure passerait dessous).
-  hairlineTop: { position: "absolute", left: 0, right: 0, top: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
-  sendError: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginLeft: FIELD_TEXT },
+  sendError: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginLeft: FIELD_TEXT, marginRight: WRITING_SIDE, paddingBottom: space.sm },
   thread: { paddingHorizontal: space.page, maxWidth: 640, alignSelf: "center", width: "100%" },
   older: { alignSelf: "center" },
   empty: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "center", marginTop: space.section },
@@ -1972,7 +1984,8 @@ const styles = themedStyles(() => ({
   separator: { alignSelf: "center", textAlign: "center", fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, paddingTop: space.sm, paddingBottom: space.sm },
   bubbleRow: { flexDirection: "row" },
   rowMine: { justifyContent: "flex-end" },
-  rowTheirs: { justifyContent: "flex-start" },
+  rowTheirs: { justifyContent: "flex-start", alignItems: "flex-end" },
+  face: { width: FACE + space.sm },
   bubbleWrap: { maxWidth: `${BUBBLE_MAX_SHARE * 100}%` },
   // Un partage, puis les mots écrits avec lui, du côté de son auteur.
   message: { alignItems: "flex-start", gap: space.cell },
@@ -2004,7 +2017,8 @@ const styles = themedStyles(() => ({
   bubbleLifted: { shadowColor: color.ombre, shadowOpacity: 0.14, shadowRadius: 16, shadowOffset: { width: 0, height: 8 } },
   bubbleText: { fontSize: font.body, color: color.encre, lineHeight: lineHeight.body },
   bubbleTextMine: { color: color.blanc },
-  bubbleDeleted: { overflow: "hidden", fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, paddingVertical: 10 },
+  // « Message supprimé » : une ligne discrète, plus une bulle (1er janvier 2027).
+  gone: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, paddingVertical: 6 },
   quote: { borderLeftWidth: 2, borderLeftColor: color.encre, paddingLeft: space.sm },
   // Dans une bulle : à 70 % de la couleur du texte (6:1 au moins), la réponse se lit d'abord.
   quoteQuiet: { opacity: 0.7 },
@@ -2060,37 +2074,26 @@ const styles = themedStyles(() => ({
   unsentQuiet: { fontWeight: weight.regular, color: color.acier },
   late: { paddingTop: space.section },
   receipt: { alignSelf: "flex-end", marginTop: 2, lineHeight: lineHeight.caption, fontSize: font.caption, color: color.acier },
-  footer: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: space.page, paddingTop: space.sm },
-  footerInner: { gap: space.sm, maxWidth: 640, alignSelf: "center", width: "100%" },
-  notice: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
-  composer: { flexDirection: "row", alignItems: "flex-end" },
-  attach: { width: size.touchTarget, height: size.touchTarget, marginLeft: -PLUS_SIDE, marginRight: space.cell - PLUS_SIDE, alignItems: "center", justifyContent: "center" },
-  // Le champ, et le rond d'envoi dedans, en bas à droite (le champ grandit vers le haut).
-  capsule: {
-    flex: 1,
-    minHeight: size.touchTarget,
-    flexDirection: "row",
-    alignItems: "flex-end",
-    gap: space.xs,
-    paddingLeft: space.md,
-    paddingRight: SEND_SLOP,
-    borderRadius: size.touchTarget / 2,
-    borderCurve: "continuous",
-    backgroundColor: color.plinthe,
-  },
-  capsuleSilk: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0, borderRadius: size.touchTarget / 2, borderCurve: "continuous", overflow: "hidden" },
+  footer: { paddingHorizontal: space.page, paddingTop: space.sm },
+  footerInner: { maxWidth: 640, alignSelf: "center", width: "100%" },
+  notice: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: WRITING_SIDE, paddingTop: space.cell, paddingBottom: space.cell },
+  // Le « + », le champ et l'envoi, en bas (le champ grandit vers le haut).
+  composer: { flexDirection: "row", alignItems: "flex-end", minHeight: WRITING_HEIGHT, paddingRight: SEND_INSET },
+  attach: { width: WRITING_HEIGHT, height: WRITING_HEIGHT, marginRight: space.xs, alignItems: "center", justifyContent: "center" },
+  plus: { width: PLUS_DISC, height: PLUS_DISC, borderRadius: radius.full, backgroundColor: getActiveScheme() === "dark" ? color.poseBloc : color.eauSurface, alignItems: "center", justifyContent: "center" },
+  capsuleSilk: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0, borderRadius: WRITING_HEIGHT / 2, borderCurve: "continuous", overflow: "hidden" },
   inputWords: { fontSize: font.body },
-  input: { flex: 1, minHeight: size.touchTarget, maxHeight: 132, paddingTop: 12, paddingBottom: 11, paddingHorizontal: 0, fontSize: font.body, color: color.encre },
-  sendPlace: { marginBottom: SEND_SLOP },
-  send: { width: SEND_SIZE, height: SEND_SIZE, borderRadius: radius.full, backgroundColor: color.action, alignItems: "center", justifyContent: "center" },
-  counter: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, alignSelf: "flex-end" },
-  // Ce qui part avec le message (une réponse, une envie), posé au-dessus du champ, sans cadre.
-  attached: { flexDirection: "row", alignItems: "center", gap: space.cell, minHeight: size.touchTarget },
+  input: { flex: 1, minHeight: WRITING_HEIGHT, maxHeight: 136, paddingTop: 14, paddingBottom: 13, paddingHorizontal: 0, fontSize: font.body, color: color.encre },
+  sendPlace: { marginLeft: space.sm, marginBottom: SEND_INSET },
+  send: { width: SEND_WIDTH, height: SEND_HEIGHT, borderRadius: radius.full, backgroundColor: color.action, alignItems: "center", justifyContent: "center" },
+  counter: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, alignSelf: "flex-end", marginRight: WRITING_SIDE, paddingBottom: space.sm },
+  // Ce qui part avec le message (une réponse, une envie), au-dessus du champ, dans la même pièce.
+  attached: { flexDirection: "row", alignItems: "center", gap: space.cell, minHeight: size.touchTarget, paddingHorizontal: WRITING_SIDE, paddingTop: space.sm },
   attachedThumb: { width: 40, height: 40 },
   attachedNoPhoto: { borderRadius: radius.vignette, overflow: "hidden", backgroundColor: color.plinthe },
   // « × » : l'icône fine des croix, dans 44 pt sous le doigt (R13, R31).
   remove: { width: size.touchTarget, height: size.touchTarget, marginRight: -((size.touchTarget - CLOSE_SIZE) / 2 + iconEdge("close", CLOSE_SIZE)), alignItems: "center", justifyContent: "center" },
   // Accepter / Refuser côte à côte (le même bouton que partout, R9), « Bloquer » en texte rouge au bout.
-  answerRow: { flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" },
+  answerRow: { flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap", paddingHorizontal: WRITING_SIDE, paddingBottom: WRITING_SIDE },
   answerButton: { flexGrow: 1, flexBasis: 120 },
 }));

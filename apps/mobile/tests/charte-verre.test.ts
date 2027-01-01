@@ -16,6 +16,7 @@ const GLASS_FILES: Record<string, string> = {
 const MESSAGE_GLASS_USERS: Record<string, string> = {
   "app/(app)/conversation.tsx": "le haut et la zone d'écriture d'une conversation (croquis « Conversation »)",
   "components/message-actions-sheet.tsx": "le menu des actions d'un message (croquis « Menu en verre »)",
+  "components/writing-card.tsx": "la zone d'écriture d'une conversation, une seule pièce qui flotte (retour du 1er janvier 2027)",
 };
 
 const GLASS_API = /\bfrom\s+["']expo-glass-effect["']|require\(["']expo-glass-effect["']\)|\b(GlassView|GlassContainer|isLiquidGlassAvailable|isGlassEffectAPIAvailable)\b/g;

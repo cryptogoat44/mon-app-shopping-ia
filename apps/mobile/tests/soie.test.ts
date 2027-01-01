@@ -103,7 +103,8 @@ describe("où elle est, où elle n'est pas", () => {
     expect(query).toMatch(/\{value \? null : \(\s*<View style=\{styles\.inputSilk\} pointerEvents="none">\s*<FieldSilk /);
     expect(query).toMatch(/inputSilk: \{[^}]*overflow: "hidden" \}/);
     const message = read("src/app/(app)/conversation.tsx");
-    expect(message).toMatch(/\{draft \|\| ready \|\| sending \? null : \(\s*<View style=\{styles\.capsuleSilk\} pointerEvents="none">\s*<FieldSilk /);
+    // 1er janvier 2027 (retour du fondateur, Spotto filmé à côté d'Instagram) : sous une réponse ou une explication, elle n'est pas là non plus.
+    expect(message).toMatch(/\{draft \|\| ready \|\| sending \|\| replyTo \|\| notice \? null : \(\s*<View style=\{styles\.capsuleSilk\} pointerEvents="none">\s*<FieldSilk /);
     expect(message).toMatch(/capsuleSilk: \{[^}]*overflow: "hidden" \}/);
   });
 

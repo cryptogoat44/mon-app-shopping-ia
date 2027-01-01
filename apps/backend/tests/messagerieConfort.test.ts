@@ -32,6 +32,7 @@ import { pushBody } from "../src/lib/push.js";
 import { RATE_LIMITS } from "../src/lib/rateLimits.js";
 import { resetReadReceiptsProbe } from "../src/lib/readReceipts.js";
 import { requestLogFields, scrubLogLine, withoutErrorDetails } from "../src/lib/logPrivacy.js";
+import { unopenedBy } from "../src/lib/unsend.js";
 import { STORAGE_ORIGIN, fakeSupabase, type FakeDbOptions, type Row } from "./fakeSupabase.js";
 
 // Messages, plus de confort (migration 0044), SANS base ni réseau : les
@@ -167,6 +168,10 @@ async function list(target: FastifyInstance, user: string, v2 = true): Promise<C
 /** Aimer, ou réagir (`kind`, lot réactions) ; sans `kind`, la demande d'une app du build 10. */
 const like = (target: FastifyInstance, user: string, messageId: string, liked = true, kind?: string) =>
   as(target, user).put(`/api/messages/${messageId}/reaction`, kind === undefined ? { liked } : { liked, kind });
+/** Ouvrir la conversation : tout ce qu'elle contient est lu. */
+async function open(target: FastifyInstance, user: string, id: string): Promise<void> {
+  expect((await as(target, user).post(`/api/conversations/${id}/read`)).statusCode).toBe(204);
+}
 const remove = (target: FastifyInstance, user: string, messageId: string) => as(target, user).del(`/api/messages/${messageId}`);
 const report = (target: FastifyInstance, user: string, targetType: "message" | "post", targetId: string) =>
   as(target, user).post("/api/reports", { targetType, targetId, reason: "harassment" });
@@ -226,7 +231,7 @@ describe("sans la migration 0044", () => {
     const fake = seeded({ posts: [post(POST, ALICE)] }, WITHOUT_0044);
     const target = await messagesApp(fake.db);
     expect(await messageActionsReady(target)).toBe(false);
-    expect((await as(target, ALICE).get("/api/messages/status")).json()).toEqual({ enabled: true, unreadCount: 0, push: false, actions: false, reactions: false, reactionEmojis: false, activityPush: false } satisfies MessagesStatus);
+    expect((await as(target, ALICE).get("/api/messages/status")).json()).toEqual({ enabled: true, unreadCount: 0, push: false, actions: false, reactions: false, reactionEmojis: false, unsend: false, activityPush: false } satisfies MessagesStatus);
     // Un message ordinaire part et se lit, avec ou sans « v=2 » : aucune colonne de 0044 n'est demandée.
     const sent = await send(target, ALICE, BOB, { text: "Bonjour" });
     expect(sent.message).toEqual({ id: sent.message.id, mine: true, text: "Bonjour", wish: null, createdAt: sent.message.createdAt });
@@ -484,6 +489,8 @@ describe("répondre à un message", () => {
     messageRow(fake, quoted.message.id).hidden_at = null;
 
     // Supprimé par son auteur : pour les deux, et l'app de Bob l'apprend à sa relecture.
+    // 1er janvier 2027 : ouvert par l'autre membre ; sinon, il n'en resterait rien (« Retirer », plus bas).
+    await open(target, BOB, id);
     const before = (await thread(target, BOB, id)).syncedAt!;
     later();
     expect((await remove(target, ALICE, quoted.message.id)).statusCode).toBe(204);
@@ -637,6 +644,7 @@ describe("aimer un message", () => {
     fake.table("suspensions").push({ user_id: ALICE, moderation_action_id: UNKNOWN });
     expect((await like(target, ALICE, sent.message.id)).statusCode).toBe(403);
     expect(fake.table("message_reactions")).toHaveLength(0);
+    await open(target, BOB, sent.conversationId);
     expect((await remove(target, ALICE, sent.message.id)).statusCode).toBe(204);
     expect(messageRow(fake, sent.message.id).body).toBeNull();
     expect(RATE_LIMITS.messageReact).toMatchObject({ max: 300, windowMs: 60 * 60_000, error: "message_react_limit" });
@@ -689,7 +697,7 @@ describe("réagir à un message (migration 0060)", () => {
   it("choisir une réaction, puis une autre : elle remplace la première (une seule ligne) ; chacun voit la sienne et celle de l'autre ; « liked » reste vrai pour les apps plus anciennes", async () => {
     const fake = seeded();
     const target = await messagesApp(fake.db);
-    expect((await as(target, ALICE).get("/api/messages/status")).json()).toEqual({ enabled: true, unreadCount: 0, push: false, actions: true, reactions: true, reactionEmojis: true, activityPush: false } satisfies MessagesStatus);
+    expect((await as(target, ALICE).get("/api/messages/status")).json()).toEqual({ enabled: true, unreadCount: 0, push: false, actions: true, reactions: true, reactionEmojis: true, unsend: true, activityPush: false } satisfies MessagesStatus);
     const sent = await send(target, ALICE, BOB, { text: "Regarde ce manteau" });
     const first = await like(target, BOB, sent.message.id, true, "laugh");
     expect(first.statusCode).toBe(200);
@@ -809,7 +817,7 @@ describe("réagir à un message (migration 0060)", () => {
     const fake = seeded({}, WITHOUT_0060);
     const target = await messagesApp(fake.db);
     expect(await messageReactionKindsReady(target)).toBe(false);
-    expect((await as(target, ALICE).get("/api/messages/status")).json()).toEqual({ enabled: true, unreadCount: 0, push: false, actions: true, reactions: false, reactionEmojis: false, activityPush: false } satisfies MessagesStatus);
+    expect((await as(target, ALICE).get("/api/messages/status")).json()).toEqual({ enabled: true, unreadCount: 0, push: false, actions: true, reactions: false, reactionEmojis: false, unsend: true, activityPush: false } satisfies MessagesStatus);
     const sent = await send(target, ALICE, BOB, { text: "Bonjour" });
     const unavailable = { error: "message_reactions_unavailable", message: "Cette réaction n'est pas encore disponible : vous pouvez aimer ce message." };
     for (const kind of MESSAGE_REACTION_KINDS.filter((kind) => kind !== DEFAULT_MESSAGE_REACTION)) {
@@ -941,13 +949,15 @@ describe("réagir avec un autre émoji (migration 0061)", () => {
 });
 
 describe("supprimer un de ses messages", () => {
-  it("règle 3 : un message supprimé arrive vide aux deux membres, dans la conversation, dans « changed » et dans l'aperçu ; son contenu est effacé de la base, ses « j'aime » aussi", async () => {
+  it("règle 3 : un message supprimé arrive vide à l'autre membre, dans la conversation, dans « changed » et dans l'aperçu, et quitte celle de son auteur ; son contenu est effacé de la base, ses « j'aime » aussi", async () => {
     const fake = seeded({ posts: [post(POST, ALICE)] });
     const target = await messagesApp(fake.db);
     const first = await send(target, ALICE, BOB, { text: "Premier" });
     const sent = await send(target, ALICE, BOB, { text: "À effacer", postId: POST, replyToId: first.message.id });
     expect((await like(target, BOB, sent.message.id)).statusCode).toBe(200);
     const id = sent.conversationId;
+    // 1er janvier 2027 : ouvert par l'autre membre ; sinon, il n'en resterait rien (« Retirer », plus bas).
+    await open(target, BOB, id);
     const before = (await thread(target, BOB, id)).syncedAt!;
     later();
     const res = await remove(target, ALICE, sent.message.id);
@@ -960,12 +970,17 @@ describe("supprimer un de ses messages", () => {
     for (const user of [ALICE, BOB]) {
       const page = await as(target, user).get(`/api/conversations/${id}?v=2&changedSince=${encodeURIComponent(before)}`);
       const read: ConversationThread = page.json();
-      expect(byId(read.messages, sent.message.id), user).toEqual(empty(user === ALICE));
+      // 1er janvier 2027 : son auteur n'en garde plus la ligne ; `changed` le dit encore (un autre de ses appareils la retire).
+      expect(byId(read.messages, sent.message.id), user).toEqual(user === ALICE ? undefined : empty(false));
       expect(read.changed, user).toEqual([empty(user === ALICE)]);
       expect(page.body, user).not.toContain("À effacer");
       expect(page.body, user).not.toContain("daim");
       const preview = (await list(target, user)).conversations[0]!.lastMessage;
-      expect(preview, user).toEqual({ text: null, hasWish: false, mine: user === ALICE, hidden: false, createdAt: sent.message.createdAt, deleted: true });
+      expect(preview, user).toEqual(
+        user === ALICE
+          ? { text: "Premier", hasWish: false, mine: true, hidden: false, createdAt: first.message.createdAt }
+          : { text: null, hasWish: false, mine: false, hidden: false, createdAt: sent.message.createdAt, deleted: true }
+      );
     }
     // Une seconde suppression : 204, rien ne change.
     later();
@@ -1002,7 +1017,7 @@ describe("supprimer un de ses messages", () => {
         }
         const read = await thread(target, user, id, "&changedSince=2020-01-01T00:00:00.000Z");
         const empty = { id: sent.message.id, mine: user === BOB, text: null, wish: null, post: null, deleted: true, createdAt: sent.message.createdAt };
-        expect(byId(read.messages, sent.message.id)).toEqual(empty);
+        expect(byId(read.messages, sent.message.id)).toEqual(user === BOB ? undefined : empty);
         expect(byId(read.changed!, sent.message.id)).toEqual(empty);
       }
       // Ni par une réponse, ni par un « j'aime » : le message n'est plus atteignable.
@@ -1030,6 +1045,7 @@ describe("supprimer un de ses messages", () => {
         .select("id")
         .single();
       const wishMessage = (inserted.data as { id: string }).id;
+      await open(target, BOB, opened.conversationId);
       if (reportedBefore) expect((await report(target, BOB, "message", wishMessage)).statusCode).toBe(204);
       expect((await remove(target, ALICE, wishMessage)).statusCode).toBe(204);
       if (reportedBefore) {
@@ -1041,7 +1057,8 @@ describe("supprimer un de ses messages", () => {
       }
       // Dans les deux cas, la carte ne sort plus.
       const page = await as(target, ALICE).get(`/api/conversations/${opened.conversationId}?v=2`);
-      expect(byId((page.json() as ConversationThread).messages, wishMessage)).toMatchObject({ wish: null, deleted: true });
+      expect(byId((page.json() as ConversationThread).messages, wishMessage)).toBeUndefined();
+      if (!reportedBefore) expect(byId((await thread(target, BOB, opened.conversationId)).messages, wishMessage)).toMatchObject({ wish: null, deleted: true });
       expect(page.body).not.toContain("Sac cabas");
     }
   });
@@ -1065,6 +1082,7 @@ describe("supprimer un de ses messages", () => {
     const fake = seeded();
     const target = await messagesApp(fake.db);
     const sent = await send(target, BOB, ALICE, { text: INSULT });
+    await open(target, ALICE, sent.conversationId);
     expect((await remove(target, BOB, sent.message.id)).statusCode).toBe(204);
     expect(messageRow(fake, sent.message.id).body).toBeNull();
     expect((await report(target, ALICE, "message", sent.message.id)).statusCode).toBe(204);
@@ -1076,6 +1094,195 @@ describe("supprimer un de ses messages", () => {
     const [item] = await buildModerationItems(target, [queueRow(sent.message.id)]);
     expect(item!.preview).toMatchObject({ kind: "message", author: { id: BOB }, text: null, wishTitle: null, createdAt: sent.message.createdAt, deletedAt: messageRow(fake, sent.message.id).deleted_at });
     expect(JSON.stringify(item)).not.toContain("blessant");
+  });
+});
+
+// 1er janvier 2027, demande du fondateur : « la possibilité de retirer le message avant que le destinataire le reçoive, que le
+// message disparaisse sans trace, sinon ensuite on peut le supprimer » (lib/unsend.ts).
+describe("retirer un message que l'autre membre n'a pas encore ouvert", () => {
+  const ids = (read: ConversationThread) => read.messages.map((message) => message.id);
+  const listedFor = async (target: FastifyInstance, user: string) => (await list(target, user)).conversations;
+  const unreadOf = async (target: FastifyInstance, user: string) => (await as(target, user).get("/api/messages/status")).json().unreadCount;
+
+  it("sans laisser de trace : ni ligne, ni « changed », ni aperçu, ni pastille, et la conversation reprend sa place ; la même réponse que pour un message déjà vu", async () => {
+    const fake = seeded({ follows: [...friends(ALICE, BOB), ...friends(CHLOE, BOB)] });
+    const target = await messagesApp(fake.db);
+    const first = await send(target, ALICE, BOB, { text: "Bonjour" });
+    const id = first.conversationId;
+    await open(target, BOB, id);
+    later();
+    const other = await send(target, CHLOE, BOB, { text: "Et toi ?" });
+    await open(target, BOB, other.conversationId);
+    later();
+    const before = { list: await listedFor(target, BOB), thread: await thread(target, BOB, id) };
+    expect(before.list.map((row) => row.id)).toEqual([other.conversationId, id]);
+    const sent = await send(target, ALICE, BOB, { text: "Erreur de personne", replyToId: first.message.id });
+    expect(await unreadOf(target, BOB)).toBe(1);
+    expect((await listedFor(target, BOB)).map((row) => row.id)).toEqual([id, other.conversationId]);
+    later();
+    const res = await remove(target, ALICE, sent.message.id);
+    expect([res.statusCode, res.body]).toEqual([204, ""]);
+    // Chez Bob, tout est exactement comme avant l'envoi.
+    expect(messageRow(fake, sent.message.id)).toBeUndefined();
+    expect(await unreadOf(target, BOB)).toBe(0);
+    expect(await listedFor(target, BOB)).toEqual(before.list);
+    const after = await thread(target, BOB, id, "&changedSince=2020-01-01T00:00:00.000Z");
+    expect(after.messages).toEqual(before.thread.messages);
+    expect(JSON.stringify(after.changed)).not.toContain(sent.message.id);
+    // Chez Alice aussi.
+    expect(ids(await thread(target, ALICE, id))).toEqual([first.message.id]);
+    expect((await listedFor(target, ALICE))[0]!.lastMessage).toMatchObject({ text: "Bonjour" });
+    // Il n'existe plus : ni réponse, ni réaction, ni seconde suppression.
+    expect((await remove(target, ALICE, sent.message.id)).statusCode).toBe(404);
+    expect((await like(target, BOB, sent.message.id)).statusCode).toBe(404);
+  });
+
+  it("le premier message d'une conversation entre amis : elle quitte les deux listes ; le suivant la ramène", async () => {
+    const fake = seeded();
+    const target = await messagesApp(fake.db);
+    const sent = await send(target, ALICE, BOB, { text: "Oups" });
+    expect((await remove(target, ALICE, sent.message.id)).statusCode).toBe(204);
+    for (const user of [ALICE, BOB]) expect(await listedFor(target, user), user).toEqual([]);
+    expect(await unreadOf(target, BOB)).toBe(0);
+    expect((await as(target, BOB).get(`/api/conversations/with/${ALICE}?v=2`)).json()).toMatchObject({ id: sent.conversationId, state: "open", messages: [] });
+    later();
+    const next = await send(target, ALICE, BOB, { text: "Bonjour Bob" });
+    expect(next.conversationId).toBe(sent.conversationId);
+    for (const user of [ALICE, BOB]) expect((await listedFor(target, user))[0]!.lastMessage, user).toMatchObject({ text: "Bonjour Bob" });
+  });
+
+  it("parmi plusieurs messages pas encore ouverts : lui seul part, les autres restent non lus ; le dernier ou pas", async () => {
+    for (const which of [0, 1, 2]) {
+      await app?.close();
+      const fake = seeded();
+      const target = await messagesApp(fake.db);
+      const sent: SendMessageResponse[] = [];
+      for (const text of ["Un", "Deux", "Trois"]) {
+        later();
+        sent.push(await send(target, ALICE, BOB, { text }));
+      }
+      expect((await remove(target, ALICE, sent[which]!.message.id)).statusCode).toBe(204);
+      const left = sent.filter((_, index) => index !== which);
+      expect(messageRow(fake, sent[which]!.message.id)).toBeUndefined();
+      for (const user of [ALICE, BOB]) {
+        expect(ids(await thread(target, user, sent[0]!.conversationId)), `${user} ${which}`).toEqual(left.map((one) => one.message.id));
+        expect((await listedFor(target, user))[0], `${user} ${which}`).toMatchObject({ lastMessageAt: left[1]!.message.createdAt, lastMessage: { createdAt: left[1]!.message.createdAt } });
+      }
+      expect(await unreadOf(target, BOB)).toBe(1);
+      expect(fake.table("conversations")[0]).toMatchObject({ last_message_id: left[1]!.message.id, last_sender_id: ALICE });
+    }
+  });
+
+  it("déjà ouvert : « Message supprimé » reste chez l'autre membre, à sa place ; chez son auteur, tout est pareil dans les deux cas", async () => {
+    const seenBy = async (opened: boolean) => {
+      await app?.close();
+      const fake = seeded({ follows: [...friends(ALICE, BOB), ...friends(ALICE, CHLOE)] });
+      const target = await messagesApp(fake.db);
+      const first = await send(target, ALICE, BOB, { text: "Bonjour" });
+      await open(target, BOB, first.conversationId);
+      later();
+      const chloe = await send(target, ALICE, CHLOE, { text: "Coucou" });
+      later();
+      const sent = await send(target, ALICE, BOB, { text: "Je retire" });
+      if (opened) await open(target, BOB, first.conversationId);
+      later();
+      const res = await remove(target, ALICE, sent.message.id);
+      const mine = { status: res.statusCode, body: res.body, order: (await listedFor(target, ALICE)).map((row) => (row.id === chloe.conversationId ? "chloe" : row.lastMessage?.text)), thread: (await thread(target, ALICE, first.conversationId)).messages.map((message) => message.text) };
+      return { fake, sent, mine, bob: byId((await thread(target, BOB, first.conversationId)).messages, sent.message.id), listed: (await listedFor(target, BOB))[0]!.lastMessage };
+    };
+    const opened = await seenBy(true);
+    const unopened = await seenBy(false);
+    expect(opened.mine).toEqual(unopened.mine);
+    expect(opened.mine).toEqual({ status: 204, body: "", order: ["chloe", "Bonjour"], thread: ["Bonjour"] });
+    expect(opened.bob).toMatchObject({ deleted: true, text: null });
+    expect(opened.listed).toMatchObject({ deleted: true });
+    expect(unopened.bob).toBeUndefined();
+    expect(unopened.listed).toMatchObject({ text: "Bonjour" });
+  });
+
+  it("le seul message, déjà ouvert : la conversation quitte la liste de son auteur, comme s'il ne l'avait pas été ; l'autre membre la garde", async () => {
+    const fake = seeded();
+    const target = await messagesApp(fake.db);
+    const sent = await send(target, ALICE, BOB, { text: "Seul" });
+    await open(target, BOB, sent.conversationId);
+    expect((await remove(target, ALICE, sent.message.id)).statusCode).toBe(204);
+    expect(await listedFor(target, ALICE)).toEqual([]);
+    expect((await listedFor(target, BOB))[0]!.lastMessage).toMatchObject({ deleted: true, mine: false });
+  });
+
+  it("une invitation qui attend : « Message supprimé » reste, regardée ou non (celle qui invite n'apprend rien, celle qui reçoit peut toujours signaler)", async () => {
+    for (const looked of [false, true]) {
+      await app?.close();
+      const fake = seeded({ follows: [] });
+      const target = await messagesApp(fake.db);
+      const sent = await send(target, ALICE, BOB, { text: "Invitation" });
+      expect(sent.state).toBe("invitation_sent");
+      expect(sent).not.toHaveProperty("unsendFrom");
+      if (looked) await open(target, BOB, sent.conversationId);
+      expect((await remove(target, ALICE, sent.message.id)).statusCode).toBe(204);
+      expect(messageRow(fake, sent.message.id)).toMatchObject({ body: null, deleted_at: expect.any(String) });
+      expect((await list(target, BOB)).invitations).toHaveLength(1);
+      expect((await listedFor(target, ALICE))[0]).toMatchObject({ state: "invitation_sent", lastMessage: null });
+    }
+  });
+
+  it("signalé : sa ligne et son contenu restent pour la modération, même pas encore ouvert", async () => {
+    const fake = seeded();
+    const target = await messagesApp(fake.db);
+    const sent = await send(target, BOB, ALICE, { text: INSULT });
+    fake.table("reports").push({ id: UNKNOWN, reporter_id: CHLOE, target_type: "message", target_id: sent.message.id, reason: "harassment", handled_at: null });
+    expect((await remove(target, BOB, sent.message.id)).statusCode).toBe(204);
+    expect(messageRow(fake, sent.message.id)).toMatchObject({ body: INSULT, deleted_at: expect.any(String) });
+  });
+
+  it("l'autre membre ouvre la conversation pendant le retrait : rien n'est retiré de chez lui, « Message supprimé » reste", async () => {
+    const fake = seeded();
+    // Il l'ouvre juste après la lecture de son côté, avant l'écriture.
+    let armed = false;
+    const db = {
+      ...fake.db,
+      from: (name: string) => {
+        const chain = fake.db.from(name);
+        if (name !== "conversation_participants" || !armed) return chain;
+        return { ...chain, update: (value: Row) => {
+          if ("last_message_at" in value || value.unread === false) Object.assign(sideRow(fake, BOB), { unread: false, last_read_at: new Date(clock).toISOString() });
+          return chain.update(value);
+        } };
+      },
+    };
+    const target = await messagesApp(db);
+    const first = await send(target, ALICE, BOB, { text: "Bonjour" });
+    later();
+    const sent = await send(target, ALICE, BOB, { text: "Trop tard" });
+    later();
+    armed = true;
+    expect((await remove(target, ALICE, sent.message.id)).statusCode).toBe(204);
+    armed = false;
+    expect(messageRow(fake, sent.message.id)).toMatchObject({ body: null, deleted_at: expect.any(String) });
+    const read = await thread(target, BOB, first.conversationId);
+    expect(byId(read.messages, sent.message.id)).toMatchObject({ deleted: true });
+    expect(sideRow(fake, BOB)).toMatchObject({ unread: false, last_message_at: sent.message.createdAt });
+  });
+
+  it("la base refuse la suite : le contenu est parti quand même, la réponse reste 204, le journal ne dit ni qui ni quoi", async () => {
+    let failing = false;
+    const fake = seeded({}, { failWrite: (table, action) => (failing && table === "messages" && action === "delete" ? { code: "XX000", message: "panne" } : null) });
+    const logLines: string[] = [];
+    const target = await messagesApp(fake.db, logLines);
+    const sent = await send(target, ALICE, BOB, { text: "Texte privé" });
+    failing = true;
+    expect((await remove(target, ALICE, sent.message.id)).statusCode).toBe(204);
+    expect(messageRow(fake, sent.message.id)).toMatchObject({ body: null, deleted_at: expect.any(String) });
+    expect(logLines.join("\n")).toContain("sa trace reste chez l'autre membre");
+    for (const secret of ["Texte privé", ALICE, BOB]) expect(logLines.filter((line) => line.includes("sa trace")).join(), secret).not.toContain(secret);
+  });
+
+  it("ouvert ou non (règle) : du non-lu, et une dernière lecture d'avant ce message ; date illisible : ouvert", () => {
+    const at = "2032-03-01T10:00:00.123456+00:00";
+    expect(unopenedBy({ unread: true, last_read_at: null }, at)).toBe(true);
+    expect(unopenedBy({ unread: true, last_read_at: "2032-03-01T10:00:00.122Z" }, at)).toBe(true);
+    for (const read of ["2032-03-01T10:00:00.123Z", "2032-03-01T10:00:01.000Z", "illisible"]) expect(unopenedBy({ unread: true, last_read_at: read }, at), read).toBe(false);
+    expect(unopenedBy({ unread: false, last_read_at: null }, at)).toBe(false);
   });
 });
 
@@ -1190,6 +1397,7 @@ describe("anciennes versions de l'app (sans v=2)", () => {
     const withText = await send(target, ALICE, BOB, { text: "Regarde ça", postId: POST });
     const deleted = await send(target, ALICE, BOB, { text: "À effacer" });
     expect((await like(target, BOB, first.message.id)).statusCode).toBe(200);
+    await open(target, BOB, id);
     expect((await remove(target, ALICE, deleted.message.id)).statusCode).toBe(204);
     // POST /api/messages, sans « v=2 » : la réponse garde l'ancien vocabulaire.
     const posted = await as(target, ALICE).post("/api/messages", { recipientId: BOB, postId: POST });

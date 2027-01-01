@@ -81,7 +81,9 @@ export interface KeepClearRegistry<T> {
   /** Ajoute une vue ; la fonction rendue la retire. */
   add: (view: T) => () => void;
   views: () => T[];
-  /** Prévenu à chaque ajout ou retrait ; la fonction rendue arrête. */
+  /** Une vue déjà là a changé de place. */
+  moved: () => void;
+  /** Prévenu à chaque ajout, retrait ou changement de place ; la fonction rendue arrête. */
   subscribe: (listener: () => void) => () => void;
 }
 
@@ -98,6 +100,7 @@ export function createKeepClearRegistry<T>(): KeepClearRegistry<T> {
       };
     },
     views: () => [...views],
+    moved: changed,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {

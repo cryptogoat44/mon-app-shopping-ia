@@ -2041,6 +2041,8 @@ export interface MessagesStatus {
   reactions?: boolean;
   /** Le petit « + » (migration 0061) : les autres émojis de la grille sont possibles. Absent chez un serveur plus ancien, ou faux sans 0061 : l'app garde les six réactions, sans « + ». */
   reactionEmojis?: boolean;
+  /** 1er janvier 2027 : le serveur retire sans laisser de trace un message que l'autre membre n'a pas encore ouvert (`unsendFrom` d'une conversation dit lesquels à coup sûr). Absent chez un serveur plus ancien (lu comme faux) : l'app garde la question d'avant. */
+  unsend?: boolean;
   /** Lot « découverte » (migration 0051) : les notifications d'activité sur le téléphone sont possibles (PUSH_ENABLED et 0051), même sans la messagerie. Absent chez un serveur plus ancien (lu comme faux) : l'app cache leurs quatre interrupteurs. */
   activityPush?: boolean;
 }
@@ -2239,6 +2241,10 @@ export interface ConversationThread {
    * n'apprend pas si elle a été regardée). Absent chez un serveur plus ancien
    * (lu comme null). */
   readReceipts?: ConversationReadReceipts | null;
+  /** 1er janvier 2027 : la date du plus ancien de VOS messages dont on est sûr que l'autre membre ne l'a pas ouvert ; celui-là
+   * et les suivants peuvent être retirés sans laisser de trace (« Retirer »). Absent : aucun, ou on ne peut pas le dire (rien à
+   * montrer dans `readReceipts`, message d'avant que les deux réglages soient allumés, serveur plus ancien). */
+  unsendFrom?: string;
   /** Lot « messages, plus de confort » : les messages aimés ou supprimés depuis `changedSince` (relecture). */
   changed?: ChatMessage[];
   /** À renvoyer dans `changedSince` à la relecture suivante. */
@@ -2273,6 +2279,8 @@ export interface SendMessageResponse {
   /** Confirmations de lecture juste après l'envoi (mêmes règles que pour
    * ConversationThread) ; absent chez un serveur plus ancien. */
   readReceipts?: ConversationReadReceipts | null;
+  /** Comme pour ConversationThread. */
+  unsendFrom?: string;
 }
 
 // ---- Collections d'envies (lot collections, migration 0033) ----

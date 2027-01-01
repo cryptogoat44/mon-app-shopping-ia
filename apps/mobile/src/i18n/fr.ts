@@ -2779,6 +2779,13 @@ export const fr = {
     delete: "Supprimer",
     report: "Signaler",
     deleteConfirm: "Supprimer ce message pour vous deux ?",
+    // 1er janvier 2027 : tant que l'autre membre ne l'a pas ouvert, un message se retire sans laisser de trace.
+    unsend: "Retirer",
+    unsendConfirm: "Retirer ce message ?",
+    unsendLine: (name: string) => `${name} ne l'a pas encore ouvert : il disparaît pour vous deux, sans laisser de trace.`,
+    unsendError: "Ce message n'a pas pu être retiré. Réessayez.",
+    deleteOwnConfirm: "Supprimer ce message ?",
+    deleteOwnLine: (name: string) => `Il disparaît de votre côté. Si ${name} l'a déjà ouvert, « Message supprimé » le remplace dans sa conversation.`,
     deleted: "Message supprimé",
     replyingTo: (name: string) => `Réponse à ${name}`,
     replyingToSelf: "Réponse à votre message",

@@ -40,6 +40,19 @@ export function receiptStatus(receipts: ConversationReadReceipts | null | undefi
   return seenAt >= sentAt ? "seen" : "sent";
 }
 
+/** `unsendFrom` d'une réponse du serveur, relu sans lui faire confiance : une date, ou rien. */
+function readUnsendFrom(value: unknown): string | undefined {
+  return typeof value === "string" && Number.isFinite(toMs(value)) ? value : undefined;
+}
+
+/** Ce message de vous peut-il être retiré sans laisser de trace ? Seulement si le serveur est sûr que l'autre membre ne l'a pas
+ * ouvert (1er janvier 2027). « Envoyé » ne suffit pas : une lecture faite confirmations éteintes n'est pas montrée. */
+export function canUnsend(thread: Pick<ConversationThread, "unsendFrom"> | null, messageCreatedAt: string): boolean {
+  const from = toMs(thread?.unsendFrom ?? "");
+  const sentAt = toMs(messageCreatedAt);
+  return Number.isFinite(from) && Number.isFinite(sentAt) && sentAt >= from;
+}
+
 /** Votre dernier message de la conversation (le plus récent affiché), ou
  * null. Lot « messages, plus de confort » : jamais un message supprimé —
  * « Vu » ne s'affiche pas sous « Message supprimé » (le serveur, de son côté,
@@ -80,7 +93,7 @@ export function sameReceipts(a: ConversationReadReceipts | null | undefined, b: 
 
 /** Une conversation reçue du serveur, confirmations relues. */
 export function withReadReceipts(thread: ConversationThread): ConversationThread {
-  return { ...thread, readReceipts: readReadReceipts(thread.readReceipts) };
+  return { ...thread, readReceipts: readReadReceipts(thread.readReceipts), unsendFrom: readUnsendFrom(thread.unsendFrom) };
 }
 
 /** La conversation à l'écran après une relecture : l'autre membre, l'état,
@@ -89,10 +102,11 @@ export function withReadReceipts(thread: ConversationThread): ConversationThread
 export function threadAfterPoll(current: ConversationThread | null, polled: ConversationThread): ConversationThread {
   if (!current) return withReadReceipts(polled);
   const readReceipts = readReadReceipts(polled.readReceipts);
+  const unsendFrom = readUnsendFrom(polled.unsendFrom);
   // Fluidité (30 décembre 2026) : rien de nouveau (le cas de presque chaque relecture, toutes les 5 s) : la même conversation est
   // rendue, l'écran ne se redessine pas.
-  const same = current.state === polled.state && current.sendMode === polled.sendMode && sameReceipts(current.readReceipts, readReceipts) && JSON.stringify(current.other) === JSON.stringify(polled.other);
-  return same ? current : { ...current, other: polled.other, state: polled.state, sendMode: polled.sendMode, readReceipts };
+  const same = current.state === polled.state && current.sendMode === polled.sendMode && sameReceipts(current.readReceipts, readReceipts) && current.unsendFrom === unsendFrom && JSON.stringify(current.other) === JSON.stringify(polled.other);
+  return same ? current : { ...current, other: polled.other, state: polled.state, sendMode: polled.sendMode, readReceipts, unsendFrom };
 }
 
 /** La conversation à l'écran après une lecture entière (ouverture, retour sur l'écran). La même, si rien n'a changé.
@@ -109,7 +123,7 @@ export function threadAfterReload(current: ConversationThread | null, read: Conv
  * message), son état et les confirmations de lecture, tels que le serveur
  * les renvoie avec le message. */
 export function threadAfterSend(current: ConversationThread, sent: SendMessageResponse): ConversationThread {
-  return { ...current, id: sent.conversationId, state: sent.state, sendMode: sent.sendMode, readReceipts: readReadReceipts(sent.readReceipts) };
+  return { ...current, id: sent.conversationId, state: sent.state, sendMode: sent.sendMode, readReceipts: readReadReceipts(sent.readReceipts), unsendFrom: readUnsendFrom(sent.unsendFrom) };
 }
 
 // ---- Réglage « Confirmations de lecture » (Réglages) ----

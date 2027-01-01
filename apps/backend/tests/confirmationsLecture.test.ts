@@ -408,6 +408,41 @@ describe("conversation ouverte entre amis", () => {
     expect(cleared.readReceipts).toEqual({ seenAt: null });
   });
 
+  // 1er janvier 2027 (« Retirer » un message, lib/unsend.ts) : l'app ne dit « pas encore ouvert » que quand c'est sûr.
+  it("« unsendFrom » : le plus ancien message dont on est sûr qu'il n'est pas ouvert ; absent quand tout l'est, ou qu'on ne peut pas le dire", async () => {
+    const fake = seeded({ follows: friends(ALICE, BOB) });
+    const target = await messagesApp(fake.db);
+    const first = await send(target, ALICE, BOB, "Un");
+    const id = first.conversationId;
+    expect(first.unsendFrom).toBe(first.message.createdAt);
+    later();
+    const second = await send(target, ALICE, BOB, "Deux");
+    // Aucun des deux n'est ouvert : à partir du premier. L'heure d'une lecture ne sort toujours pas.
+    expect(second.unsendFrom).toBe(first.message.createdAt);
+    expect((await thread(target, ALICE, id)).unsendFrom).toBe(first.message.createdAt);
+    expect(await thread(target, BOB, id)).not.toHaveProperty("unsendFrom");
+    later();
+    await open(target, BOB, id);
+    expect(await thread(target, ALICE, id)).not.toHaveProperty("unsendFrom");
+    later();
+    const third = await send(target, ALICE, BOB, "Trois");
+    expect(third.unsendFrom).toBe(third.message.createdAt);
+    expect((await thread(target, ALICE, id, third.message.createdAt)).unsendFrom).toBe(third.message.createdAt);
+
+    // Bob coupe ses confirmations, puis les rallume : ce qu'il a lu entre-temps n'est pas montré (« Envoyé ») ; pour « Trois »,
+    // on ne sait plus, l'app propose « Supprimer ». Un message d'après est sûr.
+    const bob = fake.table("profiles").find((row) => row.id === BOB)!;
+    bob.read_receipts = false;
+    expect(await thread(target, ALICE, id)).not.toHaveProperty("unsendFrom");
+    Object.assign(bob, { read_receipts: true, read_receipts_since: later() });
+    const unsure = await thread(target, ALICE, id);
+    expect(unsure.readReceipts).toEqual({ seenAt: null });
+    expect(unsure).not.toHaveProperty("unsendFrom");
+    later();
+    const fourth = await send(target, ALICE, BOB, "Quatre");
+    expect(fourth.unsendFrom).toBe(fourth.message.createdAt);
+  });
+
   it("l'horloge de la base avance sur celle du serveur : le message tout juste reçu, une fois lu, est bien « Vu »", async () => {
     const fake = seeded({ follows: friends(ALICE, BOB) });
     const target = await messagesApp(fake.db);

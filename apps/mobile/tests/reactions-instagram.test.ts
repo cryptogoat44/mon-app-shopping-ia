@@ -201,7 +201,7 @@ describe("la capsule, la bulle soulevée et le menu ne se touchent jamais", () =
 
 describe("le menu (components/message-actions-sheet.tsx)", () => {
   it("une seule liste, des filets entre les lignes (et sous la date) ; Signaler et Supprimer en rouge ; plus d'icône de blocage", () => {
-    expect(sheet).toContain('const DESTRUCTIVE: readonly MessageAction[] = ["delete", "report"];');
+    expect(sheet).toContain('const DESTRUCTIVE: readonly MessageAction[] = ["unsend", "delete", "report"];');
     expect(sheet).toContain("{index > 0 || when ? <View style={styles.line} /> : null}");
     expect(sheet).not.toMatch(/groupGap|GROUP_GAP|BlockIcon/);
     expect(icons).not.toContain("BlockIcon");

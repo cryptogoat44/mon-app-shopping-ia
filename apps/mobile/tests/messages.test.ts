@@ -72,7 +72,7 @@ describe("l'onglet Messages de la barre du bas (avant : l'icône en haut du Fil 
     expect(messagesEntry(readMessagesStatus({ enabled: true, unreadCount: 3 }))).toEqual({ label: "Messages, 3\u00a0non lus", badge: "3" });
     expect(messagesEntry(readMessagesStatus({ enabled: true, unreadCount: 1 }))?.label).toBe("Messages, 1\u00a0non lu");
     expect(unreadBadge(120)).toBe("99+");
-    expect(readMessagesStatus({ enabled: true, unreadCount: -2 })).toEqual({ enabled: true, unreadCount: 0, push: false, actions: false, reactions: false, reactionEmojis: false, activityPush: false });
+    expect(readMessagesStatus({ enabled: true, unreadCount: -2 })).toEqual({ enabled: true, unreadCount: 0, push: false, actions: false, reactions: false, reactionEmojis: false, unsend: false, activityPush: false });
   });
 
   it("la pastille de l'onglet Activité ne compte plus les messages (ils ont leur compteur sur l'onglet Messages) ; les notifications toujours", () => {
@@ -222,9 +222,10 @@ describe("invitations : accepter, refuser, bloquer", () => {
     // des raisons (aucun menu à attendre : rien ne se ferme) ; « Copier » et « Transférer » (croquis 59) tout de suite ;
     // le reste comme depuis le menu.
     const voice = screen.slice(screen.indexOf("function handleBubbleAction("), screen.indexOf("async function handleAccept("));
-    expect(voice).toContain('if (action === "delete") {');
+    // 1er janvier 2027 : « Retirer » (pas encore ouvert par l'autre membre) passe par la même confirmation.
+    expect(voice).toContain('if (action === "delete" || action === "unsend") {');
     // Charte d'homogénéité (R3) : l'alerte au centre, tout de suite.
-    expect(voice).toContain("askDelete(message);");
+    expect(voice).toContain('askDelete(message, action === "unsend");');
     expect(voice).toContain('} else if (action === "report") {');
     expect(voice).toContain('setMenuStep("report");');
     expect(voice).toContain('} else if (action === "copy") {\n      copyMessage(message, false);');
@@ -240,7 +241,8 @@ describe("invitations : accepter, refuser, bloquer", () => {
     expect(screen).toContain("const name = outbox.nameOf(message.id);");
     expect(screen).toMatch(/<ThreadRow\s+key=\{name\}\s+message=\{message\}/);
     expect(screen).toContain("rising={message.id === risingId}");
-    expect(screen).toMatch(/<Rise active=\{rising\} shift=\{SENT_SHIFT\}>\s*<Bubble\s+message=\{message\}/);
+    // 1er janvier 2027 (retour du fondateur, Spotto filmé à côté d'Instagram) : le message monte en 240 ms.
+    expect(screen).toMatch(/<Rise active=\{rising\} shift=\{SENT_SHIFT\} lasts=\{SENT_RISE_MS\}>\s*<Bubble\s+message=\{message\}/);
     expect(screen).toContain("onOptions={(anchor) => gestures.options(message, anchor, position)}");
     expect(screen).toContain("options: openOptions,");
     expect(screen).toContain("onAction={(action) => gestures.action(message, action)}");
@@ -280,7 +282,8 @@ describe("invitations : accepter, refuser, bloquer", () => {
     expect(screen).toContain('aside={Platform.OS === "web" && actions.length > 0 ? <WebMessageOptions message={message} onPress={() => gestures.options(message, null, position)} /> : null}');
     expect(screen.match(/<WebMessageOptions /g)).toHaveLength(1);
     // La bulle le pose à côté d'elle, côté milieu de l'écran, sans rien savoir de la plateforme ; la copie soulevée n'en a pas.
-    expect(bubble).toContain("{message.mine ? aside : null}");
+    // 1er janvier 2027 (retour du fondateur, Spotto filmé à côté d'Instagram) : à gauche d'un message reçu, la place de son petit portrait.
+    expect(bubble).toContain("{message.mine ? aside : <View style={styles.face}>");
     expect(bubble).toContain("{message.mine ? null : aside}");
     const preview = screen.slice(screen.indexOf("preview={"), screen.indexOf("onClose={() => setSheetFor(null)}"));
     expect(preview).not.toContain("aside");
@@ -741,7 +744,7 @@ describe("envoi et envie jointe", () => {
     expect(screen).toContain("const { start, end } = composer.caret();");
     expect(screen).toContain("inputRef.current.setSelection(start, end)");
     // Les trois événements d'iOS lui arrivent, la touche avant le texte.
-    expect(screen).toContain("onKeyPress={(event) => composer.pressed(event.nativeEvent.key)}\n                        onChangeText={setDraft}\n");
+    expect(screen).toContain("onKeyPress={(event) => composer.pressed(event.nativeEvent.key)}\n                    onChangeText={setDraft}\n");
     expect(screen).toContain("onSelectionChange={(event) => composer.selected(event.nativeEvent.selection)}");
     // 31 déc. 2026 : le texte ACTUEL du champ (et non celui du début de l'envoi) est celui que `composer` suit ; une correction
     // d'iOS ne compte que pour l'envoi en cours, annoncé avant qu'il parte.
