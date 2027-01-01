@@ -7,14 +7,16 @@ import { downloadPublicImage } from "../src/lib/publicImage.js";
 import { EXPORT_TEXT, MODERATION_ACTION_LABELS, MODERATION_REASON_LABELS } from "../src/lib/exportText.js";
 import { STORAGE_ATTEMPTS, deleteUserStorageFiles } from "../src/lib/storage.js";
 import { sectionHtml, visibleText } from "./exportFixture.js";
-import { authHeaders, buildMultipart, buildTestApp, createTestUser, deleteTestUser, type TestUser } from "./helpers.js";
+import { authHeaders, buildMultipart, buildTestApp, createTestUser, deleteTestUser, keepsRemovedFiles, originalPhoto, photoFile, retryFilesNow, type TestUser } from "./helpers.js";
 
 // Lot 5, partie B (décisions du fondateur, 2026-10-15) : « Retirer l'image
 // copiée ». Seulement les copies faites par Spotto (publication « envie »,
 // pièce envoyée), jamais la photo publiée par une personne ; réservé aux
 // administrateurs, journalisé, la personne prévenue avec un motif neutre ; le
 // contenu reste, avec « Image indisponible ». Le fichier est effacé D'ABORD
-// (3 essais) : si le stockage refuse, rien n'est changé. Le téléchargement de
+// (3 essais) : si le stockage refuse, rien n'est changé. Avec la migration 0069,
+// la décision d'abord, puis le fichier rangé 30 jours à l'abri : si le stockage
+// refuse, la réponse le dit et le serveur recommence seul. Le téléchargement de
 // l'image du marchand est simulé : aucun site extérieur n'est appelé.
 vi.mock("../src/lib/publicImage.js", async (importOriginal) => {
   const original = await importOriginal<typeof import("../src/lib/publicImage.js")>();
@@ -24,10 +26,8 @@ const downloadMock = vi.mocked(downloadPublicImage);
 
 const ORIGINAL_IMAGE = "https://images.example-shop.test/foulard.jpg";
 
-function fileName(url: string | null): string {
-  if (url === null) throw new Error("Image absente");
-  return url.split("/").pop()!;
-}
+const KEEPS_REMOVED_FILES = await keepsRemovedFiles();
+const fileName = photoFile;
 
 describe("retirer l'image copiée (administrateurs seulement)", () => {
   let app: FastifyInstance;
@@ -139,7 +139,7 @@ describe("retirer l'image copiée (administrateurs seulement)", () => {
     expect(res.json().error).toBe("target_not_found");
   });
 
-  it("le stockage refuse l'effacement : 3 essais, refus expliqué, et rien n'est changé (ni journal, ni personne prévenue)", async () => {
+  it.skipIf(KEEPS_REMOVED_FILES)("le stockage refuse l'effacement : 3 essais, refus expliqué, et rien n'est changé (ni journal, ni personne prévenue)", async () => {
     const fileApi = Object.getPrototypeOf(app.supabaseAdmin.storage.from("post-media")) as { remove: (paths: string[]) => Promise<unknown> };
     const failingRemove = vi.spyOn(fileApi, "remove").mockResolvedValue({ data: null, error: new Error("panne simulée") });
     const notificationsBefore = (await notifications(owner)).length;
@@ -156,6 +156,29 @@ describe("retirer l'image copiée (administrateurs seulement)", () => {
     expect(await storageFiles(owner.id)).toEqual(expect.arrayContaining([fileName(wishPost.mediaUrl), fileName(wishPost.mediaThumbUrl)]));
     expect(await journal(wishPost.id)).toEqual([]);
     expect(await notifications(owner)).toHaveLength(notificationsBefore);
+  });
+
+  // Avec la migration 0069 (1er janvier 2027 : appliquée sur la base des tests).
+  it.runIf(KEEPS_REMOVED_FILES)("le stockage refuse l'effacement (0069) : la décision est prise, la réponse dit que le fichier est encore là, puis le serveur finit seul", async () => {
+    const piece = await sendPiece();
+    const names = [fileName(piece.imageUrl), fileName(piece.imageThumbUrl)];
+    const fileApi = Object.getPrototypeOf(app.supabaseAdmin.storage.from("post-media")) as { remove: (paths: string[]) => Promise<unknown> };
+    const failingRemove = vi.spyOn(fileApi, "remove").mockResolvedValue({ data: null, error: new Error("panne simulée") });
+    try {
+      const res = await removeImage({ targetType: "piece", targetId: piece.id });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ actionId: expect.any(String), filesPending: true });
+      expect(failingRemove).toHaveBeenCalledTimes(names.length);
+    } finally {
+      failingRemove.mockRestore();
+    }
+    // Déjà sans image pour tout le monde ; le fichier, lui, attend le prochain passage.
+    expect((await received()).find((p) => p.id === piece.id)).toMatchObject({ imageUrl: null, imageThumbUrl: null, imageRemoved: true });
+    expect(await journal(piece.id)).toHaveLength(1);
+    expect(await storageFiles(owner.id)).toEqual(expect.arrayContaining(names));
+    await retryFilesNow(app, owner.id);
+    const left = await storageFiles(owner.id);
+    for (const name of names) expect(left).not.toContain(name);
   });
 
   it("publication « envie » : seule la copie visée est effacée ; la publication reste, « Image indisponible », titre et lien du marchand", async () => {
@@ -258,7 +281,7 @@ describe("retirer l'image copiée (administrateurs seulement)", () => {
     // Cas anormal fabriqué à la main : une seconde pièce qui cite les mêmes fichiers.
     const { data: twin, error } = await app.supabaseAdmin
       .from("piece_sends")
-      .insert({ sender_id: owner.id, recipient_id: recipient.id, title: "Jumelle", image_url: piece.imageUrl, image_thumb_url: piece.imageThumbUrl })
+      .insert({ sender_id: owner.id, recipient_id: recipient.id, title: "Jumelle", image_url: originalPhoto(piece.imageUrl), image_thumb_url: originalPhoto(piece.imageThumbUrl) })
       .select("id")
       .single();
     if (error || !twin) throw error ?? new Error("Insertion impossible");

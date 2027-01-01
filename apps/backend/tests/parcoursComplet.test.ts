@@ -60,7 +60,7 @@ import { env } from "../src/env.js";
 import { USER_STORAGE_BUCKETS } from "../src/lib/storage.js";
 import { assertDevSupabaseUrl } from "../scripts/lib/dev-database.js";
 import { migration0029Applied } from "./migration0029.js";
-import { authHeaders, buildMultipart, buildTestApp, createTestUser, deleteTestUser, type TestUser } from "./helpers.js";
+import { authHeaders, buildMultipart, buildTestApp, createTestUser, deleteTestUser, originalPhoto, type TestUser } from "./helpers.js";
 
 const searchMock = vi.mocked(searchProductsByImageUrl);
 const reserveMock = vi.mocked(reserveSearch);
@@ -351,7 +351,7 @@ describe.sequential("parcours complet : de l'inscription à la suppression du co
     expect(republished.statusCode).toBe(200);
     const post: Post = republished.json();
     expect(post).toMatchObject({ type: "wish", privacy: "followers", author: { id: a.id } });
-    expect(post.mediaUrl?.startsWith(`${OUR_STORAGE}${a.id}/`)).toBe(true);
+    expect(originalPhoto(post.mediaUrl).startsWith(`${OUR_STORAGE}${a.id}/`)).toBe(true);
     expect(JSON.stringify(post)).not.toContain(SAC.imageUrl);
     wishPostId = post.id;
     expect((await request(a, "GET", `/api/wishlist/${wishId}`)).json().sharedPost).toMatchObject({ id: wishPostId, privacy: "followers" });
@@ -407,7 +407,7 @@ describe.sequential("parcours complet : de l'inscription à la suppression du co
       const pieces = await received(b);
       expect(pieces.map((p) => p.id)).toEqual([pieceId]);
       expect(pieces[0]).toMatchObject({ title: SAC.productName, sender: { id: a.id } });
-      expect(pieces[0]!.imageUrl?.startsWith(`${OUR_STORAGE}${a.id}/`)).toBe(true);
+      expect(originalPhoto(pieces[0]!.imageUrl).startsWith(`${OUR_STORAGE}${a.id}/`)).toBe(true);
       expect((await fromActor(b, a)).map((n) => n.type)).toEqual(["piece_received"]);
     },
     120_000

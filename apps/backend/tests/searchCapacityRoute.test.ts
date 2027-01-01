@@ -116,7 +116,8 @@ describe("compteur des recherches lu par l'app (lot limites annoncées)", () => 
     expect((await read(user.token)).json()).toMatchObject({ user: { used: 2, remaining: caps.day - 2 }, remainingToday: caps.day - 2 });
     expect(await searchCount(user)).toBe(before);
     // Avec 0053 sur la base : la sonde des quotas par membre, puis serpapi_quota_v2 (avec 0063 en plus : v3) ; sans elle, serpapi_quota.
-    const quotaCalls = rpc.mock.calls.filter(([name]) => name !== "member_quotas_version" && name !== "member_formulas_version");
+    // (private_photos_version, 0074 : la sonde des photos privées, posée une fois avant la première réponse.)
+    const quotaCalls = rpc.mock.calls.filter(([name]) => !["member_quotas_version", "member_formulas_version", "private_photos_version"].includes(name));
     expect(quotaCalls.length).toBeGreaterThanOrEqual(2);
     for (const [name, params] of quotaCalls) {
       expect(["serpapi_quota", "serpapi_quota_v2", "serpapi_quota_v3"]).toContain(name);

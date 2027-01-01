@@ -5,7 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { CollectionSummary, KeepSharedItemResponse, SharedCollectionPage, SharedCollectionsList, WishlistItem } from "@monapp/shared-types";
 import { env } from "../src/env.js";
 import { downloadPublicImage } from "../src/lib/publicImage.js";
-import { authHeaders, buildTestApp, createTestUser, deleteTestUser, type TestUser } from "./helpers.js";
+import { authHeaders, buildTestApp, createTestUser, deleteTestUser, originalPhoto, type TestUser } from "./helpers.js";
 
 // Collections d'envies (lot collections, migration 0033), sur la vraie base
 // de développement (spotto-dev-2, sur le Mac du fondateur) : le parcours
@@ -88,7 +88,7 @@ describe.skipIf(!migrated)("collections d'envies, sur la base de développement 
     const res = await request(bruno, "GET", `/api/collections/${gifts.id}/shared`);
     expect(res.statusCode).toBe(200);
     const page: SharedCollectionPage = res.json();
-    expect(page.items[0]!.imageUrl!.startsWith(`${OUR_STORAGE}${alice.id}/`)).toBe(true);
+    expect(originalPhoto(page.items[0]!.imageUrl).startsWith(`${OUR_STORAGE}${alice.id}/`)).toBe(true);
     expect(page.items[0]).toMatchObject({ title: "Sac cabas", priceMin: 129, merchantUrl: "https://marchand.test/sac" });
     expect(res.body).not.toContain("images.marchand.test");
     expect(res.body).not.toContain("Note privée");
@@ -111,7 +111,7 @@ describe.skipIf(!migrated)("collections d'envies, sur la base de développement 
   it.skipIf(!messagesMigrated)("« En parler » : l'envie jointe à un message pour Alice", async () => {
     const res = await request(bruno, "POST", "/api/messages", { recipientId: alice.id, collectionItemId: itemId, text: "Il est beau" });
     expect(res.statusCode).toBe(201);
-    expect(res.json().message.wish.imageUrl.startsWith(`${OUR_STORAGE}${bruno.id}/`)).toBe(true);
+    expect(originalPhoto(res.json().message.wish.imageUrl).startsWith(`${OUR_STORAGE}${bruno.id}/`)).toBe(true);
   });
 
   it("blocage : la collection disparaît, et revient au déblocage", async () => {

@@ -163,6 +163,11 @@ const PURCHASE_SECTIONS = !purchasesProbe.error && purchasesProbe.data === 2 ? (
 const moderatedPhotosProbe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }).rpc("moderation_files_version");
 const MODERATED_PHOTO_SECTIONS = !moderatedPhotosProbe.error && moderatedPhotosProbe.data === 1 ? (["moderatedPhotos"] as const) : [];
 
+// Pays du compte et numéros d'essai : une ligne de chaque, écrite directement, seulement une fois la
+// migration 0073 appliquée sur la base des tests (sans elle, ces clés n'existent pas).
+const countryProbe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }).from("member_country").select("country").limit(0);
+const COUNTRY_SECTIONS = countryProbe.error ? [] : (["memberCountry", "tryonProviderJobs"] as const);
+
 // Sections qui sont un objet (ou null), pas une liste.
 const OBJECT_SECTIONS = [
   "account",
@@ -242,6 +247,8 @@ const JSON_KEYS = [
   // Quotas par membre (migration 0053), de même.
   "memberEntitlements",
   "monthlyQuota",
+  // Le pays du compte et les numéros d'essai (migration 0073) ; clés absentes sans elle.
+  ...COUNTRY_SECTIONS,
   // Pages look (migration 0057), de même.
   "sharedLooks",
   // « Avis » (migration 0064), de même.
@@ -263,6 +270,7 @@ const JSON_KEYS = [
 const ORDER_REF = `export-${randomBytes(8).toString("hex")}`;
 const APPLE_TRANSACTION = `99${Date.now()}`;
 const REWARD_REF = randomBytes(16).toString("hex");
+const PROVIDER_JOB = `export-${randomBytes(8).toString("hex")}`;
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
 
@@ -527,6 +535,14 @@ describe("export RGPD complet", () => {
       }
     }
 
+    // Pays du compte et numéro d'un essai (0073) : écrits directement (aucun essai réel).
+    if (COUNTRY_SECTIONS.length > 0) {
+      const { error: countryError } = await app.supabaseAdmin.from("member_country").upsert({ user_id: user.id, country: "FR", seen_on: "2026-12-30" });
+      if (countryError) throw countryError;
+      const { error: jobError } = await app.supabaseAdmin.from("tryon_provider_jobs").insert({ job: PROVIDER_JOB, provider: "essai", user_id: user.id });
+      if (jobError) throw jobError;
+    }
+
     // Achats signalés (0068) : une ligne, écrite directement (aucune vraie boutique).
     if (PURCHASE_SECTIONS.length > 0) {
       const { error } = await app.supabaseAdmin.from("reported_purchases").insert({ user_id: user.id, network: "essai", order_ref: randomBytes(32).toString("hex"), proves: true, state: "dismissed" });
@@ -611,12 +627,13 @@ describe("export RGPD complet", () => {
 
     // Un premier export, pour que le second contienne cette demande.
     await exportOf(user);
-    // Beaucoup d'écritures réelles vers spotto-dev : plus que le délai par défaut.
-  }, 60_000);
+    // Beaucoup d'écritures réelles vers spotto-dev : plus que le délai par défaut (60 s dépassées le 1er janvier 2027).
+  }, 120_000);
 
   afterAll(async () => {
     // L'achat suivi survit à son clic (« on delete set null ») : retiré ici.
     await app.supabaseAdmin.from("affiliate_conversions").delete().eq("external_conversion_id", `test-${user.id}`);
+    if (COUNTRY_SECTIONS.length > 0) await app.supabaseAdmin.from("tryon_provider_jobs").delete().eq("job", PROVIDER_JOB);
     await deleteTestUser(app, user.id);
     await deleteTestUser(app, friend.id);
     await deleteTestUser(app, stranger.id);
@@ -648,6 +665,7 @@ describe("export RGPD complet", () => {
       ...SHARED_LOOK_SECTIONS,
       ...FORMULA_SECTIONS,
       ...USAGE_SECTIONS,
+      ...COUNTRY_SECTIONS,
     ]) {
       expect(Array.isArray(body[section]), section).toBe(true);
       expect(body[section].length, section).toBeGreaterThan(0);
@@ -686,6 +704,11 @@ describe("export RGPD complet", () => {
     // Statistiques sur les pièces : le jour, jamais l'heure ni l'empreinte interne de la pièce.
     if (USAGE_SECTIONS.length > 0) {
       expect(body.usageEvents).toEqual([{ kind: "recherche", day: "2026-12-30", piece_name: "Sac", brand: null, category: "Sacs", price: 89.9, currency: "EUR", country: "FR", source: null }]);
+    }
+    // Pays du compte et numéros d'essai : le pays et le jour où il a été vu ; le numéro donné par le prestataire, et sa date.
+    if (COUNTRY_SECTIONS.length > 0) {
+      expect(body.memberCountry).toEqual([{ country: "FR", seen_on: "2026-12-30" }]);
+      expect(body.tryonProviderJobs).toEqual([{ job: PROVIDER_JOB, provider: "essai", created_at: expect.any(String) }]);
     }
     // Épingles et lien en bio (migration 0049) : le lien du profil et la date de l'épingle.
     if (PROFILE_EXTRAS_MIGRATED) {

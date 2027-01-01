@@ -6,7 +6,7 @@ import { buildApp } from "../src/app.js";
 import { env } from "../src/env.js";
 import { downloadPublicImage, PublicImageError } from "../src/lib/publicImage.js";
 import { RATE_LIMITS } from "../src/lib/rateLimits.js";
-import { authHeaders, buildTestApp, createTestUser, deleteTestUser, type TestUser } from "./helpers.js";
+import { authHeaders, buildTestApp, createTestUser, deleteTestUser, originalPhoto, photoFile, type TestUser } from "./helpers.js";
 
 // Lot 5, section 5.C : partage d'une envie. Les envies restent privées ; le
 // partage est un geste volontaire : republier sur son profil (publication
@@ -51,7 +51,7 @@ describe("partage d'une envie", () => {
     expect((await request(user, "PUT", "/api/me/piece-sends-from", { pieceSendsFrom: value })).statusCode).toBe(204);
   const storageFiles = async (userId: string): Promise<string[]> =>
     ((await app.supabaseAdmin.storage.from("post-media").list(userId, { limit: 1000 })).data ?? []).map((f) => f.name);
-  const fileName = (url: string | null) => present(url).split("/").pop()!;
+  const fileName = (url: string | null) => photoFile(url);
 
   async function createWish(user: TestUser, title: string, productMatchId: string | null = null): Promise<string> {
     const res = await request(user, "POST", "/api/wishlist", {
@@ -122,8 +122,8 @@ describe("partage d'une envie", () => {
     expect(post.wish).toMatchObject({ title: "Sac Kelly", merchantName: "Boutique test", priceMin: 120, isAffiliate: true });
     expect(post.wish!.merchantUrl).toBe("https://example-shop.test/sac?aff=spotto");
     // Jamais l'adresse d'origine : une copie dans notre stockage, dans le dossier de l'auteur.
-    expect(post.mediaUrl?.startsWith(`${OUR_STORAGE}${owner.id}/`)).toBe(true);
-    expect(post.mediaThumbUrl!.startsWith(`${OUR_STORAGE}${owner.id}/`)).toBe(true);
+    expect(originalPhoto(post.mediaUrl).startsWith(`${OUR_STORAGE}${owner.id}/`)).toBe(true);
+    expect(originalPhoto(post.mediaThumbUrl).startsWith(`${OUR_STORAGE}${owner.id}/`)).toBe(true);
     expect(JSON.stringify(post)).not.toContain(ORIGINAL_IMAGE);
     expect(JSON.stringify(post)).not.toContain(HD_IMAGE);
     expect(post.mediaHdUrl).toBeNull();
@@ -190,7 +190,7 @@ describe("partage d'une envie", () => {
       isAffiliate: true,
       priceMin: 120,
     });
-    expect(pieces[0]!.imageUrl?.startsWith(`${OUR_STORAGE}${owner.id}/`)).toBe(true);
+    expect(originalPhoto(pieces[0]!.imageUrl).startsWith(`${OUR_STORAGE}${owner.id}/`)).toBe(true);
     expect(JSON.stringify(pieces)).not.toContain(ORIGINAL_IMAGE);
     expect((await notifications(friend)).find((n) => n.type === "piece_received")).toMatchObject({ actor: { id: owner.id } });
 
@@ -353,7 +353,7 @@ describe("copie de l'image d'une envie : la plus grande source réellement reçu
 
   /** Dimensions d'une copie, relue dans notre stockage. */
   async function storedSize(url: string | null): Promise<[number | undefined, number | undefined]> {
-    const address = present(url);
+    const address = originalPhoto(url);
     expect(address.startsWith(OUR_STORAGE)).toBe(true);
     const { data, error } = await app.supabaseAdmin.storage.from("post-media").download(address.slice(OUR_STORAGE.length));
     if (error || !data) throw error ?? new Error("Copie introuvable");

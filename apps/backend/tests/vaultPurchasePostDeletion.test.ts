@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { authHeaders, buildMultipart, buildTestApp, createTestUser, deleteTestUser, type TestUser } from "./helpers.js";
+import { authHeaders, buildMultipart, buildTestApp, createTestUser, deleteTestUser, photoFile, type TestUser } from "./helpers.js";
 
 // PNG 1×1 valide — le contenu importe peu, seul le type "image/png" compte.
 const PNG = Buffer.from(
@@ -99,7 +99,7 @@ describe("retrait d'un objet du vault déjà partagé", () => {
     });
     expect(like.statusCode).toBe(200);
 
-    const fileName = item.imageUrl.split("/").pop()!;
+    const fileName = photoFile(item.imageUrl);
     expect(await listVaultFiles(app, owner.id)).toContain(fileName);
 
     const del = await app.inject({ method: "DELETE", url: `/api/vault/${item.id}`, headers: authHeaders(owner.token) });

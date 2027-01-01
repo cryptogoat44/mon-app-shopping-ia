@@ -5,7 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { AppNotification, ModerationItem, ModerationPage, Profile, UserProfile } from "@monapp/shared-types";
 import { env } from "../src/env.js";
 import { AVATAR_BUCKET } from "../src/lib/profileModeration.js";
-import { authHeaders, buildMultipart, buildTestApp, createTestUser, deleteTestUser, type TestUser } from "./helpers.js";
+import { authHeaders, buildMultipart, buildTestApp, createTestUser, deleteTestUser, keepsRemovedFiles, type TestUser } from "./helpers.js";
 
 // Modération des profils (lot « conformité Apple », migration 0037), sur la
 // vraie base de développement (spotto-dev-2, sur le Mac du fondateur) :
@@ -18,6 +18,7 @@ const NOBODY = "00000000-0000-0000-0000-000000000000";
 const service = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 // La fonction de 0037, appelée sans administrateur : elle refuse sans rien écrire.
 const migrated = !(await service.rpc("moderation_remove_profile_part", { p_admin_id: NOBODY, p_user_id: NOBODY, p_part: "bio", p_reason: null, p_note: null })).error;
+const KEEPS_REMOVED_FILES = await keepsRemovedFiles();
 const ROUTE = "/api/admin/moderation/remove-profile-part";
 const BIO = "Bio à retirer par la modération";
 
@@ -140,10 +141,12 @@ describe.skipIf(!migrated)("modération des profils, sur la base de développeme
     expect((await profileSeenBy(alice)).avatarUrl).not.toBeNull();
     const item = await itemFor("handled");
     expect(item).toMatchObject({ canRemoveBio: true, canRemoveAvatar: true, preview: { kind: "user", bio: "Nouvelle bio", author: { suspended: true } } });
-    // Rien n'a été effacé : la levée de la suspension les remontre.
-    expect(await avatarFiles()).toHaveLength(1);
+    // Rien n'a été effacé : la levée de la suspension les remontre. Avec la migration 0069 (1er janvier 2027 :
+    // appliquée sur la base des tests), la photo attend à l'abri, hors de son adresse publique, puis y revient.
+    expect(await avatarFiles()).toHaveLength(KEEPS_REMOVED_FILES ? 0 : 1);
     const undo = await request(admin, "POST", `/api/admin/moderation/actions/${(suspended.json() as { actionId: string }).actionId}/undo`, {});
     expect(undo.statusCode).toBe(200);
+    expect(await avatarFiles()).toHaveLength(1);
     expect(await profileSeenBy(chloe)).toMatchObject({ bio: "Nouvelle bio" });
     expect((await profileSeenBy(chloe)).avatarUrl).not.toBeNull();
   });

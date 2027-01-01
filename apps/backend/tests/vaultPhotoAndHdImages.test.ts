@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import sharp from "sharp";
-import { authHeaders, buildMultipart, buildTestApp, createTestUser, deleteTestUser, type TestUser } from "./helpers.js";
+import { authHeaders, buildMultipart, buildTestApp, createTestUser, deleteTestUser, originalPhoto, photoFile, type TestUser } from "./helpers.js";
 
 // Lot S2 : image HD des pièces gardées (Vault, Envies) et « Changer la photo ».
 describe("images des pièces gardées", () => {
@@ -93,16 +93,16 @@ describe("images des pièces gardées", () => {
     expect(updated.imageHdUrl).toBeNull();
 
     const { data: postRow } = await app.supabaseAdmin.from("posts").select("media_url").eq("id", created.json().id).single();
-    expect(postRow!.media_url).toBe(updated.imageUrl);
+    expect(postRow!.media_url).toBe(originalPhoto(updated.imageUrl));
   });
 
   it("changer une photo personnelle supprime l'ancienne du stockage", async () => {
     const item = await addManual();
-    const oldName = item.imageUrl.split("/").pop();
+    const oldName = photoFile(item.imageUrl);
     expect(await ownFiles()).toContain(oldName);
 
     const res = await changePhoto(item.id);
-    const newName = res.json().imageUrl.split("/").pop();
+    const newName = photoFile(res.json().imageUrl);
     const files = await ownFiles();
     expect(files).not.toContain(oldName);
     expect(files).toContain(newName);

@@ -5,7 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { FriendVaultPage, FriendWishPage, Profile, UserProfile, WishlistItem } from "@monapp/shared-types";
 import { env } from "../src/env.js";
 import { downloadPublicImage } from "../src/lib/publicImage.js";
-import { authHeaders, buildTestApp, createTestUser, deleteTestUser, type TestUser } from "./helpers.js";
+import { authHeaders, buildTestApp, createTestUser, deleteTestUser, originalPhoto, type TestUser } from "./helpers.js";
 
 // Étagères des amis (migration 0058), sur la vraie base de développement
 // (spotto-dev-2, sur le Mac du fondateur) : ce que seule une vraie base prouve
@@ -95,7 +95,7 @@ describe("étagères des amis, sur la base de développement (0058)", () => {
     expect(((await request(bruno, "GET", `/api/users/${alice.id}`)).json() as UserProfile).friendShelves).toEqual({ wishes: true, vault: true });
     const page = (await request(bruno, "GET", `/api/users/${alice.id}/wishlist`)).json() as FriendWishPage;
     expect(page.items.map((item) => item.id)).toEqual([wish.id]);
-    expect(page.items[0]!.imageUrl?.startsWith(`${OUR_STORAGE}${alice.id}/`)).toBe(true);
+    expect(originalPhoto(page.items[0]!.imageUrl).startsWith(`${OUR_STORAGE}${alice.id}/`)).toBe(true);
     expect(page.items[0]!.collections).toEqual([]);
     expect(JSON.stringify(page)).not.toContain("Note privée");
     expect(JSON.stringify(page)).not.toContain(MERCHANT_IMAGE);

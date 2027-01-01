@@ -5,7 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { ConversationThread, ConversationsPage, ModerationPage, SendMessageResponse, WishlistItem } from "@monapp/shared-types";
 import { env } from "../src/env.js";
 import { downloadPublicImage } from "../src/lib/publicImage.js";
-import { authHeaders, buildTestApp, createTestUser, deleteTestUser, type TestUser } from "./helpers.js";
+import { authHeaders, buildTestApp, createTestUser, deleteTestUser, originalPhoto, type TestUser } from "./helpers.js";
 
 // Messages privés (lot messages, migration 0032), sur la vraie base de
 // développement (spotto-dev-2, sur le Mac du fondateur) : le parcours
@@ -141,7 +141,7 @@ describe.skipIf(!migrated)("messages privés, sur la base de développement (003
     const res = await send(alice, bruno, { wishId: wish.id, text: "Pour toi" });
     expect(res.statusCode).toBe(201);
     const card = res.json().message.wish;
-    expect(card.imageUrl.startsWith(`${OUR_STORAGE}${alice.id}/`)).toBe(true);
+    expect(originalPhoto(card.imageUrl).startsWith(`${OUR_STORAGE}${alice.id}/`)).toBe(true);
     expect(card).toMatchObject({ title: "Sac cabas", merchantUrl: "https://marchand.test/sac", priceMin: 129 });
     expect(JSON.stringify(res.json())).not.toContain("images.marchand.test");
   });
