@@ -16,7 +16,8 @@ export default defineConfig({
     fileParallelism: false,
     // Aucun appel payant possible (lot c, voie C) : fetch refuse serpapi.com
     // et anthropic.com dans tous les tests, même si un faux est oublié.
-    setupFiles: ["./tests/setup/noPaidCalls.ts"],
+    // Aucune vraie boutique visitée non plus (tests/setup/noShopVisits.ts).
+    setupFiles: ["./tests/setup/noPaidCalls.ts", "./tests/setup/noShopVisits.ts"],
     coverage: {
       provider: "v8",
       reporter: ["text", "html"],
