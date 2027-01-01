@@ -187,12 +187,12 @@ describe("la page d'Instagram arrivée sans la vidéo est rouverte, sous le mêm
     expect(spot).toContain("const reopening = onReopen !== undefined && driver.card && worthReopening(driver.cardReason);");
     const effect = spot.slice(spot.indexOf("if (reopening) {"), spot.indexOf("}, [reopening, reopen,"));
     expect(effect).toContain('if (driver.cardReason === "no_video") fallback("embed_busy");');
-    expect(effect).toContain('else if (driver.cardReason === "no_answer") fallback("no_answer");');
+    expect(effect).toContain('else if (driver.cardReason === "no_answer" || driver.cardReason === "not_found") fallback("no_answer");');
     expect(read("lib/use-instagram-player.ts")).toContain("}, PLAYER_TIMINGS.noAnswerMs)");
     expect(spot).toContain("driver={veiled ? { ...driver, ...page.current, card: false, revealed: false, layersShown: true } : driver}");
     // 1er janvier 2027 : le voile reste baissé tant que la porte cherche encore, même après la dernière réouverture : sinon la
     // page vide était prise pour une vidéo prête (onReady), et les essais comme le guide repartaient de zéro, sans fin.
-    expect(spot).toContain('const veiled = reopening || lost || (driver.card && (driver.cardReason === "no_video" || driver.cardReason === "no_answer" || driver.cardReason === "not_playable"));');
+    expect(spot).toContain('const veiled = reopening || lost || (driver.card && EMPTY_PAGE.includes(driver.cardReason));');
   });
 
   it("un lien court TikTok resté muet, ou nos limites : redemandé tout seul (avant : « Réessayer »)", () => {

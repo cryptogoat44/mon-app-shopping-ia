@@ -23,6 +23,8 @@ export interface InstagramPlayerOptions {
   /** Faux (interrupteur du serveur `instagramControls`, ou constante de l'app) : aucun script, la carte d'Instagram
    * telle quelle. */
   allowed: boolean;
+  /** Un lien « /reel/ » ou « /tv/ » : la page sans ses données ne passe pas pour une photo. */
+  reel?: boolean;
 }
 
 /** L'interface commune avec le lecteur TikTok : état, temps, taille, commandes. */
@@ -71,9 +73,9 @@ export interface InstagramPlayer {
 }
 
 export function useInstagramPlayer(options: InstagramPlayerOptions): InstagramPlayer {
-  const { webRef, baseUrl, startAt, allowed } = options;
+  const { webRef, baseUrl, startAt, allowed, reel } = options;
   const script = useMemo(() => (allowed ? instagramPilotScript(hostOrigin(baseUrl)) : null), [allowed, baseUrl]);
-  const [state, setState] = useState<IgState>(() => igInitialState({ startAt, scripted: script !== null }));
+  const [state, setState] = useState<IgState>(() => igInitialState({ startAt, scripted: script !== null, reel }));
   const [generation, setGeneration] = useState(0);
   const stateRef = useRef(state);
   const timers = useRef(new Map<IgTimer, ReturnType<typeof setTimeout>>());

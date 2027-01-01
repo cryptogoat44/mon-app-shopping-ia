@@ -92,6 +92,7 @@ import { beginFromPhoto } from "@/lib/spot-flow";
 import { clearDraft, getDraft, type SpotDraft } from "@/lib/spot-draft";
 import { useSpotQuestion } from "@/lib/use-spot-question";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
+import type { IgCardReason } from "@/lib/instagram-official";
 import { useScreenReader } from "@/lib/use-screen-reader";
 import { ChevronIcon, PlayIcon, PlayerControls, SoundIcon } from "@/components/player-controls";
 import { PhotoDots } from "@/components/photo-strip";
@@ -219,6 +220,10 @@ const BRIDGE_AFTER_MS = 48;
 /** Instagram : une prise ratée (rien de dessiné encore) est retentée une fois, ce délai plus tard. */
 const CAPTURE_RETRY_MS = 400;
 
+/** La page n'a pas montré la publication : rien à voir ni à toucher sur sa carte, le voile reste et les essais continuent.
+ * (« not_adopted », « not_primed » : la vidéo y est ; après les réouvertures, la carte d'Instagram telle quelle la lit.) */
+const EMPTY_PAGE: readonly (IgCardReason | null)[] = ["no_video", "no_answer", "not_found", "not_playable"];
+
 /** Les copies du moment déjà effacées (`forgetEarly`) : un lecteur rouvert ne repose pas une image qui n'existe plus, et
  * ne la cherche pas (relecture du 1er janvier 2027). */
 const erasedCopies = new Set<string>();
@@ -329,7 +334,7 @@ export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, on
     },
     [onBusy]
   );
-  const driver = useInstagramDriver({ html, baseUrl: BASE_URL, kind, guess, aspect, startAt: startAt?.seconds, startItem: startAt?.photoIndex, allowed: controlsAllowed, safe, onFallback: () => fallback("webview_error"), onCrash: onCrash ? () => setCrashed(true) : undefined });
+  const driver = useInstagramDriver({ html, baseUrl: BASE_URL, kind, guess, aspect, startAt: startAt?.seconds, startItem: startAt?.photoIndex, allowed: controlsAllowed, reel: !!rest.url && !isInstagramPost(rest.url), safe, onFallback: () => fallback("webview_error"), onCrash: onCrash ? () => setCrashed(true) : undefined });
   // Les oui/non de la page, dès que le script les lit (une fois par page) : la porte les compte avec les autres lectures.
   const said = useRef(onSaid);
   useEffect(() => {
@@ -356,10 +361,11 @@ export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, on
   // 1er janvier 2027 : le voile reste baissé tant que la porte cherche encore, même après toutes les réouvertures. Avant, une
   // page arrivée deux fois sans la vidéo se montrait telle quelle : la porte la croyait prête, remettait ses essais à zéro, et
   // la capture n'était jamais proposée. « not_playable » : la porte relit, puis met sa carte, ou rouvre.
-  const veiled = reopening || lost || (driver.card && (driver.cardReason === "no_video" || driver.cardReason === "no_answer" || driver.cardReason === "not_playable"));
+  const veiled = reopening || lost || (driver.card && EMPTY_PAGE.includes(driver.cardReason));
   useEffect(() => {
     if (reopening) {
-      const timer = setTimeout(reopen, driver.cardReason === "no_video" ? REOPEN_AFTER_NO_VIDEO_MS : 0);
+      // La page a dit que la vidéo se lit : elle a déjà été attendue, rien à laisser souffler.
+      const timer = setTimeout(reopen, driver.cardReason === "no_video" && flags?.playable !== true ? REOPEN_AFTER_NO_VIDEO_MS : 0);
       return () => clearTimeout(timer);
     }
     // Une pièce entourée, une recherche partie, ses résultats par-dessus : le lecteur attend sous l'image posée, et ne se
@@ -368,8 +374,8 @@ export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, on
     if (!driver.card) return;
     // Une page vide ou muette est passagère : la porte la rouvre. « not_playable » : sa lecture est déjà partie (onSaid).
     if (driver.cardReason === "no_video") fallback("embed_busy");
-    else if (driver.cardReason === "no_answer") fallback("no_answer");
-  }, [reopening, reopen, lost, busy, inFront, resume, driver.card, driver.cardReason, fallback]);
+    else if (driver.cardReason === "no_answer" || driver.cardReason === "not_found") fallback("no_answer");
+  }, [reopening, reopen, lost, busy, inFront, resume, driver.card, driver.cardReason, flags, fallback]);
   // La page s'est arrêtée là sans la vidéo : la porte le compte avec les autres lectures (une page de connexion ne dit rien
   // de la publication, comme une page muette).
   const ended = driver.card && !lost && driver.cardReason !== "not_playable" && driver.cardReason !== "script_off" ? driver.cardReason : null;

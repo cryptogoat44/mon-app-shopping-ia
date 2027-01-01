@@ -38,6 +38,10 @@ export const PLAYER_OFFLINE_DELAY_MS = 30_000;
  * (avant le 30 décembre 2026 : une seule fois). Chaque page se charge chez Instagram : pas davantage. */
 export const PLAYER_PAGE_REOPENINGS = 2;
 
+/** Une vidéo perdue en route (sa balise retirée par la page) est rouverte ce nombre de fois au même instant ; au-delà, la
+ * carte d'Instagram telle quelle la lit. */
+export const LOST_REOPENINGS = 3;
+
 /** Ce qu'un essai redemande : le lien, un lien court de TikTok, le code d'Instagram, ou la page du lecteur (aucun appel à
  * notre serveur). `look` : la relecture des oui/non d'Instagram par le téléphone (lib/instagram-verdict.ts), comptée à part
  * pour ne jamais prendre la place d'une réouverture. */

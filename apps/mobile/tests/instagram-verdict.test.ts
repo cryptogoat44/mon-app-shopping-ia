@@ -19,6 +19,7 @@ import {
 import { standardInstagramEmbed } from "../src/lib/instagram-standard-embed";
 import { IG_MUSIC_REASON_CONFIRMED } from "../src/lib/player-flags";
 import { instagramHostPage } from "../src/lib/player-host-page";
+import { LOST_REOPENINGS } from "../src/lib/player-patience";
 
 // Retour du fondateur sur le build 16 (1er janvier 2027) : « je veux que tu comprennes pourquoi instagram nous bloque parfois.
 // et c'est tout de suite donc […] que notre app réessaye toute seule automatiquement ne fonctionne pas comme je te l'avais
@@ -231,6 +232,19 @@ describe("le lecteur rouvert ne fait rien perdre", () => {
     expect(gate).toContain("if (!raw) opened.current = true;");
     expect(gate).toContain('note(raw ? { playable: "unknown", reason: "timeout" } : { playable: true }, "player");');
     expect(igNextLook({ readings: player([YES], after([NO_FILE])), looks: 1, cardLooks: 0 })).toBeNull();
+  });
+
+  // Seconde enquête du 1er janvier 2027 : après les réouvertures, l'écran restait pour toujours sur « La vidéo ne démarre pas ? ».
+  it("aucune page sans vidéo n'est montrée telle quelle : voile, essais qui s'espacent, capture proposée ; une page qui dit la vidéo lisible est rouverte sans attendre", () => {
+    expect(spot).toContain('const EMPTY_PAGE: readonly (IgCardReason | null)[] = ["no_video", "no_answer", "not_found", "not_playable"];');
+    expect(spot).toContain("const veiled = reopening || lost || (driver.card && EMPTY_PAGE.includes(driver.cardReason));");
+    expect(spot).toContain('driver.cardReason === "no_video" && flags?.playable !== true ? REOPEN_AFTER_NO_VIDEO_MS : 0');
+    expect(spot).toContain("reel: !!rest.url && !isInstagramPost(rest.url)");
+  });
+
+  it("une vidéo perdue en route est rouverte trois fois au plus, puis la carte d'Instagram la lit", () => {
+    expect(gate).toContain("onLost={stage.mount < LOST_REOPENINGS ? resumePlayer : undefined}");
+    expect(LOST_REOPENINGS).toBe(3);
   });
 
   it("une relecture du téléphone donne aussi la sorte et le format, avant le lecteur", () => {

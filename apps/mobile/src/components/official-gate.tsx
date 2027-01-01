@@ -45,7 +45,7 @@ import { features } from "@/lib/features";
 import { importPhotoForSpotter } from "@/lib/image-import";
 import { photoPickerEntry } from "@/lib/journey-entries";
 import { grantPlayerConsent, readPlayerConsent } from "@/lib/player-access";
-import { PLAYER_ATTEMPT_TIMEOUT_MS, PLAYER_PAGE_REOPENINGS, type RetryKind } from "@/lib/player-patience";
+import { LOST_REOPENINGS, PLAYER_ATTEMPT_TIMEOUT_MS, PLAYER_PAGE_REOPENINGS, type RetryKind } from "@/lib/player-patience";
 import { useNow } from "@/lib/use-clock";
 import { usePlayerPatience, type WaitingGuide } from "@/lib/use-player-patience";
 import { withTimeout } from "@/lib/retry";
@@ -492,8 +492,9 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
               onReopen={stage.silent >= PLAYER_PAGE_REOPENINGS ? undefined : pageSilent}
               onSaid={onSaid}
               onBusy={setOccupied}
-              // La vidéo était là, et la page l'a perdue : rouverte une fois au même endroit, comme après l'arrêt d'une vue web.
-              onLost={stage.mount === 0 ? resumePlayer : undefined}
+              // La vidéo était là, et la page l'a perdue : rouverte au même endroit, comme après l'arrêt d'une vue web. Trois
+              // fois au plus : ensuite, la carte d'Instagram telle quelle.
+              onLost={stage.mount < LOST_REOPENINGS ? resumePlayer : undefined}
               onCrash={(from) => {
                 // Une première fois, la page repart aussitôt ; ensuite c'est une panne passagère comme une autre : rouverte
                 // toute seule, avec des attentes qui s'allongent (avant : « ne peut pas être lue ici », sans autre essai).

@@ -239,6 +239,8 @@ export interface InstagramDriverInput {
   startItem?: number;
   /** Faux : coupé par le serveur (`instagramControls: false`) : la carte telle quelle, sans script. */
   allowed: boolean;
+  /** Un lien « /reel/ » ou « /tv/ » (useInstagramPlayer). */
+  reel?: boolean;
   /** L'écran sans les encarts du système : le cadre MONTRÉ en découle, avec la sorte du pilote (« Toute l'image » :
    * l'image de la vidéo, en proportions de ce cadre-là). */
   safe: { width: number; height: number };
@@ -259,7 +261,7 @@ export const IG_ITEM_VEIL_AFTER_MS = 600;
 export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver {
   const webRef = useRef<WebView>(null);
   const frameRef = useRef<View>(null);
-  const ig = useInstagramPlayer({ webRef, baseUrl: input.baseUrl, startAt: input.startAt, allowed: input.allowed });
+  const ig = useInstagramPlayer({ webRef, baseUrl: input.baseUrl, startAt: input.startAt, allowed: input.allowed, reel: input.reel });
   const canvas = useCanvas(webRef, input.baseUrl);
 
   // Build 11 (croquis 20 validé par le fondateur le 15 décembre 2026 ; la première photo d'une publication mêlée restait
