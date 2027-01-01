@@ -12,6 +12,7 @@ import { useToast } from "@/lib/toast-context";
 import { changeCounter } from "@/lib/attempt";
 import { confirmDestructive } from "@/lib/confirm";
 import type { MenuAction } from "@/lib/native-menus";
+import { useResumeRefresh } from "@/lib/use-resume-refresh";
 import { color, radius, size, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { PostCard } from "@/components/post-card";
@@ -78,6 +79,8 @@ export default function PostDetailScreen() {
   useEffect(() => {
     load();
   }, [load]);
+  // Ses photos ont une adresse qui expire (photos privées, migration 0074) : relue au retour dans l'app, comme le Fil.
+  useResumeRefresh(() => void load());
   useEffect(() => {
     if (post) knownPosts.keep(viewerId, post.id, post);
   }, [viewerId, post]);

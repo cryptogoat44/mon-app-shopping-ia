@@ -17,6 +17,8 @@ describe("une photo de membre garde le même nom dans le téléphone quand son a
   it("deux photos : deux noms ; les achats et les pages look aussi", () => {
     expect(photoKey(`${STORAGE}/sign/post-media/u1/a.jpg?token=x`)).not.toBe(photoKey(`${STORAGE}/sign/post-media/u1/b.jpg?token=x`));
     expect(photoKey(`${STORAGE}/sign/vault-media/u1/a.jpg?token=x`)).toBe(`${STORAGE}/public/vault-media/u1/a.jpg`);
+    // La photo masquée par la modération, montrée à son seul auteur : la même d'une lecture à l'autre.
+    expect(photoKey(`${STORAGE}/sign/quarantaine/u1/a.jpg?token=x`)).toBe(photoKey(`${STORAGE}/sign/quarantaine/u1/a.jpg?token=y`));
     expect(photoKey(`${STORAGE}/sign/post-media/looks/a.jpg?token=x`)).toBe(`${STORAGE}/public/post-media/looks/a.jpg`);
   });
 
@@ -41,7 +43,13 @@ describe("les composants d'images gardent la photo quand son adresse se renouvel
     const spot = read("src/components/spot-image.tsx");
     expect(spot.match(/source=\{(?:uri \? )?photoSource\(/g)).toHaveLength(3);
     expect(spot).not.toContain("source={{ uri");
-    expect(read("src/components/fade-in-image.tsx")).toContain("photoSource(source.uri)");
+    const fade = read("src/components/fade-in-image.tsx");
+    expect(fade).toContain("photoSource(source.uri)");
+    expect(fade).toContain('if (typeof source === "string") return photoSource(source);');
+  });
+
+  it("une publication laissée ouverte redemande ses adresses au retour dans l'app", () => {
+    expect(read("src/app/(app)/publication.tsx")).toContain("useResumeRefresh(() => void load());");
   });
 
   it("deux temps : la même photo sous une nouvelle adresse reste à l'écran ; seule celle qui avait échoué est redemandée", () => {

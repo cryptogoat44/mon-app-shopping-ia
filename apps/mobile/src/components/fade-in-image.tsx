@@ -79,6 +79,7 @@ const isPosed = (corner: NonNullable<FadeInImageProps["corner"]>): corner is Pos
 
 /** Une photo de membre garde le même nom dans le téléphone quand son adresse signée change (lib/photo-source.ts). */
 function keptSource(source: ImageProps["source"]): ImageProps["source"] {
+  if (typeof source === "string") return photoSource(source);
   return source && typeof source === "object" && "uri" in source && source.uri ? { ...photoSource(source.uri), ...source } : source;
 }
 
