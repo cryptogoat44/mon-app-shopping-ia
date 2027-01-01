@@ -17,7 +17,7 @@
 
 1. **Les vérifications de GitHub sont vertes** sur le dernier commit de `main` : https://github.com/cryptogoat44/mon-app-shopping-ia/actions. Il faut voir en vert « Types, tests de l'app, compilation » et « Tests serveur hors base ». « Tests serveur (spotto-dev-2) » reste rouge tant que ses deux secrets ne sont pas ajoutés : c'est voulu.
 2. **Notez la version en service** : ouvrez https://spotto-api.onrender.com/health. La page affiche par exemple `{"status":"ok","version":"a0212c1"}`. Ces 7 caractères désignent la version du code. Notez-les : c'est la version à laquelle revenir en cas de souci.
-3. **Une sauvegarde existe** (avec l'offre Supabase Pro) : Supabase → spotto-prod → **Database** → **Backups**. Il doit y en avoir une de la nuit (à vérifier).
+3. **Une copie de secours existe.** L'offre gratuite de Supabase n'en garde aucune : avant toute migration, faites-la vous-même sur le Mac, avec `bash apps/backend/scripts/copie-de-secours.sh` ([RESTAURATION.md](apps/backend/supabase/RESTAURATION.md), section 5). Avec l'offre Pro : Supabase → spotto-prod → **Database** → **Backups**, une sauvegarde de la nuit (à vérifier).
 4. Choisissez un moment calme : pas pendant une démonstration.
 
 ## L'ordre : base, serveur, site, iPhone
@@ -29,7 +29,7 @@
 
 *Pourquoi cet ordre.* Chaque migration est écrite pour que le serveur déjà en ligne continue de marcher avec la base migrée. Le nouveau serveur trouve donc la base prête. Le site, lui, suit le serveur, dont il appelle les nouvelles adresses. Enfin, les iPhone déjà installés gardent leur version : le serveur doit rester compatible avec eux.
 
-**Une exception** : quand le fichier de mise en production d'une migration (dossier `apps/backend/supabase/mise-en-ligne/`) indique un autre ordre, suivez ce fichier. Exemple : pour 0028, il fallait mettre en ligne le serveur et le site d'abord. De même pour le build 17 : le serveur et le site, puis l'app, puis `prod-4-build-17-production.sql`, un seul fichier pour les migrations 0062 à 0077.
+**Une exception** : quand le fichier de mise en production d'une migration (dossier `apps/backend/supabase/mise-en-ligne/`) indique un autre ordre, suivez ce fichier. Exemple : pour 0028, il fallait mettre en ligne le serveur et le site d'abord. De même pour le build 17 : le serveur et le site, puis l'app, puis `prod-4-build-17-production.sql`, un seul fichier pour les migrations 0062 à 0077. Son pas-à-pas : [BUILD-17.md](apps/backend/supabase/mise-en-ligne/BUILD-17.md).
 
 ## 1. Les migrations
 
@@ -125,7 +125,7 @@ Ne défaites jamais une migration à la main. Le plus souvent, revenir en arriè
 
 ### Tout restaurer
 
-En dernier recours (données abîmées), avec l'offre Supabase Pro : Supabase → spotto-prod → **Database** → **Backups** → **Restore**, sur la sauvegarde de la nuit (à vérifier). Tout ce qui a été fait depuis cette sauvegarde est perdu : comptes créés, recherches, publications. La procédure complète est dans [apps/backend/supabase/RESTAURATION.md](apps/backend/supabase/RESTAURATION.md) : quand restaurer, comment, et ce qu'il faut rejouer ensuite. Les photos se restaurent à part : [apps/backend/supabase/SAUVEGARDE-PHOTOS.md](apps/backend/supabase/SAUVEGARDE-PHOTOS.md).
+En dernier recours (données abîmées). Sans l'offre Pro, à partir de la copie faite sur le Mac : avec Claude, [RESTAURATION.md](apps/backend/supabase/RESTAURATION.md), section 5. Avec l'offre Supabase Pro : Supabase → spotto-prod → **Database** → **Backups** → **Restore**, sur la sauvegarde de la nuit (à vérifier). Tout ce qui a été fait depuis cette sauvegarde est perdu : comptes créés, recherches, publications. La procédure complète est dans [apps/backend/supabase/RESTAURATION.md](apps/backend/supabase/RESTAURATION.md) : quand restaurer, comment, et ce qu'il faut rejouer ensuite. Les photos se restaurent à part : [apps/backend/supabase/SAUVEGARDE-PHOTOS.md](apps/backend/supabase/SAUVEGARDE-PHOTOS.md).
 
 ## 8. Si une migration échoue
 
