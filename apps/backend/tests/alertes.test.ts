@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ALERT_LOG_MESSAGE, noteFailure, raiseAlert, REPEATED_FAILURES, resetAlertsForTests } from "../src/lib/alerts.js";
+import { ALERT_LOG_MESSAGE, noteFailure, noteSearchKeyRefusal, raiseAlert, REPEATED_FAILURES, resetAlertsForTests } from "../src/lib/alerts.js";
 import {
   alertIfNearCap,
   alertIfServiceClosed,
@@ -64,6 +64,20 @@ describe("alertes", () => {
     expect(send.mock.calls[0]![1]).toEqual({ alerte: "echecs_repetes", source: "ia_video" });
     // Un autre fournisseur a son propre compte.
     expect(noteFailure(log, "google_shopping", start, send)).toBe(false);
+  });
+
+  // Panne du 1er janvier 2027 : toutes les recherches refusées pendant des heures, sans que rien ne dise pourquoi.
+  it("clé de la recherche refusée : une alerte dès le premier refus, une par heure, et jamais pour une autre panne", () => {
+    const send = vi.fn();
+    const log = fakeLog();
+    for (const code of [null, 200, 400, 403, 429, 500, 503]) expect(noteSearchKeyRefusal(log, code, NOW, send)).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+    expect(noteSearchKeyRefusal(log, 401, NOW, send)).toBe(true);
+    expect(noteSearchKeyRefusal(log, 401, NOW + 10 * MINUTE, send)).toBe(false);
+    expect(send).toHaveBeenCalledOnce();
+    expect(send.mock.calls[0]![0]).toContain("SERPAPI_KEY");
+    expect(send.mock.calls[0]![1]).toEqual({ alerte: "cle_refusee", fournisseur: "serpapi" });
+    expect(noteSearchKeyRefusal(log, 401, NOW + 61 * MINUTE, send)).toBe(true);
   });
 
   it("plafond des recherches : le jour et le mois alertent (une fois), jamais la part d'une personne", () => {

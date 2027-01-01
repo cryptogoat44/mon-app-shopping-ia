@@ -4,11 +4,13 @@ import { SENTRY_EU_DSN_PATTERN } from "./lib/sentry.js";
 import { parseMinimumBuild, parseStoreUrl } from "./lib/appVersion.js";
 import { parseServedCommit } from "./lib/serverVersion.js";
 import { parseStartDay } from "./lib/startDay.js";
+import { pastedKey } from "./lib/keyValue.js";
 
 const envSchema = z.object({
   SUPABASE_URL: z.string().url(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
-  SERPAPI_KEY: z.string().min(1),
+  // Collée à la main : sans les espaces, retours à la ligne et guillemets pris avec elle (lib/keyValue.ts).
+  SERPAPI_KEY: z.string().transform(pastedKey).pipe(z.string().min(1)),
   // Plafond GLOBAL des recherches SerpApi (lot 4 quater, lib/searchCapacity.ts) :
   // par jour (heure de Paris) et par cycle mensuel de SerpApi, qui commence le
   // jour de renouvellement de son quota (le 3 en octobre 2026). Quota réel en

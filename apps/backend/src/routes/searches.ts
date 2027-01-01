@@ -128,7 +128,7 @@ import { LINK_CHECK_WAIT_MS, linkIssue, queueLinkChecks, withCheckedLinks } from
 import { consumeRateLimit, RATE_LIMITED_MESSAGE } from "../plugins/rateLimit.js";
 import { speaksV2 } from "../lib/clientLevel.js";
 import { aiQuotaFor } from "../lib/aiQuota.js";
-import { noteFailure } from "../lib/alerts.js";
+import { noteFailure, noteSearchKeyRefusal } from "../lib/alerts.js";
 import { observeResults, type ObservationSource, type ObservedRow } from "../lib/wishObserve.js";
 import { purgeWishAlerts } from "../lib/wishAlertsSend.js";
 import { purgeTryonHistory } from "../lib/tryon/purge.js";
@@ -712,6 +712,7 @@ async function runVisualSearch(
   } catch (error) {
     request.log.error({ error }, "Échec de l'appel à l'API de recherche visuelle (lancement)");
     const failure = error instanceof ProviderFailure ? error : null;
+    noteSearchKeyRefusal(request.log, failure?.statusCode ?? null);
     const released = failure?.kind === "refused" ? await releaseReservation(fastify, request.log, reservationId) : false;
     const kind = failure ? providerFailureKind(failure.kind, released) : "provider_error";
     return {
