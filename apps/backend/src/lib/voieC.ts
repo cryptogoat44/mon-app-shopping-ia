@@ -719,7 +719,7 @@ async function callShoppingOnce(ports: ComplementPorts, input: ComplementInput, 
   try {
     const response = await ports.searchText(query, input.locale, signalAfter(ports, timeout));
     state.measure.shoppingMs = ports.now() - started;
-    return { kind: "answered", filtered: filterShoppingItems(response, input.locale.country) };
+    return { kind: "answered", filtered: filterShoppingItems(response, input.locale.country, input.locale.hl) };
   } catch (error) {
     state.measure.shoppingMs = ports.now() - started;
     if (!(error instanceof ProviderFailure)) throw error;
@@ -954,7 +954,7 @@ export async function runTextComplement(ports: TextComplementPorts, input: TextC
       return done("shopping_failed", []);
     }
     measure.shoppingMs = ports.now() - started;
-    const filtered = filterShoppingItems(response, input.locale.country);
+    const filtered = filterShoppingItems(response, input.locale.country, input.locale.hl);
     const fresh = withoutDubiousOffers(withoutKnownPages(filtered.matches, input.existing).matches, (match) => match, input.existing).kept;
     const shown = keepShown(sortByPiece(fresh, input.words).matches, filtered);
     Object.assign(measure, {

@@ -5,7 +5,7 @@
 // Mêmes règles que les Envies gardées (lib/wishlist-cache.ts) : un seul compte à la fois (un autre compte sur ce téléphone ne
 // retrouve jamais rien du précédent), et rien n'est écrit sur l'appareil.
 // Logique pure, testée ; aucun import de React Native.
-import type { ChatMessage, ConversationThread, Post, PostAuthor, UserProfile, VaultItem, VaultItemDetail, WishlistItemDetail } from "@monapp/shared-types";
+import type { ChatMessage, ConversationThread, Post, PostAuthor, SharedCollectionSummary, UserProfile, VaultItem, VaultItemDetail, WishlistItemDetail } from "@monapp/shared-types";
 import type { Piece } from "../api/types";
 
 export interface KnownContent<T> {
@@ -51,15 +51,32 @@ export const knownWishes = createKnownContent<WishPreview | WishlistItemDetail>(
 export const knownVaultItems = createKnownContent<VaultItem | VaultItemDetail>(30);
 /** Le profil d'un autre membre déjà ouvert, avec le début de sa grille. */
 export const knownProfiles = createKnownContent<{ profile: UserProfile; posts: Post[]; pinnedIds: ReadonlySet<string>; nextCursor: string | null }>(10);
+/** Les collections d'un ami, telles que son profil les a montrées (essai du build 17, 1er janvier 2027 : elles arrivaient après le
+ * profil et poussaient sa grille). `followed` : suivi ou non à cette lecture ; `fresh` : lues à l'instant avec le profil, à ne pas
+ * redemander. */
+export const knownFriendCollections = createKnownContent<{ list: SharedCollectionSummary[]; followed: string; fresh: boolean }>(10);
 /** Le membre d'une conversation touchée dans la liste : l'en-tête s'ouvre avec son nom et sa photo. */
 export const knownPeople = createKnownContent<PostAuthor>(60);
 /** Une conversation déjà ouverte : ses derniers messages. */
 export const knownThreads = createKnownContent<{ thread: ConversationThread; messages: ChatMessage[] }>(20);
 
+/** Une lecture qui complète un écran : sa réponse si elle arrive dans ce délai, sinon null (l'écran n'attend pas davantage, et se
+ * complète après) ; un échec aussi. */
+export function withinTime<T>(reading: Promise<T>, waitMs: number): Promise<T | null> {
+  return new Promise((resolve) => {
+    const late = setTimeout(() => resolve(null), waitMs);
+    const end = (value: T | null) => {
+      clearTimeout(late);
+      resolve(value);
+    };
+    reading.then(end, () => end(null));
+  });
+}
+
 /** Un membre vient d'être bloqué : tout est oublié (son profil, ses publications, ses messages), sans chercher ce qui le
  * concerne ; le prochain écran se relit, comme avant. */
 export function forgetKnownContent(): void {
-  for (const known of [knownPosts, knownWishes, knownVaultItems, knownProfiles, knownPeople, knownThreads]) known.clear();
+  for (const known of [knownPosts, knownWishes, knownVaultItems, knownProfiles, knownFriendCollections, knownPeople, knownThreads]) known.clear();
 }
 
 /** Une envie telle que la grille la montre (components/wishlist-panel.tsx), pour ouvrir sa fiche. */

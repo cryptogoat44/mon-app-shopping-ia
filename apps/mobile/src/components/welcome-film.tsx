@@ -3,7 +3,7 @@ import { Animated, AppState, Platform, StyleSheet } from "react-native";
 import { Image } from "expo-image";
 import { useIsFocused } from "expo-router";
 import { VideoView } from "expo-video";
-import { filmResumed, freeFrame, leaveFilm, openingFilm, takeFilm } from "@/lib/welcome-film";
+import { filmAlive, filmResumed, freeFrame, joinFilm, leaveFilm, openingFilm, takeFilm } from "@/lib/welcome-film";
 import { duration, easing } from "@/theme/motion";
 import { getActiveScheme } from "@/theme/tokens";
 
@@ -47,7 +47,10 @@ export function WaterFilm({ still, fromStart, focused, onStarted, onFailed }: Om
     calls.current = { onStarted, onFailed };
   });
 
-  useEffect(() => () => leaveFilm(film), [film]);
+  useEffect(() => {
+    joinFilm(film);
+    return () => leaveFilm(film);
+  }, [film]);
 
   useEffect(() => {
     const { player } = film;
@@ -69,13 +72,13 @@ export function WaterFilm({ still, fromStart, focused, onStarted, onFailed }: Om
     const { player } = film;
     // Deux images d'écran après la première du film : elle est vraiment à l'écran quand il part.
     let next = requestAnimationFrame(() => {
-      next = requestAnimationFrame(() => player.play());
+      next = requestAnimationFrame(() => void (filmAlive(film) && player.play()));
     });
-    const foreground = AppState.addEventListener("change", (state) => state === "active" && player.play());
+    const foreground = AppState.addEventListener("change", (state) => state === "active" && filmAlive(film) && player.play());
     return () => {
       cancelAnimationFrame(next);
       foreground.remove();
-      player.pause();
+      if (filmAlive(film)) player.pause();
     };
   }, [film, ready, focused]);
 
@@ -90,7 +93,7 @@ export function WaterFilm({ still, fromStart, focused, onStarted, onFailed }: Om
     });
     return () => {
       moving.remove();
-      player.timeUpdateEventInterval = 0;
+      if (filmAlive(film)) player.timeUpdateEventInterval = 0;
     };
   }, [film, covered, ready, cover]);
 

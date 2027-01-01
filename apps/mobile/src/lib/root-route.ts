@@ -37,6 +37,14 @@ export function resolveRootRoute(input: {
   return isProfileComplete(profile) ? "app" : "complete-profile";
 }
 
+/** Juste après la connexion, le temps de charger le profil : l'écran où l'on vient de toucher « Se connecter » reste, avec
+ * sa roue, jusqu'à ce que l'app soit prête. Essai du build 17 (31 décembre 2026) : la roue s'arrêtait avant la fin, sur
+ * près d'une seconde de page vide. `last` : la dernière destination réellement montrée. Au lancement, il n'y en a pas
+ * encore : l'écran de démarrage, comme avant. */
+export function shownRoute(route: RootRoute, last: RootRoute): RootRoute {
+  return route === "splash" && last === "welcome" ? last : route;
+}
+
 /** Pendant l'écran de démarrage (« splash »), la navigation est retirée le
  * temps de charger la police éditoriale, puis de connaître la session et le
  * profil. Exception, une fois la police prête : l'écran du nouveau mot de

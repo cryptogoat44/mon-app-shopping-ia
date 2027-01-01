@@ -211,9 +211,9 @@ describe("« close » : une seule boutique comptée nomme la marque et le modèl
 });
 
 describe("« lookalikes » : rien de tel", () => {
-  it("permis : aucun titre ne nomme la marque ; pièce sans marque reconnue (« no_query »), rien dans les boutiques (« empty »), IA coupée (« skipped »)", () => {
+  it("permis : aucun titre ne nomme la marque ; pièce sans marque reconnue (« no_query »), rien dans les boutiques (« empty »)", () => {
     expect(verdictOf([lens("https://lens-a.fr/1"), offer("https://boutique-a.fr/1", 2)])).toEqual({ level: "lookalikes" });
-    for (const status of ["no_query", "empty", "skipped"]) expect(verdictOf([lens("https://lens-a.fr/1")], { complement_status: status }), status).toEqual({ level: "lookalikes" });
+    for (const status of ["no_query", "empty"]) expect(verdictOf([lens("https://lens-a.fr/1")], { complement_status: status }), status).toEqual({ level: "lookalikes" });
   });
 
   it("refusé : sans 0055 (la route ne demande pas le verdict), même une pièce sans marque n'en a aucun ; des lignes des boutiques sans la colonne non plus", () => {
@@ -228,9 +228,11 @@ describe("aucun verdict quand on ne sait pas", () => {
     expect(verdictOf([offer("https://www.zalando.fr/a", 0), offer("https://www.asos.com/b", 0), offer("https://boutique-a.fr/c", null)])).toBeUndefined();
   });
 
-  it("refusé : étape des boutiques en échec, à court de temps ou de place, ou pas lancée", () => {
+  // « skipped » (IA coupée) depuis le 1er janvier 2027 : les boutiques n'ont
+  // pas été cherchées, rien ne dit que la pièce exacte manque.
+  it("refusé : étape des boutiques en échec, à court de temps ou de place, IA coupée, ou pas lancée", () => {
     const matches = () => [offer("https://www.zalando.fr/a", 0), offer("https://www.asos.com/b", 0)];
-    for (const status of ["ai_failed", "shopping_failed", "no_time", "no_capacity", "error", null]) {
+    for (const status of ["ai_failed", "shopping_failed", "no_time", "no_capacity", "error", "skipped", null]) {
       expect(verdictOf(matches(), { complement_status: status }), String(status)).toBeUndefined();
     }
   });

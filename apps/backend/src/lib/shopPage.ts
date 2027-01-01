@@ -42,7 +42,7 @@ const MAX_NODES = 2_000;
 
 export type ShopPagePriceOutcome = "ok" | "none" | "ambiguous";
 export type ShopPageStock = "in" | "out" | "unknown";
-export type ShopPageSource = "jsonld" | "meta" | "microdata" | "none";
+export type ShopPageSource = "jsonld" | "meta" | "microdata" | "shopify" | "none";
 
 /** Le prix lu sur la page (toujours avec sa devise). */
 export interface ShopPageOffer {
@@ -714,6 +714,67 @@ function shopifyHandleOf(pageUrl: string): string | null {
   }
 }
 
+/** Ce que Shopify écrit lui-même dans chaque page de produit, quel que soit l'habillage de la boutique : ses variantes,
+ * chacune avec son prix ET sa devise (`"productVariants":[{"price":{"amount":169.0,"currencyCode":"EUR"},…}]`). */
+const SHOPIFY_VARIANTS = '"productVariants":[';
+/** Au-delà, la liste n'est pas lue (250 variantes en font environ 150 000). */
+const SHOPIFY_VARIANTS_MAX = 400_000;
+
+/** La liste qui commence à `start` (un crochet ouvert), jusqu'à son crochet fermé ; null : jamais refermée. */
+function arrayFrom(text: string, start: number): unknown[] | null {
+  const end = Math.min(text.length, start + SHOPIFY_VARIANTS_MAX);
+  let depth = 0;
+  let quoted = false;
+  for (let at = start; at < end; at++) {
+    const ch = text[at];
+    if (quoted) {
+      if (ch === "\\") at++;
+      else if (ch === '"') quoted = false;
+    } else if (ch === '"') quoted = true;
+    else if (ch === "[") depth++;
+    else if (ch === "]" && --depth === 0) {
+      try {
+        const list: unknown = JSON.parse(text.slice(start, at + 1));
+        return Array.isArray(list) ? list : null;
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+/** Les prix des variantes de CETTE pièce (celle de l'adresse, `?variant=`, si elle y est). Essai du build 17 (31 décembre
+ * 2026) : une boutique sans JSON-LD ni balise de prix l'écrit pourtant là. Une autre pièce, ou une variante sans devise :
+ * rien. */
+function shopifyVariantEntries(html: string, pageUrl: string, handle: string): PriceEntry[] {
+  const at = html.indexOf(SHOPIFY_VARIANTS);
+  const variants = at < 0 ? null : arrayFrom(html, at + SHOPIFY_VARIANTS.length - 1);
+  if (!variants) return [];
+  const own = variants.filter(isNode).filter((variant) => {
+    const address = isNode(variant.product) ? checkedAddress(variant.product.url, pageUrl) : null;
+    return address !== null && shopifyHandleOf(address)?.toLowerCase() === handle.toLowerCase();
+  });
+  const wanted = new URL(pageUrl).searchParams.get("variant");
+  const designated = wanted ? own.filter((variant) => String(variant.id) === wanted) : [];
+  return (designated.length === 1 ? designated : own).map(({ price }) => ({
+    low: isNode(price) ? parseShopPrice(price.amount) : null,
+    high: null,
+    currency: isNode(price) ? currencyOf(price.currencyCode) : null,
+    several: false,
+    stock: null,
+  }));
+}
+
+function checkedAddress(value: unknown, pageUrl: string): string | null {
+  if (typeof value !== "string" || value.length > MAX_URL_LENGTH) return null;
+  try {
+    return new URL(value, pageUrl).toString();
+  } catch {
+    return null;
+  }
+}
+
 /** L'adresse publique du produit Shopify (même hôte, /products/<nom>.js), ou null. */
 export function shopifyProductJsonUrl(pageUrl: string, handle: string): string | null {
   try {
@@ -1029,6 +1090,7 @@ export function extractShopPage(html: string, pageUrl: string): ShopPage {
       const { entry, stock: said } = microdataPrice(html);
       return { entries: entry ? [entry] : [], stock: said };
     }],
+    ["shopify", () => ({ entries: shopifyHandle ? shopifyVariantEntries(html, pageUrl, shopifyHandle) : [], stock: null })],
   ];
   for (const [name, read] of sources) {
     const { entries, stock: said } = read();
@@ -1036,7 +1098,8 @@ export function extractShopPage(html: string, pageUrl: string): ShopPage {
     if (typeof price === "object") {
       source = name;
       outcome = "ok";
-      stock = said ?? "unknown";
+      // Shopify ne dit pas ici si la pièce est disponible : ce que les balises en ont dit reste.
+      stock = said ?? (name === "shopify" ? stock : "unknown");
       offer = { ...price, inStock: stock === "in" ? true : stock === "out" ? false : null };
       break;
     }

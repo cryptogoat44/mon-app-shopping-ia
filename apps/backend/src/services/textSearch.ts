@@ -101,11 +101,11 @@ function currencyMark(price: string): string {
 /** Prix rangeable dans la devise du pays (« 49,99 € », « EUR 49.99 »,
  * lus avec la table unique des devises) ; sinon aucun prix (caché
  * si un prix existait). Un pays dont la devise n'est pas connue ici : caché. */
-function shoppingPrice(item: ProviderShoppingItem, country: string): Pick<ShoppingMatch, "priceValue" | "currency" | "priceHidden"> {
+function shoppingPrice(item: ProviderShoppingItem, country: string, hl?: string): Pick<ShoppingMatch, "priceValue" | "currency" | "priceHidden"> {
   if (item.extracted_price === undefined) return { priceValue: null, currency: null, priceHidden: false };
   const local = COUNTRY_CURRENCIES[country];
   if (!local || !item.price || isCountryCurrency(currencyMark(item.price), country) !== true) return { priceValue: null, currency: null, priceHidden: true };
-  return { ...storablePrice({ extracted_value: item.extracted_price, currency: local }), priceHidden: false };
+  return { ...storablePrice({ value: item.price, extracted_value: item.extracted_price, currency: local }, hl), priceHidden: false };
 }
 
 interface Candidate {
@@ -118,7 +118,7 @@ interface Candidate {
 
 /** Filtres d'une réponse de Google Shopping, sans aucun appel : ce qui peut
  * aller dans le cache. Les rangs sont renumérotés dans l'ordre de Google. */
-export function filterShoppingItems(response: Pick<TextSearchResponse, "items" | "received">, country: string): ShoppingFiltered {
+export function filterShoppingItems(response: Pick<TextSearchResponse, "items" | "received">, country: string, hl?: string): ShoppingFiltered {
   let droppedDataThumbnails = 0;
   const complete: Candidate[] = [];
   for (const raw of response.items) {
@@ -147,7 +147,7 @@ export function filterShoppingItems(response: Pick<TextSearchResponse, "items" |
       imageHdUrl: null,
       merchantName: candidate.source,
       merchantUrl: candidate.link,
-      ...(isListingPage(candidate.link) ? { priceValue: null, currency: null, priceHidden: false } : shoppingPrice(candidate.item, country)),
+      ...(isListingPage(candidate.link) ? { priceValue: null, currency: null, priceHidden: false } : shoppingPrice(candidate.item, country, hl)),
       ...(candidate.item.product_id ? { hasProductId: true as const } : {}),
     })),
     received: response.received,
@@ -199,7 +199,7 @@ export async function searchProductsByText(
   order: (matches: ShoppingMatch[]) => ShoppingMatch[] = (matches) => matches
 ): Promise<TextSearchResult> {
   const response = await provider.searchByText(query, locale, signal);
-  const filtered = filterShoppingItems(response, locale.country);
+  const filtered = filterShoppingItems(response, locale.country, locale.hl);
   const fresh = withoutKnownPages(filtered.matches, lensMatches).matches;
   return { ...keepShown(order(fresh), filtered), statusCode: response.statusCode };
 }

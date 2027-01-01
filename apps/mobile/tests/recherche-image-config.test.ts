@@ -189,13 +189,38 @@ describe("revue de sécurité : une capture ne reste pas (écrite avant tout cho
 
   it("build 9 : la ligne d'iOS garde sa vignette (lue dans le fichier de cette capture) et gagne seulement le sous-titre « … cherchera exactement cette image »", () => {
     const thumbnail = body("thumbnail");
-    expect(thumbnail).toContain("guard let url = fileURL(id), let image = UIImage(contentsOfFile: url.path) else { return nil }");
-    expect(thumbnail).toContain("let side: CGFloat = 320");
-    expect(thumbnail).toContain("jpegData(compressionQuality: 0.7)");
+    // 1er janvier 2027 (retours du fondateur, « l'image n'est pas nette » puis « B plutôt ») : la capture, dans un cadre
+    // aux couleurs de l'app ; à défaut, la capture telle quelle. Plus jamais la vignette de 320 px, floue une fois agrandie.
+    expect(thumbnail).toContain("guard let url = fileURL(id) else { return nil }");
+    expect(thumbnail).toContain("return framed(url) ?? (try? Data(contentsOf: url))");
+    expect(thumbnail).not.toContain("320");
+    const framed = body("framed");
+    // La capture entière, jamais rognée : ses proportions sont gardées, et elle n'est pas agrandie plus de trois fois.
+    expect(framed).toContain("let fit = min(239 * unit / piece.size.width, 263 * unit / piece.size.height, 3)");
+    expect(framed).toContain("piece.draw(in: place)");
+    // Dessinée sur place : aucun appel réseau, rien d'écrit sur le disque.
+    expect(framed).not.toMatch(/URLSession|\.write\(|createFile|http/);
     expect(swift).toContain('let text = french ? "\\(appName) cherchera exactement cette image" : "\\(appName) will search exactly this image"');
     expect(code).toContain("return DisplayRepresentation(title: SpottoCaptures.title, subtitle: SpottoCaptures.subtitle, image: image)");
     expect(code).toContain("let image = SpottoCaptures.thumbnail(id).map { DisplayRepresentation.Image(data: $0) }");
     expect(code).not.toContain("subtitle: nil");
+  });
+
+  it("1er janvier 2027 : la soie et la lettre du cadre se lisent (une image JPEG, un tracé dans son repère)", () => {
+    const silk = Buffer.from(/static let silk = "([^"]+)"/.exec(swift)?.[1] ?? "", "base64");
+    expect([...silk.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+    expect([...silk.subarray(-2)]).toEqual([0xff, 0xd9]);
+    const source = /static let letter: \[\[CGFloat\]\] = \[([\s\S]*?)\n {2}\]/.exec(swift)?.[1] ?? "";
+    const letter = JSON.parse(`[${source.trim().replace(/,$/, "")}]`) as number[][];
+    expect(letter).toHaveLength(45);
+    expect(letter[0]).toEqual([516, 1549]);
+    for (const step of letter) {
+      expect([2, 4]).toContain(step.length);
+      step.forEach((value, index) => {
+        expect(value).toBeGreaterThanOrEqual(0);
+        expect(value).toBeLessThanOrEqual(index % 2 === 0 ? 986 : 1549);
+      });
+    }
   });
 
   it("le dossier des captures est exclu des sauvegardes iCloud et ordinateur", () => {

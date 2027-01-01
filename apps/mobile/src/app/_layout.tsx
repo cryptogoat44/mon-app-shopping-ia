@@ -8,7 +8,7 @@ import { PreferencesProvider } from "@/lib/preferences-context";
 import { AnalyticsSession } from "@/components/analytics-session";
 import { WebTitle } from "@/components/web-title";
 import { NewVersionBanner } from "@/components/new-version-banner";
-import { resolveRootRoute, rootContent } from "@/lib/root-route";
+import { resolveRootRoute, shownRoute, rootContent } from "@/lib/root-route";
 import { StartupWaiting } from "@/components/connecting";
 import { Opening } from "@/components/opening";
 import { openingAllowed } from "@/lib/opening";
@@ -79,7 +79,11 @@ function RootNavigator() {
   // secours plutôt que de rester bloquée.
   const [fontsLoaded, fontError] = useAppFonts();
   const fontsReady = fontsLoaded || fontError !== null;
-  const route = fontsReady ? resolveRootRoute({ session, profileStatus, profile }) : "splash";
+  const destination = fontsReady ? resolveRootRoute({ session, profileStatus, profile }) : "splash";
+  // Après « Se connecter », l'écran et sa roue restent jusqu'à ce que l'app soit prête (lib/root-route.ts).
+  const [last, setLast] = useState(destination);
+  if (destination !== "splash" && destination !== last) setLast(destination);
+  const route = shownRoute(destination, last);
   // Partage reçu sans être connecté : il s'ouvrira après la connexion, on le dit.
   useSharedItemWaitingNotice(route === "welcome");
   // App iPhone sous le build minimal réglé sur le serveur (lot « app iPhone

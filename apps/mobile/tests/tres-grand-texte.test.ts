@@ -8,11 +8,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ACCESSIBILITY_TEXT_SCALE_FROM, ENTRY_TILE, entryTilesStacked, estimatedTextWidth, placeholderFor, SETTINGS_VALUE_ROW, settingsValueStacked, shortestPlaceholderFor, TITLES_BELOW_FROM, titlesMaxScale } from "../src/lib/text-fit";
+import { ACCESSIBILITY_TEXT_SCALE_FROM, ENTRY_TILE, entryTilesStacked, estimatedTextWidth, placeholderFor, SETTINGS_VALUE_ROW, settingsValueStacked, shortestPlaceholderFor, TITLES_BELOW_FROM, titlesMaxScale, contentWidth, wordFits, wordSafeMaxScale } from "../src/lib/text-fit";
 import { textWidthEm } from "../src/lib/letter-widths";
 import { font, size, space } from "../src/theme/tokens";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
+import { formulesFr } from "../src/i18n/formules-fr";
+import { formulesEn } from "../src/i18n/formules-en";
 
 const read = (path: string) => readFileSync(join(__dirname, "../src", path), "utf8");
 
@@ -31,16 +33,22 @@ describe("titres : une ligne qui rétrécit, plafonnée comme ceux d'iOS (compon
     expect(header).toContain("export const TITLE_FIT_MIN_SCALE = 0.5;");
   });
 
-  it("ScreenTitle : `lines` lignes au plus (2 par défaut), rétrécit pour y tenir, plafonné ; une racine d'onglet en a UNE", () => {
+  // Rapport du Mac sur le build 17 (31 décembre 2026) : sur deux lignes, l'iPhone réduisait le titre de moitié sans raison.
+  it("ScreenTitle : passe à la ligne entre ses mots sans jamais rétrécir ; une racine d'onglet a UNE ligne, qui rétrécit", () => {
     const title = header.slice(header.indexOf("export function ScreenTitle("), header.indexOf("export function TabRootHeader("));
-    expect(title).toContain("lines = 2");
-    expect(title).toContain("numberOfLines={lines}");
-    expect(title).toContain("adjustsFontSizeToFit");
-    expect(title).toContain("minimumFontScale={TITLE_FIT_MIN_SCALE}");
-    expect(title).toContain("maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}");
+    expect(title).toContain("? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: TITLE_FIT_MIN_SCALE, maxFontSizeMultiplier: LARGE_TITLE_MAX_SCALE }");
+    expect(title).toContain(': { maxFontSizeMultiplier: wordSafeMaxScale(children, font.display, contentWidth(width), "serif", LARGE_TITLE_MAX_SCALE) };');
+    // Aucun mot des titres concernés n'est coupé, du plus petit iPhone au plus grand, au plus grand texte.
+    const titles = [...Object.values(formulesFr.fullNames), ...Object.values(formulesEn.fullNames), formulesFr.offers.title, formulesEn.offers.title];
+    for (const width of [320, 375, 402, 440])
+      for (const one of titles) {
+        const scale = Math.min(SCALES.ax5, wordSafeMaxScale(one, font.display, contentWidth(width), "serif", 1.76));
+        expect(scale).toBeGreaterThanOrEqual(1.4);
+        for (const word of one.split(" ")) expect(wordFits(word, font.display, scale, contentWidth(width), "serif"), `${word} à ${width}`).toBe(true);
+      }
     const root = header.slice(header.indexOf("export function TabRootHeader("), header.indexOf("export function PushedHeader("));
     // Messages, Activité, Profil : refusé « Message » / « s » (un mot coupé sur deux lignes).
-    expect(root).toContain("<ScreenTitle style={styles.rootTitle} lines={1}>");
+    expect(root).toContain("<ScreenTitle style={styles.rootTitle} oneLine>");
   });
 
   it("PushedHeader : le titre de la barre sur une ligne, rétrécit, plafonné à 1,4", () => {

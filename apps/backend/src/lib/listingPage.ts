@@ -60,6 +60,18 @@ const KNOWN_SITES: ReadonlyMap<string, KnownSite> = new Map([
 const ENDING_CATEGORY = new Set(["collections", "category", "categories"]);
 // Les catégories de WooCommerce, à n'importe quelle profondeur.
 const SHOP_CATEGORY = new Set(["product-category", "categorie-produit"]);
+// La page 47 d'une liste : « /les-nouveautes-page-47.html », « /robes/page/2 »
+// (essai du build 17, 1er janvier 2027 : en deuxième place d'une vraie recherche).
+const NUMBERED_PAGE = /(?:^|[-_/])page[-_/]?\d{1,4}(?:\.[a-z]{3,5})?$/;
+// Le rayon d'une marque : « /marques-femme/<marque>/chaussures-femme/bottines »
+// (même essai) — un segment qui annonce des marques, et un rayon au pluriel en
+// dernier. Le rayon seul (« /femme/vestes ») laisse un doute : rien ne change.
+const FOR_WHOM = "(?:-(?:femmes?|hommes?|enfants?|filles?|garcons?|women|men|kids|girls|boys))?";
+const BRANDS_SEGMENT = new RegExp(`^(?:marques|brands|designers|createurs)${FOR_WHOM}$`);
+const RAYONS =
+  "vetements|robes|jupes|pantalons|jeans|shorts|combinaisons|manteaux|vestes|blousons|doudounes|pulls|gilets|sweats|chemises|chemisiers|tops|chaussures|bottines|bottes|baskets|sandales|escarpins|mocassins|sacs|sacs-a-main|pochettes|portefeuilles|ceintures|foulards|echarpes|chapeaux|lunettes|montres|bijoux|colliers|bagues|accessoires|" +
+  "clothing|clothes|dresses|skirts|trousers|pants|jumpsuits|coats|jackets|sweaters|knitwear|shirts|blouses|shoes|boots|ankle-boots|sneakers|sandals|heels|pumps|loafers|bags|handbags|clutches|wallets|belts|scarves|hats|sunglasses|watches|jewelry|jewellery|necklaces|rings|accessories";
+const RAYON_SEGMENT = new RegExp(`^(?:${RAYONS})${FOR_WHOM}$`);
 // Un numéro de pièce : 5 chiffres de suite (« 2024 » est une année).
 const LONG_NUMBER = /\d{5}/;
 const FILE_ENDING = /\.[a-z]{2,5}$/;
@@ -93,7 +105,10 @@ export function isListingPage(link: string | null | undefined): boolean {
   if (site) return !site.piece.test(path) && site.list.test(path);
   const last = segments.at(-1);
   if (last === undefined) return false;
-  if (segments.some((segment) => PRODUCT_SEGMENTS.has(segment)) || FILE_ENDING.test(last) || LONG_NUMBER.test(path)) return false;
+  if (segments.some((segment) => PRODUCT_SEGMENTS.has(segment)) || LONG_NUMBER.test(path)) return false;
+  if (NUMBERED_PAGE.test(path)) return true;
+  if (FILE_ENDING.test(last)) return false;
+  if (RAYON_SEGMENT.test(last) && segments.slice(0, -1).some((segment) => BRANDS_SEGMENT.test(segment))) return true;
   if (segments.some((segment) => SEARCH_SEGMENTS.has(segment) || SHOP_CATEGORY.has(segment))) return true;
   return segments.length >= 2 && ENDING_CATEGORY.has(segments.at(-2)!);
 }
