@@ -26,12 +26,6 @@ const ORIGINAL_IMAGE = "https://images.example-shop.test/sac-kelly.jpg";
 const HD_IMAGE = "https://cdn.marchand.test/produits/sac-kelly-hd.jpg";
 const OUR_STORAGE = `${env.SUPABASE_URL}/storage/v1/object/public/post-media/`;
 
-// Une image peut manquer depuis le lot 5, partie B (retirée par la modération).
-function present(url: string | null): string {
-  if (url === null) throw new Error("Image absente");
-  return url;
-}
-
 describe("partage d'une envie", () => {
   let app: FastifyInstance;
   let owner: TestUser; // a l'envie et la partage

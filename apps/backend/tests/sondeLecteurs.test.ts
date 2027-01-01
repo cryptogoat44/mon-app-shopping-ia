@@ -150,6 +150,7 @@ describe("sonde des lecteurs, mode banc : la sonde elle-même marche, sans Insta
   it("question E2 sur la fausse vidéo verrouillée : les oui/non bruts relevés (Node et navigateur), la carte attendue", () => {
     const verrou = lien("Verrouille1");
     expect(verrou.donnees.preLecture.verdict).toEqual({ playable: false, reason: "music_locked" });
+    expect(verrou.donnees.preLecture.carteDecidee).toBe("music");
     expect(verrou.donnees.preLecture.ouiNonBruts).toMatchObject({ blocContextJSON: true, copyright_blocked: false, is_video: true, video_url: "null", uses_original_audio: false, should_mute_audio: "absent" });
     expect(verrou.donnees.ouiNonBrutsNavigateur).toMatchObject({ is_video: true, video_url: "null", uses_original_audio: false });
     expect(verrou.donnees.relectureDansLaPage).toEqual({ playable: false, reason: "music_locked" });
