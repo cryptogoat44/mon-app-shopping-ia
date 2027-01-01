@@ -79,15 +79,27 @@ describe("2 · hors ligne, la capsule couvrait le premier message et le nom sur 
     expect(said).toEqual([44, 0]);
   });
 
-  it("la capsule garde sa place, la même partout ; ces deux écrans lui en laissent une", () => {
+  it("la capsule garde sa place, la même partout ; ces écrans lui en laissent une", () => {
     const capsule = read("components/connection-capsule.tsx");
     expect(capsule).toContain("capsuleRoom.set(wanted && !inBar && height > 0 ? space.sm + height : 0);");
     expect(capsule).toContain("HEADER_HEIGHT + space.sm");
     const profile = read("app/(app)/(tabs)/profile/index.tsx");
-    expect(profile.indexOf("<CapsuleRoom />")).toBeGreaterThan(profile.indexOf("</PinnedTitle>"));
-    expect(profile.indexOf("<CapsuleRoom />")).toBeLessThan(profile.indexOf("style={styles.head}"));
+    expect(profile.indexOf("<CapsuleRoom ")).toBeGreaterThan(profile.indexOf("</PinnedTitle>"));
+    expect(profile.indexOf("<CapsuleRoom ")).toBeLessThan(profile.indexOf("style={styles.head}"));
     // Jamais une mise en page animée du système autour des photos du Profil (tests/touchers-et-photos-perdus.test.ts).
     expect(read("components/capsule-room.tsx")).not.toContain("LayoutAnimation.");
+    // Second essai du build 17 (1er janvier 2027) : sur Spotter, elle couvrait la phrase sous le titre et touchait « Coller ».
+    // Les quatre autres onglets aussi : elle y couvrait l'auteur de la première publication, le champ de recherche, la première ligne.
+    const spotter = read("app/(app)/(tabs)/index.tsx");
+    expect(spotter).toMatch(/<CapsuleRoom atTop=\{pinned\.pin\.atTop\} \/>\s*<Text style=\{styles\.lead\}>/);
+    const feed = read("app/(app)/(tabs)/feed/index.tsx");
+    for (const title of ["forYouTitle", "followingTitle"]) expect(feed).toContain(`<CapsuleRoom atTop={${title}.pin.atTop} />`);
+    expect(read("app/(app)/(tabs)/activite.tsx")).toContain("<CapsuleRoom atTop={pinned.pin.atTop} />");
+    const messages = read("app/(app)/(tabs)/messages.tsx");
+    expect(messages).toMatch(/\{searching \? null : <CapsuleRoom \/>\}[\s\S]*?: searchField\}\s*\{searching \? <CapsuleRoom \/> : null\}/);
+    // Liste défilée : rien ne s'ajoute au-dessus de ce qu'on lit.
+    expect(read("components/capsule-room.tsx")).toContain("if (room > 0 && !atTop()) return;");
+    expect(read("components/pinned-title.tsx")).toContain("atTop: () => offset < 1,");
     const conversation = read("app/(app)/conversation.tsx");
     expect(conversation).toContain("paddingTop: headerHeight + space.sm + capsule");
     // Ce qu'on lit ne saute pas : le défilement suit la place ajoutée au-dessus.

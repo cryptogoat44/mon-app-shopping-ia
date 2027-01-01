@@ -60,6 +60,43 @@ export const knownPeople = createKnownContent<PostAuthor>(60);
 /** Une conversation déjà ouverte : ses derniers messages. */
 export const knownThreads = createKnownContent<{ thread: ConversationThread; messages: ChatMessage[] }>(20);
 
+/** Une lecture partie avec un écran, que la partie de l'écran concernée reprend une seule fois si elle n'est pas encore arrivée : jamais
+ * deux demandes pour la même chose. Essai du build 17 (1er janvier 2027) : arrivée trop tard pour le profil d'un ami, la liste de ses
+ * collections était jetée, puis redemandée. */
+export interface StartedReading<T> {
+  start(owner: string | null | undefined, id: string, reading: Promise<T>): Promise<T>;
+  take(owner: string | null | undefined, id: string): Promise<T> | null;
+  drop(): void;
+}
+
+/** Plus vieille que cela, elle ne vaut plus : on redemande. */
+const STARTED_READING_MS = 15_000;
+
+export function createStartedReading<T>(now: () => number = Date.now): StartedReading<T> {
+  let started: { owner: string; id: string; reading: Promise<T>; at: number } | null = null;
+  return {
+    start(owner, id, reading) {
+      started = owner ? { owner, id, reading, at: now() } : null;
+      // En échec : oubliée, celle qui la voulait redemande.
+      reading.catch(() => {
+        if (started?.reading === reading) started = null;
+      });
+      return reading;
+    },
+    take(owner, id) {
+      if (!started || started.owner !== owner || started.id !== id) return null;
+      const { reading, at } = started;
+      started = null;
+      return now() - at < STARTED_READING_MS ? reading : null;
+    },
+    drop() {
+      started = null;
+    },
+  };
+}
+
+export const startedFriendCollections = createStartedReading<SharedCollectionSummary[]>();
+
 /** Une lecture qui complète un écran : sa réponse si elle arrive dans ce délai, sinon null (l'écran n'attend pas davantage, et se
  * complète après) ; un échec aussi. */
 export function withinTime<T>(reading: Promise<T>, waitMs: number): Promise<T | null> {
@@ -77,6 +114,7 @@ export function withinTime<T>(reading: Promise<T>, waitMs: number): Promise<T | 
  * concerne ; le prochain écran se relit, comme avant. */
 export function forgetKnownContent(): void {
   for (const known of [knownPosts, knownWishes, knownVaultItems, knownProfiles, knownFriendCollections, knownPeople, knownThreads]) known.clear();
+  startedFriendCollections.drop();
 }
 
 /** Une envie telle que la grille la montre (components/wishlist-panel.tsx), pour ouvrir sa fiche. */

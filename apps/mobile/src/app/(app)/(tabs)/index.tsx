@@ -9,6 +9,7 @@ import { clearLastSpotResult } from "@/api/spotSession";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/button";
 import { LoadFailure } from "@/components/load-failure";
+import { CapsuleRoom } from "@/components/capsule-room";
 import { Pinned, PinnedTitle, usePinnedTitle } from "@/components/pinned-title";
 import { AppRefreshControl, LoadingIndicator } from "@/components/refresh-control";
 import { FirstRunGuide } from "@/components/first-run-guide";
@@ -690,6 +691,8 @@ export default function SpotterScreen() {
           {t.spotter.title}
         </Text>
       </View>
+      {/* Hors ligne : la capsule ne couvre ni la phrase ni « Coller » (essai du build 17, 1er janvier 2027). */}
+      <CapsuleRoom atTop={pinned.pin.atTop} />
       <Text style={styles.lead}>{t.spotter.lead}</Text>
       </PinnedTitle>
       <SearchLimitsNotice notice={limits.notice} />

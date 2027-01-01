@@ -113,8 +113,17 @@ describe("les prix : le même texte qu'avant", () => {
   });
 
   it("sans devise, ou avec un code qui n'en est pas un", () => {
-    for (const locale of LOCALES) for (const currency of [null, "", "eur", "€", "EURO", "E1R"]) for (const amount of amounts) expect(formatPrice(amount, currency, locale)).toBe(avant.formatPrice(amount, currency, locale));
+    for (const locale of LOCALES) for (const currency of [null, "", "eur", "EURO", "E1R"]) for (const amount of amounts) expect(formatPrice(amount, currency, locale)).toBe(avant.formatPrice(amount, currency, locale));
     expect(formatPrice(1234.5, "€", "fr")).toBe("1\u202f234,50\u00a0€");
+  });
+
+  // Second essai du build 17 (1er janvier 2027) : en anglais, « 2,950 € » (le symbole de la recherche) et « €299 » (le code lu sur
+  // la page de la boutique) se côtoyaient sur le même écran.
+  it("un symbole (« € », « £ », « US$ ») s'écrit comme son code ; « $ » seul garde son signe, devant le nombre en anglais", () => {
+    for (const locale of LOCALES) for (const [mark, code] of [["€", "EUR"], ["£", "GBP"], ["US$", "USD"], ["€  ", "EUR"]] as const) for (const amount of amounts) expect(formatPrice(amount, mark, locale)).toBe(formatPrice(amount, code, locale));
+    expect(formatPrice(2950, "€", "en")).toBe("€2,950");
+    expect(formatPrice(120, "$", "en")).toBe("$120");
+    expect(formatPrice(120, "$", "fr")).toBe("120\u00a0$");
   });
 
   it("devise refusée par le moteur : le nombre suivi du code, à chaque appel, et les autres devises intactes", () => {

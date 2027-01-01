@@ -184,7 +184,8 @@ describe("les écrans, lus comme du texte", () => {
     expect(followingAt).toBeGreaterThan(forYouAt);
     const forYouBody = feed.slice(forYouAt, followingAt);
     expect(forYouBody).toMatch(/<View style=\{styles\.top\}>\{titleRow\}<\/View>\s*\{how\}\s*<LoadFailure message=\{forYouError\}/);
-    expect(forYouBody).toMatch(/\{titleRow\}\s*<\/PinnedTitle>\s*\{forYouPosts === null \? null : <AccountSuggestions [^\n]*\}\s*\{how\}\s*\{forYouPosts === null \? <FirstLoadPlaceholder \/> : null\}/);
+    // 1er janvier 2027 : entre les deux, la place du message « Pas de connexion » (components/capsule-room.tsx).
+    expect(forYouBody).toMatch(/\{titleRow\}\s*<\/PinnedTitle>(?:\s*\{\/\*[^*]*\*\/\})?\s*<CapsuleRoom atTop=\{forYouTitle\.pin\.atTop\} \/>\s*\{forYouPosts === null \? null : <AccountSuggestions [^\n]*\}\s*\{how\}\s*\{forYouPosts === null \? <FirstLoadPlaceholder \/> : null\}/);
     expect(feed.match(/\{how\}/g)).toHaveLength(2);
     // Le choix est gardé pour la session ; l'ouverture est comptée, sans rien de ce qui est vu.
     expect(feed).toContain("useState<FeedSegment>(() => rememberedSegment(profile?.followingCount))");

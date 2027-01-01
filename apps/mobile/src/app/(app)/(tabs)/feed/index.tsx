@@ -14,6 +14,7 @@ import { ProfileSearchCancel, ProfileSearchInput, ProfileSearchPanel, useProfile
 import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { useReportBlock } from "@/components/report-block-menu";
 import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
+import { CapsuleRoom } from "@/components/capsule-room";
 import { Pinned, PinnedTitle, usePinnedTitle } from "@/components/pinned-title";
 import { AppRefreshControl, FirstLoadPlaceholder, LoadingIndicator } from "@/components/refresh-control";
 import { HEADER_HEIGHT, HEADER_ICON_SIZE, HeaderButton, TabRootHeader } from "@/components/screen-header";
@@ -418,6 +419,8 @@ export default function FeedScreen() {
                   <PinnedTitle pinned={forYouTitle} style={styles.top}>
                     {titleRow}
                   </PinnedTitle>
+                  {/* Hors ligne : la capsule ne couvre pas la première publication (essai du build 17, 1er janvier 2027). */}
+                  <CapsuleRoom atTop={forYouTitle.pin.atTop} />
                   {forYouPosts === null ? null : <AccountSuggestions hiddenIds={blockedIds} onFollowed={() => void load()} />}
                   {how}
                   {forYouPosts === null ? <FirstLoadPlaceholder /> : null}
@@ -479,9 +482,12 @@ export default function FeedScreen() {
               <FeedPost post={post} menuFor={postMenu} onAuthor={openAuthor} onComments={openComments} />
             )}
             ListHeaderComponent={
-              <PinnedTitle pinned={followingTitle} style={styles.top}>
-                {titleRow}
-              </PinnedTitle>
+              <>
+                <PinnedTitle pinned={followingTitle} style={styles.top}>
+                  {titleRow}
+                </PinnedTitle>
+                <CapsuleRoom atTop={followingTitle.pin.atTop} />
+              </>
             }
             ListEmptyComponent={
               posts !== null && !error ? (

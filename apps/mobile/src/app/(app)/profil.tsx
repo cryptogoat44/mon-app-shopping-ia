@@ -30,7 +30,7 @@ import { FriendCollections } from "@/components/friend-collections";
 import { withPressed } from "@/theme/pressed";
 import { useToast } from "@/lib/toast-context";
 import { useAuth } from "@/lib/auth-context";
-import { knownFriendCollections, knownPosts, knownProfiles, withinTime } from "@/lib/known-content";
+import { knownFriendCollections, knownPosts, knownProfiles, startedFriendCollections, withinTime } from "@/lib/known-content";
 import { collectionsStatus } from "@/lib/collections";
 import { keepUnchanged } from "@/lib/same-list";
 import { useMessagesStatus } from "@/lib/use-messages-status";
@@ -85,13 +85,19 @@ function chunk<T>(items: T[], size: number): T[][] {
 // tirer pour rafraîchir (R24) ; 16 pt de marge (R19).
 const NO_PINS: ReadonlySet<string> = new Set();
 
-/** Essai du build 17 (1er janvier 2027) : les collections d'un ami arrivaient 0,4 s après son profil et poussaient sa grille. À la
- * première ouverture, elles sont lues en même temps que lui ; le profil les attend au plus ce temps-là. */
-const COLLECTIONS_WAIT_MS = 600;
-const readCollections = (id: string) => (collectionsStatus().enabled ? withinTime(fetchUserCollections(id), COLLECTIONS_WAIT_MS) : Promise.resolve(null));
-/** Gardées pour la section (components/friend-collections.tsx), qui ne les redemande pas. Pas lues : elle les lit elle-même. */
-function keepCollections(viewerId: string | undefined, id: string, list: SharedCollectionSummary[] | null, followed: boolean): void {
-  if (list) knownFriendCollections.keep(viewerId, id, { list, followed: String(followed), fresh: true });
+/** Essai du build 17 (1er janvier 2027) : les collections d'un ami arrivaient 0,2 à 0,5 s après son profil et poussaient sa grille. À
+ * la première ouverture, elles sont lues en même temps que lui ; une fois lu, le profil les attend encore au plus ce temps-là. */
+const COLLECTIONS_WAIT_MS = 1000;
+const readCollections = (viewerId: string | undefined, id: string) =>
+  collectionsStatus().enabled ? startedFriendCollections.start(viewerId, id, fetchUserCollections(id)) : null;
+/** Gardées pour la section (components/friend-collections.tsx), qui ne les redemande pas. Plus tard encore : elle reprend la même
+ * lecture. Ce membre n'est pas suivi : pas un ami, le serveur n'en montre aucune ; rien à attendre. */
+async function settleCollections(viewerId: string | undefined, id: string, reading: Promise<SharedCollectionSummary[]> | null, followed: boolean): Promise<void> {
+  if (!reading) return;
+  const list = followed ? await withinTime(reading, COLLECTIONS_WAIT_MS) : [];
+  if (!list) return;
+  startedFriendCollections.drop();
+  knownFriendCollections.keep(viewerId, id, { list, followed: String(followed), fresh: true });
 }
 
 export default function UserProfileScreen() {
@@ -141,7 +147,7 @@ export default function UserProfileScreen() {
     const kept = quiet || shownFor.current === id;
     if (!kept) setState("loading");
     const follows = followRuns.current;
-    const collections = kept ? Promise.resolve(null) : readCollections(id);
+    const collections = kept ? null : readCollections(viewerId, id);
     try {
       const [loadedProfile, page] = await Promise.all([fetchUserProfile(id), fetchUserPosts(id)]);
       // Son propre profil : l'onglet Profil, qui montre aussi le Vault.
@@ -149,7 +155,7 @@ export default function UserProfileScreen() {
         router.replace("/profile");
         return false;
       }
-      keepCollections(viewerId, id, await collections, loadedProfile.isFollowing);
+      await settleCollections(viewerId, id, collections, loadedProfile.isFollowing);
       const grid = profileGrid(page);
       // « Suivre » touché pendant cette lecture : sa réponse, plus récente, reste.
       if (follows === followRuns.current) {

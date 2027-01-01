@@ -105,11 +105,11 @@ describe("un seul indicateur de chargement (retours du build 11, point 9)", () =
     };
     expect(read("app/(app)/(tabs)/index.tsx")).toContain("ListHeaderComponent={header}");
     const feed = read("app/(app)/(tabs)/feed/index.tsx");
-    expect(feed).toMatch(/ListHeaderComponent=\{\s*<PinnedTitle pinned=\{followingTitle\} style=\{styles\.top\}>\s*\{titleRow\}/);
+    expect(feed).toMatch(/ListHeaderComponent=\{\s*<>\s*<PinnedTitle pinned=\{followingTitle\} style=\{styles\.top\}>\s*\{titleRow\}/);
     expect(feed).toMatch(/ListHeaderComponent=\{\s*<>\s*<PinnedTitle pinned=\{forYouTitle\} style=\{styles\.top\}>\s*\{titleRow\}/);
     expect(fixedPart(feed)).not.toMatch(/styles\.title|<TabRootHeader|<SegmentedChoice/);
     const activity = read("app/(app)/(tabs)/activite.tsx");
-    expect(activity).toMatch(/<View style=\{isEmpty \? null : styles\.topBleed\}>\s*<PinnedTitle pinned=\{pinned\}>\{title\}<\/PinnedTitle>\s*\{requests\}/);
+    expect(activity).toMatch(/<View style=\{isEmpty \? null : styles\.topBleed\}>\s*<PinnedTitle pinned=\{pinned\}>\{title\}<\/PinnedTitle>\s*\{\s*\}\s*<CapsuleRoom atTop=\{pinned\.pin\.atTop\} \/>\s*\{requests\}/);
     expect(fixedPart(activity)).not.toContain("<TabRootHeader");
     const profile = read("app/(app)/(tabs)/profile/index.tsx");
     expect(fixedPart(profile)).not.toContain("<TabRootHeader");

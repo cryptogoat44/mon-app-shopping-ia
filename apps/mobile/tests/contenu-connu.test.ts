@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ChatMessage, ConversationThread, WishlistItemDetail } from "@monapp/shared-types";
-import { KNOWN_MESSAGES, createKnownContent, forgetKnownContent, isVaultDetail, isWishDetail, knownFriendCollections, knownPeople, knownWishes, messagesAfterReload, threadToKeep, wishPreviewOf, withinTime } from "../src/lib/known-content";
+import { KNOWN_MESSAGES, createKnownContent, createStartedReading, forgetKnownContent, isVaultDetail, isWishDetail, knownFriendCollections, knownPeople, knownWishes, messagesAfterReload, startedFriendCollections, threadToKeep, wishPreviewOf, withinTime } from "../src/lib/known-content";
 import { changeCounter } from "../src/lib/attempt";
 
 // Fluidité (30 décembre 2026, demande du fondateur) : une publication, une envie, une pièce, un profil ou une conversation
@@ -153,21 +153,53 @@ describe("les collections d'un ami arrivent avec son profil", () => {
     await expect(withinTime(new Promise(() => {}), 10)).resolves.toBeNull();
   });
 
+  it("arrivées trop tard pour lui : la même lecture est reprise, une seule fois ; échouée, trop vieille ou d'un autre : redemandée", async () => {
+    let clock = 0;
+    const started = createStartedReading<number[]>(() => clock);
+    const reading = Promise.resolve([1]);
+    expect(started.start("moi", "ami", reading)).toBe(reading);
+    expect(started.take("moi", "autre")).toBeNull();
+    expect(started.take("autre-compte", "ami")).toBeNull();
+    expect(started.take("moi", "ami")).toBe(reading);
+    expect(started.take("moi", "ami")).toBeNull();
+
+    started.start("moi", "ami", reading);
+    clock = 15_000;
+    expect(started.take("moi", "ami")).toBeNull();
+
+    started.start("moi", "ami", reading);
+    started.drop();
+    expect(started.take("moi", "ami")).toBeNull();
+
+    const failing = Promise.reject(new Error("panne"));
+    await expect(started.start("moi", "ami", failing)).rejects.toThrow("panne");
+    expect(started.take("moi", "ami")).toBeNull();
+
+    started.start(undefined, "ami", reading);
+    expect(started.take(undefined, "ami")).toBeNull();
+  });
+
+  // Second essai du build 17 (1er janvier 2027, point 2d) : plus de 600 ms, la réponse était jetée puis redemandée.
   it("première ouverture : lues avec le profil, gardées avant qu'il s'affiche, pas redemandées ; profil déjà connu : rien de plus", () => {
     const profile = read("app/(app)/profil.tsx");
-    expect(profile).toContain("const collections = kept ? Promise.resolve(null) : readCollections(id);");
+    expect(profile).toContain("const collections = kept ? null : readCollections(viewerId, id);");
+    expect(profile).toContain("startedFriendCollections.start(viewerId, id, fetchUserCollections(id))");
+    expect(profile).toContain("const list = followed ? await withinTime(reading, COLLECTIONS_WAIT_MS) : [];");
     const load = profile.slice(profile.indexOf("const load = useCallback("), profile.indexOf("async function handleRefresh("));
-    expect(load.indexOf("readCollections(id)")).toBeLessThan(load.indexOf("await Promise.all(["));
-    expect(load.indexOf("keepCollections(viewerId, id, await collections, loadedProfile.isFollowing);")).toBeGreaterThan(load.indexOf("if (loadedProfile.isMe)"));
-    expect(load.indexOf("keepCollections(")).toBeLessThan(load.indexOf('setState("ready")'));
+    expect(load.indexOf("readCollections(viewerId, id)")).toBeLessThan(load.indexOf("await Promise.all(["));
+    expect(load.indexOf("await settleCollections(viewerId, id, collections, loadedProfile.isFollowing);")).toBeGreaterThan(load.indexOf("if (loadedProfile.isMe)"));
+    expect(load.indexOf("settleCollections(")).toBeLessThan(load.indexOf('setState("ready")'));
     const section = read("components/friend-collections.tsx");
+    expect(section).toContain("(startedFriendCollections.take(viewerId, userId) ?? fetchUserCollections(userId))");
     expect(section).toContain("return known?.followed === refreshKey ? known.list : null;");
     expect(section).toMatch(/if \(known\?\.fresh && known\.followed === refreshKey\) \{[\s\S]*?fresh: false \}\);[\s\S]*?return;/);
   });
 
   it("membre bloqué : ses collections aussi sont oubliées", () => {
     knownFriendCollections.keep("moi", "ami", { list: [], followed: "true", fresh: false });
+    void startedFriendCollections.start("moi", "ami", Promise.resolve([]));
     forgetKnownContent();
     expect(knownFriendCollections.get("moi", "ami")).toBeNull();
+    expect(startedFriendCollections.take("moi", "ami")).toBeNull();
   });
 });

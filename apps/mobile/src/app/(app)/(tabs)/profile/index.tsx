@@ -429,7 +429,7 @@ export default function ProfileScreen() {
         />
       </PinnedTitle>
       {/* Hors ligne : la capsule ne couvre pas le nom. */}
-      <CapsuleRoom />
+      <CapsuleRoom atTop={pinned.pin.atTop} />
       <View style={styles.head}>
         <Pressable style={withPressed(styles.avatar)} onPress={() => setPhotoOpen(true)} accessibilityRole="button" accessibilityLabel={t.profile.changeAvatar}>
           <Avatar uri={profile?.avatarUrl} userId={profile?.id ?? ""} displayName={profile?.displayName} username={profile?.username} size={72} />

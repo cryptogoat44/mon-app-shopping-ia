@@ -18,7 +18,7 @@ import { ForeignShopNote } from "@/components/foreign-shop-note";
 import { OfferMarkNote } from "@/components/offer-mark";
 import { StockNote } from "@/components/stock-note";
 import { ShopPriceNote } from "@/components/shop-price-note";
-import { offerWanted, shownPrice } from "@/lib/shop-offer";
+import { offerWanted, shownPrice, shownStock } from "@/lib/shop-offer";
 import { isAffiliateLink } from "@/lib/affiliate-link";
 import { AffiliateMention } from "@/components/affiliate-mention";
 import { useAffiliateNow } from "@/lib/use-rewards";
@@ -112,6 +112,9 @@ export function ProposalCard({
   const price = cardPriceText(piece);
   const label = [piece.name, piece.merchantName, price, cheapest ? t.result.cheapestBadge : null].filter(Boolean).join(", ");
   const marksRow = hasMarks(piece) || rowHasMarks === true;
+  // Le stock lu sur la page de la boutique ne se montre pas sur ces petites cartes (components/stock-note.tsx).
+  const stock = shownStock(piece);
+  const stockShown = stock !== null && !stock.read;
   // Retours du build 5 : sans prix, la carte se signale à l'écran qui guette ; il demande son prix une fois à l'écran.
   const watch = useContext(OfferWatchContext);
   const menuFor = useContext(ProposalMenuContext);
@@ -182,14 +185,18 @@ export function ProposalCard({
           <OfferMarkNote piece={piece} maxWidth={cardWidth} />
           {/* Stock affiché : « En stock » ou « Épuisée » d'après Google (components/stock-note.tsx). Le « · » est posé dans
               l'écart, à gauche de la mention : passée à la ligne, il sort de la rangée, qui le coupe (jamais un point seul). */}
-          <View style={styles.stock}>
-            {piece.offerMark && typeof piece.inStock === "boolean" ? (
-              <Text style={styles.markDot} accessible={false}>
-                ·
-              </Text>
-            ) : null}
-            <StockNote piece={piece} withReadStock={false} maxWidth={cardWidth} />
-          </View>
+          {/* Essai du build 17 (1er janvier 2027) : sans stock à dire, pas de zone vide ; son écart décalait « Prix lu sur le site »
+              vers la droite. */}
+          {stockShown ? (
+            <View style={styles.stock}>
+              {piece.offerMark ? (
+                <Text style={styles.markDot} accessible={false}>
+                  ·
+                </Text>
+              ) : null}
+              <StockNote piece={piece} withReadStock={false} maxWidth={cardWidth} />
+            </View>
+          ) : null}
           {/* Retours du build 5 : « Prix lu sur le site » (components/shop-price-note.tsx). */}
           <ShopPriceNote piece={piece} maxWidth={cardWidth} />
         </View>

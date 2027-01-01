@@ -8,7 +8,7 @@ import { t } from "@/i18n";
 import { fetchUserCollections } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { canReportCollection, friendSectionVisible, withoutCollection } from "@/lib/collections";
-import { knownFriendCollections } from "@/lib/known-content";
+import { knownFriendCollections, startedFriendCollections } from "@/lib/known-content";
 import { keepUnchanged } from "@/lib/same-list";
 import { useCollectionsStatus } from "@/lib/use-collections-status";
 import type { MenuAction } from "@/lib/native-menus";
@@ -64,7 +64,8 @@ export function FriendCollections({ userId, displayName, refreshKey }: { userId:
       return;
     }
     let cancelled = false;
-    fetchUserCollections(userId)
+    // Parties avec le profil et pas encore arrivées : la même lecture, pas une deuxième.
+    (startedFriendCollections.take(viewerId, userId) ?? fetchUserCollections(userId))
       .then((list) => {
         knownFriendCollections.keep(viewerId, userId, { list, followed: refreshKey, fresh: false });
         if (!cancelled) setCollections((current) => keepUnchanged(current, list));

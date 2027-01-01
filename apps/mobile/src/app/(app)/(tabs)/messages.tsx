@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BackHandler, Keyboard, LayoutAnimation, Platform, ScrollView, Text, View } from "react-native";
+import { CapsuleRoom } from "@/components/capsule-room";
 import { SafeAreaView } from "@/components/safe-area";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { ConversationSummary, ConversationsPage } from "@monapp/shared-types";
@@ -304,8 +305,12 @@ export default function MessagesScreen() {
           showsVerticalScrollIndicator={false}
           showsHorizontalScrollIndicator={false}
         >
+          {/* Hors ligne : la capsule ne couvre ni le champ ni, pendant la recherche (le champ est alors tout en haut), le premier
+              résultat (essai du build 17, 1er janvier 2027). */}
+          {searching ? null : <CapsuleRoom />}
           {/* Rien à chercher dans une liste vide : le champ n'y est pas. */}
           {isEmpty ? null : searchField}
+          {searching ? <CapsuleRoom /> : null}
           {isEmpty ? null : boxes}
           {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
           {page === null ? (

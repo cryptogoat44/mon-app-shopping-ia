@@ -1,6 +1,7 @@
 // Dates, durées et prix selon la langue (lot 3). Une devise n'est jamais
 // convertie : seul l'affichage change (« 120 € » / « €120 »).
 // Imports relatifs : fichier testé par vitest.
+import { alertCurrency } from "@monapp/shared-types";
 import { keptNumberFormat, localDateText } from "./intl-cache";
 import type { Locale } from "./preferences";
 import { ACCESSIBILITY_TEXT_SCALE_FROM } from "./text-fit";
@@ -36,17 +37,22 @@ export function formatMonthName(isoDay: string, locale: Locale): string {
 }
 
 /** Prix dans sa devise d'origine ; code devise inconnu : nombre suivi du code, séparés par une espace insécable
- * (glossaire des textes, 16 décembre 2026 : le code ne part jamais seul à la ligne). */
+ * (glossaire des textes, 16 décembre 2026 : le code ne part jamais seul à la ligne). Essai du build 17 (1er janvier 2027) : la
+ * recherche donne souvent un symbole (« € »), la page de la boutique un code (« EUR ») ; en anglais, le même écran montrait
+ * « 2,950 € » et « €299 ». Le symbole est ramené à son code (la table commune des devises) ; « $ » seul, dont on ne sait pas
+ * lequel c'est, garde son signe, devant le nombre en anglais. */
 export function formatPrice(amount: number, currency: string | null, locale: Locale): string {
   const digits = { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 };
-  if (currency && /^[A-Z]{3}$/.test(currency)) {
+  const code = alertCurrency(currency, null);
+  if (code) {
     try {
-      return keptNumberFormat(INTL[locale], { style: "currency", currency, ...digits }).format(amount);
+      return keptNumberFormat(INTL[locale], { style: "currency", currency: code, ...digits }).format(amount);
     } catch {
       // Code refusé par le moteur : repli ci-dessous.
     }
   }
-  return `${keptNumberFormat(INTL[locale], digits).format(amount)}\u00a0${currency ?? ""}`.trim();
+  const number = keptNumberFormat(INTL[locale], digits).format(amount);
+  return currency === "$" && locale === "en" ? `$${number}` : `${number}\u00a0${currency ?? ""}`.trim();
 }
 
 const AGO: Record<Locale, { now: string; min: (n: number) => string; hour: (n: number) => string; day: (n: number) => string }> = {

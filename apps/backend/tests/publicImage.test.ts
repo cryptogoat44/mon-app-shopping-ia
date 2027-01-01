@@ -2,9 +2,11 @@ import { EventEmitter } from "node:events";
 import { Readable } from "node:stream";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  CONNECT_WAIT_MS,
   IMAGE_REQUEST_HEADERS,
   PublicImageError,
   checkImageUrl,
+  connectionOrder,
   downloadPublicImage,
   isPublicAddress,
   resolvePublicHost,
@@ -178,5 +180,56 @@ describe("téléchargement", () => {
     answerNext(new Error("ETIMEDOUT"));
     await expect(downloadPublicImage("https://cdn.example.com/a.jpg", resolver)).rejects.toThrow("Image injoignable");
     expect(httpsRequest).toHaveBeenCalledTimes(4);
+  });
+
+  // Second essai du build 17 (1er janvier 2027) : une IPv6 muette prenait tout le délai, et l'IPv4 du même site n'était jamais essayée.
+  it("les adresses sont essayées une IPv4 puis une IPv6, sans en ajouter ni en retirer", () => {
+    const at = (address: string) => ({ address, family: address.includes(":") ? (6 as const) : (4 as const) });
+    const order = (...addresses: string[]) => connectionOrder(addresses.map(at)).map((a) => a.address);
+    expect(order("2606:4700::1", "2606:4700::2", "8.8.8.8")).toEqual(["8.8.8.8", "2606:4700::1", "2606:4700::2"]);
+    expect(order("8.8.8.8", "8.8.4.4", "2606:4700::1")).toEqual(["8.8.8.8", "2606:4700::1", "8.8.4.4"]);
+    expect(order("2606:4700::1")).toEqual(["2606:4700::1"]);
+    expect(order()).toEqual([]);
+  });
+
+  it("une adresse muette est abandonnée après un court délai, la suivante répond ; la dernière garde tout le temps qui reste", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const destroyed: string[] = [];
+      /** Connexion qui ne s'établit jamais. */
+      const silent = (name: string) =>
+        httpsRequest.mockImplementationOnce(() => {
+          const socket = Object.assign(new EventEmitter(), { connecting: true });
+          const req: EventEmitter & { end?: () => void; destroy?: (error: Error) => void } = new EventEmitter();
+          req.end = () => void setImmediate(() => req.emit("socket", socket));
+          req.destroy = (error) => {
+            destroyed.push(name);
+            socket.emit("close");
+            req.emit("error", error);
+          };
+          return req;
+        });
+      const turn = () => new Promise((resolve) => setImmediate(resolve));
+      silent("première");
+      answerNext({ status: 200, headers: JPEG, body: Buffer.from("octets") });
+      const copy = downloadPublicImage("https://cdn.example.com/a.jpg", resolverTo("2606:4700::1", "8.8.8.8"));
+      await turn();
+      await turn();
+      vi.advanceTimersByTime(CONNECT_WAIT_MS - 1);
+      expect(destroyed).toEqual([]);
+      vi.advanceTimersByTime(1);
+      await expect(copy).resolves.toEqual(Buffer.from("octets"));
+      expect(destroyed).toEqual(["première"]);
+
+      // Une seule adresse : jamais coupée par ce délai (le délai total, lui, demeure).
+      silent("seule");
+      void downloadPublicImage("https://cdn.example.com/a.jpg", resolverTo("8.8.8.8")).catch(() => {});
+      await turn();
+      await turn();
+      vi.advanceTimersByTime(CONNECT_WAIT_MS * 3);
+      expect(destroyed).toEqual(["première"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

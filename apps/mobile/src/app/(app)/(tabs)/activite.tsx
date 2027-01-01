@@ -26,6 +26,7 @@ import { LoadFailure } from "@/components/load-failure";
 import { EmptyState, EMPTY_ICON_SIZE } from "@/components/empty-state";
 import { AccountSuggestions } from "@/components/account-suggestions";
 import { Button } from "@/components/button";
+import { CapsuleRoom } from "@/components/capsule-room";
 import { Pinned, PinnedTitle, usePinnedTitle } from "@/components/pinned-title";
 import { AppRefreshControl, FirstLoadPlaceholder } from "@/components/refresh-control";
 import { TabRootHeader } from "@/components/screen-header";
@@ -412,6 +413,8 @@ export default function NotificationsScreen() {
               {/* Point 9 : le haut de l'écran, en tête de la liste ; il garde toute la largeur (la liste a ses marges). */}
               <View style={isEmpty ? null : styles.topBleed}>
                 <PinnedTitle pinned={pinned}>{title}</PinnedTitle>
+                {/* Hors ligne : la capsule ne couvre pas la première ligne (essai du build 17, 1er janvier 2027). */}
+                <CapsuleRoom atTop={pinned.pin.atTop} />
                 {requests}
               </View>
               {drops.length > 0 ? (
