@@ -3,7 +3,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CLOSE_MS, CLOSING, GLYPHS, OPEN_MS, OPENING, springCourse, type Track } from "../src/lib/message-menu-motion";
+import { reactionIndexAt } from "../src/lib/message-thread";
 import { MESSAGE_HOLD_MS, messageMenu } from "../src/theme/motion";
+import { darkPalette, lightPalette } from "../src/theme/tokens";
 
 // Le menu d'un message bouge comme celui d'Instagram (1er janvier 2027, demande du fondateur : « Fais exactement comme Instagram, pas les
 // couleurs et autres mais au niveau des animations et du placement »). Les valeurs ci-dessous ont été relevées image par image sur son
@@ -174,6 +176,45 @@ describe("l'écran : rien ne clignote, rien ne reste bloqué", () => {
     expect(screen).toContain("scrollEnabled={!swiping && !menuOpen}");
     expect(screen).toMatch(/function scrollToEndIfStuck\(\) \{\s*if \(!stickToEnd\.current\) return;[^}]*if \(menuOpen\) \{\s*endHeld\.current = true;\s*return;/);
     expect(screen).toContain("if (!menuOpen) replyNow(message);");
+  });
+});
+
+// Essai dans le simulateur du 1er janvier 2027 (fc6f9ebc).
+describe("les quatre défauts vus dans le simulateur", () => {
+  it("le voile vient peu à peu : une vue à part dont seule l'opacité bouge, jamais la couleur du flou, qui passait en une image", () => {
+    const veil = read("modules/screen-blur/ios/ScreenBlurView.swift");
+    const moving = veil.slice(veil.indexOf("UIView.animate("));
+    expect(moving).toContain("self.wash.alpha = strength");
+    expect(moving).not.toContain("backgroundColor");
+    expect(veil).toContain("wash.alpha = 0");
+    expect(veil).toContain("veil.contentView.addSubview(wash)");
+  });
+
+  it("une publication envoyée ne pâlit pas sous le doigt : sa couleur revenait d'un coup à l'ouverture du menu", () => {
+    const card = read("src/components/message-post-card.tsx");
+    expect(card).toContain("style={[styles.card, { width }]}");
+    expect(card).not.toMatch(/withPressed|pressedStyle|PRESSED_OPACITY/);
+  });
+
+  it("la nuit, une bulle reçue soulevée se détache de l'écran flouté ; elle s'éclaircit en chemin, comme le plateau d'un partage", () => {
+    const level = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((sum, c, index) => sum + c * [0.2126, 0.7152, 0.0722][index]!, 0);
+    // Le fond flouté mesuré la nuit sur l'iPhone 17 Pro Max : (28, 28, 27), la couleur exacte de la bulle d'avant.
+    const blurred = level("#1C1C1B");
+    const contrast = (hex: string) => (level(hex) + 0.05) / (blurred + 0.05);
+    expect(contrast(darkPalette.plinthe)).toBeLessThan(1.02);
+    expect(contrast(darkPalette.bulleLevee)).toBeGreaterThan(1.2);
+    expect(lightPalette.bulleLevee).toBe(lightPalette.plinthe);
+    expect(read("src/app/(app)/conversation.tsx")).toContain("{lifted && !message.mine ? <Animated.View pointerEvents=\"none\" style={[StyleSheet.absoluteFill, styles.bubbleRaised, joined, { opacity: flight?.platter ?? 1 }]} /> : null}");
+  });
+
+  it("toucher un émoji pendant que la capsule grandit : celui qui va se poser là, pas son voisin", () => {
+    const sheet = read("src/components/message-actions-sheet.tsx");
+    expect(sheet).toContain("onPress: (event: GestureResponderEvent) => slideLatest.current.pickSpot(aimed(spot, event)),");
+    expect(sheet).toMatch(/if \(slideLatest\.current\.settled\) return spot;[\s\S]{0,120}return spotAt\(pageX, pageY\) \?\? spot;/);
+    // Le rang se lit dans la capsule à sa taille finale ; sans doigt (VoiceOver, en 0, 0), aucun rang : le bouton lui-même.
+    const capsule = { left: 20, top: 300, width: 350, height: 66, padding: 18, count: 7, slop: 66 };
+    expect(reactionIndexAt({ x: 20 + 18 + 4.5 * ((350 - 36) / 7), y: 333 }, capsule)).toBe(4);
+    expect(reactionIndexAt({ x: 0, y: 0 }, capsule)).toBeNull();
   });
 });
 

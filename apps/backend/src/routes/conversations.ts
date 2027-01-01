@@ -106,8 +106,7 @@ import { openBothWays, readReceiptsAfterSend, readReceiptsFor, readStamp } from 
 import { withoutSuspendedFaces } from "../lib/profileModeration.js";
 import { speaksV2 } from "../lib/clientLevel.js";
 import { requestLocale } from "../lib/locale.js";
-import { eraseMessage } from "../lib/ownErase.js";
-import { afterOwnErase } from "../lib/unsend.js";
+import { eraseOwnMessage } from "../lib/unsend.js";
 import { isDeleted, previewOf, reactionColumns, reactionOfRow, toShownMessages, type MessageReader, type ShownOptions } from "../lib/messageActions.js";
 
 /** Messages par page d'une conversation. */
@@ -1087,9 +1086,8 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
     const found = await visibleMessage(fastify, request, params.id, userId);
     // Le message d'un autre : la même réponse qu'un message inexistant.
     if (!found || found.row.sender_id !== userId) return reply.code(404).send(MESSAGE_NOT_FOUND);
-    if (!(await eraseMessage(fastify, request.log, userId, found.row))) return reply.code(500).send(SERVER_ERROR);
     // Pas encore ouvert par l'autre membre : sans laisser de trace. La réponse est la même : elle ne dit pas s'il l'avait vu.
-    await afterOwnErase(fastify, request.log, found.side, found.row);
+    if (!(await eraseOwnMessage(fastify, request.log, found.side, found.row))) return reply.code(500).send(SERVER_ERROR);
     return reply.code(204).send();
   });
 }

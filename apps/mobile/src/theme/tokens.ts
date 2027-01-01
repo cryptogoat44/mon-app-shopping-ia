@@ -39,6 +39,7 @@ export interface Palette {
   voile: string; // fond assombri derrière une feuille ou un menu
   voileImage: string; // voile posé sur une photo (hors de la zone entourée, badges)
   flou: string; // teinte posée sur l'écran flouté derrière le menu d'un message (components/screen-blur.tsx) : le fond, à moitié transparent
+  bulleLevee: string; // bulle reçue, soulevée au-dessus de l'écran flouté : la nuit, sa couleur de toujours s'y confondait (1,00:1)
   inactif: string; // fond d'un bouton plein désactivé
   surInactif: string; // texte d'un bouton désactivé (AA sur inactif)
   vertAnglais: string; // marque : disque du « + » de la barre du bas (vert british racing du logo), identique dans les deux thèmes
@@ -116,6 +117,7 @@ export const lightPalette: Palette = {
   lueur: "rgba(255,255,255,0.85)",
   voile: "rgba(20,19,18,0.35)",
   flou: "rgba(251, 250, 247, 0.6)", // porcelaine
+  bulleLevee: "#F2F1EE", // plinthe : elle se voit déjà
   // 0,62 dans les deux thèmes (analyse « échelles » du 16 décembre 2026, R22) : le texte clair d'une pastille posée
   // sur une photo blanche (pire cas) passe de 4,1:1 à 5,2:1 (surImage) et de 3,7:1 à 4,6:1 (surNuit).
   voileImage: "rgba(20,19,18,0.62)",
@@ -179,6 +181,7 @@ export const darkPalette: Palette = {
   lueur: "rgba(255,255,255,0.85)",
   voile: "rgba(0,0,0,0.6)",
   flou: "rgba(15, 15, 14, 0.55)", // porcelaine
+  bulleLevee: "#2D2D2B", // un cran plus clair que plinthe
   voileImage: "rgba(20,19,18,0.62)",
   inactif: "#2D2D2B",
   surInactif: "#B2B1AB", // 5,9:1 sur inactif

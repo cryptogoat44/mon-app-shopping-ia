@@ -99,7 +99,8 @@ export function TriedPieceLine({ piece, context, width, first, onLongPress }: { 
         onPress={() => void openTriedPiece(piece, context).then(setBlockedUrl)}
         onLongPress={onLongPress}
         delayLongPress={MESSAGE_HOLD_MS}
-        style={withPressed(box)}
+        // Dans un message (`onLongPress`), elle ne pâlit pas sous le doigt : comme la publication envoyée (message-post-card.tsx).
+        style={onLongPress ? box : withPressed(box)}
         accessibilityRole="link"
         accessibilityLabel={triedPieceLabel(piece)}
         testID="piece-essayee"

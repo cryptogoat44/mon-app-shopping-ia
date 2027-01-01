@@ -88,13 +88,26 @@ describe("« Retirer » un message que l'autre membre n'a pas ouvert", () => {
     expect(removal).toContain("kick();");
   });
 
+  it("il quitte l'écran aussitôt, sans attendre le serveur ; refusé, il reprend sa place et on le dit ; une relecture ne le ramène pas", () => {
+    const removal = screen.slice(screen.indexOf("async function handleDelete("), screen.indexOf("function openPost("));
+    const gone = removal.indexOf("setGoing((current) => [...current, message.id]);");
+    expect(gone).toBeGreaterThan(0);
+    expect(gone).toBeLessThan(removal.indexOf("await deleteMessage(message.id);"));
+    const refused = removal.slice(removal.indexOf("MESSAGE_ACTIONS_ERRORS.messageNotFound"), removal.indexOf("return;"));
+    expect(refused).toMatch(/settle\(\);\s*arrive\(\);\s*showToast\(/);
+    expect(removal.slice(removal.indexOf("return;"))).toMatch(/withoutContent\(current, message\.id, true\)\);\s*arrive\(\);/);
+    // Ce qui est à l'écran se lit sans lui, même si `messages` le porte encore ; « Envoyé » ne glisse pas sous le message d'avant.
+    expect(screen).toContain("withOutgoing(withoutOwnDeleted(staying), outgoing)");
+    expect(screen).toContain("receiptMention(withOutgoing(staying, arrived), receipts, other.displayName)");
+  });
+
   it("vos messages supprimés quittent votre conversation ; ceux de l'autre membre gardent leur ligne", () => {
     const list = [message("A", 1, true), message("B", 2, true, { deleted: true, text: null }), message("C", 3, false, { deleted: true, text: null })];
     expect(withoutOwnDeleted(list).map((one) => one.id)).toEqual(["A", "C"]);
     // Rien à retirer : la même liste, rien n'est recalculé.
     const plain = [message("A", 1, true), message("B", 2, false)];
     expect(withoutOwnDeleted(plain)).toBe(plain);
-    expect(screen).toContain("withOutgoing(withoutOwnDeleted(messages), outgoing)");
+    expect(screen).toContain("withOutgoing(withoutOwnDeleted(staying), outgoing)");
   });
 });
 

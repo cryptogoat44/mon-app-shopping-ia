@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Animated, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Animated, type GestureResponderEvent, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MESSAGE_REACTION_KINDS, type MessageReaction } from "@monapp/shared-types";
@@ -605,9 +605,9 @@ export function MessageActionsSheet({
   };
 
   // Le geste est créé une fois ; il lit ici la place de la capsule et le choix à jour.
-  const slideLatest = useRef({ capsuleLeft, capsuleTop, capsuleWidth, capsulePadding, shownReactions, more, pickSpot });
+  const slideLatest = useRef({ capsuleLeft, capsuleTop, capsuleWidth, capsulePadding, shownReactions, more, pickSpot, settled });
   useLayoutEffect(() => {
-    slideLatest.current = { capsuleLeft, capsuleTop, capsuleWidth, capsulePadding, shownReactions, more, pickSpot };
+    slideLatest.current = { capsuleLeft, capsuleTop, capsuleWidth, capsulePadding, shownReactions, more, pickSpot, settled };
   });
   const slide = useMemo(() => {
     /** L'émoji sous le doigt : il monte, un petit toucher quand il change. */
@@ -618,11 +618,19 @@ export function MessageActionsSheet({
       // Le site n'a pas de toucher : la promesse refusée est ignorée (rien de propre au site dans ce menu).
       if (kind) Haptics.selectionAsync().catch(() => {});
     };
-    const follow = (x: number, y: number) => {
+    const spotAt = (x: number, y: number): CapsuleSpot | null => {
       const { capsuleLeft: left, capsuleTop: top, capsuleWidth: width, capsulePadding: padding, shownReactions: shown, more: plus } = slideLatest.current;
       const spots: readonly CapsuleSpot[] = plus ? [...shown, MORE] : shown;
       const index = reactionIndexAt({ x, y }, { left, top, width, height: CAPSULE_HEIGHT, padding, count: spots.length, slop: SLIDE_SLOP });
-      show(index === null ? null : (spots[index] ?? null));
+      return index === null ? null : (spots[index] ?? null);
+    };
+    const follow = (x: number, y: number) => show(spotAt(x, y));
+    /** La capsule grandit encore (essai dans le simulateur, 1er janvier 2027) : un toucher vise l'émoji là où il va se poser ; son
+     * voisin, pas encore à sa place, le prenait. VoiceOver n'a pas de doigt : le bouton qu'il touche. */
+    const aimed = (spot: CapsuleSpot, event: GestureResponderEvent): CapsuleSpot => {
+      if (slideLatest.current.settled) return spot;
+      const { pageX, pageY } = event.nativeEvent;
+      return spotAt(pageX, pageY) ?? spot;
     };
     const stop = () => {
       sliding.current = false;
@@ -630,7 +638,8 @@ export function MessageActionsSheet({
     };
     /** Le doigt qui se pose sur un émoji le montre déjà ; relevé sans glisser, il redescend (un glissé garde la main). */
     const press = (spot: CapsuleSpot) => ({
-      onPressIn: () => show(spot),
+      onPress: (event: GestureResponderEvent) => slideLatest.current.pickSpot(aimed(spot, event)),
+      onPressIn: (event: GestureResponderEvent) => show(aimed(spot, event)),
       onPressOut: () => {
         if (!sliding.current) show(null);
       },
@@ -708,7 +717,6 @@ export function MessageActionsSheet({
                         key={kind}
                         ref={index === 0 ? firstChoice : undefined}
                         style={styles.reaction}
-                        onPress={() => pickSpot(kind)}
                         {...slide.press(kind)}
                         pressRetentionOffset={settled ? undefined : ANYWHERE}
                         accessibilityRole="button"
@@ -727,7 +735,7 @@ export function MessageActionsSheet({
                   })}
                   {/* Le petit « + » : les autres émojis, dans une feuille par-dessus le menu. */}
                   {more ? (
-                    <Pressable onPress={() => pickSpot(MORE)} {...slide.press(MORE)} pressRetentionOffset={settled ? undefined : ANYWHERE} style={styles.reaction} accessibilityRole="button" accessibilityLabel={t.messageActions.moreReactions} testID="reaction-plus" />
+                    <Pressable {...slide.press(MORE)} pressRetentionOffset={settled ? undefined : ANYWHERE} style={styles.reaction} accessibilityRole="button" accessibilityLabel={t.messageActions.moreReactions} testID="reaction-plus" />
                   ) : null}
                 </View>
               </Animated.View>

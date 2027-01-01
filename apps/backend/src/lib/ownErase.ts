@@ -38,6 +38,12 @@ export async function erasePost(fastify: FastifyInstance, log: FastifyBaseLogger
   return true;
 }
 
+/** Les fichiers d'un message qui n'est plus : la copie de l'image de l'envie jointe, l'image de l'essai et les copies de ses pièces. */
+export async function removeMessageFiles(fastify: FastifyInstance, log: FastifyBaseLogger, userId: string, row: MessageRow, share: { imagePath: string; pieceUrls: string[] } | null): Promise<void> {
+  await deleteWishCopy(fastify, userId, [...new Set([row.wish_image_url, row.wish_image_thumb_url, ...(share?.pieceUrls ?? [])])]);
+  if (share && (await removeResultImages(fastify, [share.imagePath])).failed > 0) log.error("Message supprimé, image de l'essai restée (purge à 30 jours)");
+}
+
 /** Supprime ce message de `userId` pour les deux membres (migration 0044) :
  * vrai aussi s'il l'était déjà. Un contenu signalé est gardé pour la
  * modération, jamais montré. Faux : rien n'a changé, à réessayer. */
@@ -93,8 +99,7 @@ export async function eraseMessage(fastify: FastifyInstance, log: FastifyBaseLog
     } catch (shareError) {
       log.error({ error: shareError }, "Message supprimé, essai envoyé non effacé (purge à 30 jours)");
     }
-    await deleteWishCopy(fastify, userId, [...new Set([row.wish_image_url, row.wish_image_thumb_url, ...(share?.pieceUrls ?? [])])]);
-    if (share && (await removeResultImages(fastify, [share.imagePath])).failed > 0) log.error("Message supprimé, image de l'essai restée (purge à 30 jours)");
+    await removeMessageFiles(fastify, log, userId, row, share);
   }
   // Jamais le texte : seulement ce qui a été fait.
   log.info({ kept }, "Message supprimé par son auteur");

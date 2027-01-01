@@ -1137,6 +1137,65 @@ describe("retirer un message que l'autre membre n'a pas encore ouvert", () => {
     expect((await like(target, BOB, sent.message.id)).statusCode).toBe(404);
   });
 
+  // Essai du Mac (fc6f9ebc, 1er janvier 2027) : la date de suppression s'écrivait d'abord, la ligne partait 0,9 à 1,3 s après ;
+  // entre les deux, la liste de l'autre membre montrait « Message supprimé » et un non-lu.
+  it("à aucun instant du retrait l'autre membre ne peut lire « Message supprimé » : chaque écriture, relue depuis sa liste et sa conversation", async () => {
+    let target: FastifyInstance | null = null;
+    const looks: { step: string; listed: unknown; unread: number; shown: boolean[] }[] = [];
+    let armed = false;
+    let conversation = "";
+    const fake = seeded();
+    const look = async (step: string) => {
+      armed = false;
+      const row = (await listedFor(target!, BOB))[0]!;
+      const held = structuredClone(sideRow(fake, BOB));
+      looks.push({ step, listed: row.lastMessage, unread: await unreadOf(target!, BOB), shown: (await thread(target!, BOB, conversation)).messages.map((message) => message.deleted === true) });
+      // Il regarde sans rien changer : ouvrir la conversation compterait comme une lecture.
+      Object.assign(sideRow(fake, BOB), held);
+      armed = true;
+    };
+    const db = {
+      ...fake.db,
+      from: (name: string) => {
+        const chain = fake.db.from(name) as Record<string, unknown>;
+        if (!armed) return chain;
+        const watched = (action: string) => (...args: unknown[]) => {
+          const query = (chain[action] as (...values: unknown[]) => PromiseLike<unknown>)(...args);
+          const proxy = (inner: PromiseLike<unknown>): unknown =>
+            new Proxy(inner as object, {
+              get: (source, key) => {
+                const value = Reflect.get(source, key) as unknown;
+                if (key === "then") return (done: (result: unknown) => unknown, failed?: (reason: unknown) => unknown) => inner.then(async (result) => (await look(`${action} ${name}`), result)).then(done, failed);
+                return typeof value === "function" ? (...rest: unknown[]) => proxy((value as (...values: unknown[]) => PromiseLike<unknown>).apply(source, rest)) : value;
+              },
+            });
+          return proxy(query);
+        };
+        return { ...chain, update: watched("update"), delete: watched("delete") };
+      },
+    };
+    target = await messagesApp(db as typeof fake.db);
+    const first = await send(target, ALICE, BOB, { text: "Bonjour" });
+    conversation = first.conversationId;
+    await open(target, BOB, conversation);
+    later();
+    const sent = await send(target, ALICE, BOB, { text: "Erreur de personne" });
+    later();
+    armed = true;
+    expect((await remove(target, ALICE, sent.message.id)).statusCode).toBe(204);
+    armed = false;
+    // Sa liste remise en place, l'aperçu d'avant, puis la ligne : trois instants au moins, tous sans trace.
+    expect(looks.map((entry) => entry.step)).toEqual(expect.arrayContaining(["update conversation_participants", "update conversations", "delete messages"]));
+    for (const entry of looks) {
+      expect(JSON.stringify(entry.listed), entry.step).not.toContain('"deleted":true');
+      expect(entry.shown, entry.step).not.toContain(true);
+    }
+    // Dès que l'aperçu a repris celui d'avant, plus rien ne bouge chez lui.
+    const settled = looks.slice(looks.findIndex((entry) => entry.step === "update conversations"));
+    for (const entry of settled) expect([entry.unread, entry.listed], entry.step).toEqual([0, expect.objectContaining({ text: "Bonjour" })]);
+    expect(messageRow(fake, sent.message.id)).toBeUndefined();
+  });
+
   it("le premier message d'une conversation entre amis : elle quitte les deux listes ; le suivant la ramène", async () => {
     const fake = seeded();
     const target = await messagesApp(fake.db);

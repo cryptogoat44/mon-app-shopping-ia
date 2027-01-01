@@ -191,6 +191,17 @@ export async function sharedImagePath(fastify: Database, messageId: string, now:
   return row && live(row, now) ? row.image_path : null;
 }
 
+/** Les fichiers de l'essai d'un message qui va partir avec sa ligne (« Retirer », lib/unsend.ts) : lus AVANT, la base efface la
+ * ligne de l'essai avec celle du message. Rien n'est écrit. Base qui n'a pas répondu : une erreur, jamais « aucun essai » (ses
+ * fichiers resteraient en ligne, sans rien pour les retrouver). */
+export async function peekShare(fastify: Database, messageId: string): Promise<{ imagePath: string; pieceUrls: string[] } | null> {
+  const state = await sharesSchemaState(fastify);
+  if (state === "unknown") throw new Error("Essais envoyés : schéma illisible");
+  if (state !== "ready") return null;
+  const [row] = parseDbRows(SHARE_ROWS, await fastify.supabaseAdmin.from("tryon_shares").select(SHARE_COLUMNS).eq("message_id", messageId).limit(1), "Essai envoyé, à retirer");
+  return row ? { imagePath: row.image_path, pieceUrls: pieceUrls(row.pieces) } : null;
+}
+
 /** Ce qu'un message supprimé doit effacer du stockage : l'image de l'essai, et
  * les copies des images des pièces. La ligne est supprimée ici. Rien sans 0064. */
 export async function takeShare(fastify: Database, messageId: string): Promise<{ imagePath: string; pieceUrls: string[] } | null> {

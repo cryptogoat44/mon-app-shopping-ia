@@ -114,6 +114,9 @@ describe("erreurs de Supabase reconnues", () => {
   it("traduction inchangée : le cas connu, sinon le message générique", () => {
     expect(translateAuthError("Email not confirmed")).toBe(t.auth.errors.emailNotConfirmed);
     expect(translateAuthError("Something unexpected")).toBe(t.common.genericError);
+    // Essai dans le simulateur du 1er janvier 2027 : le code email_address_invalid de Supabase, adresse entre guillemets.
+    expect(translateAuthError('Email address "prenom@exemple.test" is invalid')).toBe(t.auth.errors.invalidEmail);
+    expect(translateAuthError("Unable to validate email address: invalid format")).toBe(t.auth.errors.invalidEmail);
     expect(translateAuthError("Email rate limit exceeded")).toBe(t.auth.errors.rateLimited);
   });
 });

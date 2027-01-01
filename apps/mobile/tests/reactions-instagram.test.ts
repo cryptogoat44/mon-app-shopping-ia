@@ -230,7 +230,7 @@ describe("le menu (components/message-actions-sheet.tsx)", () => {
     expect(sheet.indexOf('testID="reactions-dessins"')).toBeGreaterThan(sheet.indexOf("{actions.map((action, index) => ("));
     expect(sheet).toMatch(/pointerEvents="none"\s+accessibilityElementsHidden\s+importantForAccessibility="no-hide-descendants"\s+style=[^\n]*\s+testID="reactions-dessins"/);
     // Dès que le doigt se pose ; un glissé garde la main quand le bouton se relâche.
-    expect(sheet).toContain("onPressIn: () => show(spot),");
+    expect(sheet).toContain("onPressIn: (event: GestureResponderEvent) => show(aimed(spot, event)),");
     expect(sheet).toContain("if (!sliding.current) show(null);");
     // Le rond clair reste à sa place, dans la capsule.
     expect(constant("HOVER_SIZE")).toBeLessThanOrEqual(constant("REACTION_SIZE"));

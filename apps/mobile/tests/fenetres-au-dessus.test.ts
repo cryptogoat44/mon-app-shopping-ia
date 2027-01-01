@@ -36,7 +36,9 @@ describe("une fenêtre ne se ferme jamais tant qu'une autre est par-dessus (lib/
     expect(menu).toContain("<Pressable style={StyleSheet.absoluteFill} onPress={dismiss}");
     expect(menu).toContain("onAccessibilityEscape={dismiss}");
     // Toucher une réaction passe par la même garde que le glissé.
-    expect(menu).toContain("onPress={() => pickSpot(kind)}");
+    expect(menu).toContain("onPress: (event: GestureResponderEvent) => slideLatest.current.pickSpot(aimed(spot, event)),");
+    expect(menu).toMatch(/function pickSpot\(spot: CapsuleSpot\) \{\s*if \(busyAbove\(\)\) return;/);
+    expect(menu).toContain("{...slide.press(kind)}");
     expect(menu).toContain("visible={visible || leaving || held}");
   });
 

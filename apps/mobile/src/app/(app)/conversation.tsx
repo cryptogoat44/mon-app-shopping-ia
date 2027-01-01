@@ -598,6 +598,8 @@ function Bubble({
                         lifted && !card ? styles.bubbleLifted : null,
                       ]}
                     >
+                      {/* Soulevée, une bulle reçue s'éclaircit en chemin, avec le plateau d'un partage : jamais d'un coup. */}
+                      {lifted && !message.mine ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.bubbleRaised, joined, { opacity: flight?.platter ?? 1 }]} /> : null}
                       {quote ? <Quote quote={quote} otherName={otherName} mine={message.mine} /> : null}
                       {message.text ? (
                         <Text onLayout={lifted ? undefined : (event) => void (textHeight.current = event.nativeEvent.layout.height)} style={[styles.bubbleText, message.mine ? styles.bubbleTextMine : null]} maxFontSizeMultiplier={textCap} numberOfLines={lifted && previewLines ? previewLines : undefined}>
@@ -848,6 +850,10 @@ export default function ConversationScreen() {
   const [knownOther] = useState(() => knownPeople.get(owner, id ?? userId));
   const [thread, setThread] = useState<ConversationThread | null>(known?.thread ?? null);
   const [messages, setMessages] = useState<ChatMessage[]>(known?.messages ?? []);
+  // Supprimé ou retiré : il quitte l'écran aussitôt, sans attendre le serveur (essai dans le simulateur, 1er janvier 2027 : 2 s sans
+  // rien voir). Il reste dans `messages` jusqu'à la réponse : une relecture au même moment ne le ramène pas, un refus le rend.
+  const [going, setGoing] = useState<readonly string[]>([]);
+  const staying = useMemo(() => going.reduce<ChatMessage[]>((list, goingId) => withoutContent(list, goingId, true), messages), [messages, going]);
   // Version 9 : le message qui vient de partir monte du champ à sa place, une fois (components/rise.tsx).
   const [risingId, setRisingId] = useState<string | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "not_found" | "error">(known ? "ready" : "loading");
@@ -1397,20 +1403,29 @@ export default function ConversationScreen() {
    * qui en reste chez l'autre membre, le serveur seul le décide. */
   async function handleDelete(message: ChatMessage, unsend: boolean) {
     const failed = unsend ? t.messageActions.unsendError : t.messageActions.deleteError;
+    const settle = () => {
+      if (Platform.OS !== "web") LayoutAnimation.configureNext(reduceMotionNow() ? FADE_LAYOUT : SEARCH_LAYOUT);
+    };
+    const arrive = () => setGoing((current) => current.filter((goingId) => goingId !== message.id));
+    settle();
+    setGoing((current) => [...current, message.id]);
+    setReplyTo((current) => (current?.id === message.id ? null : current));
     try {
       await deleteMessage(message.id);
     } catch (e) {
       // Déjà parti (la réponse d'un premier essai s'est perdue, ou il a été retiré depuis un autre appareil) : il quitte l'écran.
       if (!(e instanceof ApiError && e.body.error === MESSAGE_ACTIONS_ERRORS.messageNotFound)) {
+        // Refusé : il reprend sa place, et on dit pourquoi.
+        settle();
+        arrive();
         showToast(e instanceof ApiError ? e.message : failed);
         return;
       }
     }
-    if (Platform.OS !== "web") LayoutAnimation.configureNext(reduceMotionNow() ? FADE_LAYOUT : SEARCH_LAYOUT);
     const shown = messagesRef.current;
     setThread((current) => threadAfterRemoval(current, shown, message.id));
     setMessages((current) => withoutContent(current, message.id, true));
-    setReplyTo((current) => (current?.id === message.id ? null : current));
+    arrive();
     kick();
   }
 
@@ -1572,7 +1587,7 @@ export default function ConversationScreen() {
   // Groupes de bulles et lignes de date (lib/message-thread.ts) ; calculés quand les messages ou le jour changent, plus à chaque
   // lettre tapée (chaque date passe par le formatage du téléphone).
   // Les messages qui partent sont déjà à leur place (lib/outbox.ts).
-  const shown = useMemo(() => withOutgoing(withoutOwnDeleted(messages), outgoing), [messages, outgoing]);
+  const shown = useMemo(() => withOutgoing(withoutOwnDeleted(staying), outgoing), [staying, outgoing]);
   const layout = useMemo(() => threadLayout(shown, getActiveLocale(), new Date(dayStart)), [shown, dayStart]);
   const gestures = useStableHandlers<ThreadGestures>({
     options: openOptions,
@@ -1697,7 +1712,8 @@ export default function ConversationScreen() {
   const sendable = ready && !sending && !(onItsWay && thread.state !== "open");
   // « Vu » ou « Envoyé », sous votre dernier message seulement (ou rien).
   const arrived = outgoing.filter((entry) => entry.message !== null);
-  const receipt = onItsWay ? null : receiptMention(withOutgoing(messages, arrived), thread.readReceipts, other.displayName);
+  const receipts = going.reduce<ConversationThread | null>((current, goingId) => threadAfterRemoval(current, messages, goingId), thread)?.readReceipts;
+  const receipt = onItsWay ? null : receiptMention(withOutgoing(staying, arrived), receipts, other.displayName);
   const leaving = new Map(outgoing.map((entry) => [entry.key, entry]));
   const lastLeaving = outgoing.filter((entry) => entry.state === "sending").at(-1)?.key;
   // Ce qui est joint, en un mot, au-dessus de son nom.
@@ -2080,6 +2096,7 @@ const styles = themedStyles(() => ({
   // La vôtre, à l'accent : noire le jour, ivoire la nuit.
   bubbleMine: { backgroundColor: color.vert },
   bubbleTheirs: { backgroundColor: color.plinthe },
+  bubbleRaised: { borderRadius: BUBBLE_RADIUS, borderCurve: "continuous", backgroundColor: color.bulleLevee },
   joinTopMine: { borderTopRightRadius: JOINED_RADIUS },
   joinBottomMine: { borderBottomRightRadius: JOINED_RADIUS },
   joinTopTheirs: { borderTopLeftRadius: JOINED_RADIUS },
