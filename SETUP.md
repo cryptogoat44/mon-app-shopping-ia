@@ -196,7 +196,7 @@ Aux prix réglés par défaut (`TRYON_VIDEO_PRICE_PER_SECOND_USD` 0,04 $, `TRYON
 
 ### Contrôle des images de l'essayage photo (`TRYON_PICTURE_CHECK_ENABLED`, éteint)
 
-**Déjà en place, sans lui** : la case « Vous êtes la personne sur cette photo et vous avez 18 ans ou plus », le refus des maillots et de la lingerie d'après leur nom, la modération de FASHN réglée au plus strict (elle porte d'abord sur l'image de la pièce), et le signalement d'un résultat.
+**Déjà en place, sans lui** : la phrase au-dessus du bouton « En lançant l'essai, vous confirmez être la personne sur cette photo et avoir 18 ans ou plus », le refus des maillots et de la lingerie d'après leur nom, la modération de FASHN réglée au plus strict (elle porte d'abord sur l'image de la pièce), et le signalement d'un résultat.
 
 **Ce qui manque** : rien ne regarde qui est sur la photo envoyée, ni ce que montre l'image créée. Allumé, le contrôle montre à l'IA d'Anthropic la photo avant FASHN, puis l'image créée avant l'affichage. Une seule personne, clairement adulte, habillée : sinon, et au moindre doute, l'essai s'arrête. Il n'est jamais pris sur le compte du membre ; si FASHN a déjà créé l'image, son crédit reste payé.
 

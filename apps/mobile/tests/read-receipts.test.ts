@@ -6,7 +6,7 @@ import { setActiveLocale } from "../src/i18n";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 import { mergeMessages } from "../src/lib/conversations";
-import { lastOwnMessage, readReadReceipts, receiptMention, receiptStatus, sameReceipts, threadAfterPoll, threadAfterReload, threadAfterSend, withReadReceipts } from "../src/lib/read-receipts";
+import { lastOwnMessage, readReadReceipts, receiptMention, receiptStatus, sameReceipts, threadAfterPoll, threadAfterReload, threadAfterRemoval, threadAfterSend, withReadReceipts } from "../src/lib/read-receipts";
 
 // Lot « messages vus » : « Vu » ou « Envoyé » sous son dernier message. La
 // logique de l'écran, sans rendu (lib/read-receipts.ts) : quelle mention, sous
@@ -230,6 +230,21 @@ describe("une lecture entière (ouverture, retour sur l'écran ; fluidité, 30 d
     expect(threadAfterReload(current, thread({ messages: [], readReceipts: seen("2026-11-17T10:02:00.000Z"), hasOlder: false }), false)).toBe(current);
     expect(threadAfterReload(current, thread({ messages: [], readReceipts: seen("2026-11-17T10:02:00.000Z"), hasOlder: true }), true)).toBe(current);
     expect(threadAfterReload(current, thread({ messages: [], readReceipts: seen("2026-11-17T10:02:00.000Z"), hasOlder: true }), false).hasOlder).toBe(true);
+  });
+});
+
+describe("un message retiré : « Envoyé » ne valait que pour lui", () => {
+  it("le dernier, pas encore vu, s'en va : plus de mention jusqu'à la réponse du serveur ; sinon rien ne change", () => {
+    const messages = [MINE_1, THEIRS, MINE_2];
+    const waiting = thread({ readReceipts: seen(null) });
+    expect(threadAfterRemoval(waiting, messages, "m2")).toEqual({ ...waiting, readReceipts: null });
+    // Un plus ancien, ou un message déjà vu : la même conversation, rien n'est redessiné.
+    expect(threadAfterRemoval(waiting, messages, "m1")).toBe(waiting);
+    const read = thread({ readReceipts: seen(MINE_2.createdAt) });
+    expect(threadAfterRemoval(read, messages, "m2")).toBe(read);
+    const without = thread({ readReceipts: null });
+    expect(threadAfterRemoval(without, messages, "m2")).toBe(without);
+    expect(threadAfterRemoval(null, messages, "m2")).toBeNull();
   });
 });
 

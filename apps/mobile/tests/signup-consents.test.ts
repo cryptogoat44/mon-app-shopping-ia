@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { forgetSignupConsents, hasSignupConsents, rememberSignupConsents, signupAge } from "../src/lib/signup-consents";
 
@@ -22,5 +24,14 @@ describe("ce qui a été accepté à l'inscription (Dernière étape)", () => {
     rememberSignupConsents("camille@example.com", 15);
     forgetSignupConsents();
     expect(hasSignupConsents("camille@example.com")).toBe(false);
+  });
+
+  // 1er janvier 2027 : sans cases, la phrase au-dessus du bouton fait l'accord ; le clavier peut la couvrir.
+  it("« Terminé » sur le clavier range le clavier : seul le bouton, sous la phrase, crée le compte ou accepte", () => {
+    const read = (path: string) => readFileSync(join(__dirname, "../src/app", path), "utf8");
+    const signUp = read("sign-up.tsx");
+    expect(signUp).not.toMatch(/onSubmitEditing=\{[^}]*handleSignUp/);
+    expect(signUp.match(/handleSignUp\b/g)).toHaveLength(2);
+    expect(read("complete-profile.tsx")).toContain("if (!ctaDisabled && !needsConsents) void handleSubmit();");
   });
 });

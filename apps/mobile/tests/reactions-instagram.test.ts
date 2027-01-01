@@ -134,7 +134,7 @@ describe("la capsule, la bulle soulevée et le menu ne se touchent jamais", () =
 
   it("menu dessous : il commence 10 points sous la pastille des réactions qui pend sous la bulle", () => {
     const place = menuPlacement({ ...base, anchorTop: 380, anchorHeight: 60, menuHeight: 198, overhang: REACTION_BADGE_OVERHANG });
-    expect(place).toEqual({ side: "below", previewTop: 380, previewHeight: 60, menuTop: 380 + 60 + 16 + 10 });
+    expect(place).toEqual({ previewTop: 380, previewHeight: 60, menuTop: 380 + 60 + 16 + 10 });
     // Sans pastille : comme avant.
     expect(menuPlacement({ ...base, anchorTop: 380, anchorHeight: 60, menuHeight: 198 }).menuTop).toBe(380 + 60 + 10);
   });
@@ -142,16 +142,14 @@ describe("la capsule, la bulle soulevée et le menu ne se touchent jamais", () =
   it("peu de place dessous : la bulle remonte d'autant (la pastille comptée), le menu reste au-dessus de la zone d'écriture", () => {
     const menuHeight = 198;
     const anchorTop = base.bottom - 10 - menuHeight - 60 + 8;
-    const place = menuPlacement({ ...base, anchorTop, anchorHeight: 60, menuHeight, overhang: REACTION_BADGE_OVERHANG, side: "below" });
-    expect(place.side).toBe("below");
+    const place = menuPlacement({ ...base, anchorTop, anchorHeight: 60, menuHeight, overhang: REACTION_BADGE_OVERHANG });
     expect(place.menuTop + menuHeight).toBeLessThanOrEqual(base.bottom);
     expect(place.menuTop - (place.previewTop + place.previewHeight + REACTION_BADGE_OVERHANG)).toBe(10);
   });
 
-  it("menu au-dessus : rien ne change, la pastille pend loin de lui ; la capsule toujours à 10 points du message et du menu", () => {
-    const anchorTop = base.bottom - 40;
-    const place = menuPlacement({ ...base, anchorTop, anchorHeight: 40, menuHeight: 198, overhang: REACTION_BADGE_OVERHANG });
-    expect(place).toEqual({ side: "above", previewTop: anchorTop, previewHeight: 40, menuTop: anchorTop - 10 - 52 - 10 - 198 });
+  it("le dernier message : il remonte, ses réactions au-dessus, sa pastille puis le menu dessous (1er janvier 2027)", () => {
+    const place = menuPlacement({ ...base, anchorTop: base.bottom - 40, anchorHeight: 40, menuHeight: 198, overhang: REACTION_BADGE_OVERHANG });
+    expect(place).toEqual({ previewTop: base.bottom - 198 - 10 - 16 - 40, previewHeight: 40, menuTop: base.bottom - 198 });
   });
 
   it("sa largeur est donnée, jamais mesurée dans la bulle : sur « ? », le smiley était coupé en deux", () => {

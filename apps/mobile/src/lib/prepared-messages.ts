@@ -54,7 +54,9 @@ export function createPreparedMessages(reads: { inbox: () => Promise<Conversatio
   }
 
   async function threads(owner: Owner, page: ConversationsPage): Promise<void> {
-    if (!owner || busy) return;
+    if (!owner) return;
+    forgetUnsent(owner, page);
+    if (busy) return;
     busy = true;
     const top = page.conversations.filter((summary) => summary.state === "open").slice(0, PREPARED_THREADS);
     for (const summary of top) {
@@ -106,6 +108,18 @@ function keep(owner: string, id: string, thread: ConversationThread): void {
 }
 
 const newest = (messages: ConversationThread["messages"]): string => messages[messages.length - 1]?.createdAt ?? "";
+
+/** « Retirer » (1er janvier 2027) : la mémoire va plus loin que la liste, l'autre membre a retiré son message. Cette mémoire
+ * s'oublie, pour qu'il ne reparaisse pas à l'ouverture ; les conversations du haut sont relues aussitôt. Oubliée à tort (la liste
+ * était partie juste avant un envoi) : elle se relit, rien de plus. */
+function forgetUnsent(owner: string, page: ConversationsPage): void {
+  for (const { id, other, lastMessageAt } of page.conversations) {
+    const known = knownThreads.get(owner, id);
+    if (!known || !(Date.parse(newest(known.messages)) > Date.parse(lastMessageAt))) continue;
+    knownThreads.forget(id);
+    knownThreads.forget(other.id);
+  }
+}
 
 /** Déjà connue, avec son dernier message. */
 function isKnown(owner: string, { id, lastMessageAt }: ConversationSummary): boolean {

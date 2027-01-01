@@ -6,7 +6,7 @@ import { MESSAGE_REACTION_KINDS, type MessageReaction } from "@monapp/shared-typ
 import { color, font, lineHeight, space } from "@/theme/tokens";
 import { PRESSED_OPACITY } from "@/theme/pressed";
 // Le petit ressort commun des choses qui paraissent avec un peu de vie (theme/motion.ts : mêmes valeurs qu'avant).
-import { spring } from "@/theme/motion";
+import { duration, spring } from "@/theme/motion";
 import { getActiveLocale, t } from "@/i18n";
 import { surtitre } from "@/theme/surtitre";
 import { capsuleReactions, reactionActionLabel, reactionGlyph, type MessageAction } from "@/lib/conversations";
@@ -49,15 +49,14 @@ import { themedStyles } from "@/theme/themed-styles";
 // nouveau la retire. Le cœur remplace « Aimer » dans le menu. Sans les six
 // réactions sur le serveur (migration 0060), pas de capsule : « Aimer » reste.
 // La capsule et le menu sont deux verres côte à côte, jamais l'un sur l'autre.
-// Retour du fondateur du 15 décembre 2026 (capture : appui long sur le dernier
-// message, le menu posé sous lui, sur la zone d'écriture, « ça rend mal ») :
-// sans la place sous le message (au-dessus de la zone d'écriture, du clavier
-// ou du bord sûr), le menu s'ouvre AU-DESSUS de lui, la capsule restant collée
-// au message, qui ne bouge pas (croquis 19, lib/message-thread.ts,
-// menuPlacement). Le menu grandit depuis le message : vers le haut quand il
-// est au-dessus, vers le bas sinon (« Réduire les animations » : le fondu
-// seul). Avec la place dessous, rien ne change. Le message soulevé ne passe
-// jamais sous l'en-tête de la conversation (`headerHeight`).
+// 1er janvier 2027 (le fondateur : « les smileys doivent être au dessus ») :
+// toujours les réactions, le message, puis le menu, comme Instagram
+// (lib/message-thread.ts, menuPlacement). Sans la place sous le message
+// (au-dessus de la zone d'écriture, du clavier ou du bord sûr), il remonte
+// avec elles, d'un seul mouvement ; depuis le 15 décembre, le menu s'ouvrait
+// alors au-dessus d'elles (croquis 19). Le menu grandit depuis le message
+// (« Réduire les animations » : le fondu seul). Il ne se pose toujours pas
+// sur la zone d'écriture.
 // Charte d'homogénéité (R3, 16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… ») :
 // « Supprimer » ne se confirme plus dans le menu (une phrase et deux lignes à la place des actions). Le menu se ferme,
 // puis l'écran pose l'alerte au centre, la même que partout (lib/confirm.ts : celle d'iOS sur l'iPhone, la boîte au
@@ -116,6 +115,8 @@ export interface MessageMenuAnchor {
   y: number;
   width: number;
   height: number;
+  /** À gauche d'un message reçu, la place de son petit portrait : le menu et la capsule s'alignent sur la bulle. */
+  lead?: number;
   /** Recette du lot 8 (point 77) : le texte du message dans la bulle mesurée, sa hauteur et celle d'une de ses lignes
    * (à la taille du texte de la conversation) ; absent : pas de texte, ou pas mesuré (la réduction d'avant). */
   text?: { height: number; line: number };
@@ -131,11 +132,13 @@ const DATE_HEIGHT = 34;
 const SURTITRE_LINE = surtitre.lineHeight ?? 14;
 /** Les pictogrammes des lignes du menu (20 points). */
 const ITEM_ICON = 20;
-/** Entre le message soulevé et le menu (et entre la capsule des réactions et le message, ou le menu au-dessus d'elle). */
+/** Entre le message soulevé et le menu (et entre la capsule des réactions et le message). */
 const ANCHOR_GAP = 10;
 /** Le menu grandit depuis le message (retour du fondateur du 15 décembre 2026) : sa taille de départ, et le ressort. */
 const GROW_FROM = 0.86;
 const GROW_SPRING = spring.pop;
+/** Le message remonte pour laisser la place au menu : sans dépasser sa place, comme une feuille. */
+const RISE_SPRING = spring.sheet;
 /** Le curseur de VoiceOver passe sur le premier choix une fois la fenêtre posée (son fondu) ; l'original s'efface alors. */
 const MENU_FOCUS_DELAY_MS = 350;
 /** La capsule des réactions (le croquis) : 52 de haut, six ronds de 44 points à toucher, 2 points entre eux. */
@@ -219,7 +222,7 @@ export function MessageActionsSheet({
   /** Version 6 : la copie du message est posée (le fondu de la fenêtre est fini) ; l'écran efface l'original dessous,
    * aucun bout de lui ne dépasse derrière une copie réduite ou déplacée. Jamais appelée sans copie. */
   onCovered?: () => void;
-  /** L'en-tête de l'écran, zone de l'heure comprise : le message soulevé ne passe jamais dessous. */
+  /** L'en-tête de l'écran, zone de l'heure comprise : le message soulevé reste sous lui tant qu'il y tient. */
   headerHeight?: number;
   /** La zone d'écriture, posée sur le clavier ou le bas de l'écran : le menu ne se pose jamais sur elle. */
   composerHeight?: number;
@@ -239,17 +242,22 @@ export function MessageActionsSheet({
   const [measured, setMeasured] = useState<{ content: string; height: number } | null>(null);
   // 0 : le menu à sa taille de départ, contre le message ; 1 : à sa taille.
   const grow = useRef(new Animated.Value(1)).current;
+  // 0 : le message à sa place dans la conversation ; 1 : à sa place au-dessus du menu, la capsule et le menu avec lui.
+  const rise = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     if (!visible) return;
     if (reduceMotion) {
       grow.setValue(1);
+      rise.setValue(1);
       return;
     }
     grow.setValue(0);
+    rise.setValue(0);
+    Animated.spring(rise, { toValue: 1, useNativeDriver: true, ...RISE_SPRING }).start();
     // Sur le site, sans animation native, react-native-web le fait tourner en JavaScript (rien de propre au site
     // dans ce menu : mêmes actions partout).
     Animated.spring(grow, { toValue: 1, useNativeDriver: true, ...GROW_SPRING }).start();
-  }, [visible, reduceMotion, grow]);
+  }, [visible, reduceMotion, grow, rise]);
 
   // VoiceOver commence par la première réaction (ou la première action), comme les menus d'iOS, et non par « Annuler »,
   // le fond plein écran posé avant eux (il reste là, et le geste d'échappement aussi ; analyse VoiceOver du
@@ -376,9 +384,8 @@ export function MessageActionsSheet({
   // Avant la première mesure : la hauteur attendue (texte agrandi compris) ; ensuite, la vraie.
   const expected = deviceScale > 1 ? menuHeightAt(Math.min(deviceScale, fitCap ?? deviceScale)) : (when ? DATE_HEIGHT : 0) + actions.length * ITEM_HEIGHT;
   const height = Math.min(measured?.content === content ? measured.height : expected, menuMax);
-  // Sous le message quand le menu y tient ; sinon au-dessus de lui (le message reste à sa place), jamais sur la zone
-  // d'écriture ; le message soulevé jamais sous l'en-tête.
-  const placeFor = (target: MessageMenuAnchor, targetHeight: number, need: number) =>
+  // Les réactions, le message, le menu : toujours dans cet ordre, jamais sur la zone d'écriture ; le message remonte s'il le faut.
+  const placeFor = (target: MessageMenuAnchor, targetHeight: number) =>
     menuPlacement({
       anchorTop: target.y,
       anchorHeight: targetHeight,
@@ -389,9 +396,8 @@ export function MessageActionsSheet({
       capsuleHeight: reactions ? CAPSULE_HEIGHT : 0,
       messageTop: headerHeight + space.sm,
       overhang: previewOverhang,
-      need,
     });
-  const fullPlace = anchor ? placeFor(anchor, anchor.height, previewMin) : null;
+  const fullPlace = anchor ? placeFor(anchor, anchor.height) : null;
   // La copie du message dans sa place (lib/message-thread.ts, copyFitFor). Lot 11 : entière, réduite tout entière tant que
   // son texte reste lisible (1,4 fois la taille normale au moins), comme iOS ; un message trop long : son début, terminé
   // par « … », sur deux lignes au moins. La place est recalculée pour la copie : les 10 points du croquis 59 entre la
@@ -403,39 +409,39 @@ export function MessageActionsSheet({
   // Pas même une ligne lisible (clavier ouvert sur un petit écran) : pas de copie ; le menu et la capsule restent.
   const noRoom = Boolean(anchor?.text && fullPlace && copy === null);
   const liftedHeight = copy ? copy.height : (anchor?.height ?? 0);
-  const place = anchor && copy && copy.height < anchor.height ? placeFor(anchor, copy.height, copy.height) : fullPlace;
+  const place = anchor && copy && copy.height < anchor.height ? placeFor(anchor, copy.height) : fullPlace;
   // Une carte seule (sans texte) plus haute que sa place : réduite pour y tenir en entier (previewFitFor).
-  const previewFit =
-    copy && copy.scale < 1 ? { scale: copy.scale, origin: mine ? "top right" : "top left" } : anchor && place ? previewFitFor(liftedHeight, place.previewHeight, mine) : null;
+  const fitted = copy && copy.scale < 1 ? { scale: copy.scale, origin: mine ? "top right" : "top left" } : anchor && place ? previewFitFor(liftedHeight, place.previewHeight, mine) : null;
+  // Reçu, avec la place du petit portrait : réduit depuis le bord de la bulle, pas depuis le portrait ; il reste aligné sur le menu.
+  const previewFit = fitted && !mine && anchor?.lead ? { scale: fitted.scale, origin: `${anchor.lead}px top` } : fitted;
   const lifted = typeof preview === "function" ? preview(copy ? copy.lines : null) : preview;
   const covers = visible && Boolean(lifted && anchor && place) && !noRoom;
+  // Ce dont le message remonte. Sa copie le quitte aussitôt : l'original s'efface dès qu'elle se voit, sinon il y en aurait deux.
+  const climb = anchor && place ? anchor.y - place.previewTop : 0;
+  const leaves = Math.abs(climb) > 1;
   useEffect(() => {
     if (!covers) return;
-    const timer = setTimeout(() => onCovered?.(), MENU_FOCUS_DELAY_MS);
+    const timer = setTimeout(() => onCovered?.(), leaves ? duration.quick : MENU_FOCUS_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [covers, onCovered]);
+  }, [covers, leaves, onCovered]);
   const side = anchor
     ? mine
       ? { right: Math.max(space.md, screenWidth - anchor.x - anchor.width) }
-      : { left: Math.max(space.md, anchor.x) }
+      : { left: Math.max(space.md, anchor.x + (anchor.lead ?? 0)) }
     : { left: (screenWidth - cardWidth) / 2 };
-  // Sans message soulevé (VoiceOver, « ••• » du site) : au milieu de l'écran, sans descendre sous le clavier.
+  // Sans message soulevé (sa place n'a pas pu être mesurée) : au milieu de l'écran, sans descendre sous le clavier.
   const top = place ? place.menuTop : Math.max(usableTop + capsuleRoom, Math.min((screenHeight - height) / 2, bottom - height));
-  // Au-dessus du message, le menu est tenu par son bas (contre la capsule, ou le message) : quand sa hauteur change
-  // (première mesure, texte agrandi), il grandit vers le haut, son bas ne bouge pas.
-  const menuEdge = place?.side === "above" ? { bottom: screenHeight - (top + height) } : { top };
-  // La capsule : juste au-dessus du message soulevé, que le menu soit dessous ou au-dessus d'elle (sans message, au-dessus
-  // du menu), du côté de son auteur, dans l'écran.
+  // La capsule : juste au-dessus du message soulevé (sans message, au-dessus du menu), du côté de son auteur, dans l'écran.
   const capsuleTop = (place ? place.previewTop : top) - ANCHOR_GAP - CAPSULE_HEIGHT;
-  // Le menu grandit depuis son bord contre le message (ou la capsule), du côté de l'auteur ; sans message, depuis son
-  // centre.
-  const growOrigin = place ? `${place.side === "above" ? "bottom" : "top"} ${mine ? "right" : "left"}` : "center";
+  // Le menu grandit depuis son bord contre le message, du côté de l'auteur ; sans message, depuis son centre.
+  const growOrigin = place ? `top ${mine ? "right" : "left"}` : "center";
+  const riseShift = rise.interpolate({ inputRange: [0, 1], outputRange: [climb, 0] });
   const growScale = grow.interpolate({ inputRange: [0, 1], outputRange: [GROW_FROM, 1] });
   const capsuleInset = Math.max(space.md, screenWidth - capsuleWidth - space.md);
   const capsuleSide = anchor
     ? mine
       ? { right: Math.min(capsuleInset, Math.max(space.md, screenWidth - anchor.x - anchor.width)) }
-      : { left: Math.min(capsuleInset, Math.max(space.md, anchor.x)) }
+      : { left: Math.min(capsuleInset, Math.max(space.md, anchor.x + (anchor.lead ?? 0))) }
     : { left: (screenWidth - capsuleWidth) / 2 };
   // Le gros émoji se pose au-dessus de la capsule ; un message tout en haut de l'écran : sous la zone de l'heure, jamais derrière
   // l'encoche.
@@ -507,124 +513,126 @@ export function MessageActionsSheet({
               un verre posé sur un autre verre ne le dépolit pas, le menu perdrait son effet. */}
           <View style={[StyleSheet.absoluteFill, styles.voile]} pointerEvents="none" />
           <Pressable style={StyleSheet.absoluteFill} onPress={dismiss} accessibilityRole="button" accessibilityLabel={t.moderation.cancel} />
-          {lifted && anchor && place && !noRoom ? (
-            <View
-              pointerEvents="none"
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-              style={[styles.preview, { left: anchor.x, width: anchor.width, top: place.previewTop }]}
-              testID="message-souleve"
-            >
-              {/* Recette du lot 6 (très grand texte) : un message plus haut que sa place n'est plus tranché au milieu
-                  d'une ligne ; il est réduit pour y tenir en entier, tenu par son coin haut, du côté de son auteur
-                  (comme le menu d'un message d'iOS). À sa taille quand il tient. Lot 12 : jamais de hauteur donnée à cette
-                  case. iOS la passait jusqu'au texte AVANT la réduction : il n'y gardait que les lignes qui y tenaient à
-                  pleine taille, la dernière tranchée au bord (« l'envoie ce sc », « soir ! » perdu). */}
-              {previewFit ? <View style={{ width: anchor.width, transformOrigin: previewFit.origin, transform: [{ scale: previewFit.scale }] }}>{lifted}</View> : lifted}
-            </View>
-          ) : null}
-          {/* Les réactions (croquis 12) : leur capsule de verre, au-dessus du message soulevé.
-              Lues avant le menu par VoiceOver (même quand le menu s'ouvre au-dessus d'elle) ; la vôtre est « sélectionnée »
-              et son bouton dit qu'il la retire. */}
-          {reactions ? (
-            <GlassSurface glass={glass} solid={styles.capsuleSolid} style={[styles.capsule, capsuleSide, { top: capsuleTop, width: capsuleWidth }]} testID="reactions-message">
-              {/* Glisser sur les émojis (retours du build 11, point 8) : la rangée prend le doigt qui bouge. Elle ne porte que ce
-                  qui se touche et les ronds ; les émojis sont dessinés juste après, par-dessus le verre. */}
-              <View style={styles.reactionTrack} {...slide.panHandlers} testID="reactions-glisser">
-                {shownReactions.map((kind, index) => {
-                  const chosen = reactions.mine === kind;
-                  const lift = lifts[index]!;
-                  return (
-                    <Pressable
-                      key={kind}
-                      ref={index === 0 ? firstChoice : undefined}
-                      style={[styles.reaction, chosen ? styles.reactionChosen : null]}
-                      onPress={() => pickSpot(kind)}
-                      {...slide.press(kind)}
-                      accessibilityRole="button"
-                      accessibilityLabel={reactionActionLabel(kind, reactions.mine)}
-                      accessibilityState={{ selected: chosen }}
-                      testID={`reaction-${kind}`}
-                    >
-                      {/* Croquis 59 : un rond clair, doux, à la place de l'émoji touché. */}
-                      <Animated.View
-                        pointerEvents="none"
-                        style={[styles.reactionHover, { opacity: lift.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: "clamp" }) }]}
-                      />
-                    </Pressable>
-                  );
-                })}
-                {/* Le petit « + » : les autres émojis, dans une feuille par-dessus le menu. */}
-                {more ? (
-                  <Pressable onPress={() => pickSpot(MORE)} {...slide.press(MORE)} style={styles.reaction} accessibilityRole="button" accessibilityLabel={t.messageActions.moreReactions} testID="reaction-plus" />
-                ) : null}
+          {/* Le message, ses réactions et son menu : d'un seul mouvement quand il remonte. */}
+          <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { transform: [{ translateY: riseShift }] }]}>
+            {lifted && anchor && place && !noRoom ? (
+              <View
+                pointerEvents="none"
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                style={[styles.preview, { left: anchor.x, width: anchor.width, top: place.previewTop }]}
+                testID="message-souleve"
+              >
+                {/* Recette du lot 6 (très grand texte) : un message plus haut que sa place n'est plus tranché au milieu
+                    d'une ligne ; il est réduit pour y tenir en entier, tenu par son coin haut, du côté de son auteur
+                    (comme le menu d'un message d'iOS). À sa taille quand il tient. Lot 12 : jamais de hauteur donnée à cette
+                    case. iOS la passait jusqu'au texte AVANT la réduction : il n'y gardait que les lignes qui y tenaient à
+                    pleine taille, la dernière tranchée au bord (« l'envoie ce sc », « soir ! » perdu). */}
+                {previewFit ? <View style={{ width: anchor.width, transformOrigin: previewFit.origin, transform: [{ scale: previewFit.scale }] }}>{lifted}</View> : lifted}
               </View>
-            </GlassSurface>
-          ) : null}
-          <Animated.View
-            style={[styles.menu, side, menuEdge, { width: cardWidth, transformOrigin: growOrigin, transform: [{ scale: growScale }] }]}
-            onLayout={(event) => setMeasured({ content, height: event.nativeEvent.layout.height })}
-            testID="actions-message"
-          >
-            <GlassSurface glass={glass} solid={styles.cardSolid} style={styles.card}>
-              {/* Recette du lot 9 : la liste défile quand le menu est plus haut que sa place (iPhone SE, très grand texte) ;
-                  sinon elle ne bouge pas (aucun rebond quand elle tient) : rien ne change. La hauteur mesurée du menu est
-                  alors celle de sa place. */}
-              <ScrollView style={{ maxHeight: menuMax }} alwaysBounceVertical={false} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
-                {/* Croquis 59 : la date du message, en tête, qui ne se touche pas. Le jour en capitales, l'heure telle
-                    quelle (« 23 h 27 ») ; VoiceOver lit le texte d'origine. */}
-                {when ? (
-                  <Text style={[styles.date, dateSize]} testID="date-message" allowFontScaling={false}>
-                    {when.day}
-                    <Text style={styles.dateTime} allowFontScaling={false}>{`, ${when.time}`}</Text>
-                  </Text>
-                ) : null}
-                {actions.map((action, index) => (
-                  <View key={action}>
-                    {index > 0 || when ? <View style={styles.line} /> : null}
-                    <Pressable
-                      ref={!reactions && index === 0 ? firstChoice : undefined}
-                      style={({ pressed }) => [styles.item, pressed ? styles.itemPressed : null]}
-                      onPress={() => choose(action)}
-                      accessibilityRole="button"
-                      accessibilityLabel={actionLabel(action)}
-                      testID={`action-message-${action}`}
-                    >
-                      <Text style={[styles.itemLabel, labelSize, DESTRUCTIVE.includes(action) ? styles.itemLabelDestructive : null]} allowFontScaling={false}>
-                        {actionLabel(action)}
+            ) : null}
+            {/* Les réactions (croquis 12) : leur capsule de verre, au-dessus du message soulevé.
+                Lues avant le menu par VoiceOver ; la vôtre est « sélectionnée »
+                et son bouton dit qu'il la retire. */}
+            {reactions ? (
+              <GlassSurface glass={glass} solid={styles.capsuleSolid} style={[styles.capsule, capsuleSide, { top: capsuleTop, width: capsuleWidth }]} testID="reactions-message">
+                {/* Glisser sur les émojis (retours du build 11, point 8) : la rangée prend le doigt qui bouge. Elle ne porte que ce
+                    qui se touche et les ronds ; les émojis sont dessinés juste après, par-dessus le verre. */}
+                <View style={styles.reactionTrack} {...slide.panHandlers} testID="reactions-glisser">
+                  {shownReactions.map((kind, index) => {
+                    const chosen = reactions.mine === kind;
+                    const lift = lifts[index]!;
+                    return (
+                      <Pressable
+                        key={kind}
+                        ref={index === 0 ? firstChoice : undefined}
+                        style={[styles.reaction, chosen ? styles.reactionChosen : null]}
+                        onPress={() => pickSpot(kind)}
+                        {...slide.press(kind)}
+                        accessibilityRole="button"
+                        accessibilityLabel={reactionActionLabel(kind, reactions.mine)}
+                        accessibilityState={{ selected: chosen }}
+                        testID={`reaction-${kind}`}
+                      >
+                        {/* Croquis 59 : un rond clair, doux, à la place de l'émoji touché. */}
+                        <Animated.View
+                          pointerEvents="none"
+                          style={[styles.reactionHover, { opacity: lift.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: "clamp" }) }]}
+                        />
+                      </Pressable>
+                    );
+                  })}
+                  {/* Le petit « + » : les autres émojis, dans une feuille par-dessus le menu. */}
+                  {more ? (
+                    <Pressable onPress={() => pickSpot(MORE)} {...slide.press(MORE)} style={styles.reaction} accessibilityRole="button" accessibilityLabel={t.messageActions.moreReactions} testID="reaction-plus" />
+                  ) : null}
+                </View>
+              </GlassSurface>
+            ) : null}
+            <Animated.View
+              style={[styles.menu, side, { top, width: cardWidth, transformOrigin: growOrigin, transform: [{ scale: growScale }] }]}
+              onLayout={(event) => setMeasured({ content, height: event.nativeEvent.layout.height })}
+              testID="actions-message"
+            >
+              <GlassSurface glass={glass} solid={styles.cardSolid} style={styles.card}>
+                {/* Recette du lot 9 : la liste défile quand le menu est plus haut que sa place (iPhone SE, très grand texte) ;
+                    sinon elle ne bouge pas (aucun rebond quand elle tient) : rien ne change. La hauteur mesurée du menu est
+                    alors celle de sa place. */}
+                <ScrollView style={{ maxHeight: menuMax }} alwaysBounceVertical={false} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
+                  {/* Croquis 59 : la date du message, en tête, qui ne se touche pas. Le jour en capitales, l'heure telle
+                      quelle (« 23 h 27 ») ; VoiceOver lit le texte d'origine. */}
+                  {when ? (
+                    <Text style={[styles.date, dateSize]} testID="date-message" allowFontScaling={false}>
+                      {when.day}
+                      <Text style={styles.dateTime} allowFontScaling={false}>{`, ${when.time}`}</Text>
+                    </Text>
+                  ) : null}
+                  {actions.map((action, index) => (
+                    <View key={action}>
+                      {index > 0 || when ? <View style={styles.line} /> : null}
+                      <Pressable
+                        ref={!reactions && index === 0 ? firstChoice : undefined}
+                        style={({ pressed }) => [styles.item, pressed ? styles.itemPressed : null]}
+                        onPress={() => choose(action)}
+                        accessibilityRole="button"
+                        accessibilityLabel={actionLabel(action)}
+                        testID={`action-message-${action}`}
+                      >
+                        <Text style={[styles.itemLabel, labelSize, DESTRUCTIVE.includes(action) ? styles.itemLabelDestructive : null]} allowFontScaling={false}>
+                          {actionLabel(action)}
+                        </Text>
+                        <ActionIcon action={action} />
+                      </Pressable>
+                    </View>
+                  ))}
+                </ScrollView>
+              </GlassSurface>
+            </Animated.View>
+            {/* Les émojis, à leurs places de la capsule : des dessins (VoiceOver lit les boutons), dont la taille ne suit pas le texte
+                agrandi. En dernier : celui qu'on touche passe devant tout le reste. */}
+            {reactions ? (
+              <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.capsule, capsuleSide, { top: capsuleTop, width: capsuleWidth }]} testID="reactions-dessins">
+                {shownReactions.map((kind, index) => (
+                  <View key={kind} style={[styles.reaction, hovered === kind ? styles.glyphTouched : null]}>
+                    <Animated.View style={[styles.glyph, glyphMotion(index, GLYPH / GLYPH_TOUCHED)]}>
+                      <Text style={styles.reactionGlyph} allowFontScaling={false}>
+                        {reactionGlyph(kind)}
                       </Text>
-                      <ActionIcon action={action} />
-                    </Pressable>
+                    </Animated.View>
                   </View>
                 ))}
-              </ScrollView>
-            </GlassSurface>
+                {more ? (
+                  <View style={[styles.reaction, hovered === MORE ? styles.glyphTouched : null]}>
+                    <Animated.View style={[styles.glyph, glyphMotion(shownReactions.length, MORE_SIZE / MORE_TOUCHED)]}>
+                      <View style={styles.reactionMore}>
+                        <PlusIcon size={28} tint={color.encre} />
+                      </View>
+                    </Animated.View>
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
           </Animated.View>
-          {/* Les émojis, à leurs places de la capsule : des dessins (VoiceOver lit les boutons), dont la taille ne suit pas le texte
-              agrandi. En dernier : le menu s'ouvre parfois au-dessus de la capsule (un message long, en bas de l'écran), et celui
-              qu'on touche doit passer devant lui. */}
-          {reactions ? (
-            <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.capsule, capsuleSide, { top: capsuleTop, width: capsuleWidth }]} testID="reactions-dessins">
-              {shownReactions.map((kind, index) => (
-                <View key={kind} style={[styles.reaction, hovered === kind ? styles.glyphTouched : null]}>
-                  <Animated.View style={[styles.glyph, glyphMotion(index, GLYPH / GLYPH_TOUCHED)]}>
-                    <Text style={styles.reactionGlyph} allowFontScaling={false}>
-                      {reactionGlyph(kind)}
-                    </Text>
-                  </Animated.View>
-                </View>
-              ))}
-              {more ? (
-                <View style={[styles.reaction, hovered === MORE ? styles.glyphTouched : null]}>
-                  <Animated.View style={[styles.glyph, glyphMotion(shownReactions.length, MORE_SIZE / MORE_TOUCHED)]}>
-                    <View style={styles.reactionMore}>
-                      <PlusIcon size={28} tint={color.encre} />
-                    </View>
-                  </Animated.View>
-                </View>
-              ) : null}
-            </View>
-          ) : null}
           {/* La grille du « + », dans la fenêtre du menu (sur l'iPhone, une fenêtre ne s'ouvre que depuis celle du dessus). */}
           {more ? <ReactionPicker visible={picking && visible} mine={reactions?.mine ?? null} onClose={closePicker} onPick={react} /> : null}
         </View>

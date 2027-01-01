@@ -60,7 +60,6 @@ export default function SignUpScreen() {
 
   // Ce qui manque encore, dit sous le bouton tant qu'il est grisé (lot « premier essai »).
   const missingText = missingFieldsText(missingSignUpFields({ email, password }));
-  const ctaDisabled = submitting || missingText !== null || !robot.ready;
 
   function handleEmail(value: string) {
     setEmail(value);
@@ -198,10 +197,9 @@ export default function SignUpScreen() {
         autoComplete="new-password"
         autoCapitalize="none"
         autoCorrect={false}
+        // « Terminé » range seulement le clavier (1er janvier 2027) : la phrase qui vaut accord est au-dessus du bouton, et le
+        // clavier peut la cacher. Seul « Créer mon compte » crée le compte.
         returnKeyType="done"
-        onSubmitEditing={() => {
-          if (!ctaDisabled) void handleSignUp();
-        }}
         value={password}
         onChangeText={(value) => {
           setPassword(value);

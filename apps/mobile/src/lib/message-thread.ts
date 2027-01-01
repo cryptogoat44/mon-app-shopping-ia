@@ -159,14 +159,11 @@ export function joinedAbove(position: BubblePosition): boolean {
 }
 
 export interface MenuPlacement {
-  /** Le menu sous le message (la mise en page d'avant) ou, faute de place dessous, au-dessus de lui. */
-  side: "below" | "above";
   /** Haut du message soulevé, dans la fenêtre. */
   previewTop: number;
   /** Hauteur de la place du message soulevé (un très long message y est réduit : previewFitFor). */
   previewHeight: number;
-  /** Haut du menu : juste sous le message ; au-dessus de lui, son bas posé sur la capsule des réactions (ou à `gap`
-   * du message sans elle). */
+  /** Haut du menu, sous le message. */
   menuTop: number;
 }
 
@@ -199,43 +196,15 @@ export function menuBottom(input: { windowHeight: number; insetBottom: number; k
   return windowHeight - Math.max(insetBottom, keyboardHeight + composerHeight) - margin;
 }
 
-/** Où le message peut se poser entre `low` (son haut au plus haut) et `high` (son bas au plus bas) : à sa place s'il
- * y tient, sinon déplacé juste assez ; plus haut que la place, il y est réduit (previewFitFor). `fits` : faux quand,
- * même réduit à rien, il n'y a pas la place (le menu sortirait de l'écran de ce côté). */
-function fitPreview(anchorTop: number, anchorHeight: number, low: number, high: number): { previewTop: number; previewHeight: number; fits: boolean } {
-  const previewHeight = Math.max(0, Math.min(anchorHeight, high - low));
-  return { previewTop: Math.max(low, Math.min(anchorTop, high - previewHeight)), previewHeight, fits: high >= low };
-}
-
-/** Où poser le message touché, la capsule des réactions et le menu.
- * - Sous le message (la mise en page d'avant, gardée quand elle tient) : la
- *   capsule au-dessus du message, le menu dessous.
- * - Retour du fondateur du 15 décembre 2026 : sans la place dessous (le
- *   dernier message, juste au-dessus de la zone d'écriture), le menu s'ouvre
- *   au-dessus : de haut en bas, le menu, la capsule, le message, qui reste à
- *   sa place (croquis 19). La capsule reste toujours collée au haut du message.
- * - Sans place ni dessous ni dessus sans bouger le message, le côté qui le
- *   déplace le moins ; à égalité, dessous, comme avant. Jamais un côté où le
- *   menu sortirait de l'écran quand l'autre tient ; si aucun ne tient (texte
- *   très agrandi, clavier ouvert), au-dessus : le menu reste sous la zone de
- *   l'heure, le message est réduit à la place restante.
- * Le message ne passe jamais au-dessus de `messageTop` (le bas de l'en-tête
- * de l'écran) ni le reste au-dessus de `top` ; un message plus haut que la
- * place restante y est réduit pour tenir en entier (previewFitFor, recette du
- * lot 6 ; il était coupé avant). `top` et `bottom` : la zone
- * utilisable (marges, bords sûrs, clavier et zone d'écriture déjà ôtés) ;
- * `capsuleHeight` : 0 sans capsule ; `side` : un côté imposé (la confirmation
- * de « Supprimer » garde celui du menu : rien ne saute).
- * Croquis 59 : `overhang`, ce qui pend sous le message soulevé (la pastille
- * de ses réactions, REACTION_BADGE_OVERHANG ; 0 sans elle) : le menu posé
- * dessous commence `gap` points sous elle, jamais sur elle. Au-dessus, rien
- * ne change : la pastille pend vers le bas, loin du menu.
- * Lot 11 : `need`, la hauteur qu'il faut au message pour rester lisible (0 :
- * la règle d'avant). Un seul côté la lui laisse : celui-là, même s'il déplace
- * plus le message ; aucun : le côté qui lui en laisse le plus. Recette du lot
- * 10 (iPhone SE, très grand texte) : l'en-tête, très haut, ne laissait
- * qu'une ligne au message, menu dessous, quand il y en avait deux, menu
- * au-dessus. */
+/** Où poser le message touché, la capsule des réactions et le menu. 1er janvier 2027 (le fondateur : « les smileys doivent
+ * être au dessus ») : toujours dans cet ordre, comme Instagram, de haut en bas : les réactions, le message, le menu. Sans la
+ * place dessous (le dernier message, juste au-dessus de la zone d'écriture), le message remonte juste assez, avec elles ; avant,
+ * le menu s'ouvrait au-dessus d'elles et elles se retrouvaient au milieu.
+ * Le message reste sous l'en-tête de l'écran (`messageTop`) tant qu'il y tient ; sinon il monte par-dessus, la place de la
+ * capsule comprise, puis il est réduit pour tenir en entier (previewFitFor, recette du lot 6 ; il était coupé avant).
+ * `top` et `bottom` : la zone utilisable (marges, bords sûrs, clavier et zone d'écriture déjà ôtés) ; rien n'en sort.
+ * `capsuleHeight` : 0 sans capsule. Croquis 59 : `overhang`, ce qui pend sous le message soulevé (la pastille de ses réactions,
+ * REACTION_BADGE_OVERHANG ; 0 sans elle) : le menu commence `gap` points sous elle, jamais sur elle. */
 export function menuPlacement(input: {
   anchorTop: number;
   anchorHeight: number;
@@ -245,39 +214,15 @@ export function menuPlacement(input: {
   gap: number;
   capsuleHeight?: number;
   messageTop?: number;
-  side?: MenuPlacement["side"];
   overhang?: number;
-  need?: number;
 }): MenuPlacement {
-  const { anchorTop, anchorHeight, menuHeight, top, bottom, gap, capsuleHeight = 0 } = input;
+  const { anchorTop, anchorHeight, menuHeight, top, bottom, gap, capsuleHeight = 0, messageTop = top } = input;
   const overhang = Math.max(0, input.overhang ?? 0);
-  const messageTop = Math.max(top, input.messageTop ?? top);
-  // La place de la capsule au-dessus du message (elle et son écart) ; rien sans elle.
-  const capsule = capsuleHeight > 0 ? capsuleHeight + gap : 0;
-  const below = fitPreview(anchorTop, anchorHeight, Math.max(messageTop, top + capsule), bottom - gap - menuHeight - overhang);
-  const above = fitPreview(anchorTop, anchorHeight, Math.max(messageTop, top + menuHeight + gap + capsule), bottom);
-  const need = Math.min(anchorHeight, Math.max(0, input.need ?? 0)) - 0.01;
-  const roomiest = Math.max(below.previewHeight, above.previewHeight) - 0.01;
-  // Un côté convient s'il laisse au message la hauteur qu'il lui faut ou, si aucun ne la laisse, le plus de place.
-  const suits = (option: { previewHeight: number }) => need <= 0 || option.previewHeight >= Math.min(need, roomiest);
-  const chosen: MenuPlacement["side"] =
-    below.fits && above.fits
-      ? suits(below) !== suits(above)
-        ? suits(below)
-          ? "below"
-          : "above"
-        : Math.abs(below.previewTop - anchorTop) <= Math.abs(above.previewTop - anchorTop)
-          ? "below"
-          : "above"
-      : below.fits
-        ? "below"
-        : "above";
-  // Le côté imposé (« Supprimer ? ») seulement s'il tient encore : la confirmation, plus haute, ne sort pas de l'écran.
-  const side = input.side && (input.side === "below" ? below.fits : above.fits) ? input.side : chosen;
-  if (side === "below") {
-    return { side: "below", previewTop: below.previewTop, previewHeight: below.previewHeight, menuTop: below.previewTop + below.previewHeight + overhang + gap };
-  }
-  return { side: "above", previewTop: above.previewTop, previewHeight: above.previewHeight, menuTop: above.previewTop - capsule - gap - menuHeight };
+  const highest = top + (capsuleHeight > 0 ? capsuleHeight + gap : 0);
+  const lowest = bottom - menuHeight - gap - overhang;
+  const previewHeight = Math.max(0, Math.min(anchorHeight, lowest - highest));
+  const previewTop = Math.max(highest, Math.min(Math.max(anchorTop, messageTop), lowest - previewHeight));
+  return { previewTop, previewHeight, menuTop: Math.min(previewTop + previewHeight + overhang + gap, bottom - menuHeight) };
 }
 
 /** Recette du lot 6 (très grand texte, ×1,8 : le message soulevé tranché au milieu d'une ligne, sous le menu) : un

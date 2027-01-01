@@ -13,7 +13,7 @@ Cette page dit quoi faire si la base de production (**spotto-prod**, adresse con
 
 ## 1. Avant tout SQL en production
 
-1. **Offre gratuite (aujourd'hui)** : faites la copie de secours sur le Mac (section 5) et attendez « COPIE FAITE ET RELUE ». Sans elle, ne lancez pas le SQL. **Offre Pro** : tableau de bord Supabase → **Database** → **Backups**, une sauvegarde datée de moins de 24 heures doit y être visible.
+1. **Offre gratuite (aujourd'hui)** : faites la copie de secours sur le Mac (section 6) et attendez « COPIE FAITE ET RELUE ». Sans elle, ne lancez pas le SQL. **Offre Pro** : tableau de bord Supabase → **Database** → **Backups**, une sauvegarde datée de moins de 24 heures doit y être visible.
 2. Notez l'heure de la dernière sauvegarde. C'est le point de retour possible.
 3. Faites passer le SQL sur **spotto-dev-2** d'abord, sur votre Mac : `pnpm --filter backend migrer-dev …`. C'est la règle de [MISE-EN-LIGNE.md](../../../MISE-EN-LIGNE.md).
 4. Après le SQL, cochez la migration dans le [registre](REGISTRE-MIGRATIONS.md).
@@ -64,7 +64,7 @@ spotto-dev-2 est en offre gratuite : on ne peut pas y faire cet essai.
 
 Les sauvegardes de la base ne contiennent aucune photo. Les photos ont leur propre copie, hebdomadaire, dans un stockage privé : voir [SAUVEGARDE-PHOTOS.md](SAUVEGARDE-PHOTOS.md). Après une restauration de la base, restaurez aussi les photos (sa section 5). Tant que cette copie n'est pas mise en place, une photo supprimée par erreur ne peut pas être récupérée.
 
-## 5. Sans l'offre Pro : la copie faite sur le Mac
+## 6. Sans l'offre Pro : la copie faite sur le Mac
 
 Écrit le 1er janvier 2027. Même méthode que le 15 novembre 2026, en plus simple.
 

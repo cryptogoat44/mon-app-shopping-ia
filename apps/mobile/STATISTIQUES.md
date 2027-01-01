@@ -10,8 +10,9 @@ décider où rendre l'app plus fluide.
 - Les statistiques partent chez **PostHog, hébergé dans l'Union européenne**
   (Francfort). Même code pour l'app iPhone et pour le site.
 - **Rien n'est mesuré sans l'accord « statistiques d'usage »** du membre
-  (case facultative, décochée par défaut ; retrait possible à tout moment
-  dans Réglages → Vos données). Les chiffres ne parlent donc que des membres
+  (question facultative, posée une seule fois, trois jours au moins après la
+  création du compte ; retrait possible à tout moment dans Réglages → Vos
+  données). Avant sa réponse, un nouveau membre n'est pas compté. Les chiffres ne parlent donc que des membres
   qui ont accepté.
 - Chaque événement porte seulement des **choix dans une liste fermée**, des
   **nombres** et des **oui/non**. Jamais un lien, un texte tapé, un nom ou
@@ -653,22 +654,12 @@ Seuls les membres qui ont accepté les statistiques envoient :
 - **`look_stopped`** : une page arrêtée depuis Réglages → Vos données →
   « Pages look partagées » (`from` = `settings`). Une page arrêtée par la
   modération ou expirée n'est pas comptée.
-- **`look_signup`** : envoyé juste après `signup_completed` quand
-  l'inscription est partie de « Trouver la mienne » **dans la même session
-  de l'onglet** (drapeau gardé en mémoire seulement, jamais sur l'appareil ni
-  dans l'adresse). Il **sous-compte** : lien de confirmation de l'e-mail
-  ouvert dans un autre onglet ou sur un autre appareil, onglet fermé entre
-  les deux, ou inscrit qui refuse les statistiques — tous ceux-là ne sont pas
-  comptés.
 
 Jamais la pièce, la boutique, le prix, le lien ni un identifiant.
 
-**Lire « pages créées → inscriptions venues d'une page »** : dans PostHog,
-un graphique **Trends** avec deux séries, `look_shared` (filtre `reused` =
-false, pour ne compter qu'une fois chaque page) et `look_signup`, par
-semaine. Le rapport des deux donne un ordre de grandeur (au plus bas, voir
-ci-dessus), pas une conversion exacte : un `look_signup` n'est relié à
-aucune page en particulier. **Les vues ne sont pas comptées** : on ne sait
+Les inscriptions venues d'une page ne sont plus comptées depuis le 1er janvier
+2027 : à l'inscription, personne n'a encore répondu à la question des
+statistiques. **Les vues ne sont pas comptées** : on ne sait
 pas combien de personnes ouvrent un lien (décision n° 3, rien n'est
 enregistré sur des inconnus).
 

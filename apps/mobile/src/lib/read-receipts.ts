@@ -126,6 +126,13 @@ export function threadAfterSend(current: ConversationThread, sent: SendMessageRe
   return { ...current, id: sent.conversationId, state: sent.state, sendMode: sent.sendMode, readReceipts: readReadReceipts(sent.readReceipts), unsendFrom: readUnsendFrom(sent.unsendFrom) };
 }
 
+/** La conversation à l'écran quand un de ses messages la quitte (`messages` : la liste qui le porte encore). « Envoyé » ne valait
+ * que pour lui : sous le message d'avant, peut-être déjà vu, rien jusqu'à la réponse du serveur. */
+export function threadAfterRemoval(current: ConversationThread | null, messages: readonly ChatMessage[], removedId: string): ConversationThread | null {
+  if (current?.readReceipts?.seenAt !== null || lastOwnMessage(messages)?.id !== removedId) return current;
+  return { ...current, readReceipts: null };
+}
+
 // ---- Réglage « Confirmations de lecture » (Réglages) ----
 
 /** Le réglage est-il proposé ? Seulement avec la messagerie, et si le serveur

@@ -78,6 +78,16 @@ describe("« Retirer » un message que l'autre membre n'a pas ouvert", () => {
     expect([fr.messageActions.unsend, en.messageActions.unsend]).toEqual(["Retirer", "Unsend"]);
   });
 
+  it("la question suit ce que l'autre membre vient d'ouvrir ; déjà parti, le message quitte l'écran au lieu d'une erreur sans fin", () => {
+    expect(screen).toContain("if (unsend && canUnsend(thread, message.createdAt)) {");
+    expect(screen).toContain("if (message.mine) void poll().catch(() => {});");
+    const removal = screen.slice(screen.indexOf("async function handleDelete("), screen.indexOf("function openPost("));
+    expect(removal).toContain("if (!(e instanceof ApiError && e.body.error === MESSAGE_ACTIONS_ERRORS.messageNotFound)) {");
+    // « Envoyé » ne passe pas sous le message d'avant, peut-être déjà vu (tests/read-receipts.test.ts).
+    expect(removal).toContain("setThread((current) => threadAfterRemoval(current, shown, message.id));");
+    expect(removal).toContain("kick();");
+  });
+
   it("vos messages supprimés quittent votre conversation ; ceux de l'autre membre gardent leur ligne", () => {
     const list = [message("A", 1, true), message("B", 2, true, { deleted: true, text: null }), message("C", 3, false, { deleted: true, text: null })];
     expect(withoutOwnDeleted(list).map((one) => one.id)).toEqual(["A", "C"]);
@@ -127,11 +137,14 @@ describe("la zone d'écriture suit le clavier", () => {
     const dock = read("src/components/typing-dock.tsx");
     expect(dock).not.toMatch(/LayoutAnimation|Animated\./);
     expect(dock).toContain('Keyboard.addListener("keyboardDidShow", place)');
+    // Écran ouvert pendant que le clavier d'un autre se ferme : la fin de la conversation revient à sa place.
+    expect(dock).toMatch(/const gone = \(\) => \{\s+beyond\.current = 0;/);
+    expect(screen).toContain("const openedOverKeyboard = useRef(dock.settled > 0);");
     expect(screen).not.toMatch(/KeyboardAvoidingView|useKeyboardShown/);
   });
 
   it("seul le doigt décide si la conversation suit sa fin ; sur le site, défiler ne ferme jamais le champ", () => {
-    expect(screen).toContain("if (dragged.current) stickToEnd.current = endInView(offset.current, threadEnd());");
+    expect(screen).toContain('if (dragged.current || Platform.OS === "web") stickToEnd.current = endInView(offset.current, threadEnd());');
     expect(screen).toContain('keyboardDismissMode={Platform.OS === "web" ? "none" : "on-drag"}');
   });
 });
@@ -140,6 +153,13 @@ describe("le petit portrait à côté des messages reçus", () => {
   it("au pied de chaque groupe ; sa place est gardée pour les autres, et dans la copie soulevée ; jamais lu deux fois", () => {
     expect(screen).toContain('const foot = position === "last" || position === "alone";');
     expect(screen).toMatch(/\{message\.mine \? aside : <View style=\{styles\.face\}[^>]*>\{face && foot \? <Avatar /);
+    // Le menu d'un message reçu s'aligne sur sa bulle, pas sur le portrait à côté d'elle.
+    expect(screen).toContain("const FACE_ROOM = FACE + space.sm;");
+    expect(screen).toContain("face: { width: FACE_ROOM },");
+    expect(screen).toContain("const lead = message.mine ? 0 : FACE_ROOM;");
+    const sheet = read("src/components/message-actions-sheet.tsx");
+    expect(sheet).toContain(": { left: Math.max(space.md, anchor.x + (anchor.lead ?? 0)) }");
+    expect(sheet).toContain(": { left: Math.min(capsuleInset, Math.max(space.md, anchor.x + (anchor.lead ?? 0))) }");
     expect(screen).toContain("faceId={message.mine ? null : other.id}");
   });
 });

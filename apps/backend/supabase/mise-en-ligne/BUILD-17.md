@@ -84,6 +84,8 @@ C'est bon si : « COPIE FAITE ET RELUE » s'affiche, avec votre nombre de compte
 
 ## 7. La base (Supabase, 10 minutes)
 
+Ce fichier est déjà passé sur la base d'essai (spotto-dev-2) le 31 décembre 2026 : 13 lignes sur 13 à `true`. S'il change d'ici là, il y repasse d'abord.
+
 1. Sur le Mac, copiez tout le fichier d'un coup :
 
 ```bash
@@ -99,7 +101,12 @@ pbcopy < apps/backend/supabase/mise-en-ligne/prod-4-build-17-verification.sql
 
 C'est bon si : 13 lignes, toutes avec `tout_est_bon` = `true`.
 
-Sinon : rien n'a changé (tout passe, ou rien ne passe). Copiez le message rouge à Claude, sans rien relancer. ⚠️ Si l'éditeur refuse le fichier parce qu'il est trop gros (228 Ko, jamais essayé à cette taille), dites-le : Claude donnera l'autre chemin, par le Terminal, comme le 15 novembre.
+Sinon, deux cas :
+
+- **Un message rouge au point 2** : rien n'a changé (tout passe, ou rien ne passe). Copiez-le à Claude, sans rien relancer.
+- **Une ligne à `false` au point 3** : ⚠️ la base, elle, a changé. Ne relancez rien, ne remettez pas l'ancien serveur, copiez le tableau à Claude.
+
+⚠️ Si l'éditeur refuse le fichier parce qu'il est trop gros (228 Ko, jamais essayé à cette taille), dites-le : Claude donnera l'autre chemin, par le Terminal, comme le 15 novembre.
 
 Ce qui change aussitôt : 250 recherches par mois pour un compte gratuit, et des adresses de photos qui expirent. ⚠️ Chez Render, les plafonds `SERPAPI_DAILY_CAP` (25) et `SERPAPI_MONTHLY_CAP` (225) valent pour tous les membres ensemble, et restent tant que l'offre gratuite de SerpApi est utilisée. Ils montent avec l'offre payante, **avant** d'ouvrir l'app au public.
 
@@ -112,5 +119,5 @@ Un jour plus tard au moins, avec Claude : `apps/backend/scripts/fermer-photos.ts
 | Où vous en êtes | Le retour |
 |---|---|
 | Étapes 2 à 6 | Render → **Rollback** sur le serveur et le site. Aucune donnée perdue. |
-| Étape 7 passée | Ne remettez pas l'ancien serveur. Claude prépare la correction. |
+| Étape 7, dès que le premier fichier est passé (même si une ligne affiche `false`) | Ne remettez pas l'ancien serveur. Claude prépare la correction. |
 | Données abîmées | La copie de l'étape 6, avec Claude : tout ce qui a été fait depuis est perdu. |

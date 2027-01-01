@@ -34,8 +34,17 @@ export function useTypingDock(gap: number): TypingDock {
   const beyond = useRef(Native ? settled : 0);
   useEffect(() => {
     if (Platform.OS === "web") return;
-    const place = (event: KeyboardEvent) => setSettled(typingLift(event.endCoordinates.height, gap));
-    const gone = () => setSettled(0);
+    // Arrivé, il remet aussi la fin de la conversation à sa place : un écran ouvert pendant que le clavier se ferme n'a pas vu partir
+    // son mouvement, et gardait la place d'un clavier absent.
+    const place = (event: KeyboardEvent) => {
+      const lift = typingLift(event.endCoordinates.height, gap);
+      if (Native) beyond.current = lift;
+      setSettled(lift);
+    };
+    const gone = () => {
+      beyond.current = 0;
+      setSettled(0);
+    };
     if (!Native) {
       const shown = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", place);
       const hidden = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", gone);

@@ -180,8 +180,10 @@ export default function CompleteProfileScreen() {
         textContentType="name"
         autoComplete="name"
         returnKeyType="done"
+        // Quand la phrase qui vaut accord est écrite ici, « Terminé » range seulement le clavier, qui peut la cacher : seul
+        // « Continuer » accepte (1er janvier 2027).
         onSubmitEditing={() => {
-          if (!ctaDisabled) void handleSubmit();
+          if (!ctaDisabled && !needsConsents) void handleSubmit();
         }}
         value={displayName}
         onChangeText={(value) => {

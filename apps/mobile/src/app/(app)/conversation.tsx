@@ -94,7 +94,7 @@ import { buttonPairMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
 import { useStableHandlers } from "@/lib/use-stable-handlers";
 import { knownPeople, knownThreads, messagesAfterReload, threadToKeep } from "@/lib/known-content";
 import { useMessagesStatus } from "@/lib/use-messages-status";
-import { canUnsend, readReadReceipts, receiptMention, sameReceipts, threadAfterPoll, threadAfterReload, threadAfterSend } from "@/lib/read-receipts";
+import { canUnsend, readReadReceipts, receiptMention, sameReceipts, threadAfterPoll, threadAfterReload, threadAfterRemoval, threadAfterSend } from "@/lib/read-receipts";
 import { afterSheetClose } from "@/lib/after-sheet-close";
 import { track } from "@/lib/analytics";
 import { forgetPieceToSend, pieceToSend } from "@/lib/send-to-friend";
@@ -162,6 +162,8 @@ function bubbleTextWidth(windowWidth: number): number {
 const JOINED_RADIUS = 8;
 /** Le portrait de l'autre membre, au pied de ses messages. */
 const FACE = 28;
+/** Sa place, l'écart avec la bulle compris : le menu d'un message reçu s'aligne sur la bulle, pas sur le portrait. */
+const FACE_ROOM = FACE + space.sm;
 /** Hauteur de l'en-tête, sous la zone de l'heure (au moins : avec le texte agrandi, il grandit et se mesure). */
 const NAV_HEIGHT = HEADER_HEIGHT;
 /** Le « + » dans son rond, au bout gauche de la zone d'écriture ; toute sa hauteur se touche. */
@@ -350,8 +352,10 @@ function pageQuoteRoom(quote: MessageQuote, fontScale: number): number {
 // s'intercale (lib/message-thread.ts). Le cœur d'un message aimé est une
 // petite pastille posée sur le coin de la bulle. Bulle reçue : la surface et
 // un filet (le croquis) ; la vôtre : l'accent, comme avant. Sur le site, le
-// bouton « ••• » (`aside`, WebMessageOptions) se pose à côté de la bulle,
-// côté milieu de l'écran ; l'écran seul décide de la plateforme.
+// bouton « ••• » (`moreButton`, WebMessageOptions) se pose à côté de la bulle,
+// côté milieu de l'écran ; l'écran seul décide de la plateforme. Il ouvre le
+// menu contre le message, comme l'appui long (1er janvier 2027, retour du
+// fondateur : « pourquoi les réactions sont en plein milieu »).
 // Lot réactions (croquis 12, validé par le fondateur le 14 décembre 2026) :
 // la pastille montre l'émoji de la réaction de chacun des deux membres
 // (`reactionKinds`, le serveur a les six réactions ; sinon le cœur d'avant) ;
@@ -375,7 +379,7 @@ function Bubble({
   onLike,
   onOpenPost,
   lifted = false,
-  aside = null,
+  moreButton = false,
   reactionKinds = false,
   onReact,
   onSwipeReply,
@@ -396,7 +400,7 @@ function Bubble({
   separator: string | null;
   /** Ce que la personne peut faire de ce message ; vide : ni appui long, ni actions pour VoiceOver. */
   actions: readonly MessageAction[];
-  /** Appui long : le menu des actions, sous le message mesuré dans la fenêtre, ou au-dessus faute de place (null : mesure impossible). */
+  /** Appui long : le menu des actions, sous le message mesuré dans la fenêtre (null : mesure impossible). */
   onOptions: (anchor: MessageMenuAnchor | null) => void;
   /** Une action choisie par VoiceOver sur la bulle. */
   onAction: (action: MessageAction) => void;
@@ -405,8 +409,8 @@ function Bubble({
   onOpenPost: (postId: string) => void;
   /** La copie soulevée au-dessus du voile du menu : ni marge, ni ligne de date, ni geste. */
   lifted?: boolean;
-  /** Posé à côté de la bulle (le bouton « ••• » du site) ; null : rien. */
-  aside?: ReactNode;
+  /** Le bouton « ••• » à côté de la bulle (le site) : il ouvre le menu contre elle. */
+  moreButton?: boolean;
   /** Lot réactions : le serveur a les six réactions (migration 0060) ; la pastille montre leurs émojis. */
   reactionKinds?: boolean;
   /** Une réaction choisie par VoiceOver sur la bulle ; absent : pas de réaction possible (le cœur d'avant, ou rien). */
@@ -466,8 +470,8 @@ function Bubble({
   const textCap = wordSafeMaxScale(shownText, font.body, bubbleTextWidth(windowWidth));
   const textLine = lineHeight.body * Math.min(fontScale || 1, textCap);
 
-  function handleLongPress() {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+  /** Le menu, contre ce message : sa place est mesurée dans la fenêtre. */
+  function openMenu() {
     const node = row.current;
     if (!node) {
       onOptions(null);
@@ -481,14 +485,22 @@ function Bubble({
       // Point 77 : la hauteur du texte dans la bulle, mesurée elle aussi (sans texte : la bulle seule, comme avant ; un
       // partage et ses mots : réduits ensemble quand la place manque, comme une photo).
       const text = textRef.current;
+      const lead = message.mine ? 0 : FACE_ROOM;
       if (!text || card) {
         const around = platter ? PLATTER : 0;
-        onOptions({ x, y: y - around, width, height: height + 2 * around });
+        onOptions({ x, y: y - around, width, height: height + 2 * around, lead });
         return;
       }
-      text.measureInWindow((_textX, _textY, _textWidth, textHeight) => onOptions({ x, y, width, height, text: textHeight > 0 ? { height: textHeight, line: textLine } : undefined }));
+      text.measureInWindow((_textX, _textY, _textWidth, textHeight) => onOptions({ x, y, width, height, lead, text: textHeight > 0 ? { height: textHeight, line: textLine } : undefined }));
     });
   }
+
+  function handleLongPress() {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    openMenu();
+  }
+
+  const aside = moreButton ? <WebMessageOptions message={message} onPress={openMenu} /> : null;
 
   // L'appui long : seulement s'il y a une action à proposer, jamais sur la copie soulevée au-dessus du menu.
   const longPress = actions.length > 0 && !lifted ? handleLongPress : undefined;
@@ -708,7 +720,7 @@ const ThreadRow = memo(function ThreadRow({
         onLike={likeable ? () => gestures.doubleTap(message) : undefined}
         onOpenPost={gestures.openPost}
         // Sur le site seulement : le « ••• » d'un message qui a des actions (WebMessageOptions) ; rien sur l'iPhone.
-        aside={Platform.OS === "web" && actions.length > 0 ? <WebMessageOptions message={message} onPress={() => gestures.options(message, null, position)} /> : null}
+        moreButton={Platform.OS === "web" && actions.length > 0}
         reactionKinds={reactionKinds}
         onReact={reactable ? (kind) => gestures.react(message, kind) : undefined}
         // Croquis 43 : glissée vers la droite, y répondre. Absent : pas de « Répondre » pour ce message, ou le site (il garde son « ••• »).
@@ -924,6 +936,13 @@ export default function ConversationScreen() {
   useEffect(() => {
     if (Platform.OS === "web" && stickToEnd.current) scrollRef.current?.scrollToEnd({ animated: false });
   }, [footerHeight]);
+  // Ouverte pendant que le clavier d'un autre écran se ferme : une fois qu'il est parti, retour à la vraie fin.
+  const openedOverKeyboard = useRef(dock.settled > 0);
+  useEffect(() => {
+    if (dock.settled > 0 || !openedOverKeyboard.current) return;
+    openedOverKeyboard.current = false;
+    if (stickToEnd.current) scrollRef.current?.scrollToEnd({ animated: false });
+  }, [dock.settled]);
   // Analyse « mouvement » du 16 décembre 2026 : l'heure où la conversation s'est (re)chargée. Juste après, la fin
   // s'affiche d'un coup (l'ouverture, les bulles qui se mesurent) ; ensuite, le clavier qui s'ouvre ou se ferme et un
   // message qui arrive font GLISSER la conversation jusqu'à la fin, au lieu de la faire sauter.
@@ -1227,7 +1246,7 @@ export default function ConversationScreen() {
     return canReact(message, { actions: actionsEnabled, reactions: reactionsEnabled, open: thread?.state === "open" });
   }
 
-  /** Appui long : le menu en verre, sous le message (`anchor`) ou au-dessus faute de place ; s'il n'y a que
+  /** Appui long : le menu en verre, sous le message (`anchor`), les réactions au-dessus ; s'il n'y a que
    * « Signaler » (message reçu supprimé, serveur plus ancien sans rien à copier), le menu existant directement, comme
    * avant (« Signaler » et « Bloquer »). Lot réactions : le menu en verre dès qu'on peut réagir (sa capsule). */
   function openOptions(message: ChatMessage, anchor: MessageMenuAnchor | null = null, position: BubblePosition = "alone") {
@@ -1240,6 +1259,8 @@ export default function ConversationScreen() {
     } else {
       setMenuView({ message, actions: list, anchor, position, reacting });
       setSheetFor(message);
+      // « Retirer » ou « Supprimer » : la question posée ensuite suit ce que l'autre membre vient peut-être d'ouvrir (askDelete).
+      if (message.mine) void poll().catch(() => {});
     }
   }
 
@@ -1330,7 +1351,8 @@ export default function ConversationScreen() {
    * « Supprimer », qui dit ce qui reste chez lui. Invitation, ou serveur plus ancien : la question d'avant. */
   function askDelete(message: ChatMessage, unsend: boolean) {
     const name = thread?.other.displayName ?? "";
-    if (unsend) {
+    // Relu ici : il a pu l'ouvrir pendant que le menu était à l'écran (la relecture part à l'ouverture du menu).
+    if (unsend && canUnsend(thread, message.createdAt)) {
       confirmDestructive({ title: t.messageActions.unsendConfirm, message: t.messageActions.unsendLine(name), confirmLabel: t.messageActions.unsend, onConfirm: () => void handleDelete(message, true) });
       return;
     }
@@ -1350,12 +1372,18 @@ export default function ConversationScreen() {
     try {
       await deleteMessage(message.id);
     } catch (e) {
-      showToast(e instanceof ApiError ? e.message : failed);
-      return;
+      // Déjà parti (la réponse d'un premier essai s'est perdue, ou il a été retiré depuis un autre appareil) : il quitte l'écran.
+      if (!(e instanceof ApiError && e.body.error === MESSAGE_ACTIONS_ERRORS.messageNotFound)) {
+        showToast(e instanceof ApiError ? e.message : failed);
+        return;
+      }
     }
     if (Platform.OS !== "web") LayoutAnimation.configureNext(reduceMotionNow() ? FADE_LAYOUT : SEARCH_LAYOUT);
+    const shown = messagesRef.current;
+    setThread((current) => threadAfterRemoval(current, shown, message.id));
     setMessages((current) => withoutContent(current, message.id, true));
     setReplyTo((current) => (current?.id === message.id ? null : current));
+    kick();
   }
 
   function openPost(openedId: string) {
@@ -1649,7 +1677,8 @@ export default function ConversationScreen() {
           }}
           onScroll={(event) => {
             offset.current = event.nativeEvent.contentOffset.y;
-            if (dragged.current) stickToEnd.current = endInView(offset.current, threadEnd());
+            // Le site ne dit jamais « le doigt fait défiler » (react-native-web) : là, tout défilement compte.
+            if (dragged.current || Platform.OS === "web") stickToEnd.current = endInView(offset.current, threadEnd());
             scrollProps.onScroll(event);
           }}
           scrollEventThrottle={scrollProps.scrollEventThrottle}
@@ -1886,8 +1915,8 @@ export default function ConversationScreen() {
         actions={menuView?.actions ?? []}
         anchor={menuView?.anchor ?? null}
         mine={menuView?.message.mine === true}
-        // Retour du fondateur du 15 décembre 2026 : le menu ne se pose plus sur la zone d'écriture (il s'ouvre au-dessus
-        // du message quand la place manque dessous) ; le message soulevé ne passe jamais sous l'en-tête.
+        // Retour du fondateur du 15 décembre 2026 : le menu ne se pose plus sur la zone d'écriture ; 1er janvier 2027 : les
+        // réactions toujours au-dessus, le message remonte pour laisser la place au menu.
         headerHeight={headerHeight}
         composerHeight={footerHeight - (dock.settled > 0 ? dock.gap : 0)}
         // Croquis 59 : la date en tête du menu ; la pastille des réactions qui pend sous le message soulevé reste libre.
@@ -1985,7 +2014,7 @@ const styles = themedStyles(() => ({
   bubbleRow: { flexDirection: "row" },
   rowMine: { justifyContent: "flex-end" },
   rowTheirs: { justifyContent: "flex-start", alignItems: "flex-end" },
-  face: { width: FACE + space.sm },
+  face: { width: FACE_ROOM },
   bubbleWrap: { maxWidth: `${BUBBLE_MAX_SHARE * 100}%` },
   // Un partage, puis les mots écrits avec lui, du côté de son auteur.
   message: { alignItems: "flex-start", gap: space.cell },

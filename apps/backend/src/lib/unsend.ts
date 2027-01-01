@@ -71,6 +71,14 @@ async function forget(fastify: FastifyInstance, row: MessageRow, theirs: Side): 
 /** La suite d'un message que son auteur vient d'effacer (`mine` : son côté, lu avant). Ne relève jamais d'erreur : le contenu
  * est déjà parti ; au pire, « Message supprimé » reste chez l'autre membre, comme avant. */
 export async function afterOwnErase(fastify: FastifyInstance, log: FastifyBaseLogger, mine: Side, row: MessageRow): Promise<void> {
+  // Ses propres réponses à ce message ne le citent plus, ouvert ou non : la citation qui s'en allait dans un cas et restait
+  // dans l'autre disait si l'autre membre l'avait lu. Les réponses de l'autre membre gardent « Message indisponible ».
+  try {
+    const quotes = await fastify.supabaseAdmin.from("messages").update({ reply_to_id: null, updated_at: new Date().toISOString() }).eq("reply_to_id", row.id).eq("sender_id", row.sender_id);
+    if (quotes.error) log.warn({ code: quotes.error.code ?? null }, "Message effacé, ses propres réponses le citent encore");
+  } catch {
+    log.warn("Message effacé, ses propres réponses le citent encore");
+  }
   try {
     // Deux essais : un message envoyé au même instant change la place de la conversation.
     for (let attempt = 0; attempt < 2; attempt += 1) {

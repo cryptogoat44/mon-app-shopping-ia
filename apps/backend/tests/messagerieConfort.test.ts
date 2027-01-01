@@ -1226,6 +1226,37 @@ describe("retirer un message que l'autre membre n'a pas encore ouvert", () => {
     }
   });
 
+  it("née d'une invitation, acceptée sans un mot après que son texte a été supprimé : la conversation reste dans la liste de celle qui invitait", async () => {
+    const fake = seeded({ follows: [] });
+    const target = await messagesApp(fake.db);
+    const sent = await send(target, ALICE, BOB, { text: "Une faute" });
+    expect((await remove(target, ALICE, sent.message.id)).statusCode).toBe(204);
+    expect((await as(target, BOB).post(`/api/conversations/${sent.conversationId}/accept`)).statusCode).toBe(204);
+    expect(await listedFor(target, ALICE)).toMatchObject([{ id: sent.conversationId, state: "open", lastMessage: null }]);
+  });
+
+  it("sa propre réponse au message retiré : la même chose à la relecture, que l'autre membre l'ait ouvert ou non", async () => {
+    const seen: unknown[] = [];
+    for (const looked of [false, true]) {
+      await app?.close();
+      const fake = seeded();
+      const target = await messagesApp(fake.db);
+      const first = await send(target, ALICE, BOB, { text: "Un" });
+      if (looked) await open(target, BOB, first.conversationId);
+      later();
+      const answer = await send(target, ALICE, BOB, { text: "Deux", replyToId: first.message.id });
+      const since = new Date().toISOString();
+      later();
+      expect((await remove(target, ALICE, first.message.id)).statusCode).toBe(204);
+      const read = await thread(target, ALICE, first.conversationId, `&changedSince=${since}`);
+      const mine = [...read.messages, ...(read.changed ?? [])].filter((message) => message.id === answer.message.id);
+      expect(mine.length).toBeGreaterThan(0);
+      seen.push(mine.map((message) => message.replyTo ?? null));
+      expect(messageRow(fake, answer.message.id).reply_to_id).toBeNull();
+    }
+    expect(seen[0]).toEqual(seen[1]);
+  });
+
   it("signalé : sa ligne et son contenu restent pour la modération, même pas encore ouvert", async () => {
     const fake = seeded();
     const target = await messagesApp(fake.db);

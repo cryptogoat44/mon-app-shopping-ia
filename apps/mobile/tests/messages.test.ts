@@ -205,7 +205,7 @@ describe("invitations : accepter, refuser, bloquer", () => {
     // Il mesure le message, pour poser le menu juste dessous.
     expect(bubble).toContain("node.measureInWindow((x, y, width, height) => {");
     // Recette du lot 8 (point 77) : et son texte (sa hauteur, celle d'une ligne), pour n'en montrer que le début au menu.
-    expect(bubble).toContain("text.measureInWindow((_textX, _textY, _textWidth, textHeight) => onOptions({ x, y, width, height, text: textHeight > 0 ? { height: textHeight, line: textLine } : undefined }));");
+    expect(bubble).toContain("text.measureInWindow((_textX, _textY, _textWidth, textHeight) => onOptions({ x, y, width, height, lead, text: textHeight > 0 ? { height: textHeight, line: textLine } : undefined }));");
     // VoiceOver : chaque action du menu, avec le même libellé, sur la bulle elle-même (rotor « Actions »). Lot réactions
     // (build 11) : une action par réaction avant elles, comme la capsule est au-dessus du menu.
     // « Avis » (30 décembre 2026) : sur un essai envoyé, une action par pièce essayée, avant elles.
@@ -279,14 +279,17 @@ describe("invitations : accepter, refuser, bloquer", () => {
     expect(button).toContain("testID={`message-options-${message.id}`}");
     // Seulement sur le site, et seulement s'il y a une action ; il ouvre le menu des actions de CE message.
     // Fluidité (30 décembre 2026) : choisi dans la ligne mémorisée (ThreadRow), plus dans l'écran.
-    expect(screen).toContain('aside={Platform.OS === "web" && actions.length > 0 ? <WebMessageOptions message={message} onPress={() => gestures.options(message, null, position)} /> : null}');
+    // 1er janvier 2027 (retour du fondateur : « pourquoi les réactions sont en plein milieu ») : contre le message, comme l'appui long.
+    expect(screen).toContain('moreButton={Platform.OS === "web" && actions.length > 0}');
+    expect(bubble).toContain("const aside = moreButton ? <WebMessageOptions message={message} onPress={openMenu} /> : null;");
+    expect(screen).not.toContain("gestures.options(message, null");
     expect(screen.match(/<WebMessageOptions /g)).toHaveLength(1);
     // La bulle le pose à côté d'elle, côté milieu de l'écran, sans rien savoir de la plateforme ; la copie soulevée n'en a pas.
     // 1er janvier 2027 (retour du fondateur, Spotto filmé à côté d'Instagram) : à gauche d'un message reçu, la place de son petit portrait.
     expect(bubble).toContain("{message.mine ? aside : <View style={styles.face}>");
     expect(bubble).toContain("{message.mine ? null : aside}");
     const preview = screen.slice(screen.indexOf("preview={"), screen.indexOf("onClose={() => setSheetFor(null)}"));
-    expect(preview).not.toContain("aside");
+    expect(preview).not.toContain("moreButton");
   });
 
   it("le bouton dit à quoi il sert, en français et en anglais", () => {

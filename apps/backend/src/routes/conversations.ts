@@ -588,8 +588,8 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
     });
     const page: ConversationsPage = {
       // Ouverte, mais plus un seul message à montrer (le premier a été retiré) : elle n'encombre pas la liste ; « Message », sur
-      // le profil, la retrouve.
-      conversations: pageRows.filter((side) => side.invitation !== "none" || previews.has(side.conversation_id)).map(summary),
+      // le profil, la retrouve. Née d'une invitation, elle reste : acceptée sans un mot, c'est la seule trace de la réponse.
+      conversations: pageRows.filter((side) => side.invitation !== "none" || side.invitation_at !== null || previews.has(side.conversation_id)).map(summary),
       invitations: invitationRows.map(summary),
       nextCursor: mainRows.length > LIST_PAGE_SIZE ? (pageRows.at(-1)?.last_message_at ?? null) : null,
     };

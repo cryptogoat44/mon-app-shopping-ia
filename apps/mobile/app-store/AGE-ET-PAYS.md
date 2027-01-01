@@ -19,7 +19,7 @@ Sources (relues le 21 novembre 2026) : les définitions, https://developer.apple
 | Question | Réponse proposée | Pourquoi (d'après le code) |
 |---|---|---|
 | Contrôle parental | **Non** | Aucun réglage pour les parents dans l'app. |
-| Vérification de l'âge (*Age Assurance*) | 🙋 **Oui** depuis le 30 décembre (⚠️ à confirmer à l'écran) | L'app iPhone lit la tranche d'âge du compte Apple là où la loi l'exige (Texas aujourd'hui) et s'arrête sous 18 ans. Partout ailleurs, elle demande seulement de certifier « au moins 15 ans » d'une case, sans vérification (`apps/mobile/src/app/sign-up.tsx:56`, politique `apps/mobile/src/legal/confidentialite.ts:161`). Apple : « Mechanism to confirm an individual's age meets the age requirement for accessing specific content or services. » Une case à cocher ne confirme rien ; la tranche d'âge d'Apple, si. |
+| Vérification de l'âge (*Age Assurance*) | 🙋 **Oui** depuis le 30 décembre (⚠️ à confirmer à l'écran) | L'app iPhone lit la tranche d'âge du compte Apple là où la loi l'exige (Texas aujourd'hui) et s'arrête sous 18 ans. Partout ailleurs, elle fait seulement certifier « au moins 15 ans » par une phrase au-dessus de « Créer mon compte », sans vérification (`apps/mobile/src/app/sign-up.tsx`, politique `apps/mobile/src/legal/confidentialite.ts:161`). Apple : « Mechanism to confirm an individual's age meets the age requirement for accessing specific content or services. » Une phrase acceptée ne confirme rien ; la tranche d'âge d'Apple, si. |
 
 ### Fonctions (*Capabilities*)
 

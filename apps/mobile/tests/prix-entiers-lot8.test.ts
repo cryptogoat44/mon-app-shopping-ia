@@ -350,13 +350,13 @@ describe("point 77 · la copie d'un long message dans son menu : son début, à 
     const place = menuPlacement({ ...base, anchorTop: 120, anchorHeight: fit.height, menuHeight: 290, overhang: REACTION_BADGE_OVERHANG });
     expect(place.previewHeight).toBeCloseTo(fit.height, 6);
     expect(previewFitFor(fit.height, place.previewHeight, true)).toBeNull();
-    if (place.side === "below") expect(place.menuTop).toBeCloseTo(place.previewTop + fit.height + REACTION_BADGE_OVERHANG + 10, 6);
-    else expect(place.menuTop + 290 + 10 + 52 + 10).toBeCloseTo(place.previewTop, 6);
+    // 1er janvier 2027 : le menu toujours sous le message, les réactions au-dessus.
+    expect(place.menuTop).toBeCloseTo(place.previewTop + fit.height + REACTION_BADGE_OVERHANG + 10, 6);
   });
 
   it("le menu et la conversation : la même bulle, son texte au même plafond, limité aux premières lignes", () => {
     const sheet = read("components/message-actions-sheet.tsx");
-    expect(sheet).toContain("const place = anchor && copy && copy.height < anchor.height ? placeFor(anchor, copy.height, copy.height) : fullPlace;");
+    expect(sheet).toContain("const place = anchor && copy && copy.height < anchor.height ? placeFor(anchor, copy.height) : fullPlace;");
     expect(sheet).toContain("const lifted = typeof preview === \"function\" ? preview(copy ? copy.lines : null) : preview;");
     expect(sheet).toContain("{lifted && anchor && place && !noRoom ? (");
     expect(sheet).toContain('testID="message-souleve"');

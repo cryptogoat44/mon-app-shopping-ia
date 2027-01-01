@@ -60,6 +60,25 @@ describe("les messages lus d'avance (lib/prepared-messages.ts)", () => {
     expect(one).toHaveBeenCalledTimes(2);
   });
 
+  it("un message retiré par l'autre membre : ce qui avait été lu d'avance s'oublie, où que soit la conversation dans la liste, puis se relit une fois", async () => {
+    const { prepared, one } = bench(page());
+    const ids = ["a", "b", "c", "d", "e"];
+    await prepared.threads("moi", page(summary("e")));
+    // « e » venait de recevoir un message, retiré depuis : la liste l'a reculée, derrière les quatre du haut.
+    knownThreads.keep("moi", "e", { thread: thread("e", 5), messages: thread("e", 5).messages });
+    knownThreads.keep("moi", "membre-e", { thread: thread("e", 5), messages: thread("e", 5).messages });
+    one.mockClear();
+    await prepared.threads("moi", page(...ids.map((id) => summary(id))));
+    expect([knownThreads.get("moi", "e"), knownThreads.get("moi", "membre-e")]).toEqual([null, null]);
+    expect(one.mock.calls.map(([id]) => id)).toEqual(["a", "b", "c", "d"]);
+    // En haut de la liste : relue aussitôt, sans le message retiré ; puis plus rien n'est redemandé.
+    knownThreads.keep("moi", "a", { thread: thread("a", 5), messages: thread("a", 5).messages });
+    one.mockClear();
+    await prepared.threads("moi", page(summary("a", -1)));
+    await prepared.threads("moi", page(summary("a", -1)));
+    expect(one).toHaveBeenCalledTimes(1);
+  });
+
   it("un membre bloqué pendant la lecture : rien ne se garde", async () => {
     const { prepared } = bench(page());
     prepared.start("moi", summary("a"));

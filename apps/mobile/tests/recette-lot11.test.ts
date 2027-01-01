@@ -35,12 +35,12 @@ function layOut(input: { screen: { top: number; bottom: number; header: number }
   const natural = menuAt(actions)(Math.min(scale, cap ?? scale));
   const menuMax = menuMaxHeight({ ...zone, previewMin: 0 });
   const menuHeight = Math.min(natural, menuMax);
-  const placeFor = (height: number, need: number) =>
-    menuPlacement({ anchorTop: y, anchorHeight: height, menuHeight, top: zone.top, bottom: zone.bottom, gap: GAP, capsuleHeight: CAPSULE, messageTop: screen.header + space.sm, overhang, need });
-  const full = placeFor(anchorHeight, previewMin);
+  const placeFor = (height: number) =>
+    menuPlacement({ anchorTop: y, anchorHeight: height, menuHeight, top: zone.top, bottom: zone.bottom, gap: GAP, capsuleHeight: CAPSULE, messageTop: screen.header + space.sm, overhang });
+  const full = placeFor(anchorHeight);
   const copy = copyFitFor({ anchorHeight, room: full.previewHeight, textHeight, line, textScale: scale });
-  const place = copy && copy.height < anchorHeight ? placeFor(copy.height, copy.height) : full;
-  return { copy, place, menuHeight, natural, menuMax, zone, header: screen.header };
+  const place = copy && copy.height < anchorHeight ? placeFor(copy.height) : full;
+  return { copy, place, menuHeight, natural, menuMax, zone };
 }
 
 // Les écrans du rapport : le haut de la zone sûre, le haut de la zone d'écriture (deux lignes hautes au très grand
@@ -58,7 +58,7 @@ describe("la copie du message au-dessus de son menu, au très grand texte", () =
       for (const y of [120, 260, 420]) {
         it(`${screen.name}, ${actions} actions, message à ${y} : le court entier et lisible, le long sur deux lignes au moins, toutes les actions`, () => {
           for (const lines of [1, 2, 3, 9]) {
-            const { copy, place, menuHeight, natural, zone, header } = layOut({ screen, scale: screen.scale, lines, actions, y });
+            const { copy, place, menuHeight, natural, zone } = layOut({ screen, scale: screen.scale, lines, actions, y });
             expect(copy, `${lines} lignes`).not.toBeNull();
             // Le message court du testeur (« Je te l'envoie ce soir ! », deux ou trois lignes) : jamais coupé.
             if (lines <= 3) expect(copy!.lines, `${lines} lignes`).toBeNull();
@@ -67,13 +67,12 @@ describe("la copie du message au-dessus de son menu, au très grand texte", () =
             expect(copy!.scale * screen.scale).toBeGreaterThanOrEqual(SMALLEST_TEXT_CAP - 0.001);
             // Aucune action cachée : le menu a toute sa hauteur.
             expect(menuHeight).toBe(natural);
-            // La capsule, la copie et le menu dans la zone, sans se toucher, la copie sous l'en-tête.
+            // De haut en bas, sans se toucher, dans la zone : la capsule, la copie, le menu (1er janvier 2027 : toujours dans cet
+            // ordre ; faute de place, la copie monte par-dessus l'en-tête).
             expect(place.previewHeight + 0.01).toBeGreaterThanOrEqual(copy!.height);
-            expect(place.previewTop + 0.01).toBeGreaterThanOrEqual(header + space.sm);
-            expect(place.menuTop + 0.01).toBeGreaterThanOrEqual(zone.top);
+            expect(place.previewTop + 0.01).toBeGreaterThanOrEqual(zone.top + CAPSULE + GAP);
             expect(place.menuTop + menuHeight).toBeLessThanOrEqual(zone.bottom + 0.01);
-            if (place.side === "below") expect(place.menuTop + 0.01).toBeGreaterThanOrEqual(place.previewTop + copy!.height + GAP);
-            else expect(place.menuTop + menuHeight + GAP + CAPSULE + GAP).toBeLessThanOrEqual(place.previewTop + 0.01);
+            expect(place.menuTop + 0.01).toBeGreaterThanOrEqual(place.previewTop + copy!.height + GAP);
           }
         });
       }
@@ -122,24 +121,15 @@ describe("copyFitFor : entière d'abord, réduite tant qu'elle se lit, raccourci
   });
 });
 
-describe("menuPlacement : le côté qui laisse au message la place de se lire", () => {
-  // L'en-tête, très haut, ne laisse au message qu'une ligne, menu dessous ; menu au-dessus, il en a deux.
-  const base = { anchorTop: 180, anchorHeight: 300, menuHeight: 260, top: 28, bottom: 560, gap: GAP, capsuleHeight: CAPSULE, messageTop: 200 };
-
-  it("sans besoin (0, ou absent) : la règle d'avant, le côté qui déplace le moins le message", () => {
-    expect(menuPlacement({ ...base, need: 0 })).toEqual(menuPlacement(base));
-  });
-
-  it("un seul côté laisse la hauteur demandée : celui-là ; aucun : celui qui en laisse le plus", () => {
-    const below = menuPlacement({ ...base, need: 0 });
-    expect(below.side).toBe("below");
-    expect(below.previewHeight).toBe(90);
-    const above = menuPlacement({ ...base, need: 180 });
-    expect(above.side).toBe("above");
-    expect(above.previewHeight).toBe(200);
-    expect(menuPlacement({ ...base, need: 290 }).side).toBe("above");
-    // Les deux côtés conviennent : le côté qui déplace le moins le message, comme avant.
-    expect(menuPlacement({ ...base, need: 80 })).toEqual(below);
+describe("menuPlacement : un en-tête très haut ne prend pas la place du message", () => {
+  // 1er janvier 2027 : le menu ne passe plus au-dessus des réactions pour laisser au message la place de se lire ; c'est le message
+  // qui monte par-dessus l'en-tête (il ne lui restait qu'une ligne dessous : 90 points).
+  it("il monte par-dessus l'en-tête, sous sa capsule, et garde toute la place qui reste", () => {
+    const base = { anchorTop: 180, anchorHeight: 300, menuHeight: 260, top: 28, bottom: 560, gap: GAP, capsuleHeight: CAPSULE, messageTop: 200 };
+    const place = menuPlacement(base);
+    expect(place).toEqual({ previewTop: 28 + CAPSULE + GAP, previewHeight: 560 - 260 - GAP - (28 + CAPSULE + GAP), menuTop: 300 });
+    // Un message court reste sous l'en-tête.
+    expect(menuPlacement({ ...base, anchorHeight: 60 }).previewTop).toBe(200);
   });
 });
 
@@ -159,7 +149,7 @@ describe("à la taille normale : rien ne change", () => {
       const { copy, place } = layOut({ screen: { top: 47, bottom, header: 100 }, scale: 1, lines: 2, actions: 4, y: 200, overhang: REACTION_BADGE_OVERHANG });
       expect(copy).toEqual({ scale: 1, lines: null, height: 2 * lineHeight.body + BUBBLE });
       expect(place.previewTop).toBe(200);
-      expect(place.side).toBe("below");
+      expect(place.menuTop).toBeGreaterThan(200);
     }
   });
 });
@@ -182,7 +172,7 @@ describe("le texte du menu : sa taille écrite, jamais un plafond", () => {
     expect(sheet).toContain("...actions, labelScale, dateScale].join(");
     expect(sheet).toContain("const menuTarget = menuMaxHeight({ top: usableTop, bottom, capsuleRoom, gap: ANCHOR_GAP, previewMin });");
     expect(sheet).toContain("const menuMax = menuMaxHeight({ top: usableTop, bottom, capsuleRoom, gap: ANCHOR_GAP, previewMin: 0 });");
-    expect(sheet).toContain("placeFor(anchor, anchor.height, previewMin)");
+    expect(sheet).toContain("const fullPlace = anchor ? placeFor(anchor, anchor.height) : null;");
   });
 });
 
