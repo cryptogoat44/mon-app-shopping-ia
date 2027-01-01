@@ -87,7 +87,7 @@ export function makePass(options: PassOptions = {}): string {
   return `${head}.${body}.${createSign("RSA-SHA256").update(`${head}.${body}`).sign(key).toString("base64url")}`;
 }
 
-type Row = Record<string, unknown>;
+export type Row = Record<string, unknown>;
 interface Session {
   userId: string;
   aal: "aal1" | "aal2";
@@ -110,6 +110,7 @@ const iso = (at: number) => new Date(at).toISOString();
 export interface RealDatabase {
   rpc: (fn: string, args: Row) => { data: unknown; error: { code: string; message: string } | null };
   table: (name: string) => Row[];
+  update: (name: string, values: Row, where: Row) => Row[];
 }
 
 export class FakeAdminBackend {
@@ -137,6 +138,14 @@ export class FakeAdminBackend {
   /** Messages à l'équipe (migration 0078) ; `null` : elle manque. */
   support: { threads: Row[]; messages: Row[]; mutes: Row[]; decisions: Row[] } | null = { threads: [], messages: [], mutes: [], decisions: [] };
   real: RealDatabase | null = null;
+  /** Vrai : toutes les tables et toutes les fonctions viennent de la vraie base, pas seulement celles du site. */
+  realEverywhere = false;
+  /** « Données » (migration 0079), sans vraie base : ce que rend chaque fonction. Absente de cette liste : la migration manque. */
+  data: Record<string, (args: Row) => unknown> = {};
+  /** D'autres tables, telles que PostgREST les rendrait. */
+  extra: Record<string, Row[]> = {};
+  /** Le stockage : « dossier/chemin » vers le fichier. */
+  files: Record<string, Uint8Array> = {};
 
   // ---- Ce que les tests lisent ----
   emails: { subject: string; text: string; to: string[] }[] = [];
@@ -207,6 +216,10 @@ export class FakeAdminBackend {
       return json(200, { data: messages.map(() => ({ status: "ok", id: randomUUID() })) });
     }
     if (url.origin !== SUPABASE) throw new Error(`Adresse imprévue : ${url.hostname}`);
+    if (url.pathname.startsWith("/storage/v1/object/")) {
+      const file = this.files[decodeURIComponent(url.pathname.slice("/storage/v1/object/".length))];
+      return file ? new Response(new Uint8Array(file), { status: 200, headers: { "content-type": "image/png" } }) : json(400, { statusCode: "404", error: "not_found", message: "Object not found" });
+    }
     if (url.pathname.startsWith("/auth/v1/")) return this.answerAuth(url, init.method ?? "GET", headers, body, json);
     return this.answerDatabase(url, init.method ?? "GET", headers, body, json);
   }
@@ -262,27 +275,34 @@ export class FakeAdminBackend {
       if (fn === this.broken) return json(500, { code: "XX000", message: "panne" });
       if (fn.startsWith("admin_") && this.migrationMissing) return json(404, { code: "PGRST202", message: "absente" });
       if (fn.startsWith("support_") && !this.support) return json(404, { code: "PGRST202", message: "absente" });
-      const { data, error } = this.real && /^(admin|support)_/.test(fn) ? this.real.rpc(fn, body) : this.rpc(fn, body);
+      const { data, error } = this.real && (this.realEverywhere || /^(admin|support)_/.test(fn)) ? this.real.rpc(fn, body) : this.rpc(fn, body);
       return error ? json(400, error) : json(200, data);
     }
     if (path.startsWith("admin_") && this.migrationMissing) return json(404, { code: "PGRST205", message: "absente" });
     if (path.startsWith("support_") && !this.support) return json(404, { code: "PGRST205", message: "absente" });
     if (path === "support_mutes" && method !== "GET" && this.support) this.support.mutes = method === "DELETE" ? [] : [body];
+    if (path === "removal_requests" && method === "PATCH") {
+      const where = Object.fromEntries([...url.searchParams].filter(([, condition]) => condition.startsWith("eq.")).map(([column, condition]) => [column, condition.slice(3)]));
+      if (this.real && this.realEverywhere) return json(200, this.real.update(path, body, where));
+      return json(200, this.removals.filter((row) => Object.entries(where).every(([column, value]) => String(row[column]) === value)).map((row) => Object.assign(row, body)));
+    }
     if (method !== "GET") return json(201, null);
     return json(200, this.read(path, url.searchParams));
   }
 
-  /** Le peu de PostgREST que ces routes emploient : eq, is, lt, gt, gte, order, limit. */
+  /** Le peu de PostgREST que ces routes emploient : eq, in, is, lt, gt, gte, order, limit. */
   private read(table: string, query: URLSearchParams): Row[] {
     const tables: Record<string, Row[]> = { admin_state: [this.state], admin_sessions: this.sessions, admin_journal: this.journal, push_tokens: this.pushTokens,
+      admin_journal_targets: this.journal.filter((line) => line.target).map((line) => ({ n: line.n, user_id: line.target })),
       removal_requests: this.removals,
-      profiles: [{ id: MEMBER_ID, username: "membre_essai", locale: "fr" }],
+      profiles: [{ id: MEMBER_ID, username: "membre_essai", display_name: "Membre", avatar_url: null, created_at: "2026-12-01T09:00:00+00:00", locale: "fr" }],
       support_threads: this.support?.threads ?? [],
       support_messages: this.support?.messages ?? [],
       support_mutes: this.support?.mutes ?? [],
       moderation_actions: this.support?.decisions ?? [],
+      ...this.extra,
     };
-    let rows = [...(this.real && /^(admin|support)_/.test(table) ? this.real.table(table) : (tables[table] ?? []))];
+    let rows = [...(this.real && (this.realEverywhere || /^(admin|support)_/.test(table)) ? this.real.table(table) : (tables[table] ?? []))];
     const comparable = (value: unknown) => (typeof value === "string" && !Number.isNaN(Date.parse(value)) && value.includes("T") ? Date.parse(value) : typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value) as number;
     for (const [column, condition] of query) {
       if (["select", "order", "limit", "or"].includes(column)) continue;
@@ -292,6 +312,7 @@ export class FakeAdminBackend {
         const value = row[column];
         if (operator === "is") return wanted === "null" ? value === null || value === undefined : String(value) === wanted;
         if (operator === "eq") return String(value) === wanted;
+        if (operator === "in") return wanted.slice(1, -1).split(",").includes(String(value));
         if (operator === "lt") return comparable(value) < comparable(wanted);
         if (operator === "gt") return comparable(value) > comparable(wanted);
         if (operator === "gte") return comparable(value) >= comparable(wanted);
@@ -501,6 +522,7 @@ export class FakeAdminBackend {
         this.autoHide.push(p);
         return ok([{ outcome: "below_threshold", action_id: null }]);
       default:
+        if (this.data[fn]) return ok(this.data[fn](p));
         return { data: null, error: { code: "PGRST202", message: `Fonction absente : ${fn}` } };
     }
   }

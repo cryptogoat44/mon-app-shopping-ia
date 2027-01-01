@@ -21,7 +21,7 @@ const layer = document.getElementById("calque");
 const notice = document.getElementById("avis");
 
 const state = {
-  /** loading, gate, today, retours, retour (téléphone), security, enroll */
+  /** loading, gate, today, retours, retour (téléphone), data, security, enroll */
   screen: "loading",
   gateNotice: "",
   gateText: "",
@@ -65,6 +65,9 @@ const ICONS = {
   lock: ["M8 10.500h8a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-4a3 3 0 0 1 3-3Z", "M8 10.500V8a4 4 0 0 1 8 0v2.500"],
   right: ["m9 5.500 6.500 6.500L9 18.500"],
   cross: ["m6 6 12 12M18 6 6 18"],
+  search: ["M11 4.500a6.500 6.500 0 1 1 0 13a6.500 6.500 0 0 1 0-13Z", "m16 16 4 4"],
+  out: ["M8 16 17 7M9.500 7H17v7.500"],
+  garment: ["M9 3.500v3L7.500 9l2 3L6 20.500h12L14.500 12l2-3L15 6.500v-3", "M9 6.500c1 1 2 1.500 3 1.500s2-.5 3-1.500M9.500 12h5"],
   face: ["M4 8.500V7a3 3 0 0 1 3-3h1.500M15.500 4H17a3 3 0 0 1 3 3v1.500M20 15.500V17a3 3 0 0 1-3 3h-1.500M8.500 20H7a3 3 0 0 1-3-3v-1.500M9 9v1.500M15 9v1.500M12 9v3.800l-1 .4M9.200 15.500c1.700 1.200 3.900 1.200 5.600 0"],
 };
 function icon(name, small = false) {
@@ -85,12 +88,13 @@ const heading = (text, right) => h("div", { class: "partie" }, h("h2", {}, text)
 const facts = (rows) => h("dl", { class: "faits" }, rows.flatMap(([name, value]) => [h("dt", {}, name), h("dd", {}, value)]));
 const letter = () => (state.brand ? h("span", { class: "lettre", "aria-hidden": "true" }, state.brand[0]) : null);
 
-function row(title, detail, value, { late = false, soft = false, onclick = null, short = false, arrow = true, here = false } = {}) {
+function row(title, detail, value, { late = false, soft = false, onclick = null, short = false, arrow = true, here = false, sign = "right", before = null } = {}) {
   const inside = [
+    before,
     h("div", {}, h("span", { class: soft ? "t doux" : "t" }, title), detail ? h("span", { class: short ? "d extrait" : "d" }, detail) : null),
     value ? h("span", { class: `v ${late ? "bronze" : "acier"}` }, value) : null,
   ];
-  return onclick ? h("button", { type: "button", class: here ? "ligne ici" : "ligne", onclick }, ...inside, arrow ? h("span", { class: "fl" }, icon("right", true)) : null) : h("div", { class: "ligne" }, ...inside);
+  return onclick ? h("button", { type: "button", class: here ? "ligne ici" : "ligne", onclick }, ...inside, arrow ? h("span", { class: "fl" }, icon(sign, true)) : null) : h("div", { class: "ligne" }, ...inside);
 }
 
 // ---- Les mots et les dates : l'heure de Paris, toujours ----
@@ -206,7 +210,8 @@ function openSession(token, session) {
 }
 function endSession() {
   stopLeaving();
-  Object.assign(state, { token: "", session: null, today: null, journal: null, filter: null, enroll: null, box: { tab: "waiting", list: null }, talk: null, drafts: {} });
+  for (const address of state.data.pictures.values()) if (address) URL.revokeObjectURL(address);
+  Object.assign(state, { data: DATA(), token: "", session: null, today: null, journal: null, filter: null, enroll: null, box: { tab: "waiting", list: null }, talk: null, drafts: {} });
 }
 const minutesTo = (time) => Math.ceil((time - Date.now()) / 60_000);
 /** Minutes qui restent sur l'heure ; les cinq dernières minutes sans rien faire
@@ -266,7 +271,7 @@ const screens = {
     if (state.downSince) return framed(header("Aujourd’hui", now()), serverDown());
     const { status, today } = state;
     if (!status) return framed(header("Aujourd’hui", now()), h("p", { class: "acier" }, "Un instant…"));
-    const main = h("div", {}, heading("Ce qui vous attend"), h("div", { class: "bloc" }, ...waiting(status, today)), heading("Le service"), h("div", { class: "bloc" }, service(status, today)));
+    const main = h("div", {}, heading("Ce qui vous attend"), h("div", { class: "bloc" }, ...waiting(status, today)), heading("Le service"), h("div", { class: "bloc" }, ...service(status, today)));
     if (!today) {
       main.append(
         h(
@@ -292,15 +297,16 @@ const screens = {
         : h("div", { class: "bloc haut-de-page" }, h("div", { class: "dedans" }, h("p", { class: "bronze" }, h("strong", {}, "Il manque des lignes au journal.")), h("p", { class: "petit" }, "Rien ne devrait pouvoir l’effacer. Fermez toutes vos sessions, puis demandez à Claude de regarder."))),
       h(
         "div",
-        { class: "seg", role: "group", "aria-label": "Lignes affichées" },
+        { class: "seg libre", role: "group", "aria-label": "Lignes affichées" },
         [
           [null, "Tout"],
           ["g", "Gestes"],
+          ["l", "Consultations"],
           ["c", "Connexions"],
         ].map(([kind, label]) => h("button", { type: "button", "aria-pressed": String(state.filter === kind), onclick: () => openJournal(kind) }, label))
       ),
       h("div", { class: "bloc" }, ...journalLines(journal.lines), journal.more ? h("div", { class: "suite" }, button("Voir la suite", moreJournal, "plein")) : null),
-      h("p", { class: "petit acier sous" }, "Le site ne peut ni modifier ni effacer ces lignes. Elles partent seules après 12 mois.")
+      h("p", { class: "petit acier sous" }, "Le site ne peut ni modifier ni effacer ces lignes. Elles partent seules après 12 mois. Jamais un mot cherché ni un texte lu.")
     );
     const right = h(
       "aside",
@@ -335,6 +341,8 @@ const screens = {
   // Sur téléphone, la conversation prend tout l'écran.
   retour: () => framed(...talk()),
 
+  data: () => dataScreen(),
+
   enroll: () => enrollScreen(),
 };
 
@@ -357,6 +365,7 @@ function framed(...content) {
   const entries = [
     ["today", "Aujourd’hui", "day", 0],
     ["retours", "Retours", "bubble", waitingCount()],
+    ["data", "Données", "search", 0],
     ["security", "Sécurité", "lock", 0],
   ];
   const here = state.screen === "retour" ? "retours" : state.screen;
@@ -364,7 +373,7 @@ function framed(...content) {
     entries.map(([screen, label, name, count]) =>
       h(
         "button",
-        { type: "button", "aria-current": here === screen ? "page" : null, "aria-label": count > 0 ? `${label}, ${count} à répondre` : null, onclick: () => go(screen) },
+        { type: "button", "aria-current": here === screen ? "page" : null, "data-screen": screen, "aria-label": count > 0 ? `${label}, ${count} à répondre` : null, onclick: () => go(screen) },
         icon(name),
         h("span", {}, label),
         count > 0 ? h("b", { "aria-hidden": "true" }, count > 99 ? "99+" : String(count)) : null
@@ -378,10 +387,10 @@ function framed(...content) {
         "nav",
         { class: `rail ${dead}`, "aria-label": "Écrans" },
         h("div", { class: "marque" }, letter(), h("span", {}, "Administration")),
-        ...buttons(),
+        ...buttons().flatMap((entry) => (entry.getAttribute("data-screen") === "data" ? [entry, subMenu()] : [entry])).filter(Boolean),
         h("div", { class: "fin acier" }, state.session ? h("span", {}, "Session ouverte, ", h("span", { "data-left": "" }, `${minutesLeft()}${NBSP}min`)) : "Session fermée")
       ),
-      ...(state.screen === "retours" ? content : [h("div", { class: "page" }, ...content)])
+      ...(content[0]?.className === "colonnes" ? content : [h("div", { class: "page" }, ...content)])
     ),
     h("nav", { class: `bas ${dead}`, "aria-label": "Écrans" }, ...buttons()),
   ];
@@ -404,15 +413,15 @@ function waiting(status, today) {
   const removals = today ? today.removals.count : numbers.removals;
   const removalLeft = today ? today.removals.hoursLeft : numbers.removalHoursLeft;
   if (removals > 0 && removalLeft !== null) {
-    rows.push(row(`${plural(removals, "demande", "demandes")} de retrait d’image`, today ? "Une réponse est due en 48 heures." : "", removalLeft < 0 ? `en retard de ${-removalLeft}${NBSP}h` : `reste ${removalLeft}${NBSP}h`, { late: true }));
+    rows.push(row(`${plural(removals, "demande", "demandes")} de retrait d’image`, today ? "Une réponse est due en 48 heures." : "", removalLeft < 0 ? `en retard de ${-removalLeft}${NBSP}h` : `reste ${removalLeft}${NBSP}h`, { late: true, onclick: today ? () => openReports("removals") : null }));
   }
   const reports = today ? today.reports.count : numbers.reports;
   const left = today ? today.reports.hoursLeft : numbers.reportHoursLeft;
   if (reports > 0 && left !== null) {
     const late = left < 0;
     const age = 24 - left;
-    const detail = today ? `${reports > 1 ? "Le plus ancien attend" : "Il attend"} depuis ${age < 48 ? plural(age, "heure", "heures") : plural(Math.floor(age / 24), "jour", "jours")}. Vous promettez 24 heures. À traiter dans l’app, écran Modération.` : "";
-    rows.push(row(plural(reports, "signalement", "signalements"), detail, late ? `en retard de ${-left}${NBSP}h` : `reste ${left}${NBSP}h`, { late: true }));
+    const detail = today ? `${reports > 1 ? "Le plus ancien attend" : "Il attend"} depuis ${age < 48 ? plural(age, "heure", "heures") : plural(Math.floor(age / 24), "jour", "jours")}. Vous promettez 24 heures.` : "";
+    rows.push(row(plural(reports, "signalement", "signalements"), detail, late ? `en retard de ${-left}${NBSP}h` : `reste ${left}${NBSP}h`, { late: true, onclick: today ? () => openReports("open") : null }));
   } else rows.push(row("Aucun signalement", "", "", { soft: true }));
   rows.push(...retoursRows(today ?? numbers, Boolean(today)));
   const closes = today ? today.search.closesInDays : numbers.searchClosesInDays;
@@ -451,8 +460,22 @@ function service(status, today) {
     unknown: ["Le serveur et la base répondent", "L’état de la recherche est illisible pour l’instant."],
   };
   const [title, detail] = texts[search] ?? texts.unknown;
-  return row(title, detail, "", {});
+  const more = today?.service;
+  if (!more) return [row(title, detail, "", {})];
+  const { failuresToday: failures, tryonUsd } = more;
+  return [
+    row(title, detail, "", {}),
+    failures > 0 ? row(plural(failures, "panne de recherche", "pannes de recherche"), "Depuis minuit.", "", { onclick: () => openFrom("searches", "failed") }) : row("Aucune panne de recherche", "Depuis minuit.", "", { soft: true }),
+    row("Coûts", `Essayages : ${tryonUsd.toLocaleString("fr-FR", { minimumFractionDigits: tryonUsd === 0 ? 0 : 2, maximumFractionDigits: 2 })}${NBSP}$ ce mois-ci.`, "", { onclick: () => openFrom("costs", "this") }),
+  ];
 }
+/** Du premier écran à une liste de « Données ». */
+async function openFrom(name, filter) {
+  if (!state.data.home) await openHome();
+  if (!state.data.home?.lists) return go("data");
+  return openList(name, filter);
+}
+const openReports = (filter) => openFrom("reports", filter);
 
 function lastVisit({ lastVisit: visit }) {
   const { session, refusedSince, refusedThisWeek } = visit;
@@ -479,7 +502,8 @@ function lastVisit({ lastVisit: visit }) {
         h("span", { class: refusedSince > 0 ? "bronze" : "acier" }, String(refusedSince)),
         h("span", {}, refusedSince > 1 ? "essais d’entrée refusés" : "essai d’entrée refusé"),
         h("span", { class: "d" }, before === 0 ? "Aucun cette semaine." : `${before === 1 ? "Un seul" : before} cette semaine, le dernier ${relativeDay(refusedThisWeek[0]).toLowerCase()} à ${hour(refusedThisWeek[0])}.`)
-      )
+      ),
+      row("Ce que vous avez consulté", "", "", { onclick: openConsultations })
     )
   );
 }
@@ -525,7 +549,21 @@ const REASONS = {
   mot_de_passe_change: "Le mot de passe du compte a changé.",
 };
 const ANOMALIES = new Set(["autre_compte", "email_change", "generateur_inconnu", "compte_non_inscrit", "mot_de_passe_change"]);
-const ACTIONS = { connexion: "Connexion", installation: "Installation", mode_absence: "Mode absence", reponse_envoyee: "Réponse à un membre" };
+const ACTIONS = {
+  connexion: "Connexion",
+  installation: "Installation",
+  mode_absence: "Mode absence",
+  reponse_envoyee: "Réponse à un membre",
+  recherche_email: "Recherche par e-mail",
+  partie_ouverte: "Essayages d’un membre",
+  objet_ouvert: "Lecture sous clé",
+  email_affiche: "E-mail à afficher",
+  decision: "Décision",
+  suspension: "Suspension",
+  decision_annulee: "Décision à annuler",
+  photo_retiree: "Photo à retirer",
+  retrait_refuse: "Demande à refuser",
+};
 
 /** Une ligne : [titre, détail, à remarquer]. */
 function journalText(line) {
@@ -533,6 +571,7 @@ function journalText(line) {
   const code = line.codeAsked ? "Code demandé : oui." : "";
   const failed = line.outcome === "failed" ? `N’a pas abouti${line.about ? `, voir n° ${line.about}` : ""}.` : "";
   const detail = (...parts) => parts.filter(Boolean).join(" ");
+  if (line.text) return [line.text[0], detail(line.text[1], code, failed), line.outcome === "failed"];
   const talk = /^conversation_\d+$/.test(line.newValue ?? "") ? `${capital(line.newValue.replace("_", " "))}.` : "";
   switch (line.action) {
     case "session_ouverte":
@@ -784,7 +823,7 @@ function talk() {
   return [
     h("button", { type: "button", class: "retour", onclick: () => go("retours") }, icon("left", true), "Retours"),
     h("header", { class: "tete" }, h("div", {}, h("h1", { tabindex: "-1" }, TOPICS[open.topic]), h("p", { class: "petit acier" }, `Conversation ${open.number}`))),
-    h("div", { class: "bloc" }, row(open.username ?? "Membre sans pseudo", open.language === "en" ? "Son app est en anglais : répondez en anglais." : "Son app est en français.", "")),
+    h("div", { class: "bloc" }, row(open.username ?? "Membre sans pseudo", open.language === "en" ? "Son app est en anglais : répondez en anglais." : "Son app est en français.", "", { onclick: () => openFile(open.member) })),
     open.decision ? h("div", { class: "bloc" }, row("La décision contestée", decisionText(open.decision), "")) : null,
     data === null
       ? null
@@ -795,7 +834,7 @@ function talk() {
             "div",
             { class: "dedans" },
             h("p", {}, h("strong", { class: "bronze" }, `Réponse due avant le ${dayText(KEY.format(new Date(open.dueAt)))}`), `, un mois après sa demande. ${data < 0 ? "Ce délai est dépassé." : `Il reste ${ageText(data)}.`}`),
-            h("p", { class: "petit acier" }, "Vous n’ouvrez jamais son dossier. Dans l’app, « Exporter mes données » le lui donne tout de suite : Réglages, puis Vos données.")
+            h("p", { class: "petit acier" }, "Dans l’app, « Exporter mes données » lui donne tout, tout de suite : Réglages, puis Vos données. Sa fiche n’est utile que si cela ne marche pas.")
           )
         ),
     problem ? h("div", { class: "bloc" }, h("div", { class: "dedans" }, h("p", {}, h("strong", {}, `${problem[0]}${attached.errorAt ? `, ${when(attached.errorAt)}` : ""}.`), problem[1] ? ` ${problem[1]}` : ""))) : null,
@@ -830,8 +869,19 @@ function talk() {
   ].filter(Boolean);
 }
 
+/** La fiche de ce membre, depuis sa conversation ; le retour y ramène. */
+async function openFile(member) {
+  if (!state.data.home) await openHome();
+  if (!state.data.home?.lists) return state.data.home && say("Les fiches ne sont pas encore en service.");
+  const target = { to: "member", member };
+  const result = await readTarget(target);
+  if (refused(result)) return;
+  state.data.stack = [];
+  push({ target, view: result.body, from: "retours" }, false);
+}
+
 const DECIDED = { hide: "Contenu masqué", suspend: "Compte suspendu" };
-const decisionText = (decision) => `${DECIDED[decision.action] ?? decision.action}, ${when(decision.at)}. Pour la revoir : dans l’app, écran Modération.`;
+const decisionText = (decision) => `${DECIDED[decision.action] ?? decision.action}, ${when(decision.at)}. Pour la revoir : sa fiche, puis Signalements.`;
 
 function thread({ messages, username }) {
   const lines = messages.flatMap((message, index) => {
@@ -1044,6 +1094,643 @@ function copyForClaude() {
   );
 }
 
+// ---- Données : lire, et décider ----
+//
+// Le serveur envoie chaque écran tout écrit : des blocs (faits, lignes, images,
+// boutons) que cette partie dessine. Un écran s'ouvre par-dessus le précédent ;
+// sur ordinateur, la liste reste à gauche. Ce qui est lu reste dans la mémoire
+// de la page et part avec la session.
+
+const DATA = () => ({
+  /** Les listes, les trois dernières fiches, ce qui attend. */
+  home: null,
+  /** Le champ « Chercher un membre », et sa réponse : { rows } ou { error }. */
+  query: "",
+  found: null,
+  /** Par liste : son filtre, ses lignes, le mot qui les trie. */
+  lists: {},
+  /** Les écrans ouverts, l'un sur l'autre ; vide : l'accueil. */
+  stack: [],
+  /** Le dernier code accepté : dix minutes, il suffit. */
+  codeAt: 0,
+  /** Une adresse e-mail affichée, soixante secondes. */
+  email: null,
+  /** La demande de retrait en main, le temps d'ouvrir la photo visée. */
+  removal: null,
+  /** Jeton d'une image : son adresse dans la mémoire du navigateur, ou null si elle est absente. */
+  pictures: new Map(),
+});
+state.data = DATA();
+const CODE_MS = 9.5 * 60_000;
+const EMAIL_MS = 60_000;
+const IMAGES_AT_ONCE = 12;
+const THINGS = { search: "La recherche", piece: "La pièce", post: "La publication", wish: "L’Envie", purchase: "L’achat", subscription: "L’abonnement", report: "Le signalement", tryon_report: "L’essayage", removal: "La demande" };
+const DATA_ERRORS = {
+  not_found: "Ce n’est plus là : effacé entre-temps, ou le compte a été supprimé.",
+  read_only: "Lecture seule : aucune alerte n’a pu partir, rien d’un membre ne s’ouvre.",
+  already_handled: "Déjà décidé entre-temps : rien n’a été changé.",
+  already_hidden: "Déjà masqué entre-temps : rien n’a été changé.",
+  already_suspended: "Ce compte est déjà suspendu : rien n’a été changé.",
+  already_undone: "Déjà annulé entre-temps : rien n’a été changé.",
+  not_undoable: "Cette décision ne s’annule pas.",
+};
+const dataError = ({ body }) => DATA_ERRORS[body?.error] ?? UNVERIFIABLE;
+const top = () => state.data.stack.at(-1);
+const viewOf = (name) => state.data.home?.lists.find((list) => list.name === name);
+const entryName = (entry) => (!entry ? "Données" : entry.list ? viewOf(entry.list).title : entry.never ? "Jamais affiché" : entry.target.to === "object" ? THINGS[entry.target.kind] : entry.view.title);
+
+/** Une réponse de « Données ». Vrai si l'écran a déjà changé ou si le refus est dit. */
+function refused(result) {
+  if (result.body?.error === "not_ready") {
+    Object.assign(state.data, { home: { notReady: true }, stack: [] });
+    redraw();
+    return true;
+  }
+  if (handled(result)) return true;
+  if (result.status === 200) return false;
+  say(dataError(result));
+  return true;
+}
+
+// Les lectures. Chaque adresse est écrite en entier : un test les compare à celles du serveur.
+function readTarget(target, extra = {}) {
+  if (target.to === "member") return sessionApi("/donnees/fiche", { member: target.member });
+  if (target.to === "part") return sessionApi("/donnees/partie", { member: target.member, part: target.part, ...(target.about ? { about: target.about } : {}), ...extra });
+  return sessionApi("/donnees/objet", { kind: target.kind, ref: target.ref, ...extra });
+}
+
+async function openHome() {
+  const result = await sessionApi("/donnees/accueil", {});
+  if (refused(result)) return;
+  state.data.home = result.body;
+  if (state.screen === "data") redraw();
+}
+
+/** Ce que touche une ligne. `side` : depuis la colonne de gauche, ou l'accueil. */
+async function open(target, side = false) {
+  if (target.to === "talk") return openTalk(target.number);
+  const result = await readTarget(target);
+  if (!refused(result)) push({ target, view: result.body }, side);
+}
+function push(entry, side) {
+  const { stack } = state.data;
+  if (stack.length > 0) stack.at(-1).scroll = window.scrollY;
+  else state.data.scroll = window.scrollY;
+  // Une ligne de la colonne de gauche remplace ce qui est à droite.
+  if (side && wide.matches) stack.splice(stack.findLastIndex((other) => other.list) + 1);
+  stack.push(entry);
+  const moved = state.screen !== "data";
+  state.screen = "data";
+  if (moved || !wide.matches) return draw(true);
+  // La colonne de gauche garde sa place.
+  redraw();
+  const detail = app.querySelector(".detail");
+  detail?.scrollTo(0, 0);
+  detail?.querySelector("h1")?.focus({ preventScroll: true });
+}
+function back() {
+  const { stack } = state.data;
+  const left = stack.pop();
+  if (left?.from) {
+    state.screen = state.talk && !wide.matches ? "retour" : "retours";
+    return draw(true);
+  }
+  if (wide.matches) return redraw();
+  draw(true);
+  window.scrollTo(0, top()?.scroll ?? (stack.length === 0 ? state.data.scroll : 0) ?? 0);
+}
+
+/** Le même écran, relu : après une décision, ce qu'il dit a changé. */
+async function reopen() {
+  const entry = top();
+  if (!entry?.target) return;
+  let result = await readTarget(entry.target, entry.extra);
+  // Le dernier code a plus de dix minutes : l'enveloppe seule, sans rien demander.
+  if (result.body?.error === "code_needed") result = await readTarget(entry.target);
+  if (refused(result)) return;
+  entry.view = result.body;
+  redraw();
+}
+
+// ---- Le code, et le motif ----
+
+/** « extra » : ce que l'ouverture sous clé ajoute à la demande. */
+function unlock(lock, target, side) {
+  askCode({
+    ...lock,
+    label: lock.button,
+    choices: lock.motives ? state.data.home.motives : null,
+    legend: "Pourquoi",
+    send: async (motive, code) => {
+      const extra = { ...(target.to === "object" ? { unlock: true } : {}), ...(motive ? { motive } : {}) };
+      const result = await readTarget(target, { ...extra, ...(code ? { code } : {}) });
+      if (result.status !== 200) return result;
+      closeSheet();
+      if (top()?.target === target) Object.assign(top(), { view: result.body, extra });
+      else return void push({ target, view: result.body, extra }, side);
+      redraw();
+    },
+  });
+}
+
+/** La feuille d'un geste : ce qui va se passer, un choix, un texte, et le code s'il
+ * en faut un. `send(choix, code, texte)` rend la réponse du serveur si elle refuse. */
+function askCode({ title, note, effects, choices, chosen, legend, answer, always, label, kind = "fort", send }) {
+  const { input: code, field } = codeField();
+  const fresh = !always && Date.now() - state.data.codeAt < CODE_MS;
+  const enough = h("p", { class: "petit acier", hidden: !fresh }, "Votre dernier code a moins de 10 minutes : il suffit.");
+  field.hidden = fresh;
+  const radios = Object.entries(choices ?? {}).map(([value, text]) => {
+    const radio = h("input", { type: "radio", name: "choix", value });
+    radio.checked = value === chosen;
+    return [radio, h("label", {}, radio, text)];
+  });
+  const written = answer ? h("textarea", { class: "champ", id: "reponse-demande", rows: "3", maxlength: "1000" }) : null;
+  const choice = () => radios.find(([radio]) => radio.checked)?.[0].value;
+  openSheet(
+    title,
+    note ? h("p", { class: "petit acier" }, note) : null,
+    effects ? bullets(effects) : null,
+    form({
+      fields: [
+        radios.length > 0 ? h("div", { role: "radiogroup", "aria-label": legend }, h("p", { class: "lab" }, legend), h("div", { class: "bloc choix" }, ...radios.map(([, line]) => line))) : null,
+        written ? h("div", {}, h("label", { class: "lab", for: "reponse-demande" }, "Votre réponse"), written) : null,
+        enough,
+        field,
+      ].filter(Boolean),
+      ready: () => (radios.length === 0 || choice() !== undefined) && (!written || written.value.trim() !== "") && (field.hidden || /^\d{6}$/.test(code.value)),
+      label,
+      kind,
+      send: async () => {
+        const typed = field.hidden ? null : code.value;
+        const result = await send(choice(), typed, written?.value.trim());
+        if (!result) {
+          if (typed && !always) state.data.codeAt = Date.now();
+          return "";
+        }
+        if (result.body?.error === "code_needed") {
+          state.data.codeAt = 0;
+          field.hidden = false;
+          enough.hidden = true;
+          code.focus();
+          return "Votre dernier code a plus de 10 minutes. Écrivez celui qui s’affiche.";
+        }
+        if (result.body?.error !== "not_ready" && handled(result)) return "";
+        code.value = "";
+        if (result.body?.left !== undefined) {
+          code.focus();
+          return codeError(result, "Code refusé.");
+        }
+        return dataError(result);
+      },
+    })
+  );
+}
+
+// ---- Décider ----
+
+function decideAsk(action) {
+  const { call } = action;
+  askCode({
+    title: action.title,
+    effects: action.effects,
+    choices: action.reason ? { spam: "Spam", inappropriate: "Contenu inapproprié", harassment: "Harcèlement", other: "Autre" } : null,
+    chosen: action.reason,
+    legend: "Motif, montré à ce membre",
+    answer: action.answer,
+    always: action.always,
+    label: action.confirm,
+    kind: action.red ? "rouge" : "fort",
+    send: async (reason, code, answer) => {
+      const extra = { ...(reason ? { reason } : {}), ...(code ? { code } : {}) };
+      const result = await (call.do === "decide"
+        ? sessionApi("/moderation/decider", { report: call.report, action: call.action, ...extra })
+        : call.do === "suspend"
+          ? sessionApi("/moderation/suspendre", { report: call.report, ...extra })
+          : call.do === "undo"
+            ? sessionApi("/moderation/annuler", { action: call.action, ...extra })
+            : sessionApi("/moderation/refus", { request: call.request, answer, ...extra }));
+      if (result.status !== 200) return result;
+      await settled(result.body);
+    },
+  });
+}
+
+/** La demande de retrait en main vise cette photo. */
+function removeAsk(target) {
+  const { request } = state.data.removal;
+  askCode({
+    title: "Retirer la photo ?",
+    effects: ["Toute publication qui montre cette photo se masque, copies comprises.", "L’app prévient son auteur.", "La photo est gardée 30 jours hors de l’app, puis effacée. Cela ne s’annule pas."],
+    label: "Retirer",
+    kind: "rouge",
+    send: async (_choice, code) => {
+      const result = await sessionApi("/moderation/retrait", { request, type: target.type, ref: target.ref, ...(code ? { code } : {}) });
+      if (result.status !== 200) return result;
+      state.data.removal = null;
+      await settled(result.body);
+    },
+  });
+}
+
+/** C'est fait : l'écran, la liste à gauche et les nombres se relisent. */
+async function settled({ line, filesPending }) {
+  closeSheet();
+  say(`C’est fait. Noté au journal, n° ${line}.${filesPending ? " La photo met encore un instant à disparaître : le serveur s’en charge." : ""}`);
+  const lists = Object.keys(state.data.lists);
+  for (const name of lists) if (name !== "costs") state.data.lists[name].rows = null;
+  await Promise.all([reopen(), openHome(), ...state.data.stack.filter((entry) => entry.list && entry.list !== "costs").map((entry) => readList(entry.list))]);
+}
+
+// ---- Les listes ----
+
+function openList(name, filter) {
+  const list = (state.data.lists[name] ??= { filter: viewOf(name).filters[0].key, rows: null, q: "" });
+  if (filter && filter !== list.filter) Object.assign(list, { filter, rows: null, q: "" });
+  // Une liste prend toute la place : ce qui était ouvert se range.
+  state.data.stack = [{ list: name }];
+  state.screen = "data";
+  draw(true);
+  return readList(name);
+}
+/** Un autre filtre lit d'autres lignes : c'est une ouverture de plus. */
+function filterList(name, filter) {
+  Object.assign(state.data.lists[name], { filter, rows: null });
+  redraw();
+  return readList(name);
+}
+async function readList(name) {
+  const list = state.data.lists[name];
+  const { filter } = list;
+  const result = await sessionApi("/donnees/liste", { list: name, filter });
+  if (refused(result) || list.filter !== filter) return;
+  Object.assign(list, { rows: [], ...result.body });
+  if (state.screen === "data") redraw();
+}
+async function moreRows(name) {
+  const list = state.data.lists[name];
+  const { filter, next } = list;
+  const result = await sessionApi("/donnees/liste", { list: name, filter, before: next });
+  if (refused(result) || list.filter !== filter) return;
+  Object.assign(list, { rows: [...list.rows, ...result.body.rows], next: result.body.next });
+  redraw();
+}
+async function moreOfPart(entry) {
+  const result = await readTarget(entry.target, { ...entry.extra, before: entry.view.next });
+  if (refused(result)) return;
+  const rows = (view) => view.blocks.find((block) => block.type === "rows");
+  rows(entry.view).rows.push(...(rows(result.body)?.rows ?? []));
+  entry.view.next = result.body.next;
+  redraw();
+}
+
+function listPage(name) {
+  const view = viewOf(name);
+  const list = state.data.lists[name];
+  const zone = h("div", { "aria-live": "polite" });
+  const waits = name === "reports" ? { open: state.data.home.reports, removals: state.data.home.removals } : {};
+  const fill = () => {
+    const q = list.q.trim().toLowerCase();
+    if (!list.rows) return zone.replaceChildren(h("p", { class: "acier" }, "Un instant…"));
+    if (name === "costs") return zone.replaceChildren(h("p", { class: "petit acier" }, capital(list.month)), ...list.blocks.map((block) => blockOf(block, true)).flat().filter(Boolean));
+    const rows = list.rows.filter((line) => `${line.title} ${line.detail ?? ""}`.toLowerCase().includes(q));
+    zone.replaceChildren(
+      ...[
+        rows.length > 0 ? h("div", { class: "bloc" }, ...rows.map((line) => dataRow(line, true))) : h("div", { class: "bloc" }, h("p", { class: "vide" }, q ? `Rien pour « ${list.q.trim()} ».` : list.empty)),
+        list.next ? h("div", { class: "marge" }, button("Voir la suite", () => moreRows(name), "plein")) : null,
+        q && list.next ? h("p", { class: "petit acier sous" }, `Seulement parmi les ${list.rows.length} lignes affichées.`) : null,
+      ].filter(Boolean)
+    );
+    void loadPictures();
+  };
+  const search = view.search
+    ? h("input", { class: "champ", id: "trier", type: "search", autocomplete: "off", autocapitalize: "none", spellcheck: "false", placeholder: view.search, "aria-label": view.search, oninput: () => ((list.q = search.value), fill()) })
+    : null;
+  if (search) search.value = list.q;
+  fill();
+  return [
+    wide.matches ? null : backButton(),
+    header(view.title),
+    readOnlyNotice(),
+    search ? h("div", { class: "chercher" }, search) : null,
+    h(
+      "div",
+      { class: "seg libre", role: "group", "aria-label": "Lignes affichées" },
+      view.filters.map(({ key, label }) => h("button", { type: "button", "aria-pressed": String(list.filter === key), onclick: () => filterList(name, key) }, waits[key] > 0 ? `${label} ${waits[key]}` : label))
+    ),
+    zone,
+  ];
+}
+
+// ---- L'accueil : chercher un membre, ou prendre une liste ----
+
+async function findMember(event) {
+  event.preventDefault();
+  const { data } = state;
+  const q = data.query.trim().toLowerCase().replace(/^@/, "");
+  if (/^\S+@\S+\.\S+$/.test(q))
+    return askCode({
+      title: "Chercher par e-mail",
+      note: "10 par heure au plus. L’adresse tapée ne s’écrit nulle part.",
+      choices: data.home.motives,
+      legend: "Pourquoi",
+      label: "Chercher",
+      send: async (motive, code) => {
+        const result = await sessionApi("/donnees/chercher-email", { email: q, motive, ...(code ? { code } : {}) });
+        if (result.status !== 200) return result;
+        Object.assign(data, { query: "", found: { rows: result.body.rows, empty: "Aucun compte n’a cet e-mail." } });
+        closeSheet();
+        redraw();
+      },
+    });
+  if (!q) data.found = null;
+  else if (q.includes("@")) data.found = { error: "Écrivez l’adresse e-mail entière." };
+  else if (q.length < 3) data.found = { error: "Écrivez au moins 3 lettres." };
+  else if (!/^[a-z0-9_]{3,20}$/.test(q)) data.found = { rows: [], empty: "Aucun pseudo ne commence ainsi." };
+  else {
+    const result = await sessionApi("/donnees/chercher", { start: q });
+    if (refused(result)) return;
+    data.found = { rows: result.body.rows, empty: "Aucun pseudo ne commence ainsi." };
+    if (!wide.matches) document.activeElement?.blur();
+  }
+  redraw();
+}
+
+function homePage() {
+  const { home, found } = state.data;
+  const title = header(wide.matches ? "Membres" : "Données");
+  if (!home) return [title, h("p", { class: "acier" }, "Un instant…")];
+  if (home.notReady) return [title, h("div", { class: "bloc" }, h("div", { class: "dedans" }, h("p", {}, h("strong", {}, "Pas encore en service.")), h("p", { class: "petit acier" }, "La base de données n’a pas encore la migration 0079.")))];
+  const search = h("input", {
+    class: "champ",
+    id: "qui",
+    type: "search",
+    autocomplete: "off",
+    autocapitalize: "none",
+    spellcheck: "false",
+    enterkeyhint: "search",
+    placeholder: "Début du pseudo, ou e-mail",
+    oninput: () => {
+      state.data.query = search.value;
+      if (!search.value && state.data.found) ((state.data.found = null), redraw());
+    },
+  });
+  search.value = state.data.query;
+  const members = (rows) => h("div", { class: "bloc" }, ...rows.map((line) => dataRow(line, true, true)));
+  const detail = (name) => (name === "reports" && home.removals > 0 ? `Et ${plural(home.removals, "demande", "demandes")} de retrait` : "");
+  return [
+    title,
+    readOnlyNotice(),
+    h("form", { class: "chercher", onsubmit: findMember, role: "search" }, h("label", { class: "lab", for: "qui" }, "Chercher un membre"), search, h("button", { type: "submit", class: "b fort plein" }, "Chercher")),
+    h(
+      "div",
+      { "aria-live": "polite" },
+      ...(found?.rows
+        ? [heading(found.rows.length > 0 ? plural(found.rows.length, "membre", "membres") : "Aucun membre"), found.rows.length > 0 ? members(found.rows) : h("div", { class: "bloc" }, h("p", { class: "vide" }, found.empty))]
+        : [found?.error ? h("p", { class: "erreur marge" }, found.error) : null, ...(home.recent.length > 0 ? [heading("Ouvertes récemment"), members(home.recent)] : [])].filter(Boolean))
+    ),
+    h("div", { class: "seul-tel" }, heading("Toutes les listes"), h("div", { class: "bloc" }, ...home.lists.map(({ name, title: label }) => row(label, detail(name), name === "reports" && home.reports > 0 ? `${home.reports} à traiter` : "", { late: true, onclick: () => openList(name) })))),
+    h(
+      "div",
+      { class: "seul-tel" },
+      heading("Vos garde-fous"),
+      h("div", { class: "bloc" }, row("Ce qui ne s’affiche jamais", "", "", { onclick: openNever }), row("Journal des consultations", "", "", { onclick: () => openConsultations() }))
+    ),
+    h("p", { class: "petit acier sous" }, "Chaque recherche et chaque ouverture s’inscrivent au journal, même répétées. 30 fiches par heure au plus."),
+  ];
+}
+function openNever() {
+  state.data.stack = [{ never: true }];
+  state.screen = "data";
+  draw(true);
+}
+function openConsultations() {
+  state.filter = "l";
+  return go("security");
+}
+
+function neverPage() {
+  const list = (items) => h("ul", { class: "bloc jamais" }, items.map(([name, why]) => h("li", {}, h("div", {}, h("strong", {}, name), h("span", { class: "petit" }, why)))));
+  return [
+    wide.matches ? null : backButton(),
+    header("Ce qui ne s’affiche jamais"),
+    heading("Fermé, même pour vous"),
+    list([
+      ["Les mots de passe", "L’app n’en garde qu’une empreinte, illisible."],
+      ["Les cartes bancaires", "Apple s’occupe des paiements. L’app ne les voit jamais."],
+      ["Les messages privés", "Sauf celui qu’un membre vous a signalé, lui seul."],
+      ["Les mots d’une recherche", "Vous voyez qu’il y en a, jamais lesquels."],
+      ["Qui a répondu quoi à un avis", "Le nombre de votes s’affiche, jamais les noms."],
+      ["La liste des membres à télécharger", "50 lignes à la fois, et aucun bouton pour tout emporter."],
+      ["Les codes techniques", "Ceux des appareils et des connexions restent sur le serveur."],
+    ]),
+    heading("Jamais gardé par l’app"),
+    list([
+      ["La photo d’une recherche", "Elle sert à chercher, puis elle disparaît."],
+      ["La date de naissance", "Le membre certifie son âge minimum, rien de plus."],
+      ["L’image d’un essayage", "Ni la photo du membre, ni le résultat. Sauf un essai envoyé à un ami : 30 jours."],
+      ["Le prix payé", "Un achat confirmé n’a pas de montant."],
+    ]),
+  ];
+}
+
+// ---- Dessiner un écran ----
+
+function backButton() {
+  const { stack } = state.data;
+  const previous = stack.at(-2);
+  // Sur ordinateur, revenir à la liste n'a pas de sens : elle est à gauche.
+  const keep = stack.length > 1 && !previous.list ? "retour garde" : "retour";
+  return h("button", { type: "button", class: top()?.from ? "retour garde" : keep, onclick: back }, icon("left", true), top()?.from ? "Retours" : entryName(previous));
+}
+
+/** Une ligne : elle ouvre son écran, ou demande d'abord un code. */
+function dataRow(line, side = false, member = false) {
+  const target = line.open;
+  const here = side && wide.matches && target && JSON.stringify(state.data.stack.find((entry) => entry.target)?.target) === JSON.stringify(target);
+  return row(line.title, line.detail, line.value, {
+    late: line.late,
+    soft: line.soft,
+    here,
+    sign: line.lock ? "lock" : "right",
+    before: line.image === undefined ? null : picture(line.image, member ? "rond" : "vignette", line.title),
+    onclick: target ? () => (line.lock ? unlock(line.lock, target, side) : open(target, side)) : null,
+  });
+}
+
+/** Le cadre d'une image ; elle y entre quand le serveur l'a envoyée. */
+function picture(token, kind, name = "") {
+  const frame = h("span", { class: kind, "data-image": token || null }, kind === "rond" ? name[0]?.toUpperCase() : icon("garment"));
+  const ready = token ? state.data.pictures.get(token) : null;
+  if (ready) frame.replaceChildren(h("img", { src: ready, alt: "" }));
+  return frame;
+}
+let loading = false;
+async function loadPictures() {
+  if (loading) return;
+  loading = true;
+  try {
+    for (;;) {
+      const { pictures } = state.data;
+      const wanted = [...new Set([...app.querySelectorAll("[data-image]")].map((frame) => frame.getAttribute("data-image")))].filter((token) => !pictures.has(token)).slice(0, IMAGES_AT_ONCE);
+      if (wanted.length === 0 || !state.session) return;
+      const result = await sessionApi("/donnees/images", { images: wanted });
+      // Une image absente n'empêche pas de lire l'écran : son cadre reste vide.
+      for (const token of wanted) pictures.set(token, result.status === 200 && result.body.images[token] ? photo(result.body.images[token]) : null);
+      if (result.status !== 200) return;
+      for (const frame of app.querySelectorAll("[data-image]")) {
+        const ready = pictures.get(frame.getAttribute("data-image"));
+        if (ready && !frame.querySelector("img")) frame.replaceChildren(h("img", { src: ready, alt: "" }));
+      }
+    }
+  } finally {
+    loading = false;
+  }
+}
+const photo = (base64) => URL.createObjectURL(new Blob([Uint8Array.from(atob(base64), (letter) => letter.charCodeAt(0))], { type: "image/jpeg" }));
+
+const shut = (text, label, onclick) => h("div", { class: "image" }, icon("lock", true), h("p", {}, text), button(label, onclick, "mince"));
+
+function blockOf(block, side = false) {
+  switch (block.type) {
+    case "heading":
+      return heading(block.text, block.right);
+    case "facts":
+      return h("div", { class: "bloc" }, h("div", { class: "dedans" }, facts(block.rows.map(([name, value, late]) => [name, late ? h("span", { class: "bronze" }, value) : value]))));
+    case "rows":
+      return h("div", { class: "bloc" }, ...block.rows.map((line) => dataRow(line, side)));
+    case "empty":
+      return h("div", { class: "bloc" }, h("p", { class: "vide" }, block.text));
+    case "note":
+      return h("p", { class: "petit acier sous" }, block.text);
+    case "quote":
+      return h("div", { class: "marge" }, h("div", { class: "bulle" }, block.text), block.by ? h("p", { class: "quand" }, block.by) : null);
+    case "image":
+      return h("div", { class: "marge" }, picture(block.image, block.round ? "rond grand" : "image photo"));
+    case "link":
+      return h("a", { class: "b plein marge dehors", href: block.url, target: "_blank", rel: "noopener noreferrer" }, block.label, icon("out", true));
+    case "email":
+      return h("div", { class: "bloc" }, emailRow(block));
+    case "locked":
+      return shut(block.text, block.lock.button, () => unlock(block.lock, top().target, false));
+    case "removal": {
+      const taken = state.data.removal?.request === block.request;
+      return h(
+        "div",
+        { class: "bloc" },
+        h(
+          "div",
+          { class: "dedans" },
+          h("p", {}, h("strong", {}, "Retirer la photo")),
+          h("p", { class: "petit" }, "Ouvrez la publication, le profil ou le signalement qui la montre : le bouton « Retirer la photo » y sera."),
+          button(taken ? "Demande en main" : "Prendre la demande en main", () => ((state.data.removal = taken ? null : { request: block.request, reference: block.reference }), redraw()), taken ? "mince" : "fort mince")
+        )
+      );
+    }
+    case "actions":
+      return h("div", { class: "rang" }, ...block.actions.map((action) => button(action.button, () => decideAsk(action), action.red ? "rouge" : "")));
+    default:
+      return null;
+  }
+}
+
+/** Une adresse e-mail : cachée, puis affichée une minute. */
+function emailRow({ of, ref }) {
+  const shown = state.data.email;
+  if (shown?.ref !== ref)
+    return h(
+      "div",
+      { class: "mail" },
+      h("div", {}, h("strong", {}, "E-mail"), h("span", { class: "petit acier" }, "Caché. Un code est demandé.")),
+      button(
+        "Voir",
+        () =>
+          askCode({
+            title: "Voir son e-mail",
+            note: "Il se cache tout seul après une minute.",
+            choices: of === "member" ? state.data.home.motives : null,
+            legend: "Pourquoi",
+            label: "Voir l’e-mail",
+            send: async (motive, code) => {
+              const result = await sessionApi("/donnees/email", { of, ref, ...(motive ? { motive } : {}), ...(code ? { code } : {}) });
+              if (result.status !== 200) return result;
+              state.data.email = { ref, name: result.body.name, email: result.body.email ?? "Aucune adresse", until: Date.now() + EMAIL_MS };
+              closeSheet();
+              redraw();
+            },
+          }),
+        "mince"
+      )
+    );
+  const left = Math.max(Math.ceil((shown.until - Date.now()) / 1_000), 1);
+  return h(
+    "div",
+    { class: "mail" },
+    h("div", {}, shown.name ? h("span", { class: "petit" }, shown.name) : null, h("strong", {}, shown.email), h("span", { class: "petit acier", "data-hides": "" }, `Se cache dans ${left}${NBSP}s`)),
+    button("Cacher", () => ((state.data.email = null), redraw()), "mince")
+  );
+}
+setInterval(() => {
+  const shown = state.data.email;
+  if (!shown) return;
+  const left = Math.ceil((shown.until - Date.now()) / 1_000);
+  if (left <= 0) {
+    state.data.email = null;
+    if (state.screen === "data") redraw();
+  } else for (const element of app.querySelectorAll("[data-hides]")) element.textContent = `Se cache dans ${left}${NBSP}s`;
+}, 1_000);
+
+/** L'écran ouvert : une fiche, une de ses parties, ou une chose. */
+function opened(entry) {
+  const { view, target } = entry;
+  const known = state.data.stack.some((other) => other.target?.to === "member" && other.target.member === view.member?.id);
+  const isMember = target.to === "member";
+  const title = h("div", {}, h("h1", { tabindex: "-1" }, view.title), h("p", { class: view.alert ? "petit bronze" : "petit acier" }, view.detail));
+  return [
+    backButton(),
+    h("header", { class: isMember ? "tete avec" : "tete" }, isMember ? picture(view.portrait, "rond", view.title) : null, title),
+    removalBanner(view.target),
+    ...view.blocks.map((block) => blockOf(block)),
+    view.next ? h("div", { class: "marge" }, button("Voir la suite", () => moreOfPart(entry), "plein")) : null,
+    view.member && !known ? heading("Le membre") : null,
+    view.member && !known ? h("div", { class: "bloc" }, dataRow({ title: view.member.username, detail: "Sa fiche complète", open: { to: "member", member: view.member.id } })) : null,
+    h("p", { class: "petit acier sous" }, `Cette ouverture est notée au journal, n° ${view.line}.`),
+  ].filter(Boolean);
+}
+function removalBanner(target) {
+  const { removal } = state.data;
+  if (!removal || !target) return null;
+  return h("div", { class: "bloc haut-de-page" }, h("div", { class: "dedans" }, h("p", { class: "petit" }, `Demande de retrait n° ${removal.reference} en main.`), button("Retirer la photo", () => removeAsk(target), "rouge plein")));
+}
+
+function dataScreen() {
+  const { stack } = state.data;
+  const page = (entry) => (!entry ? homePage() : entry.list ? listPage(entry.list) : entry.never ? neverPage() : opened(entry));
+  const now = state.data.home ? top() : null;
+  setTimeout(loadPictures, 0);
+  if (!wide.matches) return framed(...page(now).filter(Boolean));
+  if (now?.never) return framed(h("div", { class: "colonnes" }, h("div", { class: "page" }, ...homePage().filter(Boolean)), h("div", { class: "page detail" }, ...neverPage().filter(Boolean))));
+  const left = stack.findLast((entry) => entry.list);
+  const right = now && !now.list ? opened(now) : [h("p", {}, h("strong", {}, left ? `Choisissez une ligne.` : "Cherchez un membre, ou choisissez une liste.")), h("p", { class: "petit acier" }, "L’ouvrir s’inscrit au journal.")];
+  return framed(h("div", { class: "colonnes" }, h("div", { class: "page" }, ...page(left).filter(Boolean)), h("div", { class: now && !now.list ? "page detail" : "page detail seul-ordi" }, ...right)));
+}
+/** Sur ordinateur, les listes sous « Données », dans la colonne de gauche. */
+function subMenu() {
+  const { home, stack } = state.data;
+  if (state.screen !== "data" || !home?.lists) return null;
+  const list = stack.findLast((entry) => entry.list)?.list;
+  const never = Boolean(top()?.never);
+  const entry = (label, here, onclick, count = 0) => h("button", { type: "button", "aria-current": here ? "true" : null, onclick }, h("span", {}, label), count > 0 ? h("b", {}, String(count)) : null);
+  return h(
+    "div",
+    { class: "dessous" },
+    entry("Membres", !list && !never, () => ((state.data.stack = []), draw(true))),
+    ...home.lists.map(({ name, title }) => entry(title, list === name, () => openList(name), name === "reports" ? home.reports + home.removals : 0)),
+    h("hr"),
+    entry("Jamais affiché", never, openNever)
+  );
+}
+
 /** Redessine sans perdre sa place dans les colonnes ni ce qui est en train de s'écrire. */
 function redraw() {
   const focused = document.activeElement?.id;
@@ -1051,8 +1738,8 @@ function redraw() {
   const caret = document.activeElement?.selectionStart;
   draw();
   app.querySelectorAll(".colonnes>.page").forEach((column, index) => (column.scrollTop = places[index] ?? 0));
-  if (focused !== "reponse") return;
-  const text = document.getElementById("reponse");
+  if (!["reponse", "qui", "trier"].includes(focused)) return;
+  const text = document.getElementById(focused);
   text?.focus({ preventScroll: true });
   text?.setSelectionRange(caret, caret);
 }
@@ -1439,15 +2126,18 @@ async function refresh() {
   if (status.mode === "stopped") return void gate(STOPPED, STOPPED_TEXT);
   if (status.mode === "locked") return void gate(LOCKED, `Tout rouvre à ${hour(status.until)}. Votre fiche rouge marche toujours.`);
   if (status.mode === "enroll") state.screen = "enroll";
-  else if (!["today", "retours", "retour", "security"].includes(state.screen)) state.screen = "today";
+  else if (!["today", "retours", "retour", "data", "security"].includes(state.screen)) state.screen = "today";
   draw();
 }
 
 async function go(screen) {
   if (state.downSince && screen !== "today") return say("Le serveur ne répond pas : rien d’autre ne s’ouvre");
   if (screen !== "today" && !state.session) return login(screen);
+  // Toucher « Données » une seconde fois ramène à son accueil.
+  if (screen === "data" && state.screen === "data") state.data.stack = [];
   state.screen = screen;
   draw(true);
+  if (screen === "data") return openHome();
   if (screen === "security") return openJournal();
   if (screen === "retours") return openBox();
   if (state.downSince || !state.session) return state.status || state.downSince ? undefined : refresh();
@@ -1461,11 +2151,12 @@ async function go(screen) {
 let shown = "";
 function draw(focusTitle = false) {
   app.replaceChildren(...[screens[state.screen]()].flat());
-  if (focusTitle && state.screen !== shown) {
+  const place = state.screen === "data" ? `data ${state.data.stack.length} ${JSON.stringify(top()?.target ?? top()?.list ?? "")}` : state.screen;
+  if (focusTitle && place !== shown) {
     window.scrollTo(0, 0);
-    app.querySelector("h1")?.focus({ preventScroll: true });
+    (app.querySelector(".detail:not(.seul-ordi) h1") ?? app.querySelector("h1"))?.focus({ preventScroll: true });
   }
-  shown = state.screen;
+  shown = place;
 }
 
 let sayTimer = 0;

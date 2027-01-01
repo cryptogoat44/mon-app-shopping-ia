@@ -20,6 +20,9 @@ describe("messages d'erreur en deux langues (lot 3)", () => {
   it("chaque message renvoyé par le serveur a sa traduction anglaise", () => {
     const missing: string[] = [];
     for (const file of sourceFiles(join(__dirname, "../src"))) {
+      // « Données » du site d'administration (1er janvier 2027) : « message: » y est un genre de contenu signalé,
+      // et ces écrans, en français, ne partent que vers le fondateur, jamais vers l'app.
+      if (file.includes("/lib/admin/data/")) continue;
       const text = readFileSync(file, "utf8");
       for (const match of text.matchAll(/message(?::|\s*=)\s*"([^"]+)"/g)) {
         if (!(match[1]! in EN_MESSAGES)) missing.push(`${file.split("/src/")[1]} : ${match[1]}`);

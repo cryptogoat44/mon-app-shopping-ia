@@ -20,7 +20,7 @@ La porte 1 seule montre quatre nombres, rien d'autre. Les trois portes ouvrent u
 
 **Ce que l'étape 2 ajoute** : « Retours », pour lire les messages envoyés depuis l'app et y répondre. Elle s'allume à part, après tout le reste : « Ouvrir les messages des membres », plus bas.
 
-**Pas encore** : lire un signalement. Ils se traitent toujours dans l'app, écran Modération.
+**Ce que les étapes 3 et 4 ajoutent** : « Données », pour chercher un membre, lire ce qu'il a dans l'app, traiter un signalement et une demande de retrait. Elle s'ouvre à part elle aussi : « Ouvrir les données des membres », plus bas.
 
 ## Ce qu'il vous faut
 
@@ -358,6 +358,32 @@ Ce qu'il faut savoir :
 
 Pour fermer : `SUPPORT_FORM_ENABLED` = `false`. Vous pouvez toujours lire et répondre à ce qui est déjà arrivé.
 
+## Ouvrir les données des membres
+
+« Données » reste fermée tant que la migration `0079_consultations.sql` n'est pas appliquée : le site dit « Pas encore en service ». C'est elle, l'interrupteur.
+
+⚠️ **Dans cet ordre, sans rien sauter.** Ouvrir avant que la politique de confidentialité le dise serait lire les données des membres sans les avoir prévenus.
+
+1. Le site d'administration marche déjà (étape 21), et « Retours » aussi.
+2. La politique de confidentialité dit que l'équipe peut consulter un compte, dans quels cas, que chaque ouverture est notée, et pendant combien de temps. Elle nomme Cloudflare. Les membres déjà inscrits sont prévenus du changement.
+3. L'écran Modération **de l'app** ne montre plus les messages voisins d'un message signalé, ou la politique continue de le dire.
+4. La page remise en ligne (« Remettre la page en ligne »).
+5. La migration `0079_consultations.sql` : [MISE-EN-LIGNE.md](MISE-EN-LIGNE.md), section 1. Sa vérification ne rend que des `true`.
+
+**Comment vérifier** : « Données », cherchez votre propre compte, ouvrez-le. « Sécurité », « Journal », « Consultations » : la ligne y est.
+
+Ce qu'il faut savoir :
+
+- **Chaque lecture s'inscrit au journal avant de s'afficher.** Si le journal ne répond pas, rien ne s'ouvre. Il garde la date, ce qui a été ouvert et le compte concerné ; jamais un pseudo, un mot cherché ni un contenu.
+- **Un motif et un code** sont demandés pour : une adresse e-mail, une recherche par e-mail, les essayages d'un membre, une publication « pour lui seul ».
+- **Un message signalé** demande un code. Vous lisez ce message, et lui seul, jamais ceux d'à côté. Aucun autre message privé ne s'ouvre.
+- **Masquer, retirer, annuler** demandent un code ; il vaut dix minutes. **Suspendre** en demande un à chaque fois.
+- 30 fiches par heure, 100 par jour. Au-delà, le site attend : c'est ce qui limite les dégâts si quelqu'un entrait à votre place.
+- « Pièces qui plaisent » ne montre qu'un nombre : les membres ont dit oui à des tendances sans lien avec un compte.
+- ⚠️ Ne copiez jamais ce que vous lisez ici dans une conversation avec Claude.
+
+Pour fermer : les lignes `drop function` en tête de la migration. Rien n'est perdu.
+
 ## Tout éteindre
 
 Render : `ADMIN_SITE_ENABLED` = `false`. Les adresses du site n'existent plus. L'app continue, la fiche rouge aussi.
@@ -374,6 +400,8 @@ Render : `ADMIN_SITE_ENABLED` = `false`. Les adresses du site n'existent plus. L
 | « Il manque des réglages » | La page donne les noms | Étape 17 |
 | « Pas encore en service » | La migration 0070 manque | Étape 12 |
 | « Pas encore en service », dans « Retours » seulement | La migration 0078 manque | « Ouvrir les messages des membres » |
+| « Pas encore en service », dans « Données » seulement | La migration 0079 manque | « Ouvrir les données des membres » |
+| « Lecture seule » | Aucune alerte n'a pu partir à votre entrée : rien d'un membre ne s'ouvre | Vérifiez Resend, puis entrez de nouveau |
 | « Le site est éteint chez Render » | Normal avant l'étape 20 | |
 | « Votre entrée a plus d'une heure » | Normal | « Entrer de nouveau » |
 | « Cinq codes refusés » | Fermé 30 minutes | Attendez. Ce n'était pas vous ? La fiche rouge |
@@ -393,8 +421,11 @@ Le serveur, la base et la page ont été essayés ensemble, sur l'ordinateur de 
 - le code à 6 chiffres et le changement de mot de passe sur le vrai Supabase ;
 - l'envoi des alertes par Resend, et la notification sur l'iPhone ;
 - la page dans Safari, sur votre iPhone ;
+- les photos des membres, lues dans le vrai stockage de Supabase, et celles qu'une décision en retire ;
 - les alertes de Sentry reçues par e-mail quand le serveur est muet.
 
 # Données personnelles
 
 Le journal garde l'appareil et le pays de **vos** entrées, douze mois, puis s'efface seul. Il ne contient ni e-mail, ni pseudo, ni texte de membre. ⚠️ À dire à l'avocat : Cloudflare et Resend deviennent des prestataires. À l'étape 1, aucune donnée de membre ne passe par eux, seulement des nombres et vos propres alertes. **Avec « Retours », les messages des membres et vos réponses traversent Cloudflare** (la page y est servie ; rien n'y est gardé) : la politique de confidentialité doit nommer Cloudflare avant d'allumer `SUPPORT_FORM_ENABLED`. Resend, lui, ne reçoit toujours que des nombres.
+
+**Avec « Données », ce que vous ouvrez traverse aussi Cloudflare**, sans y rester. Ajoutez cette consultation au registre des données, et faites valider par l'avocat les phrases de la politique avant d'appliquer la migration 0079.

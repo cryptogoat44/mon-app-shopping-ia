@@ -47,7 +47,7 @@ h1:focus-visible,.feuille:focus-visible{outline:none}
 .tete p{margin-top:6px}
 .retour{display:inline-flex;align-items:center;gap:4px;min-height:44px;margin:-10px 0 6px -6px;padding-right:12px;font-weight:600;font-size:.9375rem}
 .cadenas{display:flex;align-items:center;gap:7px;min-height:44px;padding:0 14px;margin:-4px 0 0;border-radius:22px;background:var(--pose);font-size:.875rem;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
-.bas{position:fixed;left:0;right:0;bottom:0;z-index:20;display:grid;grid-template-columns:repeat(3,1fr);background:var(--bloc);border-top:1px solid var(--filet);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+.bas{position:fixed;left:0;right:0;bottom:0;z-index:20;display:grid;grid-template-columns:repeat(4,1fr);background:var(--bloc);border-top:1px solid var(--filet);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
 .bas button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:54px;font-size:min(.6875rem,12px);font-weight:500;color:var(--acier);border-radius:12px}
 .bas button[aria-current]{color:var(--encre);font-weight:600}
 .bas b{position:absolute;top:5px;left:calc(50% + 7px);min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--bronze);color:#161615;font-size:11px;line-height:17px;font-weight:600;text-align:center}
@@ -126,6 +126,37 @@ dl.faits dt{color:var(--acier)}
 .reponse{margin-top:22px} .reponse>*+*{margin-top:12px} .reponse .lab{margin-bottom:7px} .reponse .lab+.champ{margin-top:0}
 .colonnes .detail>p+p{margin-top:4px}
 
+/* données */
+.champ::placeholder{color:var(--acier);opacity:1}
+.champ::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}
+h1{overflow-wrap:anywhere;hyphens:manual;-webkit-hyphens:manual}
+.chercher{margin-bottom:12px} .chercher .b{margin-top:10px}
+.marge{margin-top:12px} .marge+.bloc,.marge+.rang,.dehors+.bloc,.bloc+.rang{margin-top:12px}
+.chercher+[aria-live]>.partie:first-child{margin-top:28px}
+.seg.libre{flex-wrap:wrap} .seg.libre button{flex:1 1 auto;padding-inline:7px}
+.vignette{flex:none;display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:12px;overflow:hidden;background:var(--creux);color:var(--acier)}
+.vignette .i{width:24px;height:24px;stroke-width:1.4}
+.vignette img,.rond img{width:100%;height:100%;object-fit:cover;display:block}
+.ligne .vignette+div .t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;hyphens:none;-webkit-hyphens:none}
+.rond{flex:none;display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;overflow:hidden;background:var(--pose);font:500 1.25rem/1 "Bodoni Moda",serif}
+.tete .rond{width:52px;height:52px;font-size:1.5rem} .rond.grand{width:112px;height:112px;margin:0 auto}
+.tete.avec{justify-content:flex-start;align-items:center;gap:14px} .tete.avec>div{flex:1;min-width:0}
+.image{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:188px;padding:22px;border-radius:18px;background:var(--creux);color:var(--acier);text-align:center;font-size:.875rem}
+.image .i{width:56px;height:56px;stroke-width:.9} .image .i.p{width:22px;height:22px;stroke-width:1.6}
+.image p{max-width:19rem} .image .b{background:var(--bloc);color:var(--encre)}
+.image.photo{padding:0;overflow:hidden} .image.photo img{display:block;max-width:100%;max-height:30rem}
+.mail{display:flex;align-items:center;gap:12px;padding:14px 16px}
+.mail>div{flex:1;min-width:0} .mail strong{display:block;overflow-wrap:anywhere} .mail .petit{display:block}
+.page>.tete~.bloc+.bloc{margin-top:12px}
+.choix label{display:flex;align-items:center;gap:12px;min-height:48px;padding:10px 16px;position:relative;cursor:pointer}
+.choix label+label::before,.jamais li+li::before{content:"";position:absolute;left:16px;right:0;top:0;height:1px;background:var(--filet)}
+.choix input{appearance:none;-webkit-appearance:none;width:20px;height:20px;margin:0;border-radius:50%;border:1.6px solid var(--acier);flex:none}
+.choix input:checked{border:6.5px solid var(--encre)}
+.jamais li{padding:14px 16px;position:relative} .jamais strong{display:block} .jamais .petit{display:block;margin-top:2px;color:var(--acier)}
+.jour+.ligne::before{content:"";position:absolute;left:16px;right:0;top:0;height:1px;background:var(--filet)}
+.seul-tel{margin-top:28px}
+.rail .dessous{display:none}
+
 /* porte */
 .lettre{display:block;font:500 54px/1 "Bodoni Moda",serif}
 .porte{background:var(--eau);color:var(--eau-mot);min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:32px 24px}
@@ -149,7 +180,7 @@ dl.faits dt{color:var(--acier)}
 
 .capsule{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;max-width:calc(100vw - 24px);width:max-content;padding:11px 18px;border-radius:24px;background:var(--capsule);color:var(--sur-capsule);font-size:.9375rem;box-shadow:var(--ombre)}
 
-@media (max-width:359px){ .ligne .v{white-space:normal;max-width:5.6rem} h1{font-size:min(1.75rem,11.5vw)} .tete{gap:8px} .cadenas{padding-inline:12px} }
+@media (max-width:359px){ .seg.libre button{padding-inline:2px;font-size:.8125rem} .ligne .v{white-space:normal;max-width:5.6rem} h1{font-size:min(1.75rem,11.5vw)} .tete{gap:8px} .cadenas{padding-inline:12px} }
 @media (max-width:62.49em){ .colonnes .seul-ordi{display:none} .large{display:flex;flex-direction:column;gap:28px} .sess{order:-1} }
 /* En « em » : avec un texte très agrandi, l'ordinateur prend la mise en page du téléphone. */
 @media (min-width:62.5em){
@@ -163,6 +194,16 @@ dl.faits dt{color:var(--acier)}
   .rail>button span{flex:1}
   .rail b{color:var(--bronze-mot);font-weight:600}
   .rail>button:hover{color:var(--encre)}
+  .rail{overflow:auto}
+  .rail .dessous{display:block;margin:2px 0 8px}
+  .rail .dessous button{display:flex;align-items:center;width:100%;min-height:38px;padding:0 12px 0 46px;border-radius:12px;color:var(--acier);font-size:.9375rem;font-weight:500}
+  .rail .dessous button[aria-current]{color:var(--encre);background:var(--pose);font-weight:600}
+  .rail .dessous button:hover{color:var(--encre)}
+  .rail .dessous button span{flex:1}
+  .rail .dessous hr{border:0;height:1px;margin:8px 12px 8px 46px;background:var(--filet)}
+  .seul-tel{display:none}
+  .b.plein.dehors{width:auto}
+  .image{min-height:220px}
   .rail .fin{margin-top:auto;padding:16px 12px 0;border-top:1px solid var(--filet);font-size:.875rem}
   .page{padding:40px 48px 72px;max-width:none;margin:0}
   .page>.tete{margin-bottom:28px}
@@ -174,7 +215,7 @@ dl.faits dt{color:var(--acier)}
   .colonnes>.page{height:100dvh;overflow:auto;padding:40px 28px 48px 32px}
   .colonnes>.page+.page{border-left:1px solid var(--filet);padding:40px 48px 64px}
   .colonnes>.detail>*{max-width:680px}
-  .colonnes .detail .retour{display:none}
+  .colonnes .detail .retour{display:none} .colonnes .detail .retour.garde{display:inline-flex}
   .ligne.ici{background:var(--creux)}
   .large{display:grid;grid-template-columns:minmax(0,680px) minmax(260px,340px);gap:48px;align-items:start}
   dl.faits{grid-template-columns:136px minmax(0,1fr)} aside dl.faits{grid-template-columns:84px minmax(0,1fr)}

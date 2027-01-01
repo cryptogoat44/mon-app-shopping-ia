@@ -65,7 +65,7 @@ describe("Les fichiers de la page", () => {
 
   it("n'appellent que des adresses que le serveur a, et que le relais laisse passer", () => {
     const wanted = new Set([...script.matchAll(/(?:sessionApi|api)\("(\/[a-z/-]+)"/g)].map((match) => match[1]!));
-    const routes = ["admin.ts", "adminInstallation.ts", "adminRetours.ts"].map((name) => readFileSync(new URL(`../src/routes/${name}`, import.meta.url), "utf8")).join("");
+    const routes = ["admin.ts", "adminInstallation.ts", "adminRetours.ts", "adminDonnees.ts"].map((name) => readFileSync(new URL(`../src/routes/${name}`, import.meta.url), "utf8")).join("");
     const known = new Set([...routes.matchAll(/path: "(\/[a-z/-]+)"/g)].map((match) => match[1]!));
     expect([...wanted].sort()).toEqual([...known].sort());
   });

@@ -55,6 +55,8 @@ export interface AdminContext<Body, Access extends AdminAccess> {
   /** L'état du site dans la base ; null : elle n'a pas répondu (« status » seulement). */
   entered: EnterAnswer | null;
   databaseError: AdminDbError["why"] | null;
+  /** Le numéro de la ligne du journal, écrite avant le geste ; null : ce geste n'en écrit pas ici. */
+  line: number | null;
 }
 
 /** session : porte et session. login : porte, pour ouvrir une session. status :
@@ -73,6 +75,8 @@ export interface AdminRouteDefinition<Body, Access extends AdminAccess, Prepared
   limit: { hour: number; day: number };
   /** true : la ligne est écrite ici, AVANT le geste. Sinon, pourquoi elle ne l'est pas. */
   journal: true | { elsewhere: string } | { none: string };
+  /** Une lecture des données d'un membre : rangée à part au journal (« Consultations »). */
+  reads?: boolean;
   /** Permis dans une session en lecture seule (aucune alerte confirmée). Lectures
    * et fermetures seulement. */
   whenReadOnly?: boolean;
@@ -122,6 +126,7 @@ export function assertAdminRoute(route: Partial<AdminRouteDefinition<never, Admi
   if (typeof journal === "object" && "none" in journal && route.level !== 0) fail("un geste sans ligne de journal");
   if (route.level !== 0 && route.access !== "session") fail("un geste sans session");
   if (route.raise && route.level !== 1) fail("ne se relève que du niveau 1");
+  if (route.reads && (journal !== true || route.level === 0)) fail("une lecture sans ligne de journal");
   if (!route.body || typeof route.handler !== "function") fail("incomplète");
 }
 
@@ -266,7 +271,7 @@ export function adminRoute<Body, Access extends AdminAccess, Prepared = undefine
       }
     }
 
-    const context = { request, reply, body: parsed.data, pass: gate.pass, actor, site, session, entered, databaseError } as unknown as AdminContext<Body, Access>;
+    const context = { request, reply, body: parsed.data, pass: gate.pass, actor, site, session, entered, databaseError, line: null } as unknown as AdminContext<Body, Access>;
 
     // 9. Le niveau, et le code.
     if (session?.readOnly && route.level !== 0 && !route.whenReadOnly) return refuse(reply, 403, "read_only");
@@ -296,13 +301,14 @@ export function adminRoute<Body, Access extends AdminAccess, Prepared = undefine
     if (route.journal !== true) return route.handler(context, prepared);
     const line = {
       ...actor,
-      kind: "g" as const,
+      kind: route.reads ? ("l" as const) : ("g" as const),
       action: route.action,
       accountId: site.kind === "on" || site.kind === "enroll" ? site.config.accountId : null,
       codeAsked: codeAsked || level === 2,
       ...route.note?.(context, prepared),
     };
     const n = await writeJournal(fastify, { ...line, outcome: "done" });
+    context.line = n;
     try {
       return await route.handler(context, prepared);
     } catch (error) {

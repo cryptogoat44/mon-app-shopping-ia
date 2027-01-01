@@ -62,8 +62,11 @@ export interface Actor {
   country: string | null;
 }
 
+/** g : un geste ; c : une connexion ; l : une consultation (migration 0079). */
+export type JournalKind = "g" | "c" | "l";
+
 export interface JournalLine extends Actor {
-  kind: "g" | "c";
+  kind: JournalKind;
   action: string;
   outcome: "done" | "refused" | "failed";
   accountId: string | null;
@@ -240,7 +243,7 @@ const JOURNAL_ROWS = z.array(
   z.object({
     n: z.number().int(),
     at: TIME,
-    kind: z.enum(["g", "c"]),
+    kind: z.enum(["g", "c", "l"]),
     action: z.string(),
     outcome: z.enum(["done", "refused", "failed"]),
     reason: z.string().nullable(),
@@ -267,12 +270,26 @@ export async function read<T>(query: PromiseLike<{ data: unknown; error: { code?
   return parsed.data;
 }
 
-/** Une page du journal, la plus récente d'abord. Sans le membre visé : il est rangé à part. */
-export function readJournal(fastify: Db, options: { before: number | null; kind: "g" | "c" | null; limit: number }): Promise<JournalRow[]> {
+/** Une page du journal, la plus récente d'abord. Sans le membre visé : il est rangé à part (readJournalMembers). */
+export function readJournal(fastify: Db, options: { before: number | null; kind: JournalKind | null; limit: number }): Promise<JournalRow[]> {
   let query = fastify.supabaseAdmin.from("admin_journal").select("n, at, kind, action, outcome, reason, old_value, new_value, code_asked, device, country, about");
   if (options.kind) query = query.eq("kind", options.kind);
   if (options.before !== null) query = query.lt("n", options.before);
   return read(query.order("n", { ascending: false }).limit(options.limit).abortSignal(AbortSignal.timeout(TIMEOUT_MS)), JOURNAL_ROWS);
+}
+
+const TARGET_ROWS = z.array(z.object({ n: z.number().int(), user_id: z.guid() }));
+
+/** Le membre visé par ces lignes : numéro de ligne → nom d'utilisateur (null :
+ * pas encore choisi). Une ligne sans réponse : aucun membre, ou un compte supprimé. */
+export async function readJournalMembers(fastify: Db, lines: readonly number[]): Promise<Map<number, string | null>> {
+  if (lines.length === 0) return new Map();
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  const targets = await read(fastify.supabaseAdmin.from("admin_journal_targets").select("n, user_id").in("n", [...lines]).abortSignal(signal), TARGET_ROWS);
+  if (targets.length === 0) return new Map();
+  const ids = [...new Set(targets.map((row) => row.user_id))];
+  const names = new Map((await read(fastify.supabaseAdmin.from("profiles").select("id, username").in("id", ids).abortSignal(signal), z.array(z.object({ id: z.guid(), username: z.string().nullable() })))).map((row) => [row.id, row.username]));
+  return new Map(targets.flatMap((row) => (names.has(row.user_id) ? [[row.n, names.get(row.user_id) ?? null] as const] : [])));
 }
 
 const SESSION_ROWS = z.array(z.object({ id: z.number().int(), opened_at: TIME, closed_at: TIME.nullable(), device: z.string().nullable(), country: z.string().nullable() }));

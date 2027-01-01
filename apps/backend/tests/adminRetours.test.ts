@@ -97,7 +97,9 @@ describe("Lire", () => {
       attached: { version: "1.0.3 (17)", device: "iPhone 13, iOS 26.2", screen: "spotter", errorCode: "503 search_paused" },
       messages: [{ fromTeam: false, body: SECRET, read: false }],
     });
-    expect(JSON.stringify(opened.body)).not.toContain(MEMBER_ID);
+    // Depuis l'étape 3 (1er janvier 2027), la conversation mène à la fiche : son numéro arrive avec elle, jamais avec la liste.
+    expect(opened.body.member).toBe(MEMBER_ID);
+    expect(JSON.stringify(body)).not.toContain(MEMBER_ID);
     expect(lines()).toEqual([["conversation_ouverte", "done", null, `conversation_${number}`, false, MEMBER_ID]]);
     expect(JSON.stringify((await call("/journal", {}, session)).body)).not.toContain(MEMBER_ID);
   });

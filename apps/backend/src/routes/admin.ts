@@ -11,13 +11,15 @@ import { absenceAlert, journalAlert, sendAdminAlert, sessionAlert } from "../lib
 import { addDays, parisNow } from "../lib/admin/clock.js";
 import { countedAttempt } from "../lib/admin/codes.js";
 import { ADMIN_API_PREFIX } from "../lib/admin/config.js";
+import { journalSentence } from "../lib/admin/data/journal.js";
+import { monthCosts } from "../lib/admin/data/store.js";
 import { countryName } from "../lib/admin/device.js";
 import { ADMIN_PREFLIGHT, adminRoute, attemptRefusal, closeForAnomaly, refuse, type AdminContext } from "../lib/admin/guard.js";
 import { codeFingerprint, findAnomaly, forgetLive, IdentityUnavailable, keepLive, newSessionToken, revoke, signIn, verifyCode, type Anomaly, type SignedIn } from "../lib/admin/identity.js";
 import { removalHoursLeft, reportHoursLeft, searchClosesInDays, searchState, waitingView } from "../lib/admin/numbers.js";
 import { PAGE_FINGERPRINT } from "../lib/admin/pageFingerprint.js";
 import { isStoppedInMemory } from "../lib/admin/stopFlag.js";
-import { checkJournal, closeSessions, openSession, readJournal, readLastVisit, readNumbers, sessionIsOpen, setAbsence, type AdminNumbers } from "../lib/admin/store.js";
+import { checkJournal, closeSessions, openSession, readJournal, readJournalMembers, readLastVisit, readNumbers, sessionIsOpen, setAbsence, type AdminNumbers } from "../lib/admin/store.js";
 import { BRAND } from "../lib/brand.js";
 import { GENERIC_CLIENT_ERROR } from "../lib/messages.js";
 
@@ -151,7 +153,7 @@ export default async function adminRoutes(fastify: FastifyInstance) {
     body: NOTHING,
     handler: async (context) => {
       const now = Date.now();
-      const [numbers, visit] = await Promise.all([readNumbers(fastify, env.SERPAPI_RENEWAL_DAY), readLastVisit(fastify, context.session.id, now)]);
+      const [numbers, visit, costs] = await Promise.all([readNumbers(fastify, env.SERPAPI_RENEWAL_DAY), readLastVisit(fastify, context.session.id, now), monthCosts(fastify, now)]);
       const closes = searchClosesInDays(numbers, env.SERPAPI_MONTHLY_CAP, now);
       const { previous, refusals } = visit;
       return context.reply.send({
@@ -172,6 +174,8 @@ export default async function adminRoutes(fastify: FastifyInstance) {
           dailyCap: env.SERPAPI_DAILY_CAP,
           renewsOn: numbers.next_renewal,
         },
+        // « Données » (migration 0079) ; null : pas encore en service.
+        service: costs && { failuresToday: costs.failures_today, tryonUsd: costs.tryon_usd },
         lastVisit: {
           session: previous ? { openedAt: previous.opened_at, closedAt: previous.closed_at, device: previous.device, country: countryName(previous.country) } : null,
           refusedSince: refusals.filter((at) => !previous || at > previous.opened_at).length,
@@ -188,14 +192,17 @@ export default async function adminRoutes(fastify: FastifyInstance) {
     access: "session",
     level: 0,
     limit: { hour: 240, day: 1_500 },
-    journal: { none: "le journal ne contient aucun membre ; le lire n'apprend rien d'eux" },
-    body: z.object({ kind: z.enum(["g", "c"]).nullish(), before: z.number().int().positive().nullish() }).strict(),
+    journal: { none: "des gestes et des lectures déjà inscrits, avec le pseudo du membre visé, rien d'autre de lui" },
+    body: z.object({ kind: z.enum(["g", "c", "l"]).nullish(), before: z.number().int().positive().nullish() }).strict(),
     handler: async (context) => {
       const { body, entered } = context;
       const [rows, check] = await Promise.all([
         readJournal(fastify, { before: body.before ?? null, kind: body.kind ?? null, limit: JOURNAL_PAGE + 1 }),
         checkJournal(fastify),
       ]);
+      const shown = rows.slice(0, JOURNAL_PAGE);
+      // Session en lecture seule (aucune alerte confirmée) : aucun pseudo.
+      const members = context.session.readOnly ? null : await readJournalMembers(fastify, shown.map((row) => row.n));
       const today = parisNow(Date.now()).day;
       if (!check.complete && journalAlertedOn !== today) {
         journalAlertedOn = today;
@@ -210,8 +217,9 @@ export default async function adminRoutes(fastify: FastifyInstance) {
         complete: check.complete,
         first: check.first_n,
         last: check.last_n,
-        lines: rows.slice(0, JOURNAL_PAGE).map((row) => ({
+        lines: shown.map((row) => ({
           n: row.n,
+          text: journalSentence(row, members ? (members.has(row.n) ? (members.get(row.n) ?? "Sans pseudo") : null) : undefined),
           at: row.at,
           kind: row.kind,
           action: row.action,

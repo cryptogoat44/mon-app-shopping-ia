@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -9,7 +8,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 //   ADMIN_TEST_PSQL="psql -h /chemin -p 5462 -d ma_base" npx vitest run tests/adminVraieBase.test.ts
 //
 // Le journal ne s'efface pas : refaire la base après chaque passage.
-const command = process.env.ADMIN_TEST_PSQL?.split(" ") ?? [];
 const { settings } = vi.hoisted(() => ({ settings: {} as Record<string, unknown> }));
 vi.mock("../src/env.js", async (importOriginal) => {
   const original = await importOriginal<typeof import("../src/env.js")>();
@@ -19,32 +17,10 @@ vi.mock("../src/env.js", async (importOriginal) => {
 import { buildApp } from "../src/app.js";
 import { REFUSAL } from "../src/lib/admin/codes.js";
 import { ADMIN_API_PREFIX } from "../src/lib/admin/config.js";
-import { ADMIN_ID, ADMIN_SETTINGS, FakeAdminBackend, makePass, MEMBER_ID, ORIGIN, PASSWORD, type RealDatabase } from "./fakeAdminBackend.js";
+import { real, sql, withDatabase } from "./baseReelle.js";
+import { ADMIN_ID, ADMIN_SETTINGS, FakeAdminBackend, makePass, MEMBER_ID, ORIGIN, PASSWORD } from "./fakeAdminBackend.js";
 
-const ROWS = new Set(["admin_enter", "admin_attempt_failed", "admin_open_session", "admin_account_check", "admin_numbers", "admin_journal_check", "support_list", "support_reply"]);
-
-function sql(text: string, role: "service_role" | null = null): string {
-  const run = spawnSync(command[0]!, [...command.slice(1), "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1"], { input: `${role ? `set role ${role};\n` : ""}${text}`, encoding: "utf8" });
-  if (run.status !== 0) throw new Error(run.stderr);
-  return run.stdout.trim();
-}
-const literal = (value: unknown) => (value === null || value === undefined ? "null" : `'${String(value).replaceAll("'", "''")}'`);
-
-/** Comme PostgREST, avec le rôle du serveur : ses droits sont donc éprouvés aussi. */
-const real: RealDatabase = {
-  rpc: (fn, args) => {
-    const list = Object.entries(args).map(([name, value]) => `${name} => ${literal(value)}`).join(", ");
-    try {
-      const text = sql(ROWS.has(fn) ? `select coalesce(jsonb_agg(to_jsonb(r)), '[]') from ${fn}(${list}) r;` : `select to_jsonb(${fn}(${list}));`, "service_role");
-      return { data: text === "" || text === '""' ? null : JSON.parse(text), error: null };
-    } catch (error) {
-      return { data: null, error: { code: "P0001", message: (error as Error).message } };
-    }
-  },
-  table: (name) => JSON.parse(sql(`select coalesce(jsonb_agg(to_jsonb(r)), '[]') from ${name} r;`, "service_role")),
-};
-
-describe.skipIf(command.length === 0)("Le parcours entier sur une vraie base", () => {
+describe.skipIf(!withDatabase)("Le parcours entier sur une vraie base", () => {
   let backend: FakeAdminBackend;
   let app: FastifyInstance;
   let pass: string;

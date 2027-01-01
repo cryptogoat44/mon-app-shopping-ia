@@ -76,6 +76,7 @@ export default async function adminRetoursRoutes(fastify: FastifyInstance) {
         language: thread.language,
         dueAt: thread.due_at,
         username,
+        member: thread.user_id,
         mutedUntil,
         decision: decision && { action: decision.action, target: decision.target_type, reason: decision.reason, at: decision.created_at },
         attached: { version: thread.app_version, device: thread.device, screen: thread.screen, errorCode: thread.error_code, errorAt: thread.error_at },

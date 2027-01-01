@@ -52,6 +52,7 @@ import membershipRoutes from "./routes/membership.js";
 import reportedPurchasesRoutes from "./routes/reportedPurchases.js";
 import adminRoutes from "./routes/admin.js";
 import adminRetoursRoutes from "./routes/adminRetours.js";
+import adminDonneesRoutes from "./routes/adminDonnees.js";
 import adminArretRoutes from "./routes/adminArret.js";
 import adminInstallationRoutes from "./routes/adminInstallation.js";
 import { watchAdminRoutes } from "./lib/admin/guard.js";
@@ -275,6 +276,7 @@ export async function buildApp(options: { logger?: LoggerOption } = {}): Promise
   // L'adresse de la fiche rouge n'existe qu'avec ADMIN_STOP_HASH.
   await fastify.register(adminRoutes);
   await fastify.register(adminRetoursRoutes);
+  await fastify.register(adminDonneesRoutes);
   await fastify.register(adminInstallationRoutes);
   await fastify.register(adminArretRoutes);
 
