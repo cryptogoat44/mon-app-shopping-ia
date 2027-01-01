@@ -1,7 +1,9 @@
+import { useContext } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import { t } from "@/i18n";
 import { tryonText } from "@/i18n/tryon";
+import { LiftedPhoto } from "@/lib/lifted-photo";
 import { useTryonMessageImage } from "@/lib/use-tryon-message-image";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { PhotoEdge } from "@/components/photo-edge";
@@ -14,6 +16,7 @@ import { themedStyles } from "@/theme/themed-styles";
  * pas d'adresse : lue avec la connexion du membre, en mémoire (`cachePolicy="memory"`). Pas lue : un toucher la redemande. */
 export function TryonMessageImage({ messageId, width, height, moderation = false, onLongPress }: { messageId: string; width: number; height: number; moderation?: boolean; onLongPress?: () => void }) {
   const { image, failed, retry } = useTryonMessageImage(messageId, moderation);
+  const onLifted = useContext(LiftedPhoto);
   return (
     <View style={[styles.photo, { width, height }]}>
       {image ? (
@@ -22,7 +25,8 @@ export function TryonMessageImage({ messageId, width, height, moderation = false
           style={StyleSheet.absoluteFill}
           contentFit="contain"
           cachePolicy="memory"
-          transition={duration.quick}
+          transition={onLifted ? 0 : duration.quick}
+          onLoad={() => onLifted?.()}
           accessible
           accessibilityLabel={tryonText.message.imageLabel}
           testID="image-essai-envoye"

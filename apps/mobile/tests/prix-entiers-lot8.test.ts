@@ -323,7 +323,7 @@ describe("point 76 · « boutique · prix » d'une carte : sur deux lignes quand
 });
 
 describe("point 77 · la copie d'un long message dans son menu : son début, à la taille de la conversation", () => {
-  const base = { top: 55, bottom: 844 - 70 - 16, gap: 10, capsuleHeight: 52, messageTop: 107 };
+  const base = { top: 55, bottom: 844 - 70 - 16, gap: 10, capsuleHeight: 52 };
 
   it("un message qui tient : rien ne change (ni lignes en moins, ni réduction)", () => {
     expect(previewLinesFor({ anchorHeight: 60, room: 300, textHeight: 44, line: 22 })).toBeNull();
@@ -357,8 +357,8 @@ describe("point 77 · la copie d'un long message dans son menu : son début, à 
   it("le menu et la conversation : la même bulle, son texte au même plafond, limité aux premières lignes", () => {
     const sheet = read("components/message-actions-sheet.tsx");
     expect(sheet).toContain("const place = anchor && copy && copy.height < anchor.height ? placeFor(anchor, copy.height) : fullPlace;");
-    expect(sheet).toContain("const lifted = typeof preview === \"function\" ? preview(copy ? copy.lines : null) : preview;");
-    expect(sheet).toContain("{lifted && anchor && place && !noRoom ? (");
+    expect(sheet).toContain("const lifted = preview?.(copy ? copy.lines : null, flight) ?? null;");
+    expect(sheet).toContain("const covers = Boolean(lifted && anchor && place) && !noRoom;");
     expect(sheet).toContain('testID="message-souleve"');
     const screen = read("app/(app)/conversation.tsx");
     expect(screen).toContain("const textCap = wordSafeMaxScale(shownText, font.body, bubbleTextWidth(windowWidth));");

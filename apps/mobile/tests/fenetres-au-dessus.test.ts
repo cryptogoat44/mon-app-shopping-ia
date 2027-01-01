@@ -31,13 +31,13 @@ describe("une fenêtre ne se ferme jamais tant qu'une autre est par-dessus (lib/
   it("le menu d'un message : « + » touché, aucun geste ne le ferme plus, et il part après la grille", () => {
     const menu = read("components/message-actions-sheet.tsx");
     expect(menu).toContain("const busyAbove = () => askedMore.current || above();");
-    expect(menu).toMatch(/function dismiss\(\) \{\s*if \(!busyAbove\(\)\) onClose\(\);/);
-    expect(menu).toMatch(/function choose\(action: MessageAction\) \{\s*if \(busyAbove\(\)\) return;/);
+    expect(menu).toMatch(/function dismiss\(\) \{\s*if \(visible && !busyAbove\(\)\) onClose\(\);/);
+    expect(menu).toMatch(/function choose\(action: MessageAction\) \{\s*if \(!visible \|\| busyAbove\(\)\) return;/);
     expect(menu).toContain("<Pressable style={StyleSheet.absoluteFill} onPress={dismiss}");
     expect(menu).toContain("onAccessibilityEscape={dismiss}");
     // Toucher une réaction passe par la même garde que le glissé.
     expect(menu).toContain("onPress={() => pickSpot(kind)}");
-    expect(menu).toContain("visible={visible || held}");
+    expect(menu).toContain("visible={visible || leaving || held}");
   });
 
   it("la feuille commune : elle retient la fenêtre qui la porte, et n'écoute plus rien sous une autre", () => {

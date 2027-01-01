@@ -45,7 +45,9 @@ describe("la grammaire du mouvement (theme/motion.ts)", () => {
     expect(spring.settle).toEqual({ stiffness: 260, damping: 26, mass: 1 });
     expect(read("components/zoom-trace.tsx")).toContain("export const ZOOM_RETURN_SPRING = { stiffness: 260, damping: 26, mass: 1 } as const;");
     expect(spring.pop).toEqual({ stiffness: 340, damping: 28, mass: 1 });
-    expect(code("components/message-actions-sheet.tsx")).toContain("const GROW_SPRING = spring.pop;");
+    // 1er janvier 2027 (le fondateur, Instagram filmé : « Fais exactement comme Instagram […] au niveau des animations et du placement ») : l'émoji sous le doigt
+    // garde ce « pop » ; l'ouverture du menu a ses propres ressorts, mesurés (messageMenu, tests/menu-message-mouvement.test.ts).
+    expect(code("components/message-actions-sheet.tsx")).toContain("Animated.spring(lift, { toValue, useNativeDriver, ...spring.pop }).start();");
   });
 
   it("une respiration des squelettes et une fenêtre de double toucher pour toute l'app", () => {
@@ -153,7 +155,7 @@ describe("le fil de l'affichage (pilote natif) là où le fil JavaScript est occ
   });
 
   it("refusé : `useNativeDriver: true` écrit en dur (avertissement du site), hors des lignes validées ou tenues par leurs tests", () => {
-    const allowed = new Set(["components/zoom-trace.tsx", "components/photo-strip.tsx", "components/official-spot.tsx", "components/message-actions-sheet.tsx"]);
+    const allowed = new Set(["components/zoom-trace.tsx", "components/photo-strip.tsx", "components/official-spot.tsx"]);
     for (const { name, text } of sources) {
       if (allowed.has(name)) continue;
       expect(text, name).not.toContain("useNativeDriver: true");

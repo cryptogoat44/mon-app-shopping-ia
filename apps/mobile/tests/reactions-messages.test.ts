@@ -282,13 +282,14 @@ describe("les écrans, lus comme du texte", () => {
     expect(sheet).toContain("accessibilityState={{ selected: chosen }}");
     expect(sheet).toContain('accessibilityRole="button"');
     expect(sheet).toContain("const REACTION_SIZE = 44;");
-    expect(sheet).toContain("reaction: { width: REACTION_SIZE, height: REACTION_SIZE,");
+    expect(sheet).toContain("reaction: { flex: 1, alignSelf: \"stretch\", alignItems: \"center\", justifyContent: \"center\" },");
+    expect(sheet).toContain("const REACTION_ROOM = 52;");
     // 1er janvier 2027 (essai du build 16) : celui qu'on touche se voit à sa taille (tests/reactions-instagram.test.ts) ; le surlignage ne dit plus que la vôtre.
-    expect(sheet).toContain("style={[styles.reaction, chosen ? styles.reactionChosen : null]}");
+    expect(sheet).toContain("{chosen ? <View pointerEvents=\"none\" style={styles.reactionChosen} /> : null}");
     // Choisir ferme le menu, puis l'écran décide (la même une seconde fois : retirée).
-    expect(sheet).toMatch(/function react\(kind: MessageReaction\) \{\s*onClose\(\);\s*onReact\?\.\(kind\);\s*\}/);
+    expect(sheet).toMatch(/function react\(kind: MessageReaction\) \{\s*if \(!visible\) return;\s*chosen\.current = \(\) => onReact\?\.\(kind\);\s*onClose\(\);\s*\}/);
     // Des couleurs du thème seulement, dans les deux thèmes ; l'ombre, jamais l'encre.
-    expect(sheet).toContain("reactionChosen: { backgroundColor: color.filet },");
+    expect(sheet).toContain("reactionChosen: { position: \"absolute\", width: REACTION_SIZE, height: REACTION_SIZE, borderRadius: REACTION_SIZE / 2, backgroundColor: color.filet },");
     expect(sheet).toContain("capsuleSolid: {\n    backgroundColor: color.surface,");
     expect(sheet).not.toMatch(/#[0-9A-Fa-f]{3,8}\b|rgba?\(/);
     // La capsule au-dessus du message soulevé, dans l'écran, jamais sous la zone de l'heure.

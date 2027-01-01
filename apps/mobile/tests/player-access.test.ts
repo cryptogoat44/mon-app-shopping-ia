@@ -174,7 +174,7 @@ describe("module natif de l'image du lecteur : takeSnapshot et le redessin (crea
     ]);
   });
 
-  it("aucun autre code natif dans l'app : ce module, la recherche d'image d'iOS (plugin), le contour de la pièce entourée, la page d'une boutique, la photo du miroir et la zone d'écriture qui suit le clavier", () => {
+  it("aucun autre code natif dans l'app : ce module, la recherche d'image d'iOS (plugin), le contour de la pièce entourée, la page d'une boutique, la photo du miroir, la zone d'écriture qui suit le clavier et le flou derrière le menu d'un message", () => {
     const native = files(MOBILE, /\.(swift|m|mm|h|podspec)$/).map((path) => relative(MOBILE, path).split("\\").join("/"));
     expect(native.sort()).toEqual(
       [
@@ -183,6 +183,10 @@ describe("module natif de l'image du lecteur : takeSnapshot et le redessin (crea
         "modules/typing-dock/ios/TypingDockModule.swift",
         "modules/typing-dock/ios/TypingDockView.swift",
         "modules/typing-dock/ios/TypingWatch.swift",
+        // 1er janvier 2027 : le flou de tout l'écran derrière le menu d'un message, dessiné par l'iPhone.
+        "modules/screen-blur/ios/ScreenBlur.podspec",
+        "modules/screen-blur/ios/ScreenBlurModule.swift",
+        "modules/screen-blur/ios/ScreenBlurView.swift",
         "modules/spotto-player-snapshot/ios/SpottoPlayerSnapshot.podspec",
         "modules/spotto-player-snapshot/ios/SpottoPlayerSnapshotModule.swift",
         "plugins/recherche-image/SpottoRechercheImage.swift",
@@ -199,12 +203,12 @@ describe("module natif de l'image du lecteur : takeSnapshot et le redessin (crea
         "modules/shop-browser/ios/ShopBrowserModule.swift",
       ].sort()
     );
-    expect(readdirSync(join(MOBILE, "modules")).sort()).toEqual(["mirror-picture", "piece-outline", "shop-browser", "spotto-player-snapshot", "typing-dock"]);
+    expect(readdirSync(join(MOBILE, "modules")).sort()).toEqual(["mirror-picture", "piece-outline", "screen-blur", "shop-browser", "spotto-player-snapshot", "typing-dock"]);
     // La zone d'écriture ne lit que la place du clavier : aucune image, aucun média, aucun mot tapé.
     for (const path of native.filter((name) => name.startsWith("modules/typing-dock/") && name.endsWith(".swift"))) {
       expect(swiftCode(join(MOBILE, path)), path).not.toMatch(/WebKit|WKWebView|AVFoundation|drawHierarchy|takeSnapshot|createPDF|UITextField|UITextView|URLSession/);
     }
-    for (const path of native.filter((name) => /^modules\/(piece-outline|shop-browser|mirror-picture)\//.test(name) && name.endsWith(".swift"))) {
+    for (const path of native.filter((name) => /^modules\/(piece-outline|shop-browser|mirror-picture|screen-blur)\//.test(name) && name.endsWith(".swift"))) {
       const swift = swiftCode(join(MOBILE, path));
       expect(swift, path).not.toMatch(/WebKit|WKWebView|UIScreen|drawHierarchy|takeSnapshot|createPDF/);
       // Aucun ne lit ni ne copie un média : sauf la vidéo produite par l'essayage, prise d'un fichier de l'app et de rien d'autre.

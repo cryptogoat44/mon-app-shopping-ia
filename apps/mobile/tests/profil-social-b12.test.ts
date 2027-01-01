@@ -63,7 +63,7 @@ describe("point 8 : glisser sur les émojis (reactionIndexAt)", () => {
     expect(sheet).toContain("onPanResponderTerminate: stop,");
     // « Réduire les animations » : rien ne grandit, l'émoji survolé se surligne.
     // 1er janvier 2027 (essai du build 16) : « on ne voit pas assez bien sur quel émoji on clique » ; il paraît gros d'un coup, sans mouvement.
-    expect(sheet).toContain("if (reduceMotion) {");
+    expect(sheet).toContain("if (reduceMotion) lift.setValue(toValue);");
     expect(sheet).not.toContain("HOVER_SCALE");
     // VoiceOver garde un bouton par réaction (le geste ne le remplace pas).
     expect(sheet).toContain("accessibilityLabel={reactionActionLabel(kind, reactions.mine)}");

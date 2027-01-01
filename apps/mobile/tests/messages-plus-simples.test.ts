@@ -80,11 +80,12 @@ describe("la conversation : glisser pour répondre, et VoiceOver", () => {
   const conversation = read("app/(app)/conversation.tsx");
 
   it("chaque bulle est posée dans le geste ; la copie soulevée au-dessus du menu ne glisse jamais", () => {
-    expect(conversation).toContain("<SwipeToReply style={styles.bubbleWrap} onReply={lifted ? undefined : onSwipeReply} onSwiping={onSwiping}>");
+    // 1er janvier 2027 : ni l'original, pendant que sa copie est au-dessus du menu (le doigt qui l'a ouvert glisse vers les émojis).
+    expect(conversation).toMatch(/<SwipeToReply style=\{\[styles\.bubbleWrap, [^\n]*covered \? styles\.covered : null\]\} onReply=\{lifted \|\| covered \? undefined : onSwipeReply\} onSwiping=\{onSwiping\}>/);
     // Fluidité (30 décembre 2026) : chaque ligne est mémorisée (ThreadRow, dans le même fichier) et reçoit des gestes qui ne changent
     // jamais d'identité ; le glissé passe par eux.
     expect(conversation).toContain("() => gestures.reply(message) : undefined}");
-    expect(conversation).toContain("    reply: replyNow,");
+    expect(conversation).toMatch(/    reply: \(message\) => \{\s*if \(!menuOpen\) replyNow\(message\);\s*\},/);
     expect(conversation).toContain("onSwiping={gestures.swiping}");
     expect(conversation).toContain("    swiping: setSwiping,");
   });
@@ -93,8 +94,8 @@ describe("la conversation : glisser pour répondre, et VoiceOver", () => {
     expect(conversation).toContain('onSwipeReply={Platform.OS !== "web" && actions.includes("reply") ? () => gestures.reply(message) : undefined}');
     expect(conversation).toMatch(/setReplyTo\(replyTargetOf\(message, thread\?\.other\.displayName \?\? ""\)\);\s+inputRef\.current\?\.focus\(\);/);
     expect(conversation).toMatch(/<TextInput\s+ref=\{inputRef\}/);
-    // Pendant le glissé, la conversation ne défile pas.
-    expect(conversation).toContain("scrollEnabled={!swiping}");
+    // Pendant le glissé, la conversation ne défile pas ; derrière un menu ouvert non plus (1er janvier 2027).
+    expect(conversation).toContain("scrollEnabled={!swiping && !menuOpen}");
   });
 
   it("« Répondre » du menu en verre : la barre « Réponse à … » tout de suite, puis le champ prend le clavier une fois le menu replié (point 44) ; VoiceOver : tout de suite", () => {

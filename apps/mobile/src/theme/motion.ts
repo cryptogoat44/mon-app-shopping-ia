@@ -75,6 +75,26 @@ export const breath = { delay: 600, half: 1200, low: 0.6 } as const;
  * la conversation bouge avant : il n'ouvre rien. */
 export const MESSAGE_HOLD_MS = 220;
 
+/** Le menu d'un message, mesuré image par image sur l'enregistrement d'Instagram du fondateur (1er janvier 2027 : « Fais exactement
+ * comme Instagram, pas les couleurs et autres mais au niveau des animations et du placement »). Tout part du même instant, celui où
+ * l'appui long aboutit ; `at` : quand chaque mouvement commence (ms). Joué par lib/message-menu-motion.ts.
+ * - `press` : sous le doigt, la bulle se resserre un peu avant que le menu s'ouvre (l'appui long dure MESSAGE_HOLD_MS) ;
+ * - `travel` : la bulle quitte sa place, reprend sa taille et gagne le bord de l'écran ;
+ * - `menu` : le menu, accroché sous elle, grandit depuis un point, en haut, à 28 % de sa largeur ;
+ * - `capsule` : les réactions s'ouvrent depuis le doigt, sur le bord du bas de leur capsule ;
+ * - `glyph` : chaque émoji gonfle depuis sa base et se pose, l'un après l'autre (`step`) ;
+ * - `blur` : tout l'écran derrière se floute, et redevient net ;
+ * - `close` : tout repart ensemble ; la bulle retrouve sa place. */
+export const messageMenu = {
+  press: { at: 120, ms: 100, scale: 0.95 },
+  travel: { at: 0, spring: { stiffness: 462, damping: 34, mass: 1 } },
+  menu: { at: 37, from: 0.05, fade: 70, spring: { stiffness: 529, damping: 34, mass: 1 }, origin: "28% 5%" },
+  capsule: { at: 105, from: 0.5, fade: 60, spring: { stiffness: 1936, damping: 81, mass: 1 } },
+  glyph: { at: 122, step: 17, up: 100, hold: 40, down: 160, peak: 1.29 },
+  blur: { open: 220, close: 200 },
+  close: 200,
+} as const;
+
 /** Deux touchers comptent pour un double toucher dans cette fenêtre (publications, messages, image en grand). */
 export const DOUBLE_TAP_MS = 300;
 

@@ -158,8 +158,9 @@ describe("le petit portrait à côté des messages reçus", () => {
     expect(screen).toContain("face: { width: FACE_ROOM },");
     expect(screen).toContain("const lead = message.mine ? 0 : FACE_ROOM;");
     const sheet = read("src/components/message-actions-sheet.tsx");
-    expect(sheet).toContain(": { left: Math.max(space.md, anchor.x + (anchor.lead ?? 0)) }");
-    expect(sheet).toContain(": { left: Math.min(capsuleInset, Math.max(space.md, anchor.x + (anchor.lead ?? 0))) }");
+    // 1er janvier 2027 : la bulle gagne le bord de l'écran, sans la place du portrait ; le menu s'y aligne.
+    expect(sheet).toContain("edge - anchor.x - (anchor.lead ?? 0)");
+    expect(sheet).toContain("const side = anchor ? (mine ? { right: edge } : { left: edge }) :");
     expect(screen).toContain("faceId={message.mine ? null : other.id}");
   });
 });

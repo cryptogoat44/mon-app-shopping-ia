@@ -12,6 +12,7 @@ import {
   View,
   useWindowDimensions,
   type AccessibilityActionEvent,
+  type GestureResponderEvent,
   type TextStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -31,6 +32,7 @@ import { color, font, getActiveScheme, lineHeight, radius, size, space, weight }
 import { pressedStyle, withPressed } from "@/theme/pressed";
 import { DOUBLE_TAP_MS, duration, easing, FADE_LAYOUT, MESSAGE_HOLD_MS, SEARCH_LAYOUT } from "@/theme/motion";
 import { reduceMotionNow, useReduceMotion } from "@/lib/use-reduce-motion";
+import { createPressSqueeze } from "@/lib/press-squeeze";
 import { getActiveLocale, t } from "@/i18n";
 import { tryonText } from "@/i18n/tryon";
 import {
@@ -115,7 +117,7 @@ import { DockedBar, DockedThread, useTypingDock } from "@/components/typing-dock
 import { WRITING_HEIGHT, WritingCard, WritingFade } from "@/components/writing-card";
 import { ErrorMessage } from "@/components/error-message";
 import { ImageUnavailable } from "@/components/image-unavailable";
-import { MessageActionsSheet, actionLabel, type MessageMenuAnchor } from "@/components/message-actions-sheet";
+import { MessageActionsSheet, actionLabel, type MessageFlight, type MessageMenuAnchor } from "@/components/message-actions-sheet";
 import { MESSAGE_MAX_SHARE, messageCardWidth, messagePhotoHeight } from "@/components/message-photo";
 import { MessagePostCard } from "@/components/message-post-card";
 import { MessageTryonCard, messageTryonFrame, messageTryonWidth, triedPieceContext } from "@/components/message-tryon-card";
@@ -156,8 +158,11 @@ const BUBBLE_RADIUS = radius.bubble;
 // taille normale). La copie soulevée au-dessus du menu est la même bulle : même plafond.
 const BUBBLE_MAX_SHARE = MESSAGE_MAX_SHARE;
 const BUBBLE_PADDING = 14;
+function bubbleWidth(windowWidth: number): number {
+  return frameInnerWidth(windowWidth, { maxWidth: 640 }) * BUBBLE_MAX_SHARE;
+}
 function bubbleTextWidth(windowWidth: number): number {
-  return Math.floor(frameInnerWidth(windowWidth, { maxWidth: 640 }) * BUBBLE_MAX_SHARE) - 2 * BUBBLE_PADDING;
+  return Math.floor(bubbleWidth(windowWidth)) - 2 * BUBBLE_PADDING;
 }
 const JOINED_RADIUS = 8;
 /** Le portrait de l'autre membre, au pied de ses messages. */
@@ -385,6 +390,7 @@ function Bubble({
   onSwipeReply,
   onSwiping,
   previewLines = null,
+  flight,
   face = null,
 }: {
   message: ChatMessage;
@@ -394,7 +400,7 @@ function Bubble({
   joints: Joints;
   /** Le premier message affiché : sa date se pose près de l'en-tête. */
   opening?: boolean;
-  /** Sa copie est soulevée au-dessus du menu : l'original s'efface dessous, avec sa date (écrite en tête du menu). */
+  /** Sa copie est soulevée au-dessus du menu : l'original s'efface dessous (le portrait et la date restent, floutés). */
   covered?: boolean;
   /** « Aujourd'hui · 14 h 28 », au-dessus du message ; null : rien. */
   separator: string | null;
@@ -423,13 +429,16 @@ function Bubble({
   /** La copie soulevée d'un long message (recette du lot 8, point 77) : seulement ses premières lignes, terminées par
    * « … », à la taille du texte de la conversation ; null : tout le texte. */
   previewLines?: number | null;
+  /** Ce que la copie soulevée suit pendant que le menu s'ouvre et se referme. */
+  flight?: MessageFlight;
   /** Le portrait de l'autre membre, au pied de chaque groupe de ses messages (1er janvier 2027, comme Instagram) ; null : sa place
    * seule (la copie soulevée au-dessus du menu). */
   face?: { uri: string | null; id: string; handle: string | null } | null;
 }) {
   const lastTap = useRef(0);
   const row = useRef<View>(null);
-  const textRef = useRef<Text>(null);
+  /** La hauteur de son texte, telle qu'elle est posée (mesurée dans la fenêtre, elle serait celle de la bulle resserrée). */
+  const textHeight = useRef(0);
   const { width: windowWidth, fontScale } = useWindowDimensions();
   // Qui a réagi, et comment (lu par VoiceOver sur la pastille) ; sans les six réactions, qui aime le message.
   const liked = reactionKinds ? reactionLabel(message, otherName) : likeLabel(message, otherName);
@@ -470,8 +479,14 @@ function Bubble({
   const textCap = wordSafeMaxScale(shownText, font.body, bubbleTextWidth(windowWidth));
   const textLine = lineHeight.body * Math.min(fontScale || 1, textCap);
 
-  /** Le menu, contre ce message : sa place est mesurée dans la fenêtre. */
-  function openMenu() {
+  // Sous le doigt qui reste, la bulle se resserre juste avant que le menu s'ouvre (lib/press-squeeze.ts).
+  const [pressed] = useState(createPressSqueeze);
+  useEffect(() => {
+    if (covered) pressed.settle();
+  }, [covered, pressed]);
+
+  /** Le menu, contre ce message : sa place est mesurée dans la fenêtre. `finger` : où l'appui long a eu lieu. */
+  function openMenu(finger: Pick<MessageMenuAnchor, "touchX" | "squeezed"> = {}) {
     const node = row.current;
     if (!node) {
       onOptions(null);
@@ -484,26 +499,27 @@ function Bubble({
       }
       // Point 77 : la hauteur du texte dans la bulle, mesurée elle aussi (sans texte : la bulle seule, comme avant ; un
       // partage et ses mots : réduits ensemble quand la place manque, comme une photo).
-      const text = textRef.current;
       const lead = message.mine ? 0 : FACE_ROOM;
-      if (!text || card) {
+      if (!words || !message.text || card) {
         const around = platter ? PLATTER : 0;
-        onOptions({ x, y: y - around, width, height: height + 2 * around, lead });
+        // Le plateau de la copie déborde de chaque côté : elle part décalée d'autant, photo sur photo.
+        onOptions({ x: x + (message.mine ? around : -around), y: y - around, width, height: height + 2 * around, lead, ...finger });
         return;
       }
-      text.measureInWindow((_textX, _textY, _textWidth, textHeight) => onOptions({ x, y, width, height, lead, text: textHeight > 0 ? { height: textHeight, line: textLine } : undefined }));
+      onOptions({ x, y, width, height, lead, text: textHeight.current > 0 ? { height: textHeight.current, line: textLine } : undefined, ...finger });
     });
   }
 
-  function handleLongPress() {
+  function handleLongPress(event?: GestureResponderEvent) {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    openMenu();
+    openMenu({ touchX: event?.nativeEvent.pageX, squeezed: pressed.held() });
   }
 
-  const aside = moreButton ? <WebMessageOptions message={message} onPress={openMenu} /> : null;
+  const aside = moreButton ? <WebMessageOptions message={message} onPress={() => openMenu()} /> : null;
 
   // L'appui long : seulement s'il y a une action à proposer, jamais sur la copie soulevée au-dessus du menu.
-  const longPress = actions.length > 0 && !lifted ? handleLongPress : undefined;
+  const holds = actions.length > 0 && !lifted;
+  const longPress = holds ? handleLongPress : undefined;
 
   // Lot réactions : une action de VoiceOver par réaction, avant celles du menu (la capsule est au-dessus de lui).
   const reactionActions = onReact ? capsuleReactions(mineReaction).map((kind) => ({ name: reactionActionName(kind), label: reactionActionLabel(kind, mineReaction) })) : [];
@@ -530,7 +546,6 @@ function Bubble({
               joinedAbove(position) && !card ? styles.blockJoined : opening ? null : styles.blockGroup,
               card && corners.smallBottom && position !== "alone" ? styles.blockCard : null,
               liked && !onPhoto ? (corners.smallBottom && position !== "alone" ? styles.blockLikedJoined : styles.blockLiked) : null,
-              covered ? styles.covered : null,
             ]
       }
     >
@@ -541,94 +556,103 @@ function Bubble({
       ) : null}
       <View ref={row} collapsable={false} style={[styles.bubbleRow, message.mine ? styles.rowMine : styles.rowTheirs]} testID={lifted ? undefined : `message-${message.id}`}>
         {message.mine ? aside : <View style={styles.face}>{face && foot ? <Avatar uri={face.uri} userId={face.id} displayName={otherName} username={face.handle} size={FACE} /> : null}</View>}
-        <SwipeToReply style={styles.bubbleWrap} onReply={lifted ? undefined : onSwipeReply} onSwiping={onSwiping}>
-          <Pressable
-            onPress={handlePress}
-            onLongPress={longPress}
-            delayLongPress={MESSAGE_HOLD_MS}
-            style={[styles.message, message.mine ? styles.messageMine : null, lifted && platter ? [styles.platter, { minWidth: frame.width + 2 * PLATTER, alignSelf: message.mine ? "flex-end" : "flex-start" }] : null]}
-            accessible
-            // Qui l'a écrit, le contenu et l'heure, en une phrase (analyse VoiceOver du 16 décembre 2026) : à l'écran,
-            // seuls le côté, la couleur et la ligne de date le disent (lib/conversations.ts, messageSpokenLabel).
-            accessibilityLabel={messageSpokenLabel(message, otherName, getActiveLocale())}
-            accessibilityActions={lifted ? undefined : [...triedPieces.map((piece, index) => ({ name: pieceActionName(index), label: triedPieceLabel(piece) })), ...reactionActions, ...actions.map((action) => ({ name: action, label: actionLabel(action) }))]}
-            onAccessibilityAction={handleAccessibilityAction}
+        <SwipeToReply style={[styles.bubbleWrap, lifted && platter ? { maxWidth: bubbleWidth(windowWidth) + 2 * PLATTER } : null, covered ? styles.covered : null]} onReply={lifted || covered ? undefined : onSwipeReply} onSwiping={onSwiping}>
+          <Animated.View
+            style={{ transform: [{ scale: lifted ? (flight?.squeeze ?? 1) : pressed.scale }] }}
+            onTouchStart={holds ? pressed.down : undefined}
+            onTouchMove={holds ? pressed.move : undefined}
+            onTouchEnd={holds ? pressed.up : undefined}
+            onTouchCancel={holds ? pressed.up : undefined}
           >
-            {message.deleted ? (
-              <Text style={styles.gone}>{t.messageActions.deleted}</Text>
-            ) : (
-              <>
-                {quoteFirst && quote ? <Quote quote={quote} otherName={otherName} width={frame.width} /> : null}
-                {message.post ? <MessagePostCard card={message.post} onOpen={onOpenPost} onLongPress={longPress} /> : null}
-                {/* « Avis » : un essai porte ses pièces lui-même (`wish` y répète la première, pour les apps plus anciennes). */}
-                {message.tryon ? (
-                  <MessageTryonCard messageId={message.id} card={message.tryon} mine={message.mine} onLongPress={longPress} />
-                ) : message.wish ? (
-                  <MessageWishCard card={message.wish} mine={message.mine} />
-                ) : null}
-                {words ? (
-                  <View
-                    style={[
-                      styles.bubble,
-                      message.mine ? styles.bubbleMine : styles.bubbleTheirs,
-                      joined,
-                      lifted && !card ? styles.bubbleLifted : null,
-                    ]}
-                  >
-                    {quote ? <Quote quote={quote} otherName={otherName} mine={message.mine} /> : null}
-                    {message.text ? (
-                      <Text ref={textRef} style={[styles.bubbleText, message.mine ? styles.bubbleTextMine : null]} maxFontSizeMultiplier={textCap} numberOfLines={lifted && previewLines ? previewLines : undefined}>
-                        {shownText}
-                      </Text>
-                    ) : null}
-                  </View>
-                ) : null}
-              </>
-            )}
-          </Pressable>
-          {/* Aimé par vous, par l'autre membre, ou par les deux : une pastille au coin de la bulle, lue par VoiceOver
-              (un partage : au coin de sa photo). Lot réactions : l'émoji de la réaction de chacun (dessins comme des icônes : leur taille ne suit pas le texte). */}
-          {liked ? (
-            <View
-              pointerEvents="box-none"
-              style={
-                onPhoto
-                  ? [
-                      styles.likedPhoto,
-                      { top: (quoteFirst && quote ? pageQuoteRoom(quote, fontScale) : 0) + (lifted ? PLATTER : 0), width: frame.width, height: frame.height },
-                      message.mine ? { right: lifted ? PLATTER : 0, alignItems: "flex-start" } : { left: lifted ? PLATTER : 0, alignItems: "flex-end" },
-                    ]
-                  : [styles.likedBubble, message.mine ? styles.likedBubbleMine : null]
-              }
+            <Pressable
+              onPress={handlePress}
+              onLongPress={longPress}
+              delayLongPress={MESSAGE_HOLD_MS}
+              style={[styles.message, message.mine ? styles.messageMine : null, lifted && platter ? [styles.platter, { minWidth: frame.width + 2 * PLATTER, alignSelf: message.mine ? "flex-end" : "flex-start" }] : null]}
+              accessible
+              // Qui l'a écrit, le contenu et l'heure, en une phrase (analyse VoiceOver du 16 décembre 2026) : à l'écran,
+              // seuls le côté, la couleur et la ligne de date le disent (lib/conversations.ts, messageSpokenLabel).
+              accessibilityLabel={messageSpokenLabel(message, otherName, getActiveLocale())}
+              accessibilityActions={lifted ? undefined : [...triedPieces.map((piece, index) => ({ name: pieceActionName(index), label: triedPieceLabel(piece) })), ...reactionActions, ...actions.map((action) => ({ name: action, label: actionLabel(action) }))]}
+              onAccessibilityAction={handleAccessibilityAction}
             >
-              {/* Au coin tourné vers le milieu de l'écran ; sur une bulle très courte (« Oui »), ce vide se ferme et la
-                  pastille déborde vers le milieu, jamais dans la marge. */}
-              {onPhoto ? null : <View style={styles.likedSpring} />}
+              {lifted && platter ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.platterCard, { opacity: flight?.platter ?? 1 }]} /> : null}
+              {message.deleted ? (
+                <Text style={styles.gone}>{t.messageActions.deleted}</Text>
+              ) : (
+                <>
+                  {quoteFirst && quote ? <Quote quote={quote} otherName={otherName} width={frame.width} /> : null}
+                  {message.post ? <MessagePostCard card={message.post} onOpen={onOpenPost} onLongPress={longPress} /> : null}
+                  {/* « Avis » : un essai porte ses pièces lui-même (`wish` y répète la première, pour les apps plus anciennes). */}
+                  {message.tryon ? (
+                    <MessageTryonCard messageId={message.id} card={message.tryon} mine={message.mine} onLongPress={longPress} />
+                  ) : message.wish ? (
+                    <MessageWishCard card={message.wish} mine={message.mine} />
+                  ) : null}
+                  {words ? (
+                    <View
+                      style={[
+                        styles.bubble,
+                        message.mine ? styles.bubbleMine : styles.bubbleTheirs,
+                        joined,
+                        lifted && !card ? styles.bubbleLifted : null,
+                      ]}
+                    >
+                      {quote ? <Quote quote={quote} otherName={otherName} mine={message.mine} /> : null}
+                      {message.text ? (
+                        <Text onLayout={lifted ? undefined : (event) => void (textHeight.current = event.nativeEvent.layout.height)} style={[styles.bubbleText, message.mine ? styles.bubbleTextMine : null]} maxFontSizeMultiplier={textCap} numberOfLines={lifted && previewLines ? previewLines : undefined}>
+                          {shownText}
+                        </Text>
+                      ) : null}
+                    </View>
+                  ) : null}
+                </>
+              )}
+            </Pressable>
+            {/* Aimé par vous, par l'autre membre, ou par les deux : une pastille au coin de la bulle, lue par VoiceOver
+                (un partage : au coin de sa photo). Lot réactions : l'émoji de la réaction de chacun (dessins comme des icônes : leur taille ne suit pas le texte). */}
+            {liked ? (
               <View
-                style={[
-                  styles.liked,
-                  reactionKinds ? { width: reactionPillWidth(reactionGlyphs(message).length), gap: 1 } : { width: reactionPillWidth(message.liked?.mine && message.liked.theirs ? 2 : 1, "heart") },
-                  message.mine ? styles.likedMine : styles.likedTheirs,
-                ]}
-                accessible
-                accessibilityLabel={liked}
-                testID={`message-aime-${message.id}`}
+                pointerEvents="box-none"
+                style={
+                  onPhoto
+                    ? [
+                        styles.likedPhoto,
+                        { top: (quoteFirst && quote ? pageQuoteRoom(quote, fontScale) : 0) + (lifted ? PLATTER : 0), width: frame.width, height: frame.height },
+                        message.mine ? { right: lifted ? PLATTER : 0, alignItems: "flex-start" } : { left: lifted ? PLATTER : 0, alignItems: "flex-end" },
+                      ]
+                    : [styles.likedBubble, message.mine ? styles.likedBubbleMine : null]
+                }
               >
-                {reactionKinds ? (
-                  reactionGlyphs(message).map((glyph, index) => (
-                    <Text key={`${index}-${glyph}`} style={styles.likedGlyph} allowFontScaling={false}>
-                      {glyph}
-                    </Text>
-                  ))
-                ) : (
-                  <>
-                    <HeartIcon size={REACTION_HEART} tint={color.signeMot} filled />
-                    {message.liked?.mine && message.liked.theirs ? <HeartIcon size={REACTION_HEART} tint={color.signeMot} filled /> : null}
-                  </>
-                )}
+                {/* Au coin tourné vers le milieu de l'écran ; sur une bulle très courte (« Oui »), ce vide se ferme et la
+                    pastille déborde vers le milieu, jamais dans la marge. */}
+                {onPhoto ? null : <View style={styles.likedSpring} />}
+                <View
+                  style={[
+                    styles.liked,
+                    reactionKinds ? { width: reactionPillWidth(reactionGlyphs(message).length), gap: 1 } : { width: reactionPillWidth(message.liked?.mine && message.liked.theirs ? 2 : 1, "heart") },
+                    message.mine ? styles.likedMine : styles.likedTheirs,
+                  ]}
+                  accessible
+                  accessibilityLabel={liked}
+                  testID={`message-aime-${message.id}`}
+                >
+                  {reactionKinds ? (
+                    reactionGlyphs(message).map((glyph, index) => (
+                      <Text key={`${index}-${glyph}`} style={styles.likedGlyph} allowFontScaling={false}>
+                        {glyph}
+                      </Text>
+                    ))
+                  ) : (
+                    <>
+                      <HeartIcon size={REACTION_HEART} tint={color.signeMot} filled />
+                      {message.liked?.mine && message.liked.theirs ? <HeartIcon size={REACTION_HEART} tint={color.signeMot} filled /> : null}
+                    </>
+                  )}
+                </View>
               </View>
-            </View>
-          ) : null}
+            ) : null}
+          </Animated.View>
         </SwipeToReply>
         {message.mine ? null : aside}
       </View>
@@ -872,6 +896,9 @@ export default function ConversationScreen() {
   const [menuView, setMenuView] = useState<MenuView | null>(null);
   // La copie du message est posée au-dessus du menu : l'original s'efface dessous, le temps du menu.
   const [covered, setCovered] = useState(false);
+  /** Le menu d'un message est ouvert, ou sa copie n'est pas encore revenue : la conversation ne bouge pas derrière. */
+  const menuOpen = sheetFor !== null || covered;
+  const endHeld = useRef(false);
   const [menuStep, setMenuStep] = useState<"root" | "report">("root");
   // Croquis 59 : le message transféré (la feuille « Envoyer », titrée « Transférer ») ; gardé affiché pendant qu'elle
   // redescend.
@@ -1226,7 +1253,8 @@ export default function ConversationScreen() {
   // « Signaler » ou « Bloquer » choisi dans le menu des actions : le menu
   // existant ne s'ouvre qu'une fois celui-ci fermé. Sur iPhone, une fenêtre demandée
   // pendant qu'une autre se referme n'est jamais montrée (lib/after-sheet-close.ts).
-  const afterSheet = useMemo(() => afterSheetClose(Platform.OS === "web"), []);
+  // Sur le site aussi, depuis que le menu se referme en mouvement (1er janvier 2027) : sa fenêtre y garde le clavier jusqu'à sa fin.
+  const afterSheet = useMemo(() => afterSheetClose(false), []);
   useEffect(() => () => afterSheet.cancel(), [afterSheet]);
 
   /** Ce que la personne peut faire de ce message (lib/conversations.ts). */
@@ -1406,7 +1434,7 @@ export default function ConversationScreen() {
     if (action === "like" || action === "unlike") void toggleLike(message, action === "like");
     else if (action === "reply") {
       // Retours du build 12 dans le simulateur (point 44, 17 décembre 2026) : après « Répondre » du menu en verre, le
-      // champ n'était pas actif et le clavier ne venait pas. La barre « Réponse à … » paraît tout de suite ; le champ
+      // champ n'était pas actif et le clavier ne venait pas. La barre « Réponse à … » paraît au retour de la bulle ; le champ
       // prend le clavier une fois le menu replié (lib/after-sheet-close.ts, sa fin signalée par `onDismissed`) : sur
       // l'iPhone, un champ activé pendant que la fenêtre du menu se referme ne reçoit jamais le clavier.
       setReplyTo(replyTargetOf(message, thread?.other.displayName ?? ""));
@@ -1417,7 +1445,9 @@ export default function ConversationScreen() {
     else if (action === "delete" || action === "unsend") afterSheet.schedule(() => askDelete(message, action === "unsend"));
     else if (action === "openPost") {
       // Même chemin que la carte dans la bulle (VoiceOver ne peut pas la toucher).
-      if (message.post?.available) openPost(message.post.id);
+      // Une fois le menu replié : la bulle revenait par-dessus la publication qui arrive.
+      const post = message.post;
+      if (post?.available) afterSheet.schedule(() => openPost(post.id));
     } else if (action === "copy") copyMessage(message, true);
     // Croquis 59 : la feuille « Transférer », une fois le menu en verre replié (sur l'iPhone, une fenêtre demandée
     // pendant qu'une autre se referme n'est jamais montrée).
@@ -1450,6 +1480,8 @@ export default function ConversationScreen() {
     } else if (action === "reply") {
       // VoiceOver : aucun menu à attendre, le champ prend le clavier tout de suite (comme le glissé).
       replyNow(message);
+    } else if (action === "openPost") {
+      if (message.post?.available) openPost(message.post.id);
     } else {
       handleAction(message, action);
     }
@@ -1519,12 +1551,23 @@ export default function ConversationScreen() {
    * chargement (d'un coup) et sous « Réduire les animations » (le réglage commun, lu à cet instant). */
   function scrollToEndIfStuck() {
     if (!stickToEnd.current) return;
+    // Un menu ouvert : la conversation attend, floutée ; la bulle retrouve sa place, puis la fin revient en vue.
+    if (menuOpen) {
+      endHeld.current = true;
+      return;
+    }
     dragged.current = false;
     const animated = Date.now() - loadedAt.current > OPENING_SETTLE_MS && !reduceMotionNow();
     const end = threadEnd();
     if (end === null) scrollRef.current?.scrollToEnd({ animated });
     else scrollRef.current?.scrollTo({ y: end, animated });
   }
+
+  useEffect(() => {
+    if (menuOpen || !endHeld.current) return;
+    endHeld.current = false;
+    scrollToEndIfStuck();
+  });
 
   // Groupes de bulles et lignes de date (lib/message-thread.ts) ; calculés quand les messages ou le jour changent, plus à chaque
   // lettre tapée (chaque date passe par le formatage du téléphone).
@@ -1539,7 +1582,10 @@ export default function ConversationScreen() {
     react: (message, kind) => void react(message, kind),
     sendAgain,
     dropUnsent,
-    reply: replyNow,
+    // (le doigt qui a ouvert le menu et glisse vers les émojis ne répond pas au message)
+    reply: (message) => {
+      if (!menuOpen) replyNow(message);
+    },
     swiping: setSwiping,
   });
 
@@ -1671,7 +1717,7 @@ export default function ConversationScreen() {
           // Le site : jamais (react-native-web range le clavier à tout défilement ; le champ se désactivait à la deuxième ligne).
           keyboardDismissMode={Platform.OS === "web" ? "none" : "on-drag"}
           // Croquis 43 : pendant qu'une bulle glisse pour répondre, la conversation ne défile pas.
-          scrollEnabled={!swiping}
+          scrollEnabled={!swiping && !menuOpen}
           onScrollBeginDrag={() => {
             dragged.current = true;
           }}
@@ -1722,7 +1768,7 @@ export default function ConversationScreen() {
                 touchAbove={joints.above}
                 touchBelow={joints.below}
                 opening={index === 0}
-                covered={covered && sheetFor?.id === message.id}
+                covered={covered && menuView?.message.id === message.id}
                 separator={layout[index]?.separator ?? null}
                 // Rien à faire d'un message qui n'est pas encore parti.
                 actionList={entry ? "" : actionsFor(message).join(" ")}
@@ -1915,17 +1961,13 @@ export default function ConversationScreen() {
         actions={menuView?.actions ?? []}
         anchor={menuView?.anchor ?? null}
         mine={menuView?.message.mine === true}
-        // Retour du fondateur du 15 décembre 2026 : le menu ne se pose plus sur la zone d'écriture ; 1er janvier 2027 : les
-        // réactions toujours au-dessus, le message remonte pour laisser la place au menu.
-        headerHeight={headerHeight}
-        composerHeight={footerHeight - (dock.settled > 0 ? dock.gap : 0)}
         // Croquis 59 : la date en tête du menu ; la pastille des réactions qui pend sous le message soulevé reste libre.
         date={menuView?.message.createdAt ?? null}
         // (sur un partage, la pastille est dans la photo : rien ne pend)
         previewOverhang={menuView?.anchor && hasReactionBadge(menuView.message) && !sharesPhoto(menuView.message) ? REACTION_BADGE_OVERHANG : 0}
         preview={
           menuView?.anchor
-            ? (lines: number | null) => (
+            ? (lines, flight) => (
                 <Bubble
                   message={menuView.message}
                   otherName={other.displayName}
@@ -1939,6 +1981,7 @@ export default function ConversationScreen() {
                   lifted
                   reactionKinds={reactionsEnabled}
                   previewLines={lines}
+                  flight={flight}
                 />
               )
             : null
@@ -1947,11 +1990,11 @@ export default function ConversationScreen() {
         onReact={(kind) => {
           if (sheetFor) void react(sheetFor, kind);
         }}
+        previewLoads={menuView ? sharesPhoto(menuView.message) : false}
         onCovered={() => setCovered(true)}
-        onClose={() => {
-          setCovered(false);
-          setSheetFor(null);
-        }}
+        // (l'original ne reparaît qu'une fois sa copie revenue sur lui)
+        onLanded={() => setCovered(false)}
+        onClose={() => setSheetFor(null)}
         onDismissed={afterSheet.flush}
         onAction={(action) => {
           if (sheetFor) handleAction(sheetFor, action);
@@ -2020,8 +2063,8 @@ const styles = themedStyles(() => ({
   message: { alignItems: "flex-start", gap: space.cell },
   messageMine: { alignItems: "flex-end" },
   // Le plateau d'un partage soulevé : la matière et le filet du menu, ses bords sur la marge comme eux.
-  platter: {
-    padding: PLATTER - StyleSheet.hairlineWidth,
+  platter: { padding: PLATTER },
+  platterCard: {
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: color.filet,
     borderRadius: BUBBLE_RADIUS + space.sm,

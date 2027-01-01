@@ -198,14 +198,17 @@ describe("invitations : accepter, refuser, bloquer", () => {
     expect(bubble).not.toContain("<MoreIcon");
     expect(screen).not.toContain("bubbleMore");
     // L'appui long, pour CE message : seulement s'il y a une action à proposer, jamais sur la copie soulevée au-dessus du menu.
-    expect(bubble).toContain("const longPress = actions.length > 0 && !lifted ? handleLongPress : undefined;");
+    expect(bubble).toContain("const holds = actions.length > 0 && !lifted;");
+    expect(bubble).toContain("const longPress = holds ? handleLongPress : undefined;");
     expect(bubble).toContain("onLongPress={longPress}");
     // Une publication seule n'a pas de bulle autour d'elle : la carte, qui capte le doigt, transmet l'appui long.
     expect(bubble).toContain("<MessagePostCard card={message.post} onOpen={onOpenPost} onLongPress={longPress} />");
     // Il mesure le message, pour poser le menu juste dessous.
     expect(bubble).toContain("node.measureInWindow((x, y, width, height) => {");
     // Recette du lot 8 (point 77) : et son texte (sa hauteur, celle d'une ligne), pour n'en montrer que le début au menu.
-    expect(bubble).toContain("text.measureInWindow((_textX, _textY, _textWidth, textHeight) => onOptions({ x, y, width, height, lead, text: textHeight > 0 ? { height: textHeight, line: textLine } : undefined }));");
+    // (1er janvier 2027 : la hauteur posée ; mesurée dans la fenêtre, elle serait celle de la bulle resserrée sous le doigt)
+    expect(bubble).toContain("textHeight.current = event.nativeEvent.layout.height");
+    expect(bubble).toContain("onOptions({ x, y, width, height, lead, text: textHeight.current > 0 ? { height: textHeight.current, line: textLine } : undefined, ...finger });");
     // VoiceOver : chaque action du menu, avec le même libellé, sur la bulle elle-même (rotor « Actions »). Lot réactions
     // (build 11) : une action par réaction avant elles, comme la capsule est au-dessus du menu.
     // « Avis » (30 décembre 2026) : sur un essai envoyé, une action par pièce essayée, avant elles.
@@ -281,7 +284,7 @@ describe("invitations : accepter, refuser, bloquer", () => {
     // Fluidité (30 décembre 2026) : choisi dans la ligne mémorisée (ThreadRow), plus dans l'écran.
     // 1er janvier 2027 (retour du fondateur : « pourquoi les réactions sont en plein milieu ») : contre le message, comme l'appui long.
     expect(screen).toContain('moreButton={Platform.OS === "web" && actions.length > 0}');
-    expect(bubble).toContain("const aside = moreButton ? <WebMessageOptions message={message} onPress={openMenu} /> : null;");
+    expect(bubble).toContain("const aside = moreButton ? <WebMessageOptions message={message} onPress={() => openMenu()} /> : null;");
     expect(screen).not.toContain("gestures.options(message, null");
     expect(screen.match(/<WebMessageOptions /g)).toHaveLength(1);
     // La bulle le pose à côté d'elle, côté milieu de l'écran, sans rien savoir de la plateforme ; la copie soulevée n'en a pas.

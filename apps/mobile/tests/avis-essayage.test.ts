@@ -149,7 +149,7 @@ describe("dans la conversation", () => {
     expect(line).toContain("openMerchantLink({ matchId: piece.productMatchId, url: piece.merchantUrl, context })");
     expect(line).toContain("<AffiliateMention isAffiliate={piece.isAffiliate} url={piece.merchantUrl} />");
     const screen = read("src/app/(app)/conversation.tsx");
-    expect(screen).toContain("{message.tryon ? (\n                  <MessageTryonCard ");
+    expect(screen).toContain("{message.tryon ? (\n                    <MessageTryonCard ");
   });
 
   it("ce qui est dit avant l'envoi : les mots qui partent, 30 jours, et comment l'effacer", () => {

@@ -258,7 +258,8 @@ describe("ouvrir le menu « Signaler / Bloquer » après la feuille des actions 
   it("l'écran n'ouvre plus le menu dans le même geste : il attend la fermeture de la feuille", () => {
     const screen = read("app/(app)/conversation.tsx");
     const sheet = read("components/message-actions-sheet.tsx");
-    expect(screen).toContain('const afterSheet = useMemo(() => afterSheetClose(Platform.OS === "web"), []);');
+    // 1er janvier 2027 : le menu se referme en mouvement, sur le site aussi ; l'attente vaut partout.
+    expect(screen).toContain("const afterSheet = useMemo(() => afterSheetClose(false), []);");
     expect(screen).toContain("useEffect(() => () => afterSheet.cancel(), [afterSheet]);");
     expect(screen).toContain("onDismissed={afterSheet.flush}");
     const handle = screen.slice(screen.indexOf("function handleAction("), screen.indexOf("async function handleAccept("));
@@ -410,7 +411,8 @@ describe("les écrans, lus comme du texte", () => {
     expect(screen.match(/void handleDelete\(/g)).toHaveLength(2);
     expect(screen).toMatch(/confirmDestructive\(\{[\s\S]{0,400}?onConfirm: \(\) => void handleDelete\(message, true\)/);
     expect(screen).toMatch(/confirmDestructive\(\{[\s\S]{0,400}?onConfirm: \(\) => void handleDelete\(message, false\)/);
-    expect(sheet).not.toContain("Platform.OS");
+    // Seul le pilote natif du mouvement dépend de l'appareil (1er janvier 2027).
+    expect(sheet.replace('const useNativeDriver = Platform.OS !== "web";', "")).not.toContain("Platform.OS");
     expect(sheet).not.toContain("onLongPress");
     expect(fr.messageActions.deleteConfirm).toBe("Supprimer ce message pour vous deux ?");
     // L'écran ne propose ces actions que si le serveur les a.

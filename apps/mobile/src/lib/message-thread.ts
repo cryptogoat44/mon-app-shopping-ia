@@ -169,7 +169,7 @@ export interface MenuPlacement {
 
 /** La pastille des réactions (ou du cœur) pend de ce nombre de points sous la bulle qui en porte une ; la conversation
  * lui garde cette place sous la bulle, et le menu posé sous le message soulevé aussi (croquis 59 : la bulle soulevée et
- * le menu ne se touchent jamais, 10 points entre eux). */
+ * le menu ne se touchent jamais). */
 export const REACTION_BADGE_OVERHANG = 16;
 
 /** La largeur de la pastille des réactions, donnée et non mesurée (retour du build 15 : sur « ? », le smiley était
@@ -187,22 +187,21 @@ export function reactionPillWidth(count: number, kind: "emoji" | "heart" = "emoj
 /** Le bas de la zone où le menu peut se poser, dans la fenêtre : au-dessus du
  * bord sûr du bas ou, s'il est ouvert, du clavier, avec une marge. Sur
  * l'iPhone, le clavier reste au-dessus d'une fenêtre (Modal) : un menu posé
- * dessous était caché (appui long en écrivant). Retour du fondateur du 15
- * décembre 2026 : au-dessus aussi de la zone d'écriture de la conversation
- * (`composerHeight`, posée sur le clavier ou, fermé, sur le bas de l'écran,
- * bord sûr compris) ; le menu ne se pose plus sur elle. */
-export function menuBottom(input: { windowHeight: number; insetBottom: number; keyboardHeight: number; composerHeight?: number; margin: number }): number {
-  const { windowHeight, insetBottom, keyboardHeight, composerHeight = 0, margin } = input;
-  return windowHeight - Math.max(insetBottom, keyboardHeight + composerHeight) - margin;
+ * dessous était caché (appui long en écrivant). 1er janvier 2027 (le
+ * fondateur : « exactement comme Instagram ») : la zone d'écriture est
+ * floutée avec le reste, le menu passe dessus ; depuis le 15 décembre, il
+ * s'arrêtait au-dessus d'elle. */
+export function menuBottom(input: { windowHeight: number; insetBottom: number; keyboardHeight: number; margin: number }): number {
+  const { windowHeight, insetBottom, keyboardHeight, margin } = input;
+  return windowHeight - Math.max(insetBottom, keyboardHeight) - margin;
 }
 
 /** Où poser le message touché, la capsule des réactions et le menu. 1er janvier 2027 (le fondateur : « les smileys doivent
  * être au dessus ») : toujours dans cet ordre, comme Instagram, de haut en bas : les réactions, le message, le menu. Sans la
  * place dessous (le dernier message, juste au-dessus de la zone d'écriture), le message remonte juste assez, avec elles ; avant,
  * le menu s'ouvrait au-dessus d'elles et elles se retrouvaient au milieu.
- * Le message reste sous l'en-tête de l'écran (`messageTop`) tant qu'il y tient ; sinon il monte par-dessus, la place de la
- * capsule comprise, puis il est réduit pour tenir en entier (previewFitFor, recette du lot 6 ; il était coupé avant).
- * `top` et `bottom` : la zone utilisable (marges, bords sûrs, clavier et zone d'écriture déjà ôtés) ; rien n'en sort.
+ * Un message trop haut pour sa place est réduit pour y tenir en entier (previewFitFor, recette du lot 6 ; il était coupé avant).
+ * `top` et `bottom` : la zone utilisable (marges, bords sûrs et clavier déjà ôtés) ; rien n'en sort.
  * `capsuleHeight` : 0 sans capsule. Croquis 59 : `overhang`, ce qui pend sous le message soulevé (la pastille de ses réactions,
  * REACTION_BADGE_OVERHANG ; 0 sans elle) : le menu commence `gap` points sous elle, jamais sur elle. */
 export function menuPlacement(input: {
@@ -213,15 +212,14 @@ export function menuPlacement(input: {
   bottom: number;
   gap: number;
   capsuleHeight?: number;
-  messageTop?: number;
   overhang?: number;
 }): MenuPlacement {
-  const { anchorTop, anchorHeight, menuHeight, top, bottom, gap, capsuleHeight = 0, messageTop = top } = input;
+  const { anchorTop, anchorHeight, menuHeight, top, bottom, gap, capsuleHeight = 0 } = input;
   const overhang = Math.max(0, input.overhang ?? 0);
   const highest = top + (capsuleHeight > 0 ? capsuleHeight + gap : 0);
   const lowest = bottom - menuHeight - gap - overhang;
   const previewHeight = Math.max(0, Math.min(anchorHeight, lowest - highest));
-  const previewTop = Math.max(highest, Math.min(Math.max(anchorTop, messageTop), lowest - previewHeight));
+  const previewTop = Math.max(highest, Math.min(anchorTop, lowest - previewHeight));
   return { previewTop, previewHeight, menuTop: Math.min(previewTop + previewHeight + overhang + gap, bottom - menuHeight) };
 }
 

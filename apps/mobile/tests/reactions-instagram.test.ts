@@ -73,13 +73,13 @@ describe("la date en tête du menu (lib/message-thread.ts, messageMenuDate)", ()
     expect(sheet).toContain("const dayStart = useDayStart();");
     expect(sheet).toContain("const when = date ? messageMenuDate(date, getActiveLocale(), new Date(dayStart)) : null;");
     // Plus grande taille du texte (retours du build 11, point 69) : « AUJOURD'HUI » ne grandit que tant qu'il tient entier.
-    expect(sheet).toContain("const dateCap = when ? overlineMaxScale(`${when.day}, ${when.time}`, cardWidth - 2 * space.md) : undefined;");
+    expect(sheet).toContain("const dateCap = when ? overlineMaxScale(`${when.day}, ${when.time}`, cardWidth - 2 * ITEM_SIDE) : undefined;");
     expect(sheet).toMatch(/<Text style=\{\[styles\.date, dateSize\]\} testID="date-message" allowFontScaling=\{false\}>\s*\{when\.day\}\s*<Text style=\{styles\.dateTime\} allowFontScaling=\{false\}>\{`, \$\{when\.time\}`\}<\/Text>\s*<\/Text>/);
-    expect(sheet).toContain("date: { ...surtitre, color: color.acier, paddingHorizontal: space.md, paddingVertical: (DATE_HEIGHT - (surtitre.lineHeight ?? 0)) / 2 },");
+    expect(sheet).toContain("date: { ...surtitre, color: color.acier, paddingHorizontal: ITEM_SIDE, paddingTop: DATE_TOP, paddingBottom: DATE_HEIGHT - SURTITRE_LINE - DATE_TOP },");
     expect(sheet).toContain('dateTime: { textTransform: "none" },');
-    expect(sheet).toContain("const DATE_HEIGHT = 34;");
+    expect(sheet).toContain("const DATE_HEIGHT = 32;");
     // La hauteur attendue avant la mesure compte la date ; une autre date fait remesurer le menu.
-    expect(sheet).toContain(": (when ? DATE_HEIGHT : 0) + actions.length * ITEM_HEIGHT;");
+    expect(sheet).toContain(": (when ? DATE_HEIGHT : CARD_END) + actions.length * ITEM_HEIGHT + CARD_END;");
     expect(sheet).toContain('const content = [when ? `${when.day}, ${when.time}` : "", ...actions, labelScale, dateScale].join(" ");');
     // L'écran lui donne la date du message touché.
     expect(screen).toContain("date={menuView?.message.createdAt ?? null}");
@@ -130,7 +130,7 @@ describe("ce que propose le menu d'un message (lib/conversations.ts)", () => {
 });
 
 describe("la capsule, la bulle soulevée et le menu ne se touchent jamais", () => {
-  const base = { top: 55, bottom: 844 - 70 - 16, gap: 10, capsuleHeight: 52, messageTop: 107 };
+  const base = { top: 55, bottom: 844 - 70 - 16, gap: 10, capsuleHeight: 52 };
 
   it("menu dessous : il commence 10 points sous la pastille des réactions qui pend sous la bulle", () => {
     const place = menuPlacement({ ...base, anchorTop: 380, anchorHeight: 60, menuHeight: 198, overhang: REACTION_BADGE_OVERHANG });
@@ -192,15 +192,16 @@ describe("la capsule, la bulle soulevée et le menu ne se touchent jamais", () =
     // Le menu l'applique à la copie soulevée : plus aucune découpe (« overflow: hidden ») de la bulle. Recette du lot 8
     // (point 77) : seulement quand le début du texte ne peut pas être montré à sa taille (previewLinesFor). Lot 11 : un message à texte suit copyFitFor ; previewFitFor reste pour une carte seule.
     expect(sheet).toContain('copy && copy.scale < 1 ? { scale: copy.scale, origin: mine ? "top right" : "top left" } : anchor && place ? previewFitFor(liftedHeight, place.previewHeight, mine) : null;');
-    expect(sheet).toContain("transformOrigin: previewFit.origin, transform: [{ scale: previewFit.scale }]");
+    expect(sheet).toContain("transformOrigin: previewFit.origin, transform: [{ scale: motion.travel.interpolate({ inputRange: [0, 1], outputRange: [1, previewFit.scale] }) }]");
     expect(sheet).not.toContain('{ height: place.previewHeight, overflow: "hidden" }');
   });
 });
 
 describe("le menu (components/message-actions-sheet.tsx)", () => {
-  it("une seule liste, des filets entre les lignes (et sous la date) ; Signaler et Supprimer en rouge ; plus d'icône de blocage", () => {
+  it("une seule liste, sans filet (1er janvier 2027, comme Instagram), le pictogramme à gauche du libellé ; Signaler et Supprimer en rouge ; plus d'icône de blocage", () => {
     expect(sheet).toContain('const DESTRUCTIVE: readonly MessageAction[] = ["unsend", "delete", "report"];');
-    expect(sheet).toContain("{index > 0 || when ? <View style={styles.line} /> : null}");
+    expect(sheet).not.toContain("styles.line");
+    expect(sheet.indexOf("<ActionIcon action={action} />")).toBeLessThan(sheet.lastIndexOf("{actionLabel(action)}\n"));
     expect(sheet).not.toMatch(/groupGap|GROUP_GAP|BlockIcon/);
     expect(icons).not.toContain("BlockIcon");
     // Les libellés lus par VoiceOver (actions de la bulle et boutons du menu) viennent d'ici.
@@ -227,13 +228,12 @@ describe("le menu (components/message-actions-sheet.tsx)", () => {
     // Devant le menu aussi, quand il s'ouvre au-dessus de la capsule.
     expect(sheet.indexOf('testID="reactions-dessins"')).toBeGreaterThan(sheet.indexOf('testID="reactions-glisser"'));
     expect(sheet.indexOf('testID="reactions-dessins"')).toBeGreaterThan(sheet.indexOf("{actions.map((action, index) => ("));
-    expect(sheet).toMatch(/<View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"[^\n]*testID="reactions-dessins">/);
+    expect(sheet).toMatch(/pointerEvents="none"\s+accessibilityElementsHidden\s+importantForAccessibility="no-hide-descendants"\s+style=[^\n]*\s+testID="reactions-dessins"/);
     // Dès que le doigt se pose ; un glissé garde la main quand le bouton se relâche.
     expect(sheet).toContain("onPressIn: () => show(spot),");
     expect(sheet).toContain("if (!sliding.current) show(null);");
     // Le rond clair reste à sa place, dans la capsule.
     expect(constant("HOVER_SIZE")).toBeLessThanOrEqual(constant("REACTION_SIZE"));
-    expect(sheet).toContain("top: (REACTION_SIZE - HOVER_SIZE) / 2,");
     expect(sheet).toContain("backgroundColor: color.filet,");
     expect(sheet).toContain('style={[styles.reactionHover, { opacity: lift.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: "clamp" }) }]}');
   });

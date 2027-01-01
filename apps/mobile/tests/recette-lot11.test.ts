@@ -15,16 +15,18 @@ const sheet = readFileSync(join(__dirname, "..", "src", "components/message-acti
 
 const AX3 = 2.643;
 const AX5 = 3.571;
-const GAP = 10;
-const CAPSULE = 52;
+// 1er janvier 2027 (le fondateur : « exactement comme Instagram ») : 12 points entre la capsule, le message et le menu, des lignes
+// de 56, et la zone d'écriture floutée avec le reste : le menu descend jusqu'à 12 points du bord sûr.
+const GAP = 12;
+const CAPSULE = 66;
 /** Le rembourrage de la bulle au-dessus et au-dessous de son texte. */
 const BUBBLE = 20;
 
 /** Un menu de `actions` lignes et sa date, au texte agrandi `scale` (libellés sur une ligne). */
-const menuAt = (actions: number) => (scale: number) => actions * (1 + Math.max(48, 2 * space.sm + lineHeight.body * scale)) + 20 + 14 * scale;
+const menuAt = (actions: number) => (scale: number) => actions * Math.max(56, 2 * space.sm + lineHeight.body * scale) + 4 + Math.max(32, 18 + 14 * scale);
 
 /** Ce que fait le menu (components/message-actions-sheet.tsx) : la place, la copie et le menu, à l'écran. */
-function layOut(input: { screen: { top: number; bottom: number; header: number }; scale: number; lines: number; actions: number; y: number; overhang?: number }) {
+function layOut(input: { screen: { top: number; bottom: number }; scale: number; lines: number; actions: number; y: number; overhang?: number }) {
   const { screen, scale, actions, y, overhang = 0 } = input;
   const line = lineHeight.body * scale;
   const textHeight = input.lines * line;
@@ -36,20 +38,19 @@ function layOut(input: { screen: { top: number; bottom: number; header: number }
   const menuMax = menuMaxHeight({ ...zone, previewMin: 0 });
   const menuHeight = Math.min(natural, menuMax);
   const placeFor = (height: number) =>
-    menuPlacement({ anchorTop: y, anchorHeight: height, menuHeight, top: zone.top, bottom: zone.bottom, gap: GAP, capsuleHeight: CAPSULE, messageTop: screen.header + space.sm, overhang });
+    menuPlacement({ anchorTop: y, anchorHeight: height, menuHeight, top: zone.top, bottom: zone.bottom, gap: GAP, capsuleHeight: CAPSULE, overhang });
   const full = placeFor(anchorHeight);
   const copy = copyFitFor({ anchorHeight, room: full.previewHeight, textHeight, line, textScale: scale });
   const place = copy && copy.height < anchorHeight ? placeFor(copy.height) : full;
   return { copy, place, menuHeight, natural, menuMax, zone };
 }
 
-// Les écrans du rapport : le haut de la zone sûre, le haut de la zone d'écriture (deux lignes hautes au très grand
-// texte), le bas de l'en-tête de la conversation (très haut, lui aussi, aux tailles d'accessibilité).
+// Les écrans du rapport : le haut de la zone sûre, et jusqu'où le menu descend (12 points au-dessus du bord sûr du bas).
 const SCREENS = [
-  { name: "iPhone SE, AX3", scale: AX3, top: 20, bottom: 575, header: 150 },
-  { name: "iPhone SE, AX5", scale: AX5, top: 20, bottom: 560, header: 190 },
-  { name: "iPhone 17e, AX5", scale: AX5, top: 47, bottom: 705, header: 215 },
-  { name: "iPhone 17 Pro Max, AX5", scale: AX5, top: 62, bottom: 815, header: 230 },
+  { name: "iPhone SE, AX3", scale: AX3, top: 20, bottom: 667 - 12 },
+  { name: "iPhone SE, AX5", scale: AX5, top: 20, bottom: 667 - 12 },
+  { name: "iPhone 17e, AX5", scale: AX5, top: 47, bottom: 844 - 34 - 12 },
+  { name: "iPhone 17 Pro Max, AX5", scale: AX5, top: 62, bottom: 956 - 34 - 12 },
 ];
 
 describe("la copie du message au-dessus de son menu, au très grand texte", () => {
@@ -121,15 +122,15 @@ describe("copyFitFor : entière d'abord, réduite tant qu'elle se lit, raccourci
   });
 });
 
-describe("menuPlacement : un en-tête très haut ne prend pas la place du message", () => {
+describe("menuPlacement : un message qui n'a pas la place de se lire monte par-dessus l'en-tête", () => {
   // 1er janvier 2027 : le menu ne passe plus au-dessus des réactions pour laisser au message la place de se lire ; c'est le message
   // qui monte par-dessus l'en-tête (il ne lui restait qu'une ligne dessous : 90 points).
   it("il monte par-dessus l'en-tête, sous sa capsule, et garde toute la place qui reste", () => {
-    const base = { anchorTop: 180, anchorHeight: 300, menuHeight: 260, top: 28, bottom: 560, gap: GAP, capsuleHeight: CAPSULE, messageTop: 200 };
+    const base = { anchorTop: 180, anchorHeight: 300, menuHeight: 260, top: 28, bottom: 560, gap: GAP, capsuleHeight: CAPSULE };
     const place = menuPlacement(base);
     expect(place).toEqual({ previewTop: 28 + CAPSULE + GAP, previewHeight: 560 - 260 - GAP - (28 + CAPSULE + GAP), menuTop: 300 });
-    // Un message court reste sous l'en-tête.
-    expect(menuPlacement({ ...base, anchorHeight: 60 }).previewTop).toBe(200);
+    // Un message court ne bouge pas (1er janvier 2027 : l'en-tête, flouté comme le reste, ne le repousse plus).
+    expect(menuPlacement({ ...base, anchorHeight: 60 }).previewTop).toBe(180);
   });
 });
 
@@ -146,7 +147,7 @@ describe("à la taille normale : rien ne change", () => {
 
   it("un message court, sur tous les écrans : à sa place, le menu sous lui", () => {
     for (const bottom of [580, 700, 780, 860]) {
-      const { copy, place } = layOut({ screen: { top: 47, bottom, header: 100 }, scale: 1, lines: 2, actions: 4, y: 200, overhang: REACTION_BADGE_OVERHANG });
+      const { copy, place } = layOut({ screen: { top: 47, bottom }, scale: 1, lines: 2, actions: 4, y: 200, overhang: REACTION_BADGE_OVERHANG });
       expect(copy).toEqual({ scale: 1, lines: null, height: 2 * lineHeight.body + BUBBLE });
       expect(place.previewTop).toBe(200);
       expect(place.menuTop).toBeGreaterThan(200);
@@ -161,7 +162,7 @@ describe("le texte du menu : sa taille écrite, jamais un plafond", () => {
     expect(sheet).toContain("const labelSize = { fontSize: font.body * labelScale, lineHeight: lineHeight.body * labelScale };");
     expect(sheet).toContain("const dateSize = { fontSize: OVERLINE.size * dateScale, lineHeight: SURTITRE_LINE * dateScale };");
     expect(sheet).toContain("<Text style={[styles.itemLabel, labelSize, DESTRUCTIVE.includes(action) ? styles.itemLabelDestructive : null]} allowFontScaling={false}>");
-    const list = sheet.slice(sheet.indexOf("<ScrollView style={{ maxHeight: menuMax }}"), sheet.indexOf("</ScrollView>"));
+    const list = sheet.slice(sheet.indexOf("style={{ maxHeight: menuMax }}"), sheet.indexOf("</ScrollView>"));
     expect(list).toContain('testID="date-message"');
     expect(list).not.toContain("maxFontSizeMultiplier");
     expect(list.match(/<Text /g)).toHaveLength(3);
@@ -181,13 +182,13 @@ describe("le texte du menu : sa taille écrite, jamais un plafond", () => {
 // page (Yoga) la passe comme limite jusqu'au texte, mesuré à sa pleine taille ; il n'y gardait que deux lignes sur trois,
 // la dernière sans retour à la ligne (NSLineBreakByClipping). Le site, lui, laisse le texte déborder : rien ne s'y voyait.
 describe("la copie réduite : le texte garde toute sa hauteur, la réduction se fait après", () => {
-  const from = sheet.indexOf("{lifted && anchor && place && !noRoom ? (");
+  const from = sheet.indexOf("{covers && anchor && place ? (");
   const block = sheet.slice(from, sheet.indexOf(") : null}", from));
 
   it("ni la case de la copie ni la vue réduite n'ont de hauteur", () => {
     expect(block).toContain('testID="message-souleve"');
-    expect(block).toContain("style={[styles.preview, { left: anchor.x, width: anchor.width, top: place.previewTop }]}");
-    expect(block).toContain("style={{ width: anchor.width, transformOrigin: previewFit.origin, transform: [{ scale: previewFit.scale }] }}");
+    expect(block).toContain("style={[styles.preview, { left: anchor.x + slideX, width: anchor.width, top: place.previewTop, transform: travelled }]}");
+    expect(block).toContain("style={[{ width: anchor.width, transformOrigin: previewFit.origin, transform: [{ scale: motion.travel.interpolate({ inputRange: [0, 1], outputRange: [1, previewFit.scale] }) }] }, shortened]}");
     expect(block).not.toMatch(/[hH]eight:/);
     expect(sheet).toContain('preview: { position: "absolute" },');
   });
