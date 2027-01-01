@@ -204,7 +204,7 @@ describe("le coupe-circuit du serveur `instagramControls`", () => {
     expect(types).toContain("  instagramControls?: false;");
     const driver = read("src/lib/use-official-driver.ts");
     // Faux : aucun script dans la carte, la carte d'Instagram telle quelle (useInstagramPlayer, `allowed`).
-    expect(driver).toContain("const ig = useInstagramPlayer({ webRef, baseUrl: input.baseUrl, startAt: input.startAt, allowed: input.allowed, reel: input.reel });");
+    expect(driver).toContain("const ig = useInstagramPlayer({ webRef, baseUrl: input.baseUrl, startAt: input.startAt, allowed: input.allowed, reel: input.reel, silenced: input.silenced });");
   });
 });
 

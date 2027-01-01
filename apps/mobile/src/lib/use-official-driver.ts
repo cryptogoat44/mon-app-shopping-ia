@@ -94,6 +94,8 @@ export interface OfficialDriver {
   card: boolean;
   /** Instagram seulement : la raison de la carte, pour savoir si Instagram ne laisse pas lire la vidéo ici. */
   cardReason: IgCardReason | null;
+  /** Instagram seulement : le membre a coupé le son (un lecteur rouvert le garde coupé). */
+  silenced: boolean;
   /** Instagram seulement : les oui/non lus par le script dans la page du lecteur (null : il n'a pas encore parlé). */
   flags: IgFrameFlags | null;
   /** « Image en chargement… » (Instagram : un saut pas encore suivi). */
@@ -199,6 +201,7 @@ export function useTikTokDriver(input: TikTokDriverInput): OfficialDriver {
     arriving: false,
     card: false,
     cardReason: null,
+    silenced: false,
     flags: null,
     loadingFrame: false,
     notice,
@@ -241,6 +244,8 @@ export interface InstagramDriverInput {
   allowed: boolean;
   /** Un lien « /reel/ » ou « /tv/ » (useInstagramPlayer). */
   reel?: boolean;
+  /** Le membre avait coupé le son du lecteur que celui-ci remplace. */
+  silenced?: boolean;
   /** L'écran sans les encarts du système : le cadre MONTRÉ en découle, avec la sorte du pilote (« Toute l'image » :
    * l'image de la vidéo, en proportions de ce cadre-là). */
   safe: { width: number; height: number };
@@ -261,7 +266,7 @@ export const IG_ITEM_VEIL_AFTER_MS = 600;
 export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver {
   const webRef = useRef<WebView>(null);
   const frameRef = useRef<View>(null);
-  const ig = useInstagramPlayer({ webRef, baseUrl: input.baseUrl, startAt: input.startAt, allowed: input.allowed, reel: input.reel });
+  const ig = useInstagramPlayer({ webRef, baseUrl: input.baseUrl, startAt: input.startAt, allowed: input.allowed, reel: input.reel, silenced: input.silenced });
   const canvas = useCanvas(webRef, input.baseUrl);
 
   // Build 11 (croquis 20 validé par le fondateur le 15 décembre 2026 ; la première photo d'une publication mêlée restait
@@ -403,6 +408,7 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
     arriving,
     card,
     cardReason: ig.cardReason,
+    silenced: ig.silenced,
     flags: ig.flags,
     loadingFrame: ig.loadingFrame,
     notice,

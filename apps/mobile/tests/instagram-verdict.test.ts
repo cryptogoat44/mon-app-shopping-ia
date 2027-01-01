@@ -19,6 +19,7 @@ import {
 import { standardInstagramEmbed } from "../src/lib/instagram-standard-embed";
 import { IG_MUSIC_REASON_CONFIRMED } from "../src/lib/player-flags";
 import { instagramHostPage } from "../src/lib/player-host-page";
+import { igInitialState } from "../src/lib/instagram-official";
 import { LOST_REOPENINGS } from "../src/lib/player-patience";
 
 // Retour du fondateur sur le build 16 (1er janvier 2027) : « je veux que tu comprennes pourquoi instagram nous bloque parfois.
@@ -200,7 +201,7 @@ describe("les relectures, sans que le membre le voie", () => {
 // Relecture du 1er janvier 2027, sur le vrai écran avec un faux Instagram : les cas que la première version manquait.
 describe("le lecteur rouvert ne fait rien perdre", () => {
   it("une pièce entourée, des mots, une recherche partie ou ses résultats : rien ne recharge ni ne recouvre le lecteur", () => {
-    expect(spot).toContain("const occupied = tracing || circled || searchUnderway(question.flow);");
+    expect(spot).toContain('const occupied = tracing || circled || searchUnderway(question.flow) || floors.floor === "pieces";');
     expect(spot).toContain("if (lost) return busy || !inFront ? undefined : resume(shown.current);");
     expect(gate).toContain("usePlayerPatience({ paused: !focused || elsewhere !== null || occupied, onAttempt })");
     expect(gate).toContain('const cardReason = stage.kind === "instagram" && !occupied ? igCard(stage.readings) : null;');
@@ -209,15 +210,44 @@ describe("le lecteur rouvert ne fait rien perdre", () => {
   });
 
   it("rouvert au même élément et au même instant ; il joue s'il jouait, s'il n'avait pas encore joué, ou si le membre le demande", () => {
-    expect(spot).toContain("shown.current = { item: photoIndex, seconds: itemPlays ? currentTime : 0, play: playing || !played.current };");
-    expect(spot).toContain("if (!value && playWanted) shown.current = { ...shown.current, play: true };");
+    expect(spot).toContain("show({ item: photoIndex, seconds: itemPlays ? currentTime : 0, play: playing || !played.current, silenced: soundOff });");
+    expect(spot).toContain("if (!value && playWanted) show({ ...shown.current, play: true });");
     expect(gate).toContain('startAt={resume ? { key: opening?.startAt.key ?? "", photoIndex: resume.item, seconds: resume.seconds } : opening?.startAt}');
     expect(gate).toContain("playWhenReady={stage.playNow && (resume === null || resume.play)}");
   });
 
-  it("la copie du moment effacée avec le premier lecteur n'est jamais reposée ni cherchée", () => {
+  // Dernière relecture du 1er janvier 2027 : ce que le membre a en main ne dépend plus du lecteur qui s'arrête.
+  it("arrêté avant le moment demandé, il se rouvre à ce moment ; une autre recherche choisie entre-temps l'emporte", () => {
+    expect(spot).toContain("if (!revealed || !(arrived.current || playing || there)) return show({ ...shown.current, silenced: soundOff });");
+    expect(gate).toContain("const resume = stage.resume !== null && stage.resume.opening === opening ? stage.resume.at : null;");
+    // Une page muette ou vide rend aussi ce que le membre voyait, pas seulement une vidéo perdue.
+    expect(gate).toContain("const resume = at ? { at, opening: lastStart.current } : null;");
+  });
+
+  it("le son coupé reste coupé, les mots restent écrits, « ‹ » mène toujours aux résultats quittés", () => {
+    expect(igInitialState({ scripted: true, silenced: true })).toMatchObject({ silenced: true, unmuteOnPlay: false });
+    expect(igInitialState({ scripted: true })).toMatchObject({ silenced: false, unmuteOnPlay: true });
+    expect(gate).toContain("silenced={resume?.silenced}");
+    expect(spot).toContain("useState(() => ({ query: keptRef.current.words }))");
+    expect(spot).toContain("useState<string | null>(keptRef.current.resultBehind)");
+    expect(spot).toContain("if (!back && reopenedBehind.current) setResultBehind(reopenedBehind.current);");
+  });
+
+  it("assez rouverte, la carte d'Instagram attend que le membre ait fini avec sa pièce entourée", () => {
+    expect(spot).toContain('const lost = (driver.card && driver.cardReason === "lost" && (onLost !== undefined || busy)) || crashed;');
+  });
+
+  it("le guide ne couvre pas l'écran à l'instant où le membre finit ce qu'il faisait : son attente repart de là", () => {
+    expect(gate).toContain("if (alive.current && wasOccupied.current && !now && overdue.current) begin();");
+  });
+
+  it("la copie du moment reste entourable d'un lecteur au suivant ; effacée, elle n'est jamais reposée ni cherchée", () => {
+    // Le lecteur remplacé n'efface plus que ses propres images ; la porte efface la copie au départ, ou à la recherche suivante.
+    expect(spot).toContain("useEffect(() => () => capturer.clear(), [capturer]);");
+    expect(gate).toContain("if (copy !== null) return () => forgetMomentCopy(copy, keptRef.current);");
+    expect(gate).toContain("useEffect(() => () => leaveOfficialSpot(keptRef.current), []);");
     expect(spot).toContain("const initialPosed: Posed | null = momentImage && !erasedCopies.has(momentImage.uri)");
-    expect(spot).toContain("erasedCopies.add(current.uri);");
+    expect(spot).toContain("if (erasedCopies.has(uri)) return;\n  erasedCopies.add(uri);\n  if (!kept.searched.has(uri)) discardLocalFile(uri);");
     expect(spot).toContain("const image = momentRef.current && !erasedCopies.has(momentRef.current.uri) ? momentRef.current : null;");
   });
 

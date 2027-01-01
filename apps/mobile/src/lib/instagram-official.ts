@@ -140,7 +140,7 @@ const finite = (value: unknown): value is number => typeof value === "number" &&
  * de la chercher : on lui laisse ce délai de plus avant de rouvrir la page. */
 export const IG_LATE_VIDEO_MS = 4_000;
 
-export function igInitialState(input: { startAt?: number; scripted: boolean; reel?: boolean }): IgState {
+export function igInitialState(input: { startAt?: number; scripted: boolean; reel?: boolean; silenced?: boolean }): IgState {
   return {
     phase: input.scripted ? "loading" : "card",
     cardReason: input.scripted ? null : "script_off",
@@ -153,8 +153,9 @@ export function igInitialState(input: { startAt?: number; scripted: boolean; ree
     playing: false,
     ended: false,
     muted: true,
-    unmuteOnPlay: true,
-    silenced: false,
+    // Le son coupé par le membre le reste dans un lecteur rouvert.
+    unmuteOnPlay: input.silenced !== true,
+    silenced: input.silenced === true,
     shownTime: null,
     requested: null,
     aim: null,
