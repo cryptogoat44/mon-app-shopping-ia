@@ -38,6 +38,13 @@ const LISTS = [
   "https://boutique.example/fr-fr/collections/vestes?page=2",
   "https://boutique.example/category/vestes/",
   "https://boutique.example/product-category/femme/vestes",
+  // Essai du build 17 (1er janvier 2027) : en deuxième place de deux vraies recherches.
+  "https://boutique.example/fr/les-nouveautes-page-47.html",
+  "https://boutique.example/les-nouveautes-page-47.html?tri=prix",
+  "https://boutique.example/robes/page/2",
+  "https://boutique.example/fr/marques-femme/exemplor/chaussures-femme/bottines",
+  "https://boutique.example/en/brands/exemplor/handbags",
+  "https://boutique.example/designers-women/exemplor/shoes-women",
 ];
 
 const PIECES = [
@@ -58,6 +65,12 @@ const PIECES = [
   "https://boutique.example/collections/vestes/bleues",
   "https://boutique.example/search/veste-nuage-128000.html",
   "https://boutique.example/femme/vestes",
+  "https://boutique.example/marques/exemplor/bottine-nuage",
+  "https://boutique.example/marques/exemplor",
+  "https://boutique.example/marques-femme/exemplor/bottines/bottine-nuage-60355",
+  "https://boutique.example/chaussures-femme/bottines",
+  "https://boutique.example/products/carnet-page-47",
+  "https://boutique.example/homepage-12/veste-nuage",
   "https://boutique.example/veste-nuage?page=81",
   "https://boutique.example/p/veste?q=nuage&sort=prix",
   "https://boutique.example/",

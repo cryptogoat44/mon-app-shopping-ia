@@ -5,7 +5,7 @@ import { ActionMenu } from "@/components/action-menu";
 import { ChevronIcon, iconEdge, type EdgedIcon } from "@/components/icons";
 import { useOnWater } from "@/lib/on-water";
 import type { MenuAction } from "@/lib/native-menus";
-import { TITLES_BELOW_FROM } from "@/lib/text-fit";
+import { contentWidth, TITLES_BELOW_FROM, wordSafeMaxScale } from "@/lib/text-fit";
 import { duration, easing } from "@/theme/motion";
 import { withPressed } from "@/theme/pressed";
 import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
@@ -104,18 +104,17 @@ export function HeaderHairline({ scrolled }: { scrolled: ScrolledUnder }) {
 }
 
 /** Le grand titre (police éditoriale, 26 pt) : racine d'un onglet, ou haut du contenu d'un écran poussé.
- * Point 51 : `lines` lignes au plus (2 par défaut : « Politique de / confidentialité ») ; au très grand texte, il
- * rétrécit pour y tenir plutôt que de couper un mot ; une racine d'onglet en a UNE (un seul mot : « Messages »). */
-export function ScreenTitle({ children, style, lines = 2 }: { children: string; style?: StyleProp<TextStyle>; lines?: 1 | 2 }) {
+ * Point 51 : une racine d'onglet en a UNE ligne (`oneLine`, un seul mot : « Messages »), et rétrécit pour y tenir au très
+ * grand texte. Ailleurs il passe à la ligne entre ses mots, plafonné pour qu'aucun mot ne soit coupé, et ne rétrécit
+ * jamais : sur plusieurs lignes, l'iPhone le réduisait de moitié sans raison (« Formule gratuite », minuscule sur
+ * iPhone 17 et 17 Pro Max, normal sur SE ; rapport du Mac sur le build 17, 31 décembre 2026). */
+export function ScreenTitle({ children, style, oneLine = false }: { children: string; style?: StyleProp<TextStyle>; oneLine?: boolean }) {
+  const { width } = useWindowDimensions();
+  const fit = oneLine
+    ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: TITLE_FIT_MIN_SCALE, maxFontSizeMultiplier: LARGE_TITLE_MAX_SCALE }
+    : { maxFontSizeMultiplier: wordSafeMaxScale(children, font.display, contentWidth(width), "serif", LARGE_TITLE_MAX_SCALE) };
   return (
-    <Text
-      style={[styles.title, style]}
-      accessibilityRole="header"
-      numberOfLines={lines}
-      adjustsFontSizeToFit
-      minimumFontScale={TITLE_FIT_MIN_SCALE}
-      maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}
-    >
+    <Text style={[styles.title, style]} accessibilityRole="header" {...fit}>
       {children}
     </Text>
   );
@@ -197,7 +196,7 @@ export function TabRootHeader({ title, titles, right, rightIcons = 2, scrolled =
           <View style={[styles.rootTitles, below ? styles.rootTitlesAlone : null]}>{titles}</View>
         </RootTitlesRoom.Provider>
       ) : (
-        <ScreenTitle style={styles.rootTitle} lines={1}>
+        <ScreenTitle style={styles.rootTitle} oneLine>
           {title}
         </ScreenTitle>
       )}
@@ -357,7 +356,7 @@ const styles = themedStyles(() => ({
   // Site : la barre prend la largeur de la colonne du contenu, centrée comme elle.
   column: { width: "100%", alignSelf: "center" },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
-  // Point 51 : en très grand texte, le titre rétrécit sur sa ligne (ScreenTitle, lines={1}) ; ce qui est à droite reste.
+  // Point 51 : en très grand texte, le titre rétrécit sur sa ligne (ScreenTitle, oneLine) ; ce qui est à droite reste.
   rootTitle: { flexShrink: 1, marginRight: "auto" },
   rootTitles: { flexShrink: 1, minWidth: 0, marginRight: "auto" },
   rootRight: { flexDirection: "row", alignItems: "center", marginLeft: "auto" },

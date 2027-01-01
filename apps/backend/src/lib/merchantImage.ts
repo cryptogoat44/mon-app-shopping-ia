@@ -83,6 +83,9 @@ import {
 import type { SizeRead } from "./shopSizes.js";
 
 export const MERCHANT_PAGE_MAX_BYTES = 512 * 1024;
+/** Une page dont les 512 premiers Ko ne disent pas le prix est lue un peu plus loin. Essai du build 17 (31 décembre 2026) :
+ * une grande boutique n'écrit le sien qu'après 836 Ko. */
+export const MERCHANT_PAGE_PRICE_MAX_BYTES = 1536 * 1024;
 export const MERCHANT_PAGE_TIMEOUT_MS = 6_000;
 /** Plus petit côté accepté pour la grande image (les vignettes de Google
  * font environ 180 à 280 px). */
@@ -317,7 +320,7 @@ export function galleryOfPage(pageUrl: string, page: { html: string; url: string
   };
 }
 
-/** Une page lue : son texte (512 Ko au plus), son adresse finale, les
+/** Une page lue : son texte (512 Ko, ou 1,5 Mo si le prix n'y est pas), son adresse finale, les
  * octets lus et si la suite a été coupée (pour le journal). */
 export interface MerchantPage {
   html: string;
@@ -326,8 +329,8 @@ export interface MerchantPage {
   truncated?: boolean;
 }
 
-/** Les premiers octets (512 Ko au plus) de la page publique d'une boutique,
- * avec les garde-fous de lib/publicImage.ts ; refus si ce n'est pas du HTML. */
+/** Les premiers octets de la page publique d'une boutique (512 Ko ; jusqu'à
+ * 1,5 Mo tant que son prix n'est pas lu), avec les garde-fous de lib/publicImage.ts ; refus si ce n'est pas du HTML. */
 export async function fetchMerchantPage(pageUrl: string, resolver?: Resolver): Promise<MerchantPage> {
   const signal = AbortSignal.timeout(MERCHANT_PAGE_TIMEOUT_MS);
   const { response, url } = await openPublicUrl(pageUrl, PAGE_REQUEST_HEADERS, signal, resolver);
@@ -339,24 +342,33 @@ export async function fetchMerchantPage(pageUrl: string, resolver?: Resolver): P
   const chunks: Buffer[] = [];
   let size = 0;
   let truncated = false;
+  let limit = MERCHANT_PAGE_MAX_BYTES;
   try {
     for await (const chunk of response) {
       const buffer = chunk as Buffer;
       chunks.push(buffer);
       size += buffer.length;
-      // Assez lu : l'image est annoncée dans l'en-tête de la page.
-      if (size >= MERCHANT_PAGE_MAX_BYTES) {
-        truncated = size > MERCHANT_PAGE_MAX_BYTES || !response.readableEnded;
+      // Assez lu : l'image est annoncée dans l'en-tête de la page ; le prix, parfois bien plus loin.
+      if (size >= limit && limit === MERCHANT_PAGE_MAX_BYTES && saysNoPriceYet(Buffer.concat(chunks).subarray(0, limit), url)) limit = MERCHANT_PAGE_PRICE_MAX_BYTES;
+      if (size >= limit) {
+        truncated = size > limit || !response.readableEnded;
         break;
       }
     }
   } catch {
-    throw new PublicImageError("Page injoignable");
+    // La suite n'est pas venue (trop lente, coupée) : ce qui est déjà lu suffisait jusqu'ici, il sert.
+    if (limit === MERCHANT_PAGE_MAX_BYTES) throw new PublicImageError("Page injoignable");
+    truncated = true;
   } finally {
     response.destroy();
   }
-  const body = Buffer.concat(chunks).subarray(0, MERCHANT_PAGE_MAX_BYTES);
+  const body = Buffer.concat(chunks).subarray(0, limit);
   return { html: body.toString("utf8"), url: url.toString(), bytes: body.length, truncated };
+}
+
+/** Le début de la page ne dit pas encore le prix (ni qu'il est incertain). */
+function saysNoPriceYet(start: Buffer, url: URL): boolean {
+  return extractShopPage(start.toString("utf8"), url.toString()).price === "none";
 }
 
 /** Largeur et hauteur d'une vraie image (premiers octets vérifiés avant

@@ -118,6 +118,39 @@ describe("pages d'exemple : le produit, ses photos, son prix", () => {
   });
 });
 
+// Essai du build 17 (31 décembre 2026) : une boutique Shopify sans JSON-LD de produit ni balise de prix restait sans prix.
+describe("Shopify : le prix que la plateforme écrit dans chaque page de produit", () => {
+  const PAGE = "https://ceintures.example/products/ceinture-tressee";
+  const variant = (id: string, amount: unknown, currencyCode: unknown = "EUR", url = "\\/fr\\/products\\/ceinture-tressee?_pos=1") =>
+    `{"price":{"amount":${JSON.stringify(amount)},"currencyCode":${JSON.stringify(currencyCode)}},"product":{"title":"Ceinture [tressée] \\"large\\"","id":"9","url":"${url}"},"id":"${id}","sku":"C]1"}`;
+  const shop = (variants: string, head = "") => `<html><head>${head}<script>Shopify.shop = "x.example"; var x = 1;</script></head><body><script>webPixels({initData: {"cart":null,"productVariants":[${variants}],"purchasingCompany":null}},"fin]")</script></body></html>`;
+
+  it("un seul prix, ou le plus bas avec « à partir de » ; la variante de l'adresse a le sien", () => {
+    expect(extractShopPage(shop(variant("1", 169) + "," + variant("2", "169.0")), PAGE)).toMatchObject({ offer: { price: 169, currency: "EUR", from: false, inStock: null }, price: "ok", source: "shopify" });
+    const two = shop(variant("1", 189) + "," + variant("2", 169));
+    expect(extractShopPage(two, PAGE).offer).toMatchObject({ price: 169, from: true });
+    expect(extractShopPage(two, `${PAGE}?variant=1`).offer).toMatchObject({ price: 189, from: false });
+    expect(extractShopPage(two, `${PAGE}?variant=99`).offer).toMatchObject({ price: 169, from: true });
+  });
+
+  it("jamais le prix d'une autre pièce, ni sans devise, ni d'une liste illisible ou jamais refermée", () => {
+    const none = (html: string, url = PAGE) => expect(extractShopPage(html, url)).toMatchObject({ offer: null });
+    none(shop(variant("1", 169, "EUR", "\\/products\\/autre-ceinture")));
+    none(shop(variant("1", 169, null)));
+    none(shop(variant("1", 169) + "," + variant("2", 169, "USD")));
+    none(shop(variant("1", 169) + ",{oups}"));
+    none(shop(variant("1", 169)).replace(/\],"purchasingCompany.*$/s, ""));
+    none(shop(variant("1", 169)), "https://ceintures.example/collections/ceintures");
+  });
+
+  it("les balises de la page passent d'abord, et leur disponibilité reste dite", () => {
+    const meta = `<meta property="og:type" content="product"><meta property="og:price:amount" content="150"><meta property="og:price:currency" content="EUR">`;
+    expect(extractShopPage(shop(variant("1", 169), meta), PAGE)).toMatchObject({ offer: { price: 150 }, source: "meta" });
+    const stock = `<meta property="og:type" content="product"><meta property="og:availability" content="out of stock">`;
+    expect(extractShopPage(shop(variant("1", 169), stock), PAGE)).toMatchObject({ offer: { price: 169, inStock: false }, stock: "out", source: "shopify" });
+  });
+});
+
 describe("le prix : devise obligatoire, jamais au moindre doute", () => {
   const product = (offers: unknown) => ld({ "@type": "Product", name: "x", image: "https://b.example/x.jpg", offers });
   const priceOf = (offers: unknown) => extractShopPage(product(offers), "https://b.example/x");

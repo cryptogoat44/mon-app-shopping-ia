@@ -60,11 +60,33 @@ export function withCleanTexts(match: ProviderVisualMatch): ProviderVisualMatch 
   return { ...match, title: withoutNul(match.title), link: withoutNul(match.link), source: withoutNul(match.source), thumbnail: withoutNul(match.thumbnail), image: withoutNul(match.image) };
 }
 
+// Un seul séparateur, suivi d'exactement trois chiffres (« 34,965 € ») : des
+// milliers ou des décimales, selon la langue. Le fournisseur y lit toujours des
+// milliers (essai du 1er janvier 2027 : des bottines à 34,965 €, soit 34,97 €,
+// affichées 34 965 €).
+const ONE_SEPARATOR_THREE_DIGITS = /^\D*(\d{1,3})([.,])(\d{3})\D*$/;
+
+/** Le nombre d'un prix du fournisseur, relu avec la langue de la recherche
+ * (`hl`) quand son texte est à double sens : le séparateur des décimales de
+ * cette langue donne le prix au centime, celui des milliers garde le nombre
+ * reçu, un autre ne prouve rien : aucun prix (la page de la boutique le
+ * donnera peut-être). Sans texte, ou texte sans double sens : le nombre reçu. */
+function readAmount(price: ProviderVisualMatch["price"], hl: string): number | undefined {
+  const value = price?.extracted_value;
+  const written = ONE_SEPARATOR_THREE_DIGITS.exec(price?.value ?? "");
+  if (value === undefined || !written) return value;
+  const [, units, separator, rest] = written;
+  const parts = new Intl.NumberFormat(hl, { useGrouping: true }).formatToParts(1234567.8);
+  if (units!.startsWith("0") || parts.some((part) => part.type === "decimal" && part.value === separator)) return Math.round(Number(`${units}.${rest}`) * 100) / 100;
+  return parts.some((part) => part.type === "group" && part.value === separator) ? value : undefined;
+}
+
 /** Prix et devise rangeables tels quels, sinon aucun prix. Un prix sans devise
  * n'est pas gardé : sa devise n'est jamais devinée (avant le lot « premier
- * essai », il était enregistré en euros et affiché comme tel). */
-export function storablePrice(price: ProviderVisualMatch["price"]): Pick<VisualMatch, "priceValue" | "currency"> {
-  const value = price?.extracted_value;
+ * essai », il était enregistré en euros et affiché comme tel). `hl` : la langue
+ * de la recherche, celle dans laquelle le prix est écrit (readAmount). */
+export function storablePrice(price: ProviderVisualMatch["price"], hl: string = DEFAULT_LOCALE.hl): Pick<VisualMatch, "priceValue" | "currency"> {
+  const value = readAmount(price, hl);
   const currency = withoutNul(price?.currency)?.trim() || null;
   const currencyFits = currency !== null && [...currency].length <= MAX_CURRENCY_CHARACTERS;
   if (value === undefined || !Number.isFinite(value) || value < 0 || value > MAX_PRICE || !currencyFits) {
@@ -78,14 +100,14 @@ export function storablePrice(price: ProviderVisualMatch["price"]): Pick<VisualM
  * Sa place dans la réponse ne change pas ici (l'IA des boutiques lit les
  * titres dans l'ordre de Google) : elle passe après les vraies pages à
  * l'affichage (lib/searchRows.ts). */
-export function offerPrice(link: string, price: ProviderVisualMatch["price"]): Pick<VisualMatch, "priceValue" | "currency"> {
-  return isListingPage(link) ? { priceValue: null, currency: null } : storablePrice(price);
+export function offerPrice(link: string, price: ProviderVisualMatch["price"], hl?: string): Pick<VisualMatch, "priceValue" | "currency"> {
+  return isListingPage(link) ? { priceValue: null, currency: null } : storablePrice(price, hl);
 }
 
 // Rang renuméroté APRÈS filtrage : le rang de Google compte aussi les
 // réseaux sociaux écartés, et une liste qui commençait au rang 2 posait
 // problème ailleurs (audit Lot Q, ROB-04).
-function toVisualMatch(match: UsableMatch, index: number): VisualMatch {
+function toVisualMatch(match: UsableMatch, index: number, hl?: string): VisualMatch {
   return {
     rank: index + 1,
     productName: match.title,
@@ -93,7 +115,7 @@ function toVisualMatch(match: UsableMatch, index: number): VisualMatch {
     imageHdUrl: match.image ?? null,
     merchantName: match.source ?? null,
     merchantUrl: match.link,
-    ...offerPrice(match.link, match.price),
+    ...offerPrice(match.link, match.price, hl),
     ...(typeof match.in_stock === "boolean" ? { inStock: match.in_stock } : {}),
   };
 }
@@ -105,10 +127,12 @@ function toVisualMatch(match: UsableMatch, index: number): VisualMatch {
  * passait devant à partir de la septième), ce que chaque filtre a écarté, et le
  * rang d'origine chez Google des propositions ajoutées au-delà des 30 premières
  * (pour la mesure ; elles viennent donc après elles). `country` : pays de la recherche, dont le site passe devant quand un
- * marchand propose le même article sur plusieurs sites de pays. */
+ * marchand propose le même article sur plusieurs sites de pays ; `hl` : sa
+ * langue, celle des prix écrits. */
 export function filterVisualMatches(
   response: Pick<ImageSearchResponse, "matches" | "received">,
-  country: string
+  country: string,
+  hl?: string
 ): { matches: VisualMatch[]; counts: FilterCounts; addedRanks: number[]; dubious: { hidden: number; suspicious: number } } {
   const complete = response.matches.map(withCleanTexts).filter(isComplete);
   const reasons = complete.map((match) => exclusionReason(match.link));
@@ -118,11 +142,11 @@ export function filterVisualMatches(
   // bas ET adresse douteuse — jamais rangées, ni gardées dans le cache ; elles
   // ne prennent la place d'aucune autre. Comptées à part (hors mesure : un
   // compteur de plus demanderait une migration).
-  const dubious = withoutDubiousOffers(unique, (match) => ({ merchantUrl: match.link, ...offerPrice(match.link, match.price) }));
+  const dubious = withoutDubiousOffers(unique, (match) => ({ merchantUrl: match.link, ...offerPrice(match.link, match.price, hl) }));
   const trusted = dubious.kept;
-  const added = trusted.slice(MAX_MATCHES).filter((match) => offerPrice(match.link, match.price).priceValue !== null).slice(0, MAX_PRICED_ADDITIONS);
+  const added = trusted.slice(MAX_MATCHES).filter((match) => offerPrice(match.link, match.price, hl).priceValue !== null).slice(0, MAX_PRICED_ADDITIONS);
   return {
-    matches: [...trusted.slice(0, MAX_MATCHES), ...added].map(toVisualMatch),
+    matches: [...trusted.slice(0, MAX_MATCHES), ...added].map((match, index) => toVisualMatch(match, index, hl)),
     counts: {
       removedIncomplete: response.received - complete.length,
       // Pages sans vente : écartées comme les réseaux sociaux et comptées avec
@@ -184,7 +208,7 @@ export async function searchProductsByImageUrl(
     : options.signal
       ? await IMAGE_SEARCH_PROVIDER.searchByImage(imageUrl, locale, options.signal)
       : await IMAGE_SEARCH_PROVIDER.searchByImage(imageUrl, locale);
-  const { matches, counts, addedRanks, dubious } = filterVisualMatches(response, locale.country);
+  const { matches, counts, addedRanks, dubious } = filterVisualMatches(response, locale.country, locale.hl);
   // Des nombres seulement : jamais une adresse ni un titre.
   if (dubious.hidden + dubious.suspicious > 0) fastify.log.info({ provider: IMAGE_SEARCH_PROVIDER.name, ...dubious }, "Offres douteuses écartées");
   if (matches.length === 0) {

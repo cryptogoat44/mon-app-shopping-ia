@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ChatMessage, ConversationThread, WishlistItemDetail } from "@monapp/shared-types";
-import { KNOWN_MESSAGES, createKnownContent, forgetKnownContent, isVaultDetail, isWishDetail, knownPeople, knownWishes, messagesAfterReload, threadToKeep, wishPreviewOf } from "../src/lib/known-content";
+import { KNOWN_MESSAGES, createKnownContent, forgetKnownContent, isVaultDetail, isWishDetail, knownFriendCollections, knownPeople, knownWishes, messagesAfterReload, threadToKeep, wishPreviewOf, withinTime } from "../src/lib/known-content";
 import { changeCounter } from "../src/lib/attempt";
 
 // Fluidité (30 décembre 2026, demande du fondateur) : une publication, une envie, une pièce, un profil ou une conversation
@@ -141,5 +141,33 @@ describe("les écrans s'ouvrent avec ce que l'app a déjà (lus comme du texte)"
     changes.note();
     expect(changes.count()).not.toBe(before);
     expect(read("app/(app)/publication.tsx")).toContain("if (before === ownerChanges.count() || shownFor.current !== id) setPost(read);");
+  });
+});
+
+// Essai du build 17 (1er janvier 2027, point 6c) : sur l'iPhone, les collections d'un ami arrivaient 0,4 s après son profil et
+// poussaient la grille de ses publications.
+describe("les collections d'un ami arrivent avec son profil", () => {
+  it("une lecture qui complète l'écran : attendue un moment seulement, et jamais un échec", async () => {
+    await expect(withinTime(Promise.resolve([1]), 50)).resolves.toEqual([1]);
+    await expect(withinTime(Promise.reject(new Error("panne")), 50)).resolves.toBeNull();
+    await expect(withinTime(new Promise(() => {}), 10)).resolves.toBeNull();
+  });
+
+  it("première ouverture : lues avec le profil, gardées avant qu'il s'affiche, pas redemandées ; profil déjà connu : rien de plus", () => {
+    const profile = read("app/(app)/profil.tsx");
+    expect(profile).toContain("const collections = kept ? Promise.resolve(null) : readCollections(id);");
+    const load = profile.slice(profile.indexOf("const load = useCallback("), profile.indexOf("async function handleRefresh("));
+    expect(load.indexOf("readCollections(id)")).toBeLessThan(load.indexOf("await Promise.all(["));
+    expect(load.indexOf("keepCollections(viewerId, id, await collections, loadedProfile.isFollowing);")).toBeGreaterThan(load.indexOf("if (loadedProfile.isMe)"));
+    expect(load.indexOf("keepCollections(")).toBeLessThan(load.indexOf('setState("ready")'));
+    const section = read("components/friend-collections.tsx");
+    expect(section).toContain("return known?.followed === refreshKey ? known.list : null;");
+    expect(section).toMatch(/if \(known\?\.fresh && known\.followed === refreshKey\) \{[\s\S]*?fresh: false \}\);[\s\S]*?return;/);
+  });
+
+  it("membre bloqué : ses collections aussi sont oubliées", () => {
+    knownFriendCollections.keep("moi", "ami", { list: [], followed: "true", fresh: false });
+    forgetKnownContent();
+    expect(knownFriendCollections.get("moi", "ami")).toBeNull();
   });
 });

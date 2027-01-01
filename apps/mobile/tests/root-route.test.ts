@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Profile } from "@monapp/shared-types";
-import { resolveRootRoute, rootContent, showsNavigator } from "../src/lib/root-route";
+import { resolveRootRoute, shownRoute, rootContent, showsNavigator } from "../src/lib/root-route";
 import { AttemptTimeoutError, RetryCancelledError, retryWithDelays, withTimeout } from "../src/lib/retry";
 
 function profile(username: string | null): Profile {
@@ -147,6 +147,20 @@ describe("après la connexion : le fond de l'app, puis les onglets en fondu (bui
     }
     // Profil chargé : la navigation.
     expect(rootContent(resolveRootRoute({ session: {}, profileStatus: "ready", profile: profile("camille") }), "/sign-in", true, "ios", true)).toBe("navigator");
+  });
+
+  // Essai du build 17 (31 décembre 2026) : 0,97 s de page vide entre la roue de « Se connecter » et l'app (iPhone 17 Pro Max).
+  it("juste après la connexion, l'écran touché reste avec sa roue jusqu'à ce que l'app soit prête ; jamais au lancement", () => {
+    expect(shownRoute("splash", "welcome")).toBe("welcome");
+    expect(rootContent(shownRoute("splash", "welcome"), "/sign-in", true, "ios", true)).toBe("navigator");
+    for (const last of ["splash", "app", "unavailable", "complete-profile"] as const) expect(shownRoute("splash", last)).toBe("splash");
+    for (const route of ["app", "unavailable", "complete-profile", "welcome"] as const) expect(shownRoute(route, "welcome")).toBe(route);
+    const layout = readFileSync(join(__dirname, "../src/app/_layout.tsx"), "utf8");
+    expect(layout).toContain('if (destination !== "splash" && destination !== last) setLast(destination);');
+    expect(layout).toContain("const route = shownRoute(destination, last);");
+    // La connexion et le code de l'inscription ne rendent pas la main quand ils réussissent.
+    const signIn = readFileSync(join(__dirname, "../src/app/sign-in.tsx"), "utf8");
+    expect(signIn.match(/setSubmitting\(false\)/g)).toHaveLength(1);
   });
 
   it("au lancement, l'écran du système reste affiché ; le site garde son écran d'attente", () => {

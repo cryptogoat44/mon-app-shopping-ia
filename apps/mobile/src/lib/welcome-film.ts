@@ -21,6 +21,10 @@ export interface HeldFilm {
   frame: VideoThumbnail | null;
   /** Le départ prévu : annulé si l'écran remonté le reprend. */
   leaving: ReturnType<typeof setTimeout> | null;
+  /** Combien d'écrans montrent ce lecteur : pendant un changement de langue, l'ancien et le nouveau à la fois. */
+  screens: number;
+  /** Rendu à l'iPhone : plus rien ne lui est demandé, un ordre fermerait l'app. */
+  released: boolean;
 }
 
 /** Un film de décor (l'accueil, le petit « S » de la connexion) : muet, la musique de la personne continue, l'écran s'éteint
@@ -42,7 +46,7 @@ export function takeFilm(source: number, fromStart: boolean): HeldFilm {
     return held;
   }
   // L'autre thème : l'ancien film se retire après l'écran qui le montre encore, jamais sous lui.
-  if (held) leaveFilm(held);
+  if (held) leaveSoon(held);
   held = newFilm(source, fromStart);
   return held;
 }
@@ -61,17 +65,39 @@ function newFilm(source: number, fromStart: boolean): HeldFilm {
     player.currentTime = LOOP_S;
     player.play();
   });
-  return { source, player, frame: null, leaving: null };
+  return { source, player, frame: null, leaving: null, screens: 0, released: false };
 }
 
-/** L'écran s'en va : le lecteur est rendu, sauf s'il est repris aussitôt. */
+/** L'écran montre ce film : son lecteur ne sera pas rendu tant qu'il est là. */
+export function joinFilm(film: HeldFilm): void {
+  film.screens += 1;
+  if (film.leaving) clearTimeout(film.leaving);
+  film.leaving = null;
+}
+
+/** L'écran s'en va : le lecteur est rendu, sauf si un autre écran le montre ou le reprend aussitôt.
+ * Rapport du Mac sur le build 17 (31 décembre 2026, 6 fois sur 6) : après un changement de langue, l'écran remonté reprenait
+ * le film AVANT que l'ancien s'en aille ; l'ancien le rendait donc une seconde plus tard, sous l'écran qui le montrait, et la
+ * première pause suivante (« J'ai déjà un compte ») fermait l'app. */
 export function leaveFilm(film: HeldFilm): void {
-  if (film.leaving) return;
+  film.screens = Math.max(0, film.screens - 1);
+  leaveSoon(film);
+}
+
+function leaveSoon(film: HeldFilm): void {
+  if (film.screens > 0 || film.leaving || film.released) return;
   film.leaving = setTimeout(() => {
+    film.leaving = null;
     if (held === film) held = null;
     freeFrame(film);
+    film.released = true;
     film.player.release();
   }, KEEP_MS);
+}
+
+/** Le lecteur répond-il encore ? Rendu, il ne sait même plus recevoir une pause : l'écran le demande avant chaque ordre. */
+export function filmAlive(film: HeldFilm): boolean {
+  return !film.released;
 }
 
 /** Avant de changer de langue : le film s'arrête et garde l'image qu'on voit, montrée telle quelle par l'écran remonté. */

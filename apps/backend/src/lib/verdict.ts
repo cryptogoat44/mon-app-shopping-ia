@@ -31,14 +31,16 @@
 // - « lookalikes » : rien de tel — la marque seule (palier 1, sans le
 //   modèle), ou seulement des boutiques inconnues ou des places de marché,
 //   ou pas de recherche dans les boutiques parce que la pièce n'a pas de
-//   marque reconnue (« no_query »), que les boutiques n'ont rien renvoyé
-//   (« empty ») ou que l'IA est coupée (« skipped »).
+//   marque reconnue (« no_query ») ou que les boutiques n'ont rien renvoyé
+//   (« empty »).
 // - Aucun verdict (on ne sait pas) : base sans 0055 (la route ne le demande
 //   alors pas : sonde lib/verdictColumn.ts), recherche ou ligne des boutiques
 //   d'avant 0055 (palier vide), boutiques encore attendues (« pending »,
 //   « running ») ou étape non terminée, étape en échec (« ai_failed »,
-//   « shopping_failed », « no_time », « no_capacity », « error »), voie C qui
-//   n'a pas tourné, recherche non terminée ou sans proposition montrée.
+//   « shopping_failed », « no_time », « no_capacity », « error »), IA coupée
+//   (« skipped » : les boutiques n'ont pas été cherchées ; essai du 1er janvier
+//   2027, « Pas de pièce exacte trouvée » sous le bon sac), voie C qui n'a pas
+//   tourné, recherche non terminée ou sans proposition montrée.
 // Avec « identified » seulement : le nombre de boutiques comptées, et la
 // fourchette de leurs prix quand au moins deux d'entre elles en affichaient
 // un, tous dans la même devise reconnue (jamais converti ni mélangé).
@@ -77,7 +79,7 @@ export interface ShownMatch {
 }
 
 /** Issues du complément qui disent qu'aucune boutique ne s'accorde. */
-const LOOKALIKE_STATUSES: ReadonlySet<string> = new Set(["no_query", "empty", "skipped"]);
+const LOOKALIKE_STATUSES: ReadonlySet<string> = new Set(["no_query", "empty"]);
 
 function priceOf(value: number | string | null): number | null {
   if (value === null) return null;

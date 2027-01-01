@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "@/components/safe-area";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import type { FollowState, Post, UserProfile } from "@monapp/shared-types";
-import { ApiError, fetchUserPosts, fetchUserProfile, followUser, unfollowUser } from "@/lib/api";
+import type { FollowState, Post, SharedCollectionSummary, UserProfile } from "@monapp/shared-types";
+import { ApiError, fetchUserCollections, fetchUserPosts, fetchUserProfile, followUser, unfollowUser } from "@/lib/api";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
 import { FeedIcon, LockIcon, MoreIcon, PhotosIcon, PinIcon } from "@/components/icons";
@@ -30,7 +30,8 @@ import { FriendCollections } from "@/components/friend-collections";
 import { withPressed } from "@/theme/pressed";
 import { useToast } from "@/lib/toast-context";
 import { useAuth } from "@/lib/auth-context";
-import { knownPosts, knownProfiles } from "@/lib/known-content";
+import { knownFriendCollections, knownPosts, knownProfiles, withinTime } from "@/lib/known-content";
+import { collectionsStatus } from "@/lib/collections";
 import { keepUnchanged } from "@/lib/same-list";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { followActionFor, followButton, followStateOf, showsPrivateShell } from "@/lib/follow-state";
@@ -84,6 +85,15 @@ function chunk<T>(items: T[], size: number): T[][] {
 // tirer pour rafraîchir (R24) ; 16 pt de marge (R19).
 const NO_PINS: ReadonlySet<string> = new Set();
 
+/** Essai du build 17 (1er janvier 2027) : les collections d'un ami arrivaient 0,4 s après son profil et poussaient sa grille. À la
+ * première ouverture, elles sont lues en même temps que lui ; le profil les attend au plus ce temps-là. */
+const COLLECTIONS_WAIT_MS = 600;
+const readCollections = (id: string) => (collectionsStatus().enabled ? withinTime(fetchUserCollections(id), COLLECTIONS_WAIT_MS) : Promise.resolve(null));
+/** Gardées pour la section (components/friend-collections.tsx), qui ne les redemande pas. Pas lues : elle les lit elle-même. */
+function keepCollections(viewerId: string | undefined, id: string, list: SharedCollectionSummary[] | null, followed: boolean): void {
+  if (list) knownFriendCollections.keep(viewerId, id, { list, followed: String(followed), fresh: true });
+}
+
 export default function UserProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -131,6 +141,7 @@ export default function UserProfileScreen() {
     const kept = quiet || shownFor.current === id;
     if (!kept) setState("loading");
     const follows = followRuns.current;
+    const collections = kept ? Promise.resolve(null) : readCollections(id);
     try {
       const [loadedProfile, page] = await Promise.all([fetchUserProfile(id), fetchUserPosts(id)]);
       // Son propre profil : l'onglet Profil, qui montre aussi le Vault.
@@ -138,6 +149,7 @@ export default function UserProfileScreen() {
         router.replace("/profile");
         return false;
       }
+      keepCollections(viewerId, id, await collections, loadedProfile.isFollowing);
       const grid = profileGrid(page);
       // « Suivre » touché pendant cette lecture : sa réponse, plus récente, reste.
       if (follows === followRuns.current) {

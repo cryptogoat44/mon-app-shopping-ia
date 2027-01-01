@@ -252,6 +252,11 @@ describe("Google Shopping — filtres", () => {
     expect(result.matches[0]).toMatchObject({ productName: "Exemplor veste", merchantName: "Boutique", merchantUrl: "https://boutique-exemple.fr/p/1" });
   });
 
+  it("« 34,965 € » en français : 34,97 €, jamais 34 965 € (essai du 1er janvier 2027)", () => {
+    const priceIn = (hl: string) => filterShoppingItems({ items: [item(1, { price: "34,965 €", extracted_price: 34965 })], received: 1 }, "fr", hl).matches[0]!.priceValue;
+    expect([priceIn("fr"), priceIn("en")]).toEqual([34.97, 34965]);
+  });
+
   it("les filtres seuls ne font aucun appel (contenu du cache)", () => {
     const filtered = filterShoppingItems({ items: [item(1), item(2, { link: "https://www.tiktok.com/@x" })], received: 2 }, "fr");
     expect(filtered).toMatchObject({ received: 2, droppedDataThumbnails: 0 });
