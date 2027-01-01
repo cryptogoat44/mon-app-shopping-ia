@@ -202,7 +202,7 @@ describe("les relectures, sans que le membre le voie", () => {
 describe("le lecteur rouvert ne fait rien perdre", () => {
   it("une pièce entourée, des mots, une recherche partie ou ses résultats : rien ne recharge ni ne recouvre le lecteur", () => {
     expect(spot).toContain('const occupied = tracing || circled || searchUnderway(question.flow) || floors.floor === "pieces";');
-    expect(spot).toContain("if (lost) return busy || !inFront ? undefined : resume(shown.current);");
+    expect(spot).toContain("if (lost) return busy || !inFront || starting ? undefined : resume(shown.current);");
     expect(gate).toContain("usePlayerPatience({ paused: !focused || elsewhere !== null || occupied, onAttempt })");
     expect(gate).toContain('const cardReason = stage.kind === "instagram" && !occupied ? igCard(stage.readings) : null;');
     expect(gate).toContain("const guide = answered || occupied ? null : patience.guide;");
@@ -212,6 +212,9 @@ describe("le lecteur rouvert ne fait rien perdre", () => {
   it("rouvert au même élément et au même instant ; il joue s'il jouait, s'il n'avait pas encore joué, ou si le membre le demande", () => {
     expect(spot).toContain("show({ item: photoIndex, seconds: itemPlays ? currentTime : 0, play: playing || !played.current, silenced: soundOff });");
     expect(spot).toContain("if (!value && playWanted) show({ ...shown.current, play: true });");
+    // Demandée depuis les résultats, plus rien d'entouré (« Une autre pièce de cette vidéo ») : la demande n'atteignait pas le
+    // lecteur suivant, qui s'ouvrait en pause.
+    expect(spot).toContain("const onPlayWanted = useCallback(() => show({ ...shown.current, play: true }), [show]);");
     expect(gate).toContain('startAt={resume ? { key: opening?.startAt.key ?? "", photoIndex: resume.item, seconds: resume.seconds } : opening?.startAt}');
     expect(gate).toContain("playWhenReady={stage.playNow && (resume === null || resume.play)}");
   });
@@ -222,6 +225,8 @@ describe("le lecteur rouvert ne fait rien perdre", () => {
     expect(gate).toContain("const resume = stage.resume !== null && stage.resume.opening === opening ? stage.resume.at : null;");
     // Une page muette ou vide rend aussi ce que le membre voyait, pas seulement une vidéo perdue.
     expect(gate).toContain("const resume = at ? { at, opening: lastStart.current } : null;");
+    // Le moment de cette autre recherche se lit encore : rouvert avant, le lecteur montrait son image à l'ancien moment.
+    expect(gate).toContain("starting={start.pending}");
   });
 
   it("le son coupé reste coupé, les mots restent écrits, « ‹ » mène toujours aux résultats quittés", () => {
@@ -234,7 +239,15 @@ describe("le lecteur rouvert ne fait rien perdre", () => {
   });
 
   it("assez rouverte, la carte d'Instagram attend que le membre ait fini avec sa pièce entourée", () => {
-    expect(spot).toContain('const lost = (driver.card && driver.cardReason === "lost" && (onLost !== undefined || busy)) || crashed;');
+    expect(spot).toContain('const lost = (driver.card && driver.cardReason === "lost" && !bare.current && (onLost !== undefined || busy)) || crashed;');
+    // Déjà montrée, elle le reste : l'image figée se perdait dès que le doigt s'y posait, et la recherche partait avec l'instant
+    // de l'ancien lecteur.
+    expect(spot).toContain('if (driver.card && driver.cardReason === "lost" && onLost === undefined && !busy) bare.current = true;');
+    expect(spot).toMatch(/if \(!shot \|\| !alive\.current\) return;\s*setMomentHint\(false\);\s*setFrozen\(true\);/);
+  });
+
+  it("la vidéo ne s'amorce pas (économie d'énergie) pendant qu'une pièce est entourée sur la copie : elle reste à l'écran", () => {
+    expect(spot).toContain("layersShown={layersShown || (posed !== null && (tracing || circled))}");
   });
 
   it("le guide ne couvre pas l'écran à l'instant où le membre finit ce qu'il faisait : son attente repart de là", () => {
@@ -247,6 +260,8 @@ describe("le lecteur rouvert ne fait rien perdre", () => {
     expect(gate).toContain("if (copy !== null) return () => forgetMomentCopy(copy, keptRef.current);");
     expect(gate).toContain("useEffect(() => () => leaveOfficialSpot(keptRef.current), []);");
     expect(spot).toContain("const initialPosed: Posed | null = momentImage && !erasedCopies.has(momentImage.uri)");
+    // Cherchée, elle est au brouillon : une capture choisie dans le guide le remplace, et il l'efface lui-même.
+    expect(spot).toContain("&& (!keptRef.current.searched.has(momentImage.uri) || getDraft()?.localImageUri === momentImage.uri)");
     expect(spot).toContain("if (erasedCopies.has(uri)) return;\n  erasedCopies.add(uri);\n  if (!kept.searched.has(uri)) discardLocalFile(uri);");
     expect(spot).toContain("const image = momentRef.current && !erasedCopies.has(momentRef.current.uri) ? momentRef.current : null;");
   });

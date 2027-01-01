@@ -41,7 +41,8 @@ describe("toute vidéo se lit toute seule dès qu'elle est chargée", () => {
     // Réseau lent, moment gardé encore en route : Lecture attend son image (lancée tout de suite, elle finissait arrêtée) ;
     // s'il bute, elle part sans l'attendre.
     expect(SCREEN).toContain("const landing = momentToSeek !== null && momentToSeek.sent && !hook.frameConfirmed && !hook.loadingFrame;");
-    expect(between(SCREEN, "const playOnceLanded = useCallback(", "}, [invalidateFrame, dropPosed]);")).toMatch(/if \(posedRef\.current\?\.held === true\) dropPosed\(\);\s*dispatch\(\{ type: "clear" \}\);\s*playedItem\.current = null;/);
+    // Relecture du 1er janvier 2027 : la demande est aussi dite au lecteur d'Instagram, qui la refait une fois rouvert.
+    expect(between(SCREEN, "const playOnceLanded = useCallback(", "}, [invalidateFrame, dropPosed, onPlayWanted]);")).toMatch(/if \(posedRef\.current\?\.held === true\) dropPosed\(\);\s*dispatch\(\{ type: "clear" \}\);\s*playedItem\.current = null;/);
   });
 
   it("la barre ou un pas pendant que le moment gardé arrive : le membre a pris la main, la vidéo ne part pas de l'image choisie", () => {

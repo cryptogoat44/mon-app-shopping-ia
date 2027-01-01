@@ -522,6 +522,7 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
               momentImage={opening?.image ?? null}
               keptRef={keptRef}
               silenced={resume?.silenced}
+              starting={start.pending}
               playWhenReady={stage.playNow && (resume === null || resume.play)}
               onFallback={(reason) => toFallback(reason ?? "player_error")}
               onReady={onReady}

@@ -228,6 +228,8 @@ export interface OfficialInstagramSpotProps extends CommonProps {
   controlsAllowed: boolean;
   /** Le membre avait coupé le son du lecteur que celui-ci remplace. */
   silenced?: boolean;
+  /** Une autre recherche vient d'être choisie, son moment se lit encore : pas de réouverture avant de le savoir. */
+  starting?: boolean;
   /** La page du lecteur dit elle-même si la publication se lit ici : une lecture de plus pour la porte, qui décide
    * (lib/instagram-verdict.ts). Une page restée sans la vidéo le dit aussi : « page_changed », arrivée sans la
    * publication ; « timeout », muette. */
@@ -338,7 +340,7 @@ export function OfficialSpot({ videoId, kind, startAt, onFallback, ...rest }: Of
 }
 
 /** La carte officielle d'Instagram, son en-tête gardé, pilotée par nos commandes, dans l'écran commun. */
-export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, onFallback, onSaid, onReopen, onCrash, onLost, onBusy, silenced = false, ...rest }: OfficialInstagramSpotProps) {
+export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, onFallback, onSaid, onReopen, onCrash, onLost, onBusy, silenced = false, starting = false, ...rest }: OfficialInstagramSpotProps) {
   const { keptRef } = rest;
   const fallback = useOnce(onFallback);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
@@ -368,6 +370,7 @@ export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, on
     },
     [keptRef]
   );
+  const onPlayWanted = useCallback(() => show({ ...shown.current, play: true }), [show]);
   const onBusyHere = useCallback(
     (value: boolean, playWanted: boolean) => {
       if (!value && playWanted) show({ ...shown.current, play: true });
@@ -389,7 +392,10 @@ export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, on
   const reopen = useOnce(onReopen ?? noop);
   const resume = useOnce((from: OfficialResume) => (crashed ? onCrash : onLost)?.(from));
   // Assez rouverte : la carte d'Instagram telle quelle, mais jamais sous le doigt du membre (sa pièce entourée disparaissait).
-  const lost = (driver.card && driver.cardReason === "lost" && (onLost !== undefined || busy)) || crashed;
+  // Une fois montrée, elle le reste : « Figer cette image » puis un tracé la couvraient de nouveau, et l'image se perdait.
+  const bare = useRef(false);
+  if (driver.card && driver.cardReason === "lost" && onLost === undefined && !busy) bare.current = true;
+  const lost = (driver.card && driver.cardReason === "lost" && !bare.current && (onLost !== undefined || busy)) || crashed;
   const { photoIndex, currentTime, playing, itemPlays } = driver.state;
   const { revealed } = driver;
   const soundOff = driver.silenced;
@@ -432,12 +438,12 @@ export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, on
     }
     // Une pièce entourée, une recherche partie, ses résultats par-dessus : le lecteur attend sous l'image posée, et ne se
     // rouvre qu'ensuite.
-    if (lost) return busy || !inFront ? undefined : resume(shown.current);
+    if (lost) return busy || !inFront || starting ? undefined : resume(shown.current);
     if (!driver.card) return;
     // Une page vide ou muette est passagère : la porte la rouvre. « not_playable » : sa lecture est déjà partie (onSaid).
     if (driver.cardReason === "no_video") fallback("embed_busy");
     else if (driver.cardReason === "no_answer" || driver.cardReason === "not_found") fallback("no_answer");
-  }, [reopening, reopen, lost, busy, inFront, resume, driver.card, driver.cardReason, flags, fallback]);
+  }, [reopening, reopen, lost, busy, inFront, starting, resume, driver.card, driver.cardReason, flags, fallback]);
   // La page s'est arrêtée là sans la vidéo : la porte le compte avec les autres lectures (une page de connexion ne dit rien
   // de la publication, comme une page muette).
   const ended = driver.card && !lost && driver.cardReason !== "not_playable" && driver.cardReason !== "script_off" ? driver.cardReason : null;
@@ -452,16 +458,18 @@ export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, on
   // Instagram, et rien ne bouge sous l'image posée).
   const page = useRef({ generation: driver.generation, frameScript: driver.frameScript, frameScriptAtStart: driver.frameScriptAtStart });
   if (!lost) page.current = { generation: driver.generation, frameScript: driver.frameScript, frameScriptAtStart: driver.frameScriptAtStart };
-  return <OfficialSpotView driver={veiled ? { ...driver, ...page.current, card: false, revealed: false, layersShown: true } : driver} openKind={kind} startAt={startAt} onFallback={fallback} onBusy={onBusyHere} {...rest} />;
+  return <OfficialSpotView driver={veiled ? { ...driver, ...page.current, card: false, revealed: false, layersShown: true } : driver} openKind={kind} startAt={startAt} onFallback={fallback} onBusy={onBusyHere} onPlayWanted={onPlayWanted} {...rest} />;
 }
 
 interface ViewProps extends CommonProps {
   driver: OfficialDriver;
   /** La sorte connue à l'ouverture (le lien) ; le pilote peut la changer sous le voile. */
   openKind: OfficialKind;
+  /** Une lecture demandée avant que le lecteur soit prêt : rouvert, il la fait. */
+  onPlayWanted?: () => void;
 }
 
-function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momentImage, keptRef, playWhenReady, onFallback, onBack, onShot, onKind, onReady, onBusy, found = null, onOpenOwn = noop, nothingFound, waitingSince }: ViewProps) {
+function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momentImage, keptRef, playWhenReady, onFallback, onBack, onShot, onKind, onReady, onBusy, onPlayWanted, found = null, onOpenOwn = noop, nothingFound, waitingSince }: ViewProps) {
   const router = useRouter();
   const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -558,7 +566,9 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   // Un preneur d'images par écran (lib/player-capture.ts) : redessin, puis script (si la vue web le porte), puis le
   // guide ; une seule image posée non cherchée à la fois ; player_capture (méthode, issue, durée).
   const capturer = useMemo(() => createPlayerCapturer(), []);
+  // Une copie cherchée appartient au brouillon : remplacé (une capture choisie dans le guide), il l'a effacée.
   const initialPosed: Posed | null = momentImage && !erasedCopies.has(momentImage.uri)
+    && (!keptRef.current.searched.has(momentImage.uri) || getDraft()?.localImageUri === momentImage.uri)
     ? { ...momentImage, still: -1, seconds: startAt?.seconds ?? 0, photoIndex: startAt?.photoIndex ?? 0, early: true }
     : null;
   const [posed, setPosed] = useState<Posed | null>(initialPosed);
@@ -1010,7 +1020,8 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     if (posedRef.current?.held === true) dropPosed();
     dispatch({ type: "clear" });
     playedItem.current = null;
-  }, [invalidateFrame, dropPosed]);
+    onPlayWanted?.();
+  }, [invalidateFrame, dropPosed, onPlayWanted]);
   const tapPaused = useCallback(() => {
     // Touchée avant que le lecteur soit prêt (sur la copie du moment) : la vidéo partira dès qu'il l'est. Une pièce déjà
     // entourée est effacée tout de suite (relecture du build 15) : elle retenait la lecture, et la demande était perdue.
@@ -1241,7 +1252,9 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
    * entoure dessus ; un toucher sur l'image (ou « Revenir à la carte ») la rend. */
   const freeze = useCallback(async () => {
     const shot = await captureNow();
-    if (shot && alive.current) setFrozen(true);
+    if (!shot || !alive.current) return;
+    setMomentHint(false);
+    setFrozen(true);
   }, [captureNow]);
   const unfreeze = useCallback(() => {
     Keyboard.dismiss();
@@ -1534,7 +1547,8 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
               phase={state.phase}
               zone={question.shownZone ?? state.zone}
               revealed={revealed || (rejoining && !veil.late)}
-              layersShown={layersShown}
+              // La page rend la main au doigt (« Touchez la vidéo… », la carte) : pas sur une pièce qu'il entoure ou a entourée.
+              layersShown={layersShown || (posed !== null && (tracing || circled))}
               traceAllowed={hook.frameConfirmed || posed !== null}
               posed={posed ?? bridge}
               // Instagram : le compte et « Instagram » écrits sur le cadre (jamais sur la carte d'Instagram telle quelle).
