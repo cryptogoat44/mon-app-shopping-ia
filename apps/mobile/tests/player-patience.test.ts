@@ -62,7 +62,7 @@ describe("les attentes : elles s'allongent, avec un peu de hasard, sans rafale",
     expect(AUTO_RETRIES_PER_HOUR.shortLink).toBeLessThanOrEqual(max("videoShortLink") / 2);
     expect(AUTO_RETRIES_PER_HOUR.embed).toBeLessThanOrEqual(Math.min(max("videoEmbed"), max("videoEmbedFetch")) / 2);
 
-    const budget = createRetryBudget({ lookup: 2, shortLink: 1, embed: 1, page: 1 });
+    const budget = createRetryBudget({ lookup: 2, shortLink: 1, embed: 1, page: 1, look: 1 });
     expect(budget.waitMs("lookup", 0)).toBe(0);
     budget.take("lookup", 0);
     budget.take("lookup", 1_000);
@@ -106,7 +106,8 @@ describe("la capture proposée pendant que les essais continuent", () => {
 
   it("le guide est posé par-dessus le lecteur qui se prépare, sans jamais le remonter, et s'en va dès qu'il est prêt", () => {
     expect(gate).toContain('<View style={styles.guide} testID="guide-en-attendant">');
-    expect(gate.match(/onReady=\{settled\}/g)).toHaveLength(2);
+    expect(gate.match(/onReady=\{onReady\}/g)).toHaveLength(2);
+    expect(gate).toMatch(/const onReady = useCallback\(\(\) => \{\s*opened\.current = true;\s*settled\(\);/);
     expect(gate).toContain("collapsable={false}");
     expect(read("components/official-spot.tsx")).toContain("const settled = revealed || hook.notice !== null;");
     // Refusé : le bouton « Réessayer », sur cet écran comme dans le lecteur.
@@ -136,10 +137,11 @@ describe("la capture proposée pendant que les essais continuent", () => {
   });
 });
 
-describe("un vrai refus est dit tout de suite, sans essai", () => {
+describe("un vrai refus de notre serveur est dit tout de suite, sans essai", () => {
   it("seules les pannes passagères repartent : serveur muet, plateforme muette, nos limites", () => {
     expect(gate).toContain('if (reason === "embed_busy" || reason === "embed_limited") return failed(reason, "embed", error);');
-    expect(gate).toContain('reason === "embed_refused" ? { ...current, unplayable: "refused" } : { kind: "fallback", reason }');
+    // 1er janvier 2027 : un refus de Meta n'en est plus un à lui seul (tests/instagram-verdict.test.ts).
+    expect(gate).toContain("{ ...current, html, readings: igRefused(current.readings) } : { kind: \"fallback\", reason }");
     expect(gate).toContain('if (!absent && (reason === "embed_busy" || error instanceof NoSessionError)) return failed("server_unknown", "lookup");');
     // Build 16 : une page sans la vidéo, ou de connexion, est passagère aussi ; jamais un refus.
     expect(gate).toContain("if (SILENT_PAGE.includes(reason)) return pageSilent();");
@@ -149,8 +151,9 @@ describe("un vrai refus est dit tout de suite, sans essai", () => {
   // Relecture du build 17 : ces deux pannes finissaient sur « ne peut pas être lue ici », sans autre essai.
   it("une session que l'appareil n'a pas pu renouveler, faute de réseau, n'est pas un refus : redemandé", () => {
     expect(gate).toContain('if (error instanceof NoSessionError) return failed("embed_busy", "embed");');
-    // Un refus du serveur (401, compte suspendu : 403) reste dit tout de suite.
-    expect(embedFailureReason(new ApiError(401, { error: "unauthorized", message: "" }))).toBe("embed_unavailable");
+    // 1er janvier 2027 : un 401 est redemandé aussi (session finie : l'espace connecté se ferme de lui-même). Un compte
+    // suspendu (403) reste dit tout de suite.
+    expect(embedFailureReason(new ApiError(401, { error: "unauthorized", message: "" }))).toBe("embed_busy");
     expect(embedFailureReason(new ApiError(403, { error: "suspended", message: "" }))).toBe("embed_unavailable");
   });
 
@@ -182,11 +185,13 @@ describe("la page d'Instagram arrivée sans la vidéo est rouverte, sous le mêm
     expect(gate).toContain("playWhenReady={stage.playNow && stage.mount === 0}");
     expect(spot).toContain("const reopening = onReopen !== undefined && driver.card && worthReopening(driver.cardReason);");
     const effect = spot.slice(spot.indexOf("if (reopening) {"), spot.indexOf("}, [reopening, reopen,"));
-    expect(effect).toContain('if (driver.cardReason === "not_playable") unplayable();');
-    expect(effect).toContain('else if (driver.cardReason === "no_video") fallback("embed_busy");');
+    expect(effect).toContain('if (driver.cardReason === "no_video") fallback("embed_busy");');
     expect(effect).toContain('else if (driver.cardReason === "no_answer") fallback("no_answer");');
     expect(read("lib/use-instagram-player.ts")).toContain("}, PLAYER_TIMINGS.noAnswerMs)");
-    expect(spot).toContain("driver={reopening ? { ...driver, card: false, revealed: false, layersShown: true } : driver}");
+    expect(spot).toContain("driver={veiled ? { ...driver, card: false, revealed: false, layersShown: true } : driver}");
+    // 1er janvier 2027 : le voile reste baissé tant que la porte cherche encore, même après la dernière réouverture : sinon la
+    // page vide était prise pour une vidéo prête (onReady), et les essais comme le guide repartaient de zéro, sans fin.
+    expect(spot).toContain('const veiled = reopening || lost || (driver.card && (driver.cardReason === "no_video" || driver.cardReason === "no_answer" || driver.cardReason === "not_playable"));');
   });
 
   it("un lien court TikTok resté muet, ou nos limites : redemandé tout seul (avant : « Réessayer »)", () => {

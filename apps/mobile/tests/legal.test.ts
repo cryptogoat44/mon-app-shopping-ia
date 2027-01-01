@@ -1160,10 +1160,11 @@ describe("politique et conditions : le lecteur de l'app et « Mes vidéos et pho
   // Build 9 (lot « textes juridiques du build 9 ») : la seule lecture de la page d'Instagram par le téléphone est la
   // pré-lecture des oui/non ; aucun fichier n'est téléchargé.
   it("Instagram par le téléphone (build 9) — permis : la pré-lecture des oui/non, sans cookie ni compte, Meta reçoit l'adresse IP, seulement après l'accord ; refusé : les fichiers téléchargés", () => {
-    expect(frVideos).toContain("votre téléphone lit une fois la page publique d'intégration de la publication sur le site d'Instagram, sans cookie ni compte et sans afficher de page ; Meta reçoit donc votre adresse IP");
+    // 1er janvier 2027 : la page est relue quand la publication ne s'affiche pas (lib/instagram-verdict.ts) ; « une fois » ne l'était plus.
+    expect(frVideos).toContain("votre téléphone lit la page publique d'intégration de la publication sur le site d'Instagram, et peut la relire quelques fois tant que la publication ne s'affiche pas, sans cookie ni compte et sans afficher de page ; Meta reçoit donc votre adresse IP");
     expect(frVideos).toContain("Votre téléphone ne le fait qu'une fois votre accord donné pour Instagram (le même accord que pour son lecteur officiel) ; tant que vous ne l'avez pas donné, il ne demande rien à Instagram.");
     expect(frVideos).toContain("Aucune adresse de fichier n'est lue ni gardée, rien n'est téléchargé");
-    expect(enVideos).toContain("your phone reads once the post's public embed page on Instagram's website, without cookies or an account and without showing a page; Meta therefore receives your IP address");
+    expect(enVideos).toContain("your phone reads the post's public embed page on Instagram's website, and may read it again a few times while the post does not show, without cookies or an account and without showing a page; Meta therefore receives your IP address");
     expect(enVideos).toContain("Your phone only does this once you have given your agreement for Instagram (the same agreement as for its official player); until you have given it, it requests nothing from Instagram.");
     expect(enVideos).toContain("No file address is read or kept, nothing is downloaded");
     expect(frAll).not.toContain("puis télécharge ses fichiers chez l'hébergeur de médias de Meta");

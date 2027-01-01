@@ -146,28 +146,28 @@ describe("« C'est bien cette pièce » sous « Votre pièce » : lien probable 
 describe("l'écran vidéo (build 9) : la pré-lecture tourne EN MÊME TEMPS que le lecteur officiel d'Instagram, dans l'app iPhone", () => {
   it("la porte entoure le lecteur officiel d'Instagram (OfficialGate) ; plus d'interrupteur ; jamais l'écran du build 8", () => {
     const official = read("components/official-gate.tsx");
-    expect(official).toContain("<InstagramPrecheckGate url={stage.canonicalUrl} unplayable={stage.unplayable} onCard={onPreReadCard}>");
+    expect(official).toContain("<InstagramPrecheckGate url={stage.canonicalUrl} readings={stage.readings} paused={!focused} onRead={onRead}>");
     expect(official.match(/<InstagramPrecheckGate/g)).toHaveLength(1);
     const screen = read("app/(app)/spot/lecteur.tsx");
     expect(screen).not.toMatch(/InstagramPrecheckGate|INSTAGRAM_ELSEWHERE_CARD/);
   });
 
-  it("la porte : pré-lecture et pièces ensemble, attente de 1,5 s au plus, verdict tardif seulement compté, accord du lecteur d'Instagram exigé", () => {
+  it("la porte : pré-lecture et pièces ensemble, attente de 1,5 s au plus, accord du lecteur d'Instagram exigé", () => {
     const gate = read("components/instagram-precheck-gate.tsx");
     expect(gate).toContain("export const IG_PRECHECK_WAIT_MS = 1_500;");
     expect(gate).toContain("loadPieces();\n    const timer = setTimeout(");
-    expect(gate).toContain('track("ig_playability", { verdict: playabilityVerdict(precheck), source: "precheck", kind: playabilityKind(precheck), late: decided ? "yes" : "no" });\n      if (decided) return;');
+    expect(gate).toContain('track("ig_playability", { verdict: playabilityVerdict(precheck), source: "precheck", kind: playabilityKind(precheck), late: late ? "yes" : "no" });');
     expect(gate).toContain("const consent = PLAYER_CONSENT_GATE ? (await readPlayerConsent()).instagram : true;");
     // Sans accord : aucune pré-lecture.
-    expect(gate.indexOf("if (!consent) {")).toBeLessThan(gate.indexOf("await precheckInstagram(url"));
+    expect(gate.indexOf("if (consent) {")).toBeGreaterThan(0);
+    expect(gate.indexOf("if (consent) {")).toBeLessThan(gate.indexOf("await precheckInstagram(url"));
     // Le lecteur officiel est monté TOUT DE SUITE (sous son propre voile) ; la carte le remplace seulement si besoin.
     // Build 11 : avec le format lu et la fin de la pré-lecture (celui d'une publication attend cette fin : official-gate).
     expect(gate).toMatch(/if \(cardReason === null\)\s*return \(\s*<IgKnownKindContext\.Provider value=\{knownKind\}>\s*<IgPreReadContext\.Provider value=\{preRead\}>\{children\}<\/IgPreReadContext\.Provider>\s*<\/IgKnownKindContext\.Provider>\s*\);/);
-    expect(gate).toContain('if (decision.show !== "card") return setState({ kind: "children" });');
-    // L'appelant peut aussi demander la carte (Meta refuse l'intégration ; le script lit que la vidéo ne se lit pas ici).
-    expect(gate).toContain('const cardReason = state.kind === "card" ? state.reason : unplayable;');
-    // La phrase des 10 minutes est vraie : le lien est mis en attente quand la carte s'affiche (des deux façons).
-    expect(gate.match(/void pendingVideoLinks\.hold\(\{ url: openUrl, platform: "instagram", creatorHandle: link\?\.creatorHandle \?\? null \}\);/g)).toHaveLength(2);
+    // 1er janvier 2027 : la carte vient des lectures comptées ensemble (téléphone, lecteur, Meta), jamais d'une seule.
+    expect(gate).toContain("const cardReason = igCard(readings);");
+    // La phrase des 10 minutes est vraie : le lien est mis en attente quand la carte s'affiche.
+    expect(gate.match(/void pendingVideoLinks\.hold\(\{ url: openUrl, platform: "instagram", creatorHandle: link\?\.creatorHandle \?\? null \}\);/g)).toHaveLength(1);
   });
 });
 

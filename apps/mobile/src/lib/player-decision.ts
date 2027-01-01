@@ -127,9 +127,10 @@ export function playerPossible(os: string, build: BuildFeatures, platform?: Play
   return platform ? buildFlag(build, platform) : build.tiktokPlayer || build.instagramPlayer;
 }
 
-/** Réponses de notre serveur qui ne changeront pas en réessayant : lien refusé (400, 422), pas de session ou compte
- * suspendu (401, 403), lecteur coupé (404 « player_off »), mise à jour de l'app exigée (426). */
-const EMBED_DEFINITIVE_STATUSES: readonly number[] = [400, 401, 403, 404, 422, 426];
+/** Réponses de notre serveur qui ne changeront pas en réessayant : lien refusé (400, 422), compte suspendu (403),
+ * lecteur coupé (404 « player_off »), mise à jour de l'app exigée (426). 1er janvier 2027 : plus le 401 ; une session
+ * vraiment finie ferme d'elle-même l'espace connecté (lib/session-expiry.ts), un refus d'un instant est redemandé. */
+const EMBED_DEFINITIVE_STATUSES: readonly number[] = [400, 403, 404, 422, 426];
 
 /** Retours du build 5 : pourquoi le code d'intégration d'Instagram n'est pas venu. 404 « embed_unavailable »
  * (Meta refuse) : définitif ; 503 (ou autre 5xx) ou réseau (pas de réponse de notre serveur) : passager.

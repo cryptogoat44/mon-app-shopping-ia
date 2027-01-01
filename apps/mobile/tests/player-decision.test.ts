@@ -179,7 +179,9 @@ describe("retours du build 5 : la vraie raison, et « Réessayer » seulement qu
 
   it("build 11 : une réponse inconnue est passagère (« Réessayer ») ; seuls les refus connus gardent la phrase d'avant", () => {
     for (const status of [408, 409, 410, 413, 418, 0]) expect(embedFailureReason(api(status, "unknown")), String(status)).toBe("embed_busy");
-    for (const status of [400, 401, 403, 404, 422, 426]) expect(embedFailureReason(api(status, "x")), String(status)).toBe("embed_unavailable");
+    // 1er janvier 2027 : plus le 401 (une session vraiment finie ferme l'écran d'elle-même : lib/session-expiry.ts).
+    expect(embedFailureReason(api(401, "x"))).toBe("embed_busy");
+    for (const status of [400, 403, 404, 422, 426]) expect(embedFailureReason(api(status, "x")), String(status)).toBe("embed_unavailable");
   });
 
   it("503, 502 ou réseau coupé : passager", () => {

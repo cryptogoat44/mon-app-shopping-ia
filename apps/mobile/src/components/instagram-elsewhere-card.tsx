@@ -1,5 +1,5 @@
 // Build 9, lot « Instagram prévisible » (croquis validé, planche 3 c) : la carte « À voir dans Instagram », pour une
-// publication qu'Instagram ne laisse lire que dans son application (lib/instagram-playability.ts, igCardDecision).
+// publication qu'Instagram ne laisse lire que dans son application (lib/instagram-verdict.ts, igCard).
 // Jamais une carte morte : la raison quand on la connaît ; EN TÊTE, les pièces déjà trouvées depuis cette vidéo par
 // d'autres membres (sans leur nom ni leur image), chacune touchable, qui ouvre « La pièce trouvée depuis cette vidéo »
 // (app/(app)/spot/piece-video.tsx) avec tous ses résultats, sans nouvelle recherche ; puis « Votre pièce n'y est

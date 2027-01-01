@@ -17,7 +17,6 @@
 // Les règles « musique » et « lisible sans son » sont au conditionnel tant que
 // la sonde E2 ne les a pas vues sur une vraie vidéo « Regarder sur Instagram » :
 // la phrase « Sa musique est réservée… » reste derrière IG_MUSIC_REASON_CONFIRMED.
-import { IG_MUSIC_REASON_CONFIRMED } from "./player-flags";
 
 export type IgPlayability =
   | { playable: true; kind: "video" | "photos" | "mixed"; items: number; aspect: number | null; durationSeconds: number | null; lockedItems: number[]; muted: boolean }
@@ -122,8 +121,9 @@ function music(node: Json): Json | null {
 }
 
 /** Ce que la page d'intégration dit de la publication. `status` : statut HTTP ; `finalUrl` : l'adresse après les
- * redirections ; `html` : la page lue (null : non lue, trop lourde ou illisible). */
-export function parseInstagramPlayability(input: { status: number; finalUrl: string | null; html: string | null }): IgPlayability {
+ * redirections ; `html` : la page lue (null : non lue, trop lourde ou illisible) ; `video` : un lien « /reel/ » ou « /tv/ »,
+ * jamais une photo seule (sans son bloc de données, sa page en a pourtant l'air : rien n'est conclu). */
+export function parseInstagramPlayability(input: { status: number; finalUrl: string | null; html: string | null; video?: boolean }): IgPlayability {
   try {
     if (isLoginPath(input.finalUrl)) return { playable: "unknown", reason: "login_wall" };
     if (input.status === 404) return { playable: false, reason: "not_embeddable" };
@@ -134,7 +134,7 @@ export function parseInstagramPlayability(input: { status: number; finalUrl: str
     if (!block && LOGIN_TITLE.test(html)) return { playable: "unknown", reason: "login_wall" };
     const read = block ? fromBlock(block) : null;
     if (read && read.playable !== "unknown") return read;
-    if (SINGLE_PHOTO_MARK.test(html) && !VIDEO_TAG.test(html)) return { playable: true, kind: "photos", items: 1, aspect: null, durationSeconds: null, lockedItems: [], muted: false };
+    if (!input.video && SINGLE_PHOTO_MARK.test(html) && !VIDEO_TAG.test(html)) return { playable: true, kind: "photos", items: 1, aspect: null, durationSeconds: null, lockedItems: [], muted: false };
     return read ?? { playable: "unknown", reason: "page_changed" };
   } catch {
     return { playable: "unknown", reason: "page_changed" };
@@ -174,24 +174,8 @@ function fromBlock(block: Json): IgPlayability {
   return { playable: true, kind: "photos", items: 1, aspect: aspectOf(media), durationSeconds: null, lockedItems: [], muted: false };
 }
 
-/** La réponse de l'oEmbed de notre serveur, quand on la connaît : `refused` = 404 « embed_unavailable » (Meta refuse
- * d'intégrer la publication) ; `busy` = panne passagère ; `pending` = pas encore de réponse (ou pas demandée). */
-export type IgEmbedAnswer = "ok" | "refused" | "busy" | "pending";
+/** La raison que dit la carte « À voir dans Instagram » (lib/instagram-verdict.ts, igCard). */
 export type IgCardReason = "music" | "app_only" | "refused";
-export type IgCardDecision = { show: "card"; reason: IgCardReason } | { show: "player" } | { show: "player_with_hint" };
-
-/** Ce que voit la personne : la carte « À voir dans Instagram » (avec sa raison), le lecteur, ou le lecteur avec la
- * ligne passagère « La vidéo ne démarre pas ? ». Un cas inconnu ne dit JAMAIS « réservée » (jamais la carte).
- * `musicConfirmed` : la sonde E2 a confirmé la règle « musique » (IG_MUSIC_REASON_CONFIRMED). */
-export function igCardDecision(input: { precheck: IgPlayability; embed: IgEmbedAnswer }, musicConfirmed: boolean = IG_MUSIC_REASON_CONFIRMED): IgCardDecision {
-  if (input.embed === "refused") return { show: "card", reason: "refused" };
-  const precheck = input.precheck;
-  if (precheck.playable === true) return { show: "player" };
-  if (precheck.playable === "unknown") return { show: "player_with_hint" };
-  if (precheck.reason === "not_embeddable") return { show: "card", reason: "refused" };
-  if (precheck.reason === "music_locked" && musicConfirmed) return { show: "card", reason: "music" };
-  return { show: "card", reason: "app_only" };
-}
 
 /** Pour la statistique `ig_playability` : le verdict (lisible, ou la raison) et la sorte. */
 export function playabilityVerdict(precheck: IgPlayability): "playable" | Extract<IgPlayability, { reason: string }>["reason"] {

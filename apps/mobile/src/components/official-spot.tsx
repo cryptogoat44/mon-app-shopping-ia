@@ -50,7 +50,7 @@
 // 5. Erreurs : TikTok 1001 « plus disponible » + « Ouvrir dans TikTok » ; 2001 « ne répond pas » + « Réessayer » ;
 //    3002 : « Touchez Lecture pour lancer la vidéo. » ; Instagram, lecture refusée : « Touchez la vidéo pour la
 //    préparer. » (nos couches retirées le temps du toucher) ; script d'Instagram coupé ou en échec : la carte
-//    d'Instagram telle quelle et « Figer cette image » ; Instagram ne laisse pas lire la vidéo ici : onUnplayable (la
+//    d'Instagram telle quelle et « Figer cette image » ; Instagram ne laisse pas lire la vidéo ici : onSaid (la
 //    carte « À voir dans Instagram ») ; image refusée : « L'image n'a pas pu être prise. Réessayez. » + « Faire une
 //    capture à la place ». Tout repli final appelle onFallback UNE fois, sans message : l'appelant rend le guide.
 // 6. Arrière-plan, appel : la vidéo s'arrête ; aucune image n'est prise tant que l'app n'est pas au premier plan et
@@ -77,6 +77,7 @@ import { zoneFromCrop, type PieceZone } from "@/lib/piece-trace";
 import { FINE_STEP_SECONDS, arrowTarget, itemArrows } from "@/lib/circled-row";
 import { playerBaseUrl, videoOpenUrl, type PlayerPlatform } from "@/lib/player-link";
 import type { FallbackReason } from "@/lib/player-decision";
+import type { IgFrameFlags } from "@/lib/instagram-frame-script";
 import { REOPEN_AFTER_NO_VIDEO_MS, worthReopening } from "@/lib/player-patience";
 import { captureFrame, createPlayerCapturer, freezeFrame, holdFrame, releaseHeldFrame } from "@/lib/player-capture";
 import { captureAllowed, stillWantsImage } from "@/lib/player-capture-rules";
@@ -183,12 +184,15 @@ export interface OfficialInstagramSpotProps extends CommonProps {
   kind: OfficialKind;
   /** Faux : le serveur coupe le script (`instagramControls: false`) : la carte d'Instagram telle quelle. */
   controlsAllowed: boolean;
-  /** Instagram dit que la vidéo ne se lit pas ici (filet du script) : la carte « À voir dans Instagram ». */
-  onUnplayable: () => void;
+  /** La page du lecteur dit elle-même si la publication se lit ici : une lecture de plus pour la porte, qui décide
+   * (lib/instagram-verdict.ts). Un cas inconnu n'est pas transmis. */
+  onSaid: (flags: Extract<IgFrameFlags, { playable: boolean }>) => void;
   /** La page d'Instagram est arrivée sans la vidéo : l'appelant la rouvre, sous le même voile (absent : assez essayé). */
   onReopen?: () => void;
   /** La vue web arrêtée par iOS : l'appelant rouvre le lecteur à l'instant montré. */
   onCrash?: (seconds: number) => void;
+  /** La vidéo était là et la page l'a perdue : de même (absent : déjà fait une fois, la carte d'Instagram reste). */
+  onLost?: (seconds: number) => void;
 }
 
 /** Build 10, pause tenue : une zone tracée sur la vue figée (le lecteur tel qu'il jouait) rapportée à l'image posée
@@ -281,7 +285,7 @@ export function OfficialSpot({ videoId, kind, startAt, onFallback, ...rest }: Of
 }
 
 /** La carte officielle d'Instagram, son en-tête gardé, pilotée par nos commandes, dans l'écran commun. */
-export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, onFallback, onUnplayable, onReopen, onCrash, ...rest }: OfficialInstagramSpotProps) {
+export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, onFallback, onSaid, onReopen, onCrash, onLost, ...rest }: OfficialInstagramSpotProps) {
   const fallback = useOnce(onFallback);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -295,25 +299,38 @@ export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, on
   // Build 11 : le format lu par la pré-lecture ; le pilote ne garde que celui de l'ouverture (le cadre ne change plus).
   const { aspect } = useContext(IgPreReadContext);
   const driver = useInstagramDriver({ html, baseUrl: BASE_URL, kind, guess, aspect, startAt: startAt?.seconds, startItem: startAt?.photoIndex, allowed: controlsAllowed, safe, onFallback: () => fallback("webview_error"), onCrash });
-  // Instagram ne laisse pas lire cette vidéo ici (relu par le script, ou aucune vidéo dans la page) : jamais une carte
-  // morte, la carte « À voir dans Instagram » de l'appelant.
-  const unplayable = useOnce(onUnplayable);
+  // Les oui/non de la page, dès que le script les lit (une fois par page) : la porte les compte avec les autres lectures.
+  const said = useRef(onSaid);
+  useEffect(() => {
+    said.current = onSaid;
+  });
+  const { flags } = driver;
+  useEffect(() => {
+    if (flags !== null && flags.playable !== "unknown") said.current(flags);
+  }, [flags]);
   const reopen = useOnce(onReopen ?? noop);
+  const resume = useOnce(onLost ?? noop);
+  const lost = onLost !== undefined && driver.card && driver.cardReason === "lost";
+  const lostAt = driver.state.currentTime;
   // Retour du fondateur sur le build 15 (« quand on tape réessayer, la plupart du temps ça refonctionne ») : avant toute carte,
   // la page est rouverte toute seule (la porte compte : lib/player-patience.ts) ; le voile reste baissé jusqu'à la suivante.
   const reopening = onReopen !== undefined && driver.card && worthReopening(driver.cardReason);
+  // 1er janvier 2027 : le voile reste baissé tant que la porte cherche encore, même après toutes les réouvertures. Avant, une
+  // page arrivée deux fois sans la vidéo se montrait telle quelle : la porte la croyait prête, remettait ses essais à zéro, et
+  // la capture n'était jamais proposée. « not_playable » : la porte relit, puis met sa carte, ou rouvre.
+  const veiled = reopening || lost || (driver.card && (driver.cardReason === "no_video" || driver.cardReason === "no_answer" || driver.cardReason === "not_playable"));
   useEffect(() => {
     if (reopening) {
       const timer = setTimeout(reopen, driver.cardReason === "no_video" ? REOPEN_AFTER_NO_VIDEO_MS : 0);
       return () => clearTimeout(timer);
     }
+    if (lost) return resume(lostAt);
     if (!driver.card) return;
-    // « Que dans son app » seulement quand la page le dit elle-même ; une page vide ou muette est passagère : la porte la rouvre.
-    if (driver.cardReason === "not_playable") unplayable();
-    else if (driver.cardReason === "no_video") fallback("embed_busy");
+    // Une page vide ou muette est passagère : la porte la rouvre. « not_playable » : sa lecture est déjà partie (onSaid).
+    if (driver.cardReason === "no_video") fallback("embed_busy");
     else if (driver.cardReason === "no_answer") fallback("no_answer");
-  }, [reopening, reopen, driver.card, driver.cardReason, unplayable, fallback]);
-  return <OfficialSpotView driver={reopening ? { ...driver, card: false, revealed: false, layersShown: true } : driver} openKind={kind} startAt={startAt} onFallback={fallback} {...rest} />;
+  }, [reopening, reopen, lost, resume, lostAt, driver.card, driver.cardReason, fallback]);
+  return <OfficialSpotView driver={veiled ? { ...driver, card: false, revealed: false, layersShown: true } : driver} openKind={kind} startAt={startAt} onFallback={fallback} {...rest} />;
 }
 
 interface ViewProps extends CommonProps {

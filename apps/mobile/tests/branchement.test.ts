@@ -95,12 +95,13 @@ describe("OfficialGate : accord, décision, écran, erreurs, guide de capture", 
   it("Instagram : le code d'intégration officiel, la pré-lecture en même temps, nos commandes sauf si le serveur les coupe", () => {
     expect(gate).toContain("withTimeout(PLAYER_ATTEMPT_TIMEOUT_MS, (signal) => fetchInstagramEmbed(igCanonical, signal))");
     expect(gate).toContain("const html = instagramHostPage(embed.html, title);");
-    expect(gate).toContain("<InstagramPrecheckGate url={stage.canonicalUrl} unplayable={stage.unplayable} onCard={onPreReadCard}>");
+    expect(gate).toContain("<InstagramPrecheckGate url={stage.canonicalUrl} readings={stage.readings} paused={!focused} onRead={onRead}>");
     expect(gate).toContain("controlsAllowed={lookup?.players.instagramControls !== false}");
-    // Meta refuse l'intégration : la carte « À voir dans Instagram » (raison « refusée »), jamais une carte morte.
-    expect(gate).toContain('reason === "embed_refused" ? { ...current, unplayable: "refused" } : { kind: "fallback", reason }');
-    // Le script lit que la vidéo ne se lit pas ici : la carte aussi.
-    expect(gate).toContain('onUnplayable={() => setStage((current) => (current.kind === "instagram" ? { ...current, unplayable: "app_only" } : current))}');
+    // 1er janvier 2027 (retour sur le build 16) : ni le refus de Meta ni une seule lecture ne mettent la carte ; la porte
+    // compte les lectures (lib/instagram-verdict.ts, tests/instagram-verdict.test.ts), jamais une carte morte.
+    expect(gate).toContain("const html = reason === \"embed_refused\" ? instagramHostPage(standardInstagramEmbed(igCanonical), title) : null;");
+    expect(gate).toContain("{ ...current, html, readings: igRefused(current.readings) }");
+    expect(gate).toContain("onSaid={onSaid}");
   });
 
   // 30 décembre 2026 (demande du fondateur) : plus de « Réessayer » ; une panne qui dure pose le même guide par-dessus,

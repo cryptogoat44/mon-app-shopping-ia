@@ -24,6 +24,7 @@ import { useTikTokOfficial, type PlayerHolder } from "@/lib/use-tiktok-official"
 import { freezeAvailable } from "@/lib/player-capture";
 import { useInstagramPlayer } from "@/lib/use-instagram-player";
 import { igArriving, igCanGoForward, igForwardEndAfter, igLayersShown, igRevealed, type IgCardReason } from "@/lib/instagram-official";
+import type { IgFrameFlags } from "@/lib/instagram-frame-script";
 
 /** L'état que l'écran lit (mêmes noms que la machine de TikTok, que l'écran lisait déjà). */
 export interface OfficialDriverState {
@@ -93,6 +94,8 @@ export interface OfficialDriver {
   card: boolean;
   /** Instagram seulement : la raison de la carte, pour savoir si Instagram ne laisse pas lire la vidéo ici. */
   cardReason: IgCardReason | null;
+  /** Instagram seulement : les oui/non lus par le script dans la page du lecteur (null : il n'a pas encore parlé). */
+  flags: IgFrameFlags | null;
   /** « Image en chargement… » (Instagram : un saut pas encore suivi). */
   loadingFrame: boolean;
   notice: OfficialNotice | null;
@@ -196,6 +199,7 @@ export function useTikTokDriver(input: TikTokDriverInput): OfficialDriver {
     arriving: false,
     card: false,
     cardReason: null,
+    flags: null,
     loadingFrame: false,
     notice,
     pageAuthor: null,
@@ -397,6 +401,7 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
     arriving,
     card,
     cardReason: ig.cardReason,
+    flags: ig.flags,
     loadingFrame: ig.loadingFrame,
     notice,
     pageAuthor: ig.author,

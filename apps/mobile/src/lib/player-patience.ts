@@ -8,7 +8,8 @@
 //  2. au bout de PLAYER_GUIDE_AFTER_MS, l'écran propose la capture, et les essais continuent DERRIÈRE : la vidéo s'ouvre
 //     d'elle-même dès qu'elle répond, sauf si le membre a commencé autre chose ;
 //  3. NOS limites par membre (429) : le délai donné par le serveur est attendu, puis l'essai repart tout seul ;
-//  4. un vrai refus (compte privé, publication retirée, session, lecteur coupé) est dit tout de suite, sans essai.
+//  4. un vrai refus (session, lecteur coupé) est dit tout de suite, sans essai ; un « non » d'Instagram ou de Meta est relu
+//     avant d'être dit (lib/instagram-verdict.ts, 1er janvier 2027).
 // Jamais de rafale : au plus AUTO_RETRIES_PER_HOUR essais automatiques par heure, toutes vidéos confondues (au plus la
 // moitié de chaque limite du serveur, apps/backend/src/lib/rateLimits.ts : le reste est pour les ouvertures du membre).
 // Logique pure, testée par vitest (tests/player-patience.test.ts) : imports relatifs, aucun appel ni minuteur ici ; le
@@ -38,10 +39,11 @@ export const PLAYER_OFFLINE_DELAY_MS = 30_000;
 export const PLAYER_PAGE_REOPENINGS = 2;
 
 /** Ce qu'un essai redemande : le lien, un lien court de TikTok, le code d'Instagram, ou la page du lecteur (aucun appel à
- * notre serveur). */
-export type RetryKind = "lookup" | "shortLink" | "embed" | "page";
+ * notre serveur). `look` : la relecture des oui/non d'Instagram par le téléphone (lib/instagram-verdict.ts), comptée à part
+ * pour ne jamais prendre la place d'une réouverture. */
+export type RetryKind = "lookup" | "shortLink" | "embed" | "page" | "look";
 /** Essais automatiques par heure, toutes vidéos confondues. */
-export const AUTO_RETRIES_PER_HOUR: Readonly<Record<RetryKind, number>> = { lookup: 60, shortLink: 20, embed: 30, page: 60 };
+export const AUTO_RETRIES_PER_HOUR: Readonly<Record<RetryKind, number>> = { lookup: 60, shortLink: 20, embed: 30, page: 60, look: 60 };
 const HOUR_MS = 60 * 60_000;
 
 /** L'attente avant le prochain essai, après `failures` échecs de suite (1 : le premier). */
@@ -70,7 +72,7 @@ export interface RetryBudget {
 
 /** Le compte des essais automatiques de l'heure écoulée. */
 export function createRetryBudget(limits: Readonly<Record<RetryKind, number>> = AUTO_RETRIES_PER_HOUR): RetryBudget {
-  const taken: Record<RetryKind, number[]> = { lookup: [], shortLink: [], embed: [], page: [] };
+  const taken: Record<RetryKind, number[]> = { lookup: [], shortLink: [], embed: [], page: [], look: [] };
   const recent = (kind: RetryKind, now: number) => (taken[kind] = taken[kind].filter((at) => now - at < HOUR_MS));
   return {
     waitMs: (kind, now) => {
@@ -85,7 +87,8 @@ export function createRetryBudget(limits: Readonly<Record<RetryKind, number>> = 
 export const autoRetryBudget = createRetryBudget();
 
 /** La page d'Instagram s'est chargée, mais sans la vidéo (ou trop lentement pour être mise en page) : la rouvrir
- * suffit le plus souvent. Jamais quand elle dit elle-même que la vidéo ne se lit pas ici (« not_playable »). */
+ * suffit le plus souvent. Quand elle dit elle-même que la vidéo ne se lit pas ici (« not_playable »), c'est une lecture de
+ * plus : lib/instagram-verdict.ts. */
 export function worthReopening(reason: IgCardReason | null): boolean {
   return reason === "not_found" || reason === "no_answer" || reason === "not_adopted" || reason === "not_primed" || reason === "no_video";
 }
