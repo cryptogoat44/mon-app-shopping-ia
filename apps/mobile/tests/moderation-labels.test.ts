@@ -66,6 +66,21 @@ describe("messages de la modération", () => {
     const actor = { id: "u2", username: "camille", displayName: "Camille", avatarUrl: null };
     expect(systemNotificationLines(notification({ type: "like", actor, postId: "p1" }))).toBeNull();
   });
+
+  // Point 4 de l'avocat (30 décembre 2026) : la page web d'un look, une décision automatique, et où contester.
+  it("dit ce qui est automatique, la page look arrêtée, et où contester une décision qui retire", () => {
+    const said = (moderation: AppNotification["moderation"], contact = true) => systemNotificationLines(notification({ type: "moderation", moderation }), contact);
+    expect(said({ action: "hide", targetType: "look", reason: "inappropriate", note: null })).toEqual([
+      "La page web d'un de vos looks a été arrêtée par la modération\u00a0: son lien ne s'ouvre plus.",
+      "Motif\u00a0: Contenu inapproprié",
+      "Pour contester cette décision\u00a0: Réglages, puis «\u00a0Nous contacter\u00a0».",
+    ]);
+    expect(said({ action: "hide", targetType: "post", reason: "spam", note: null, automatic: true })?.[1]).toBe("Décision automatique après plusieurs signalements, avant notre vérification.");
+    // Rien à contester quand on rend ; rien de promis sans adresse de contact.
+    expect(said({ action: "restore", targetType: "post", reason: null, note: null })).toHaveLength(1);
+    expect(said({ action: "hide", targetType: "post", reason: "spam", note: null }, false)).toHaveLength(2);
+    for (const action of ["suspend", "remove_image", "remove_bio", "remove_avatar"] as const) expect(said({ action, targetType: "user", reason: "spam", note: null })).toHaveLength(3);
+  });
 });
 
 describe("pièces envoyées (lot 5, 5.C)", () => {

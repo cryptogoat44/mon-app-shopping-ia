@@ -62,8 +62,9 @@ describe("point 8 : glisser sur les émojis (reactionIndexAt)", () => {
     expect(sheet).toMatch(/onPanResponderRelease: \(\) => \{\s*const kind = hoveredRef\.current;\s*stop\(\);\s*if \(kind\) slideLatest\.current\.pickSpot\(kind\);\s*\}/);
     expect(sheet).toContain("onPanResponderTerminate: stop,");
     // « Réduire les animations » : rien ne grandit, l'émoji survolé se surligne.
-    expect(sheet).toContain("const toValue = hoveredAt === index && !reduceMotion ? 1 : 0;");
-    expect(sheet).toContain("hovered === kind && reduceMotion ? styles.reactionChosen : null");
+    // 1er janvier 2027 (essai du build 16) : « on ne voit pas assez bien sur quel émoji on clique » ; il paraît gros d'un coup, sans mouvement.
+    expect(sheet).toContain("if (reduceMotion) lift.setValue(toValue);");
+    expect(sheet).not.toContain("HOVER_SCALE");
     // VoiceOver garde un bouton par réaction (le geste ne le remplace pas).
     expect(sheet).toContain("accessibilityLabel={reactionActionLabel(kind, reactions.mine)}");
   });
@@ -91,7 +92,8 @@ describe("point 11 : Lifestyle · Mes achats · Envies, du moins privé au plus 
     // Nouveau look (version 8) : les compteurs communs (components/profile-count.tsx), les quatre, dans le même ordre.
     const stats = profile.slice(profile.indexOf("<ProfileStats"), profile.indexOf('testID="modifier-profil"'));
     const posts = stats.indexOf("accessibilityLabel: t.profile.postsCount(profile?.postsCount ?? 0)");
-    const purchases = stats.indexOf("accessibilityLabel: t.profile.purchasesCount(vaultTotal)");
+    // Essai du build 16 (30 décembre 2026) : pas encore lu (hors ligne), jamais « 0 achat » : le mot seul (tests/essai-build-16.test.ts).
+    const purchases = stats.indexOf("accessibilityLabel: vaultTotal === null ? t.profile.purchases : t.profile.purchasesCount(vaultTotal)");
     const followers = stats.indexOf('testID: "ouvrir-abonnes"');
     const following = stats.indexOf('testID: "ouvrir-abonnements"');
     expect(posts).toBeGreaterThan(-1);

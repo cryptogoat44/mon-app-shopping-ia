@@ -11,10 +11,13 @@
 // développement, serveur local des tests) ne changent pas. Le message ne dit
 // que le nom de l'hôte : jamais l'adresse complète, qui porterait la clé.
 
-const PAID_HOSTS = ["serpapi.com", "anthropic.com", "fashn.ai"];
+// Essayage vidéo et direct (30 décembre 2026) : Decart (decart.ai) de même.
+const PAID_HOSTS = ["serpapi.com", "anthropic.com", "fashn.ai", "decart.ai"];
 // Lot notifications : le service d'Expo est gratuit, mais aucun test ne doit
 // envoyer une vraie notification à un téléphone.
 const PUSH_HOSTS = ["exp.host"];
+// Site d'administration : ni vrai e-mail d'alerte (Resend), ni vraie porte (Cloudflare Access).
+const ADMIN_HOSTS = ["resend.com", "cloudflareaccess.com"];
 
 function hostOf(input: unknown): string | null {
   try {
@@ -35,6 +38,10 @@ export function isPushHost(host: string | null): boolean {
   return host !== null && PUSH_HOSTS.some((push) => host === push || host.endsWith(`.${push}`));
 }
 
+function isAdminHost(host: string | null): boolean {
+  return host !== null && ADMIN_HOSTS.some((admin) => host === admin || host.endsWith(`.${admin}`));
+}
+
 const realFetch = globalThis.fetch;
 
 globalThis.fetch = async function guardedFetch(input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]): Promise<Response> {
@@ -44,6 +51,9 @@ globalThis.fetch = async function guardedFetch(input: Parameters<typeof fetch>[0
   }
   if (isPushHost(host)) {
     throw new Error(`Vraie notification refusée pendant les tests (${host}) : remplacez l'envoi par un faux.`);
+  }
+  if (isAdminHost(host)) {
+    throw new Error(`Appel du site d'administration refusé pendant les tests (${host}) : remplacez-le par un faux.`);
   }
   return realFetch(input, init);
 };

@@ -165,7 +165,7 @@ export function PushOfferPanel({ kind, offer, saving = false, texts: custom }: {
  * (`texts`), puis la demande d'iOS par « Activer ». Seulement quand les alertes du serveur peuvent notifier et que cet
  * appareil n'a encore rien répondu pour elles (lib/push-state.ts, alertsPushStep « offer ») : jamais au lancement,
  * plus jamais une fois répondu (« Activer » ou « Plus tard », gardé sur l'appareil pour ce compte). */
-export function usePushOffer(kind: "messages" | "activity" | "alerts" = "messages"): { offer: (texts?: PushOfferTexts) => void; sheet: ReactNode } {
+export function usePushOffer(kind: "messages" | "activity" | "alerts" = "messages"): { offer: (texts?: PushOfferTexts) => void; sheet: ReactNode; open: boolean } {
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
   const status = useMessagesStatus();
@@ -239,7 +239,7 @@ export function usePushOffer(kind: "messages" | "activity" | "alerts" = "message
       .catch(() => {});
   }, [userId, kind, present]);
 
-  return { offer, sheet: <PushOfferSheet kind={kind} visible={visible} onClose={() => setVisible(false)} texts={texts} /> };
+  return { offer, open: visible, sheet: <PushOfferSheet kind={kind} visible={visible} onClose={() => setVisible(false)} texts={texts} /> };
 }
 
 const styles = themedStyles(() => ({

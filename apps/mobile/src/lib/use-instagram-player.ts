@@ -23,6 +23,10 @@ export interface InstagramPlayerOptions {
   /** Faux (interrupteur du serveur `instagramControls`, ou constante de l'app) : aucun script, la carte d'Instagram
    * telle quelle. */
   allowed: boolean;
+  /** Un lien « /reel/ » ou « /tv/ » : la page sans ses données ne passe pas pour une photo. */
+  reel?: boolean;
+  /** Le membre avait coupé le son du lecteur que celui-ci remplace. */
+  silenced?: boolean;
 }
 
 /** L'interface commune avec le lecteur TikTok : état, temps, taille, commandes. */
@@ -33,6 +37,8 @@ export interface InstagramPlayer {
   playing: boolean;
   ended: boolean;
   muted: boolean;
+  /** Le membre a coupé le son. */
+  silenced: boolean;
   /** L'instant de l'image montrée (jamais l'instant demandé). */
   shownTime: number | null;
   duration: number | null;
@@ -71,9 +77,9 @@ export interface InstagramPlayer {
 }
 
 export function useInstagramPlayer(options: InstagramPlayerOptions): InstagramPlayer {
-  const { webRef, baseUrl, startAt, allowed } = options;
+  const { webRef, baseUrl, startAt, allowed, reel, silenced } = options;
   const script = useMemo(() => (allowed ? instagramPilotScript(hostOrigin(baseUrl)) : null), [allowed, baseUrl]);
-  const [state, setState] = useState<IgState>(() => igInitialState({ startAt, scripted: script !== null }));
+  const [state, setState] = useState<IgState>(() => igInitialState({ startAt, scripted: script !== null, reel, silenced }));
   const [generation, setGeneration] = useState(0);
   const stateRef = useRef(state);
   const timers = useRef(new Map<IgTimer, ReturnType<typeof setTimeout>>());
@@ -144,6 +150,7 @@ export function useInstagramPlayer(options: InstagramPlayerOptions): InstagramPl
     playing: state.playing,
     ended: state.ended,
     muted: state.muted,
+    silenced: state.silenced,
     shownTime: state.shownTime,
     duration: state.duration,
     size: state.size,

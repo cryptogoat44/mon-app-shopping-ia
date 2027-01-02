@@ -5,7 +5,7 @@ import { PRODUCT_MATCH_PHOTOS_MAX } from "@monapp/shared-types";
 import { PieceTile } from "@/components/piece-tile";
 import { EnlargeableImage, ImageViewer, type ZoomState } from "@/components/image-viewer";
 import { fetchProductMatchPhotoFacts } from "@/lib/api";
-import type { ShopOffer } from "@monapp/shared-types";
+import type { ShopOffer, ShopSizes } from "@monapp/shared-types";
 import { track } from "@/lib/analytics";
 import { carouselFrameAccessibility, indexFromOffset, stepIndex } from "@/lib/carousel";
 import {
@@ -89,6 +89,7 @@ export function PieceGallery({
   onLayout,
   onZoomStateChange,
   onOffer,
+  onSizes,
   aspectRatio = 1,
 }: {
   /** L'identifiant du résultat sur le serveur ; null (proposition non enregistrée) : jamais de demande. */
@@ -105,6 +106,8 @@ export function PieceGallery({
   onZoomStateChange: (state: ZoomState) => void;
   /** Retours du build 5 : le prix lu sur la page de la boutique (proposition sans prix), remis à l'écran. */
   onOffer?: (matchId: string, offer: ShopOffer) => void;
+  /** Les tailles lues sur la page de la boutique, remises à l'écran (components/shop-sizes.tsx). */
+  onSizes?: (matchId: string, sizes: ShopSizes) => void;
   /** Forme du cadre (largeur / hauteur) : le carré d'avant par défaut. Croquis 29 (validé par le fondateur le 16 décembre
    * 2026) : la grande carte des résultats est plafonnée en hauteur (lib/result-hero.ts) ; chaque photo s'y pose entière. */
   aspectRatio?: number;
@@ -122,6 +125,8 @@ export function PieceGallery({
 
   const onOfferRef = useRef(onOffer);
   onOfferRef.current = onOffer;
+  const onSizesRef = useRef(onSizes);
+  onSizesRef.current = onSizes;
   const pieceKey = matchId ?? fallbackUri;
   const requestKey = galleryRequestKey(matchId, hdUri);
   useEffect(() => {
@@ -131,6 +136,7 @@ export function PieceGallery({
       if (!active || !facts) return;
       setReceived({ matchId, photos: facts.photos, sharp: sharpHeroCandidate(facts.image, { hdUri, fallbackUri }) });
       if (facts.offer) onOfferRef.current?.(matchId, facts.offer);
+      if (facts.sizes) onSizesRef.current?.(matchId, facts.sizes);
     });
     return () => {
       active = false;

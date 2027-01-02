@@ -39,7 +39,8 @@ describe("croquis 58 : deux onglets sous la recherche, « Principal » et « Dem
     // La suite des conversations plus anciennes reste dans « Principal ».
     expect(main).toContain("label={t.messages.loadMore}");
     // Toucher une demande l'ouvre (« Accepter » / « Refuser » en bas, comme avant).
-    expect(screen).toContain('const open = (summary: ConversationSummary) => router.push({ pathname: "/conversation", params: { id: summary.id } });');
+    // Fluidité (30 décembre 2026) : son nom et sa photo sont gardés avant, pour l'en-tête (lib/known-content.ts).
+    expect(screen).toMatch(/const open = \(summary: ConversationSummary\) => \{[^}]*knownPeople\.keep\(viewerId, summary\.id, summary\.other\);\s+router\.push\(\{ pathname: "\/conversation", params: \{ id: summary\.id \} \}\);\s+\};/);
   });
 
   it("pendant une recherche : les demandes puis les conversations qui répondent, comme avant", () => {

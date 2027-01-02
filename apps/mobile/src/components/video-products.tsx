@@ -33,6 +33,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { BookmarkIcon, ChevronIcon } from "@/components/icons";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { PieceTile } from "@/components/piece-tile";
+import { RewardQuestionHost } from "@/components/reward-question";
 import { Rise } from "@/components/rise";
 import { Sheet, type SheetHandle } from "@/components/sheet";
 import { SpotImage } from "@/components/spot-image";
@@ -264,6 +265,7 @@ export function VideoProducts({
   products,
   own = NO_OWN,
   onOpenOwn,
+  onBrowse,
   videoUrl,
   showEmpty,
   post = false,
@@ -271,6 +273,8 @@ export function VideoProducts({
   products: readonly VideoProduct[];
   own?: readonly OwnPiece[];
   onOpenOwn?: (searchId: string) => void;
+  /** Le membre ouvre la feuille des pièces : la vidéo qui se prépare derrière ne doit pas prendre sa place. */
+  onBrowse?: () => void;
   videoUrl: string;
   showEmpty: boolean;
   post?: boolean;
@@ -284,12 +288,17 @@ export function VideoProducts({
       setOpen(false);
       onOpenOwn?.(searchId);
     });
+  const browse = () => {
+    onBrowse?.();
+    setOpen(true);
+  };
   if (!found) return showEmpty ? <NothingFound post={post} /> : null;
   const { thumbs, lead } = found;
   return (
     <View style={styles.section}>
-      <PiecesPeek thumbs={thumbs} count={thumbs.length} lead={lead} onOpen={() => setOpen(true)} />
-      <Sheet ref={sheet} visible={open} onClose={() => setOpen(false)} title={post ? t.videoLink.productsTitlePost : t.videoLink.productsTitle} style={styles.sheet} testID="feuille-deja-trouvee">
+      <PiecesPeek thumbs={thumbs} count={thumbs.length} lead={lead} onOpen={browse} />
+      {/* `nested` : « Voir chez … » peut poser la question du lien affilié, par-dessus cette feuille. */}
+      <Sheet ref={sheet} visible={open} onClose={() => setOpen(false)} title={post ? t.videoLink.productsTitlePost : t.videoLink.productsTitle} style={styles.sheet} testID="feuille-deja-trouvee" nested={<RewardQuestionHost />}>
         <Text style={styles.sheetLead}>{lead}</Text>
         <ScrollView style={styles.list} contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
           <FoundList found={found} onOpenOwn={openMine} />

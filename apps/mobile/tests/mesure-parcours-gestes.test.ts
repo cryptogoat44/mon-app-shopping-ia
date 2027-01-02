@@ -90,10 +90,11 @@ describe("enregistrer depuis l'écran Résultat : les deux gestes sont déjà co
   it("« Garder » : wishlist_item_added ; « Je l'ai achetée » : vault_item_added (rien si la pièce y était déjà)", async () => {
     fetchMock.mockResolvedValueOnce(json({ id: "w-1" }));
     await addWishlistItem({ title: "Veste", imageUrl: "https://boutique.test/v.jpg", reference: null, priceMin: 50, currency: "EUR", merchantName: "Boutique", merchantUrl: "https://boutique.test/v", productMatchId: "m-1" });
-    fetchMock.mockResolvedValueOnce(json({ id: "v-1" }));
-    await addVaultItemFromMatch({ title: "Veste", imageUrl: "https://boutique.test/v.jpg", category: "clothing", productMatchId: "m-1" });
+    // La catégorie est celle que le serveur a choisie (30 décembre 2026 : l'app n'en envoie plus).
+    fetchMock.mockResolvedValueOnce(json({ id: "v-1", category: "clothing" }));
+    await addVaultItemFromMatch({ title: "Veste", imageUrl: "https://boutique.test/v.jpg", productMatchId: "m-1" });
     fetchMock.mockResolvedValueOnce(json({ id: "v-1", alreadyInVault: true }));
-    await addVaultItemFromMatch({ title: "Veste", imageUrl: "https://boutique.test/v.jpg", category: "clothing", productMatchId: "m-1" });
+    await addVaultItemFromMatch({ title: "Veste", imageUrl: "https://boutique.test/v.jpg", productMatchId: "m-1" });
     expect(track.mock.calls).toEqual([
       ["wishlist_item_added", { context: "result" }],
       ["vault_item_added", { source: "spotter", category: "clothing" }],

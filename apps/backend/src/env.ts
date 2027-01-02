@@ -4,11 +4,13 @@ import { SENTRY_EU_DSN_PATTERN } from "./lib/sentry.js";
 import { parseMinimumBuild, parseStoreUrl } from "./lib/appVersion.js";
 import { parseServedCommit } from "./lib/serverVersion.js";
 import { parseStartDay } from "./lib/startDay.js";
+import { pastedKey } from "./lib/keyValue.js";
 
 const envSchema = z.object({
   SUPABASE_URL: z.string().url(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
-  SERPAPI_KEY: z.string().min(1),
+  // Collée à la main : sans les espaces, retours à la ligne et guillemets pris avec elle (lib/keyValue.ts).
+  SERPAPI_KEY: z.string().transform(pastedKey).pipe(z.string().min(1)),
   // Plafond GLOBAL des recherches SerpApi (lot 4 quater, lib/searchCapacity.ts) :
   // par jour (heure de Paris) et par cycle mensuel de SerpApi, qui commence le
   // jour de renouvellement de son quota (le 3 en octobre 2026). Quota réel en
@@ -389,6 +391,111 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value === "true"),
+  // Liens des premières propositions, vérifiés avant de les montrer (décision
+  // du fondateur du 30 décembre 2026, lib/resultLinks.ts) : juste après la
+  // réponse de Google, le serveur ouvre la page publique des 8 premières (2 s
+  // d'attente au plus) ; une page disparue, renvoyée vers l'accueil ou une
+  // liste, ou qui montre une autre pièce, passe à la fin ; une page qui ne vend
+  // qu'en gros quitte la liste. Rien du membre n'est envoyé ; aucun appel
+  // payant. Pour garder aussi le prix, le stock, les tailles et les photos lus :
+  // MERCHANT_PAGE_FACTS_ENABLED et MERCHANT_GALLERY_ENABLED. ALLUMÉE par défaut
+  // (décision écrite du fondateur, 31 décembre 2026 : « allumer le contrôle qui
+  // repousse les pages mortes ou la mauvaise pièce ») : seule la valeur exacte
+  // "false" la coupe ; coupée, rien n'est lu et l'ordre est celui de Google. La
+  // politique de confidentialité la décrit (« Nos prestataires et les services
+  // tiers »). Hors de la liste des variables modifiables par les outils
+  // (render-guard) : le fondateur seul la règle, à la main, dans Render.
+  RESULT_LINK_CHECK_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value !== "false"),
+  // Vérification des prix la nuit (décision du fondateur, 30 décembre 2026,
+  // lib/nightPrices.ts) : chaque nuit, entre 3 h et 7 h (Paris), le serveur
+  // relit une fois la page publique de la boutique des Envies dont la cloche
+  // est allumée, pour y lire le prix et le stock ; gratuit, lentement, en
+  // respectant le robots.txt de la boutique, sans jamais dire à la boutique
+  // qui garde la pièce. Allumée, aucune notification d'alerte de prix ne part
+  // entre 22 h et 9 h : elles attendent le matin. ÉTEINTE par défaut : seule la
+  // valeur exacte "true" l'allume ; éteinte, rien n'est lu et les alertes
+  // partent comme avant. À allumer seulement une fois la politique de
+  // confidentialité mise à jour, sur un serveur qui ne s'endort pas. Hors de la
+  // liste des variables modifiables par les outils (render-guard) : le
+  // fondateur seul la règle, à la main, dans Render.
+  NIGHT_PRICE_CHECK_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
+  // Statistiques d'usage (demande du fondateur, 30 décembre 2026,
+  // lib/usageStats/, migrations 0066 et 0076) : pour les seuls membres majeurs
+  // qui ont accepté la case « pièces qui plaisent », le serveur note le jour,
+  // l'action, la pièce, la marque, la catégorie, le prix et le pays ; puis, une
+  // fois le mois terminé, des tendances où un groupe de moins de 50 membres
+  // n'existe jamais. Rien n'est vendu ni partagé. ÉTEINTES par défaut : seule la
+  // valeur exacte "true" les allume ; éteintes, rien n'est noté ni calculé. À
+  // allumer seulement une fois 0066 et 0076 appliquées, les textes relus
+  // par l'avocat et l'app qui pose la question installée. Hors de la liste des
+  // variables modifiables par les outils (render-guard) : le fondateur seul la
+  // règle, à la main, dans Render.
+  USAGE_STATS_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
+  // Cacher une photo dès le PREMIER signalement « inapproprié » (étape 0 du
+  // site d'administration, 30 décembre 2026, lib/autoHide.ts, migration 0069) :
+  // compte de plus d'un jour, deux par personne et par jour, jusqu'à 1 000
+  // membres. ÉTEINT par défaut (la décision est au fondateur) : seule la valeur
+  // exacte "true" l'allume ; éteint, il faut trois personnes, comme avant. Hors
+  // de la liste des variables modifiables par les outils (render-guard) : le
+  // fondateur seul la règle, à la main, dans Render.
+  MODERATION_HIDE_FIRST_REPORT: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
+  // Affiliation (demande du fondateur, 30 décembre 2026, lib/affiliation/) :
+  // les liens « Voir chez … » passent par le réseau des boutiques qui ont
+  // accepté Spotto, pour les seuls membres qui ont donné leur accord. ÉTEINTE
+  // par défaut : seule la valeur exacte "true" l'allume ; éteinte, tous les
+  // liens sont directs, comme avant. AWIN_PUBLISHER_ID : le numéro d'éditeur
+  // Awin (public, il se lit dans chaque lien) ; AWIN_API_TOKEN : la clé
+  // d'accès d'Awin, un SECRET, serveur seulement. Hors de la liste des
+  // variables modifiables par les outils (render-guard) : le fondateur seul
+  // les règle, à la main, dans Render, une fois la migration 0062 appliquée
+  // et les textes juridiques relus.
+  AFFILIATE_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
+  // Une valeur vide ou qui n'est pas un numéro vaut « absente », jamais un arrêt du serveur.
+  AWIN_PUBLISHER_ID: z
+    .string()
+    .optional()
+    .transform((value) => (/^\d{1,12}$/.test(value?.trim() ?? "") ? value!.trim() : undefined)),
+  AWIN_API_TOKEN: z
+    .string()
+    .optional()
+    .transform((value) => value?.trim() || undefined),
+  // Awin prévient d'un achat dès qu'il l'enregistre (« Transaction
+  // Notifications », routes/awinNotifications.ts) : le mot de passe placé dans
+  // l'adresse donnée à Awin, un SECRET (32 à 100 lettres, chiffres, « - » ou
+  // « _ »). Absent, trop court ou mal écrit : l'adresse n'existe pas (404), et
+  // les achats sont relus toutes les 10 minutes. Hors de la liste des variables
+  // modifiables par les outils (render-guard) : le fondateur seul la règle.
+  AWIN_NOTIFY_SECRET: z
+    .string()
+    .optional()
+    .transform((value) => (/^[A-Za-z0-9_-]{32,100}$/.test(value?.trim() ?? "") ? value!.trim() : undefined)),
+  // Récompense d'achat (30 décembre 2026) : des recherches et des essais photo
+  // de plus pour chaque achat signalé. Un interrupteur À PART de l'affiliation,
+  // ÉTEINT par défaut : seule la valeur exacte "true" l'allume. Éteint : aucun
+  // bonus n'est donné et l'app n'en parle nulle part ; la pièce achetée s'ajoute
+  // quand même à Mes achats. À n'allumer qu'une fois l'avocat d'accord (Apple
+  // interdit de récompenser l'accord au suivi) ET les conditions et la politique
+  // de confidentialité complétées : elles ne parlent plus de récompense. Hors de
+  // la liste des variables modifiables par les outils (render-guard).
+  PURCHASE_REWARDS_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // Couleur des bords de la vignette des propositions (retours du build 3,
   // lot « couleur des bords », lib/edgeColor.ts) : le serveur télécharge la
   // petite image d'une proposition affichée, mesure la couleur unie de ses
@@ -414,7 +521,9 @@ const envSchema = z.object({
     .transform((value) => value?.trim() || undefined),
   // Non requis à l'exécution (jamais utilisée par le serveur lui-même) —
   // seulement par les tests, pour se connecter en tant qu'utilisateur de
-  // test via mot de passe. Clé publique, sans risque à exiger.
+  // test via mot de passe, et par le site d'administration, dont chaque
+  // connexion prend un client neuf avec cette clé (lib/admin/identity.ts) :
+  // sans elle, il reste fermé. Clé publique, sans risque à exiger.
   SUPABASE_ANON_KEY: z.string().min(1).optional(),
   PORT: z.coerce.number().default(3000),
   // Suivi des erreurs (lot 2) : facultatif ; sans DSN, rien n'est envoyé.
@@ -469,6 +578,18 @@ const envSchema = z.object({
   TRYON_PRICE_PER_CREDIT_USD: z.string().optional(),
   TRYON_MIN_FASHN_CREDITS: z.string().optional(),
   TRYON_TIMEZONE: z.string().optional(),
+  // Contrôle des images de l'essayage photo par l'IA d'Anthropic (avant
+  // l'envoi à FASHN, puis avant l'affichage ; lib/tryon/pictureCheck.ts),
+  // ÉTEINT par défaut : seule la valeur exacte "true" l'allume. Deux appels
+  // payants de plus par essai, et la photo du membre part à Anthropic :
+  // l'accord du membre doit d'abord le dire. Demande aussi
+  // ANTHROPIC_PHOTO_ENABLED et ANTHROPIC_API_KEY ; il en manque un : l'essayage
+  // photo reste fermé. Hors de la liste des variables modifiables par les
+  // outils (render-guard).
+  TRYON_PICTURE_CHECK_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // Quotas par membre (lot quotas, migration 0053). Lus et vérifiés par
   // lib/memberQuotas.ts ; une valeur invalide est ignorée avec un
   // avertissement dans le journal, jamais un arrêt du serveur.
@@ -486,6 +607,91 @@ const envSchema = z.object({
   // - SUBSCRIBER_RESERVE_PERCENT : part des plafonds SerpApi du jour et du
   //   mois gardée pour les abonnés (0 à 90, 30 par défaut).
   SUBSCRIBER_RESERVE_PERCENT: z.string().optional(),
+  // - SUBSCRIPTIONS_SANDBOX_ENABLED : accepter aussi les achats d'ESSAI
+  //   d'Apple, les seuls possibles dans TestFlight et pendant l'examen de
+  //   CHAQUE mise à jour : à laisser allumé avec les abonnements (SETUP.md).
+  //   Ils ne rapportent rien mais ouvrent les vrais quotas, comptés sur 30
+  //   jours. Coupé par défaut : seule la valeur exacte "true" l'allume. Les
+  //   abonnements coupés, sans effet.
+  SUBSCRIPTIONS_SANDBOX_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
+  // Essayage vidéo et direct (30 décembre 2026, migration 0063, fournisseur
+  // Decart), ÉTEINTS par défaut, chacun son interrupteur (valeur exacte
+  // "true"), en plus de celui de l'essayage (TRYON_ENABLED et le drapeau
+  // feature_flags.tryon) et des abonnements. Hors de la liste des variables
+  // modifiables par les outils (render-guard) : le fondateur seul les allume,
+  // à la main, après l'accord de son avocat. DECART_API_KEY : un SECRET,
+  // serveur seulement ; l'app ne reçoit qu'un jeton d'une minute.
+  TRYON_VIDEO_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
+  TRYON_LIVE_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
+  DECART_API_KEY: z
+    .string()
+    .optional()
+    .transform((value) => value?.trim() || undefined),
+  // Leurs réglages, vérifiés par lib/tryon/liveConfig.ts : « mock » (faux
+  // fournisseur) ou « decart » ; budget du mois et prix de la seconde, en
+  // dollars ; durée d'un direct au plus, en secondes.
+  TRYON_LIVE_PROVIDER: z.string().optional(),
+  TRYON_LIVE_MONTHLY_BUDGET_USD: z.string().optional(),
+  TRYON_VIDEO_PRICE_PER_SECOND_USD: z.string().optional(),
+  TRYON_LIVE_PRICE_PER_SECOND_USD: z.string().optional(),
+  TRYON_LIVE_SESSION_MAX_SECONDS: z.string().optional(),
+  // Âge minimum de l'essayage : 18 (par défaut) ou 15, l'âge minimum de l'app.
+  // Toute autre valeur vaut 18. À 15, la date de naissance n'est plus demandée
+  // qu'aux membres déjà refusés pour moins de 18 ans. À ne changer qu'avec l'accord de l'avocat et celui, écrit, des fournisseurs.
+  TRYON_MINIMUM_AGE: z
+    .string()
+    .optional()
+    .transform((value): 15 | 18 => (value?.trim() === "15" ? 15 : 18)),
+  // Site d'administration (étape 1, migration 0070), ÉTEINT par défaut : seule
+  // la valeur exacte "true" l'allume (même règle que la voie C). Éteint, ses
+  // adresses répondent « introuvable », comme n'importe quelle adresse inconnue.
+  // Tout est lu et vérifié par lib/admin/config.ts : une valeur absente ou mal
+  // recopiée laisse le site fermé, sans jamais arrêter le serveur. Hors de la
+  // liste des variables modifiables par les outils (render-guard) : le
+  // fondateur seul les saisit, à la main, dans Render (GUIDE-SITE-ADMIN.md).
+  ADMIN_SITE_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
+  // L'heure où la page d'installation des codes se ferme (« 2027-01-12 18:30 »,
+  // heure de Paris) : deux heures au plus. Vide le reste du temps.
+  ADMIN_ENROLL_UNTIL: z.string().optional(),
+  // L'adresse du site, et de quoi reconnaître la porte de Cloudflare.
+  ADMIN_ORIGIN: z.string().optional(),
+  ADMIN_GATE_TEAM: z.string().optional(),
+  ADMIN_GATE_AUD: z.string().optional(),
+  ADMIN_GATE_EMAIL: z.string().optional(),
+  // Le compte d'administration : son numéro, ses applications de codes, et
+  // l'empreinte de son mot de passe (aucun n'est un secret).
+  ADMIN_ACCOUNT_ID: z.string().optional(),
+  ADMIN_FACTOR_IDS: z.string().optional(),
+  ADMIN_PASSWORD_MARK: z.string().optional(),
+  // Les alertes : l'adresse de tous les jours, et le mot qui prouve qu'un
+  // e-mail est vrai. RESEND_API_KEY est secrète.
+  ADMIN_ALERT_EMAIL: z.string().optional(),
+  ADMIN_ALERT_WORD: z.string().optional(),
+  RESEND_API_KEY: z
+    .string()
+    .optional()
+    .transform((value) => value?.trim() || undefined),
+  // La notification d'alerte sur l'iPhone du fondateur, à part de PUSH_ENABLED
+  // (qui vaut pour tous les membres), et le numéro de son compte de tous les jours.
+  ADMIN_ALERT_PUSH_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
+  ADMIN_ALERT_MEMBER_ID: z.string().optional(),
+  // L'empreinte de l'adresse de la fiche rouge (scripts/fiche-rouge.ts).
+  ADMIN_STOP_HASH: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

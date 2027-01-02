@@ -11,6 +11,7 @@ const COLOR_ALLOWED: Record<string, string> = {
   "theme/tokens.ts": "LES jetons : les deux palettes, les teintes des photos de profil",
   "lib/player-host-page.ts": "réglages validés du lecteur (page hôte injectée, tests/reglages-valides.test.ts) : intouchables",
   "lib/instagram-frame-script.ts": "réglages validés du lecteur (fond du cadre Instagram, tests/reglages-valides.test.ts) : intouchables",
+  "lib/instagram-standard-embed.ts": "le code « Intégrer » d'Instagram, recopié au caractère près (le même que celui de notre serveur) : son style, pas le nôtre",
   "lib/trace-light.ts":
     "le trait, la pastille du « S » et la consigne posés SUR une photo (ivoire, noir translucide) : les mêmes dans les deux thèmes, comme surImage ; tests/trace-light.test.ts",
   "lib/tryon-photo.web.ts": "le fond blanc d'un canevas avant l'export JPEG (les pixels de la photo, pas l'interface)",

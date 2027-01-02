@@ -21,18 +21,18 @@ export function clearLastSpotResult(): void {
 }
 
 // Ce que seule la réponse du lancement contient, et que le serveur
-// n'enregistre pas : « Triées selon vos mots » et la requête des boutiques
+// n'enregistre pas : « Triées selon vos mots », « Classés par ressemblance » et la requête des boutiques
 // (« Recherche écrite par une IA : “…” »). Gardés le temps de la session, pour qu'une
 // recherche rouverte les affiche encore ; jamais écrits sur l'appareil.
-type LaunchExtras = { sortedByWords: boolean; query: string | null };
+type LaunchExtras = { sortedByWords: boolean; rankedByLikeness: boolean; query: string | null };
 const launchExtras = new Map<string, LaunchExtras>();
 const LAUNCH_EXTRAS_MAX = 20;
 
 /** Garde les mentions du lancement de ce résultat (20 recherches au plus). */
 export function rememberLaunchExtras(result: SpotResult): void {
   if (!result.searchId) return;
-  const extras: LaunchExtras = { sortedByWords: result.sortedByWords === true, query: result.complement?.query ?? null };
-  if (!extras.sortedByWords && extras.query === null) return;
+  const extras: LaunchExtras = { sortedByWords: result.sortedByWords === true, rankedByLikeness: result.rankedByLikeness === true, query: result.complement?.query ?? null };
+  if (!extras.sortedByWords && !extras.rankedByLikeness && extras.query === null) return;
   launchExtras.delete(result.searchId);
   launchExtras.set(result.searchId, extras);
   if (launchExtras.size > LAUNCH_EXTRAS_MAX) {
@@ -50,6 +50,7 @@ export function withLaunchExtras(result: SpotResult): SpotResult {
   return {
     ...result,
     ...(extras.sortedByWords ? { sortedByWords: true } : {}),
+    ...(extras.rankedByLikeness ? { rankedByLikeness: true as const } : {}),
     ...(complement ? { complement } : {}),
   };
 }

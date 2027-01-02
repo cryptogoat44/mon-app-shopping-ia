@@ -14,7 +14,7 @@
 // - la connexion se fait sur l'adresse vérifiée, jamais sur une nouvelle
 //   résolution (parade au « DNS rebinding ») ;
 // - 3 redirections au plus, 10 s au total, 8 Mo au plus, type image/*.
-// Si la connexion à une adresse échoue, la suivante (déjà vérifiée) est essayée.
+// Si la connexion à une adresse échoue ou tarde, la suivante (déjà vérifiée) est essayée.
 import { lookup as dnsLookup } from "node:dns/promises";
 import https from "node:https";
 import net from "node:net";
@@ -167,7 +167,26 @@ export async function resolvePublicHost(hostname: string, resolver: Resolver = d
   return (await resolvePublicAddresses(hostname, resolver))[0]!;
 }
 
-function request(url: URL, target: ResolvedAddress, signal: AbortSignal, headers: Readonly<Record<string, string>>): Promise<IncomingMessage> {
+/** Le temps laissé à une adresse pour accepter la connexion quand il en reste une autre à essayer. Essai du build 17 (1er janvier
+ * 2027) : une adresse IPv6 muette prenait tout le délai, l'IPv4 du même site n'était jamais essayée. */
+export const CONNECT_WAIT_MS = 1_500;
+
+/** Les adresses déjà vérifiées, dans l'ordre où les essayer : une IPv4, une IPv6, et ainsi de suite (beaucoup d'hébergeurs n'ont pas
+ * d'IPv6 en sortie, et un site en annonce souvent plusieurs à la suite). Aucune n'est ajoutée ni retirée. */
+export function connectionOrder(addresses: readonly ResolvedAddress[]): ResolvedAddress[] {
+  const four = addresses.filter((a) => a.family === 4);
+  const six = addresses.filter((a) => a.family === 6);
+  return Array.from({ length: Math.max(four.length, six.length) }, (_, i) => [four[i], six[i]]).flat().filter((a): a is ResolvedAddress => a !== undefined);
+}
+
+/** `connectMs` : au-delà, sans connexion établie, cette adresse est abandonnée ; la réponse, elle, garde tout le délai. */
+function request(
+  url: URL,
+  target: ResolvedAddress,
+  signal: AbortSignal,
+  headers: Readonly<Record<string, string>>,
+  connectMs: number | null
+): Promise<IncomingMessage> {
   return new Promise((resolve, reject) => {
     const req = https.request(
       url,
@@ -183,6 +202,16 @@ function request(url: URL, target: ResolvedAddress, signal: AbortSignal, headers
       },
       resolve
     );
+    if (connectMs !== null) {
+      req.once("socket", (socket) => {
+        // Connexion gardée d'une requête précédente : déjà établie.
+        if (!socket.connecting) return;
+        const late = setTimeout(() => req.destroy(new Error("Connexion trop longue")), connectMs);
+        const settled = () => clearTimeout(late);
+        socket.once("secureConnect", settled);
+        socket.once("close", settled);
+      });
+    }
     req.on("error", reject);
     req.end();
   });
@@ -197,10 +226,12 @@ async function connect(
   signal: AbortSignal,
   headers: Readonly<Record<string, string>>
 ): Promise<IncomingMessage> {
-  for (const target of targets) {
+  const order = connectionOrder(targets);
+  for (const [index, target] of order.entries()) {
     if (signal.aborted) break;
     try {
-      return await request(url, target, signal, headers);
+      // La dernière garde tout le temps qui reste.
+      return await request(url, target, signal, headers, index < order.length - 1 ? CONNECT_WAIT_MS : null);
     } catch {
       // Adresse suivante.
     }

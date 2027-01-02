@@ -44,7 +44,7 @@ export type FallbackReason =
   /** Retours du build 5 : Instagram ne répond pas pour le moment (503, réseau, réponse inconnue). Passager : « Réessayer ». */
   | "embed_busy"
   /** Build 11 (essai du fondateur du 15 décembre 2026) : NOS limites par membre (429, beaucoup de vidéos ouvertes en peu
-   * de temps). Passager : « Réessayez dans N min » (en-tête Retry-After) et « Réessayer ». */
+   * de temps). Passager : le délai de l'en-tête Retry-After est attendu (lib/player-patience.ts). */
   | "embed_limited";
 
 export type PlayerDecision =
@@ -127,9 +127,10 @@ export function playerPossible(os: string, build: BuildFeatures, platform?: Play
   return platform ? buildFlag(build, platform) : build.tiktokPlayer || build.instagramPlayer;
 }
 
-/** Réponses de notre serveur qui ne changeront pas en réessayant : lien refusé (400, 422), pas de session ou compte
- * suspendu (401, 403), lecteur coupé (404 « player_off »), mise à jour de l'app exigée (426). */
-const EMBED_DEFINITIVE_STATUSES: readonly number[] = [400, 401, 403, 404, 422, 426];
+/** Réponses de notre serveur qui ne changeront pas en réessayant : lien refusé (400, 422), compte suspendu (403),
+ * lecteur coupé (404 « player_off »), mise à jour de l'app exigée (426). 1er janvier 2027 : plus le 401 ; une session
+ * vraiment finie ferme d'elle-même l'espace connecté (lib/session-expiry.ts), un refus d'un instant est redemandé. */
+const EMBED_DEFINITIVE_STATUSES: readonly number[] = [400, 403, 404, 422, 426];
 
 /** Retours du build 5 : pourquoi le code d'intégration d'Instagram n'est pas venu. 404 « embed_unavailable »
  * (Meta refuse) : définitif ; 503 (ou autre 5xx) ou réseau (pas de réponse de notre serveur) : passager.
@@ -153,14 +154,6 @@ export function embedFailureReason(error: unknown): "embed_refused" | "embed_bus
  * qu'elles passent) ; jamais pour un refus définitif. */
 export function retryOffered(reason: FallbackReason): boolean {
   return reason === "embed_busy" || reason === "no_answer" || reason === "embed_limited";
-}
-
-/** Build 11 : « Réessayez dans N min », N lu dans l'en-tête Retry-After d'un 429 (arrondi à la minute du dessus, au
- * moins 1) ; null quand le serveur ne l'a pas donné (« dans quelques minutes »). */
-export function retryAfterMinutes(error: unknown): number | null {
-  if (!(error instanceof ApiError) || error.status !== 429) return null;
-  const seconds = error.retryAfterSeconds;
-  return typeof seconds === "number" && seconds > 0 ? Math.max(1, Math.ceil(seconds / 60)) : null;
 }
 
 /** Retours du build 5 : « Spotter ce moment » sans aucune image utilisable. Avec nos commandes (la vidéo

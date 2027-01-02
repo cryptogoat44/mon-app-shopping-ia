@@ -120,11 +120,14 @@ describe("l'écran : la géométrie, les gestes et les textes des croquis v3", (
     expect(dots).toContain("const dots = photoDots({ index: centre, count, canForward: !forwardDisabled });");
   });
 
-  it("les messages de TikTok et leurs actions : plus disponible + Ouvrir dans TikTok, ne répond pas + Réessayer, Touchez Lecture", () => {
+  // « Ne répond pas » n'a plus ni message ni « Réessayer » : le lecteur se recharge tout seul sous le voile (demande du
+  // fondateur du 30 décembre 2026, « on réessaye tout seul, sans que l'utilisateur le voit »).
+  it("les messages de TikTok et leurs actions : plus disponible + Ouvrir dans TikTok, Touchez Lecture ; muet : rien, rechargé tout seul", () => {
     expect(DRIVER).toContain('tk.phase === "tapPlay"\n      ? { text: t.player.official.tapPlay, action: null, terminal: false }');
     expect(DRIVER).toContain('? { text: t.player.official.gone, action: "open", terminal: true }');
-    expect(DRIVER).toContain('? { text: t.player.official.busy, action: "retry", terminal: true }');
-    expect(SCREEN).toContain("<Pressable onPress={hook.retry}");
+    expect(DRIVER).not.toMatch(/action: "retry"|hook\.retry/);
+    expect(SCREEN).not.toContain("hook.retry");
+    expect(read("src/lib/use-tiktok-official.ts")).toContain('latest.current.onFallback(step.state.silent ? "no_answer" : undefined);');
     expect(SCREEN).toContain("{t.player.official.screenshotInstead}");
     expect(SCREEN).toContain("{t.player.native.frameFailed}");
   });
@@ -172,6 +175,15 @@ describe("le zoom ×2 : deux touchers ou pincement, la poudre à l'échelle de l
     const layer = read("src/components/trace-layer.tsx");
     expect(layer).toContain("onPanResponderTerminationRequest: (event) => yieldsGesture(event) || (latest.current.yieldToPinch && event.nativeEvent.touches.length >= 2),");
     expect(layer).toContain("yieldToPinch = false,");
+  });
+
+  // Essai du build 16 sur Mac, point 4 : vidéo entourée, un pincement bref passait pour un toucher et la relançait.
+  it("un geste à deux doigts n'est jamais un toucher ; à un doigt, rien ne change", () => {
+    const layer = read("src/components/trace-layer.tsx");
+    expect(layer).toContain("if (stroke.current && gesture.numberActiveTouches >= 2) stroke.current.twoFingers = true;");
+    const tap = layer.slice(layer.indexOf('if (kind === "tap" && tap) {'), layer.indexOf("// Refusé : le trait s'éteint seul"));
+    expect(tap.indexOf("if (current?.twoFingers) return;")).toBeGreaterThan(-1);
+    expect(tap.indexOf("if (current?.twoFingers) return;")).toBeLessThan(tap.indexOf("tap(current && box"));
   });
 
   it("seule l'image posée s'agrandit (la couche de tracé reste à l'échelle de l'écran) ; la pastille par jetons", () => {
@@ -297,8 +309,6 @@ describe("les textes, mot pour mot (FR puis EN)", () => {
     expect(en.player.official.photoPositionUnknown(3)).toBe("Photo 3");
     expect(fr.player.official.gone).toBe("Cette publication TikTok n'est plus disponible ici.");
     expect(en.player.official.gone).toBe("This TikTok post is no longer available here.");
-    expect(fr.player.official.busy).toBe("TikTok ne répond pas pour le moment.");
-    expect(en.player.official.busy).toBe("TikTok isn't responding right now.");
     expect(fr.player.official.tapPlay).toBe("Touchez Lecture pour lancer la vidéo.");
     expect(en.player.official.tapPlay).toBe("Tap Play to start the video.");
     expect(fr.player.official.screenshotInstead).toBe("Faire une capture à la place");

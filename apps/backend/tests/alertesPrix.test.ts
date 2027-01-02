@@ -205,7 +205,7 @@ describe.skipIf(!migrated)("alertes prix et stock sur la base (0036, 0040 et 004
     const url = uniqueUrl("creation");
     const wish = await wishFromResult(owner, url);
     // Plus de nom de boutique sur le suivi : l'empreinte du lien contient déjà l'hôte de la boutique.
-    expect(await tracking(wish)).toMatchObject({ match_key_hash: trackingKeyOf(url, "Boutique Essai")!.hash, key_version: 2, merchant_key: null, last_currency: "EUR", last_country: "fr", member_country: "fr", stock_state: "unknown", sold_out_source: null, bought_on: null });
+    expect(await tracking(wish)).toMatchObject({ match_key_hash: trackingKeyOf(url, "Boutique Essai")!.hash, key_version: 3, merchant_key: null, last_currency: "EUR", last_country: "fr", member_country: "fr", stock_state: "unknown", sold_out_source: null, bought_on: null });
     expect(Number((await tracking(wish)).last_price)).toBe(100);
     expect(await tracking(wish)).not.toHaveProperty("ref_price");
     const state = await bell(owner, wish, { priceDrop: true, restock: false });

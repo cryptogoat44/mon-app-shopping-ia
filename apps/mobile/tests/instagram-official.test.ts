@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { IG_PRIME_TIMEOUT_MS, IG_STILL_TIMEOUT_MS, igArriving, igCanTrace, igInitialState, igStep, type IgEvent, type IgOutput, type IgState } from "../src/lib/instagram-official";
+import { IG_LATE_VIDEO_MS, IG_PRIME_TIMEOUT_MS, IG_STILL_TIMEOUT_MS, igArriving, igCanTrace, igInitialState, igStep, type IgEvent, type IgOutput, type IgState } from "../src/lib/instagram-official";
 import { igCommand, type IgFrameFlags } from "../src/lib/instagram-frame-script";
 import { PLAYER_TIMINGS, type HostMessage } from "../src/lib/player-state";
 
@@ -96,6 +96,26 @@ describe("ouverture : trouver, adopter, amorcer sous le voile", () => {
     expect(unknown.last.reload).toBe(false);
     // Après l'adoption, « no_video » ne compte plus.
     expect(run([...READY, message({ kind: "igError", code: "no_video" })]).state.phase).toBe("ready");
+  });
+
+  // 1er janvier 2027 (vraies pages) : le lecteur d'Instagram est parfois demandé à part ; refusée trop tôt, la vidéo
+  // n'arrivait jamais, chaque page rouverte recommençant de zéro.
+  it("la page dit que la vidéo se lit, sans l'avoir posée une seconde après : on l'attend encore, une fois ; elle arrive → adoptée ; sinon « no_video »", () => {
+    const readable = { playable: true as const, kind: "video" as const, items: 1, itemKinds: ["video" as const], aspect: 0.5625, durationSeconds: 12, lockedItems: [], muted: false };
+    const LATE = [message({ kind: "embedReady" }), message({ kind: "igFlags", flags: readable }), message({ kind: "igError", code: "no_video" })];
+    const waiting = run(LATE);
+    expect(waiting.state.phase).toBe("loading");
+    expect(waiting.last.timers).toEqual([{ id: "found", ms: IG_LATE_VIDEO_MS }]);
+    expect(run([...LATE, message({ kind: "igFound", duration: 12, width: 720, height: 1280 })]).state).toMatchObject({ phase: "adopting", media: "video" });
+    expect(run([...LATE, { type: "timer", id: "found" }]).state).toMatchObject({ phase: "card", cardReason: "no_video" });
+    expect(run([...LATE, message({ kind: "igError", code: "no_video" })]).state).toMatchObject({ phase: "card", cardReason: "no_video" });
+  });
+
+  it("à l'adresse d'une vidéo (« /reel/ »), la couverture seule n'est jamais prise pour une photo : page vide, à rouvrir ; une publication « /p/ » garde sa photo", () => {
+    const cover: HostMessage = { kind: "igFlags", flags: { playable: true, kind: "photos", items: 1, itemKinds: ["photo"], aspect: 0.5625, durationSeconds: null, lockedItems: [], muted: true } };
+    const reel = igStep(igInitialState({ scripted: true, reel: true }), message(cover));
+    expect(reel.state).toMatchObject({ phase: "card", cardReason: "no_video", flags: null });
+    expect(igStep(igInitialState({ scripted: true }), message(cover)).state).toMatchObject({ phase: "adopting", media: "photo" });
   });
 
   it("une seule photo (vraies pages, 9 décembre) : « inconnu », puis les oui/non « photos, 1 élément » du filet → la photo adoptée, prête", () => {

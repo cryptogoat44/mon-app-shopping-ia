@@ -1,6 +1,6 @@
 import { OFFER_MARKS, SEARCH_FAILURE_MESSAGES, TEXT_SEARCH_ERRORS, type OfferMark, type ProductMatch, type ProductSearch } from "@monapp/shared-types";
 import type { Piece, SpotComplement, SpotResult } from "@/api/types";
-import { ApiError } from "./api-error";
+import { ApiError, isAccountSuspended } from "./api-error";
 import { capacityFailure, type CapacityFailReason } from "./spot-capacity";
 import { parseLuxuryResale } from "./luxury-resale";
 import { parseVerdict } from "./verdict";
@@ -33,6 +33,9 @@ export function matchToPiece(match: ProductMatch): Piece {
     ...(isOfferMark(match.offerMark) ? { offerMark: match.offerMark } : {}),
     // Rangée en fin de « Cette pièce dans d'autres boutiques » : jamais la grande carte (lib/price-first.ts).
     ...(match.demoted === true ? { demoted: true as const } : {}),
+    // Page de liste, pas la pièce : jamais « Meilleure proposition » (lib/price-first.ts).
+    ...(match.listing === true ? { listing: true as const } : {}),
+    ...(match.badLink === true ? { badLink: true as const } : {}),
     // Stock affiché : seulement un vrai oui ou non du serveur (absent : inconnu, rien d'affiché).
     ...(typeof match.inStock === "boolean" ? { inStock: match.inStock } : {}),
   };
@@ -140,6 +143,8 @@ export function toSpotResult(search: ProductSearch): SpotResult {
     pieces: all.filter((piece) => piece.origin === undefined || piece.origin === "lens"),
     similarPieces: [],
     sortedByWords: search.sortedByWords === true,
+    // « Classés par ressemblance » (30 décembre 2026) : seulement un vrai true du serveur.
+    ...(search.rankedByLikeness === true ? { rankedByLikeness: true as const } : {}),
     ...withComplement,
     ...(verdict ? { verdict } : {}),
     ...(luxuryResale ? { luxuryResale } : {}),
@@ -167,6 +172,7 @@ export function toSpotResult(search: ProductSearch): SpotResult {
 export function withTextSearch(previous: SpotResult, search: ProductSearch): SpotResult {
   const next = toSpotResult(search);
   if (next.status === "success" && previous.sortedByWords) next.sortedByWords = true;
+  if (next.status === "success" && previous.rankedByLikeness) next.rankedByLikeness = true;
   // Précision par écrit (lot 7A) : l'ordre de la recherche visuelle n'a pas changé, ce que les mots en disaient non plus.
   // Par identifiant : une proposition absente de la relecture n'est simplement plus marquée.
   if (next.status === "success" && previous.wordsMatchedIds) next.wordsMatchedIds = previous.wordsMatchedIds;
@@ -262,6 +268,8 @@ export function withoutTextPrompt(result: SpotResult): SpotResult {
  *   avec les textes de l'écran Résultat — l'invitation reste ;
  * - invalid_words : rien ne reste des mots une fois retirés les opérateurs
  *   et la ponctuation (400, avant toute recherche) — l'invitation reste ;
+ * - suspended : compte suspendu par la modération (403) — la phrase du
+ *   serveur, l'invitation reste ;
  * - technical : réseau ou serveur — relue d'abord, puis l'invitation reste,
  *   pour réessayer. */
 export type TextSearchFailure =
@@ -269,11 +277,13 @@ export type TextSearchFailure =
   | { kind: "hidden" }
   | { kind: "limit"; reason: CapacityFailReason | "rate_limited"; resumesOn: string | null }
   | { kind: "invalid_words" }
+  | { kind: "suspended"; message: string }
   | { kind: "technical" };
 
 export function textSearchFailure(error: unknown): TextSearchFailure {
   if (!(error instanceof ApiError)) return { kind: "technical" };
   if (error.body.error === TEXT_SEARCH_ERRORS.alreadyUsed) return { kind: "already_used" };
+  if (isAccountSuspended(error)) return { kind: "suspended", message: error.message };
   if (error.status === 409 || error.status === 404) return { kind: "hidden" };
   if (error.status === 429) {
     // Comme au lancement : le plafond des recherches passe avant « trop de recherches d'un coup ».

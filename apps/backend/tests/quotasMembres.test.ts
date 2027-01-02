@@ -493,6 +493,7 @@ describe("compteur lu par l'app (GET /api/searches/capacity) : la part du mois",
     const app = Fastify({ logger: false });
     app.decorateRequest("user", null);
     app.decorate("supabaseAdmin", base.fastify.supabaseAdmin);
+    app.decorate("requireActiveAccount", async () => {});
     app.decorate("requireAuth", async (request: FastifyRequest, _reply: FastifyReply) => {
       request.user = { id: userId, email: null };
     });
@@ -706,6 +707,7 @@ describe("une app d'avant ce lot (sans v=2) : un refus et un compteur qu'elle co
     const app = Fastify({ logger: false });
     app.decorateRequest("user", null);
     app.decorate("supabaseAdmin", base.fastify.supabaseAdmin);
+    app.decorate("requireActiveAccount", async () => {});
     app.decorate("requireAuth", async (request: FastifyRequest, _reply: FastifyReply) => {
       request.user = { id: ALICE, email: null };
     });
@@ -725,6 +727,7 @@ describe("une app d'avant ce lot (sans v=2) : un refus et un compteur qu'elle co
     const app = Fastify({ logger: false });
     app.decorateRequest("user", null);
     app.decorate("supabaseAdmin", base.fastify.supabaseAdmin);
+    app.decorate("requireActiveAccount", async () => {});
     app.decorate("requireAuth", async (request: FastifyRequest, _reply: FastifyReply) => {
       request.user = { id: ALICE, email: null };
     });

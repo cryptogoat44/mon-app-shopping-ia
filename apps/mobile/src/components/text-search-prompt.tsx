@@ -8,6 +8,7 @@ import { capacityMessages } from "@/lib/use-search-limits";
 import { recoverTextSearch, settledTextSearch, textSearchFailure, type TextSearchFailure } from "@/lib/spot-result";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
+import { LimitSheetOnce } from "@/components/limit-sheet";
 import { textSearchStatusNote } from "@/components/result-complement";
 import { QueryInput } from "@/components/spot-launch-views";
 import { themedStyles } from "@/theme/themed-styles";
@@ -86,6 +87,8 @@ export function TextSearchPrompt({
 }) {
   const [words, setWords] = useState(initialWords ?? "");
   const [state, setState] = useState<PromptState>({ kind: "idle", failure: null });
+  // Demandée d'un geste (« Chercher ») : seule une telle demande ouvre la feuille de la limite, jamais la recherche automatique.
+  const [asked, setAsked] = useState(false);
   // La requête en cours : la recherche, sa relecture, ou la relecture qui suit « Annuler ».
   const controller = useRef<AbortController | null>(null);
 
@@ -117,6 +120,11 @@ export function TextSearchPrompt({
     setState({ kind: "closed" });
     onClosed(alreadyUsed);
     if (alreadyUsed) announce(t.result.textSearchAlreadyUsed, "native");
+  }
+
+  function ask() {
+    setAsked(true);
+    void search();
   }
 
   async function search() {
@@ -179,15 +187,19 @@ export function TextSearchPrompt({
           {t.launch.title}
         </Text>
       )}
-      <QueryInput value={words} onChangeText={setWords} onSubmit={search} autoFocus={autoFocus} testID="text-search-words" label={t.launch.title} placeholder={t.launch.placeholder} />
+      <QueryInput value={words} onChangeText={setWords} onSubmit={ask} autoFocus={autoFocus} testID="text-search-words" label={t.launch.title} placeholder={t.launch.placeholder} />
       <Text style={styles.note}>{t.result.textSearchNote}</Text>
       {limit ? (
         <>
           <ErrorMessage style={styles.message}>{limit[0]}</ErrorMessage>
           <Text style={styles.tip}>{limit[1]}</Text>
+          {/* Formules : ce qu'on peut faire, sur la même page (rien sans formules). */}
+          {asked && failure?.kind === "limit" && failure.reason === "capacity_user_month" ? <LimitSheetOnce resumesOn={failure.resumesOn} /> : null}
         </>
       ) : failure?.kind === "invalid_words" ? (
         <ErrorMessage style={styles.message}>{t.result.textSearchInvalidWords}</ErrorMessage>
+      ) : failure?.kind === "suspended" ? (
+        <ErrorMessage style={styles.message}>{failure.message}</ErrorMessage>
       ) : failure?.kind === "technical" ? (
         <ErrorMessage style={styles.message}>{t.result.textSearchError}</ErrorMessage>
       ) : null}
@@ -199,7 +211,7 @@ export function TextSearchPrompt({
         </View>
       ) : (
         // Charte d'homogénéité (R9, 16 décembre 2026) : le bouton secondaire commun ; désactivé, il le dit à VoiceOver.
-        <Button variant="secondary" label={t.result.textSearchButton} onPress={search} disabled={!canSearch} fullWidth style={styles.button} />
+        <Button variant="secondary" label={t.result.textSearchButton} onPress={ask} disabled={!canSearch} fullWidth style={styles.button} />
       )}
     </View>
   );

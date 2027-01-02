@@ -59,9 +59,9 @@ describe("« Dernière étape » : une sortie, la règle d'emblée, la raison d'
   });
 
   it("« Continuer » grisé dit ce qui manque, dessous et à VoiceOver", () => {
-    expect(missingProfileFields({ username: "", displayName: "", needsConsents: false, ageChecked: false, consentChecked: false })).toEqual(["username", "displayName"]);
-    expect(missingProfileFields({ username: "camille", displayName: "Camille", needsConsents: false, ageChecked: false, consentChecked: false })).toEqual([]);
-    expect(missingProfileFields({ username: "camille", displayName: "  ", needsConsents: true, ageChecked: true, consentChecked: false })).toEqual(["displayName", "consent"]);
+    expect(missingProfileFields({ username: "", displayName: "" })).toEqual(["username", "displayName"]);
+    expect(missingProfileFields({ username: "camille", displayName: "Camille" })).toEqual([]);
+    expect(missingProfileFields({ username: "camille", displayName: "  " })).toEqual(["displayName"]);
     setActiveLocale("fr");
     expect(missingFieldsText(["username", "displayName"])).toBe("Pour continuer, il reste à choisir un nom d'utilisateur et indiquer un nom affiché.");
     setActiveLocale("en");

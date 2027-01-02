@@ -311,6 +311,19 @@ export interface ProductMatch {
    * pas. Envoyé seulement quand il est vrai ; absent (ancien serveur, autres
    * sections) = non. Une app plus ancienne l'ignore. */
   demoted?: true;
+  /** Page de liste d'une boutique (recherche, modèle, marque, catégorie),
+   * reconnue à coup sûr par le serveur (lib/listingPage.ts, 30 décembre 2026),
+   * et non la page de la pièce : rangée après les vraies pages de sa section,
+   * sans prix, jamais « Meilleure proposition ». Absent (vraie page, doute,
+   * ancien serveur) = non. Une app plus ancienne l'ignore. */
+  listing?: true;
+  /** Vrai quand notre serveur a ouvert la page et reconnu à coup sûr un mauvais
+   * lien (lib/resultLinks.ts, 30 décembre 2026) : page disparue, renvoyée vers
+   * l'accueil ou une liste, qui montre une autre pièce, ou qui ne vend qu'en
+   * gros. Rangé à la fin de sa section, jamais « Meilleure proposition ».
+   * Absent (bon lien, doute, boutique qui refuse les robots, interrupteur
+   * éteint, ancien serveur) = non. Une app plus ancienne l'ignore. */
+  badLink?: true;
   /** Stock affiché (lot « stock visible », migration 0056) : ce que Google
    * disait au moment de la recherche — true « En stock », false « Épuisée ».
    * Absent : inconnu (Google n'a rien dit, recherche d'avant 0056, base
@@ -395,6 +408,13 @@ export interface ProductSearch {
    * nom contient un des mots tapés sous la photo ont été remontées en tête.
    * Les mots ne sont pas enregistrés : une recherche relue n'en dit rien. */
   sortedByWords?: boolean;
+  /** Réponse du lancement seulement (30 décembre 2026) : les propositions de la
+   * recherche visuelle sont dans l'ordre de ressemblance de Google (vos mots
+   * d'abord : sortedByWords). L'app peut écrire « Classés par ressemblance ».
+   * Absent d'une recherche relue (elle ne dit pas si des mots l'avaient
+   * rangée, ni si elle date d'avant cet ordre) et d'un ancien serveur : l'app
+   * n'affirme alors rien. */
+  rankedByLikeness?: true;
   /** Voie C (lot c) : absent quand elle n'a pas tourné sur cette recherche
    * (interrupteur coupé, recherche plus ancienne, ancien serveur). Les
    * propositions du complément sont dans `matches`, avec leur `origin`. */
@@ -857,9 +877,9 @@ export interface ProductMatchClickResponse {
   url: string;
 }
 
-/** D'où l'utilisateur a ouvert un lien marchand — sert à mesurer l'usage
- * réel des différentes surfaces sans identifier personne (remplace l'IP
- * hachée, retirée de `affiliate_clicks`). Source unique : le mobile et le
+/** D'où l'utilisateur a ouvert un lien marchand. Envoyé par l'app, mais plus
+ * enregistré par le serveur depuis le 30 décembre 2026 (avis de l'avocat,
+ * points 9 et 10 : routes/productMatches.ts) ; les lignes d'avant le gardent. Source unique : le mobile et le
  * backend importent `MERCHANT_LINK_CONTEXTS` plutôt que de dupliquer la
  * liste, pour qu'une faute de frappe ou un contexte oublié soit impossible. */
 export const MERCHANT_LINK_CONTEXTS = ["result", "similar", "vault", "wishlist", "post", "price_alert", "received"] as const;
@@ -893,6 +913,24 @@ export interface ProductMatchPhotosResponse {
    * sinon la plus grande d'au moins 400 px). Absente : aucune assez grande,
    * page illisible, interrupteur éteint. */
   image?: ShopImage;
+  /** Même interrupteur (27 décembre 2026) : les tailles de la pièce et leur
+   * disponibilité, quand la page les dit sans aucun doute. Absent sinon. Une
+   * app plus ancienne l'ignore. */
+  sizes?: ShopSizes;
+}
+
+/** Une taille lue sur la page de la boutique, écrite comme la boutique. */
+export interface ShopSize {
+  label: string;
+  /** En vente (true) ou épuisée (false) ; absente : la boutique ne dit rien. */
+  inStock?: boolean;
+}
+
+/** Les tailles d'une pièce, dans l'ordre de la boutique (40 au plus). */
+export interface ShopSizes {
+  list: ShopSize[];
+  /** Heure de la lecture de la page (ISO 8601). */
+  readAt: string;
 }
 
 // ---- Page de la boutique : prix et image lus par notre serveur (retours du build 5) ----
@@ -950,7 +988,13 @@ export interface VaultItem {
    * encore mesurée, ou fonction coupée. */
   edgeColor?: string;
   category: VaultCategory;
+  /** « Achat vérifié » : la boutique a accepté la vente pour de bon. Jamais pour une pièce ajoutée à la main. */
   verified: boolean;
+  /** « Achat signalé par la boutique » : elle peut encore refuser la vente (migration 0071). Jamais avec `verified`. */
+  reported?: boolean;
+  /** Une pièce ajoutée toute seule (migration 0071) : false, le membre seul la voit ; true, il l'a montrée, elle suit alors
+   * « Montrer mes achats à mes amis ». Absent : ajoutée à la main, elle suit ce réglage. */
+  friendsSee?: boolean;
   productMatchId: string | null;
   createdAt: string;
 }
@@ -970,12 +1014,11 @@ export interface VaultItemDetail extends VaultItem {
   sharedPost: { id: string; privacy: PrivacyLevel; createdAt: string } | null;
 }
 
-// Le Vault est toujours entièrement privé (décision 5 du Lot Q) : aucune
-// confidentialité par pièce. Pour montrer une pièce, on la partage en
-// publication « achat », avec la confidentialité de son choix.
+// `friendsSee` : seulement pour une pièce ajoutée toute seule (404 sinon).
 export interface UpdateVaultItemRequest {
   title?: string;
   category?: VaultCategory;
+  friendsSee?: boolean;
 }
 
 /** Réponse de POST /api/vault. `alreadyInVault` : la même proposition du
@@ -1072,6 +1115,8 @@ export interface ReceivedPiece {
   merchantUrl: string | null;
   /** true quand `merchantUrl` est un lien affilié (mention obligatoire). */
   isAffiliate: boolean;
+  /** Le lien direct de la boutique, présent seulement quand `merchantUrl` est affilié : c'est lui qu'on partage hors de l'app. */
+  directUrl?: string;
   productMatchId: string | null;
   priceMin: number | null;
   currency: string | null;
@@ -1154,6 +1199,8 @@ export interface PostWish {
   merchantUrl: string | null;
   /** true quand `merchantUrl` est un lien affilié (mention obligatoire). */
   isAffiliate: boolean;
+  /** Le lien direct de la boutique, présent seulement quand `merchantUrl` est affilié : c'est lui qu'on partage hors de l'app. */
+  directUrl?: string;
   productMatchId: string | null;
   priceMin: number | null;
   currency: string | null;
@@ -1172,7 +1219,44 @@ export interface PostTaggedPiece {
   merchantUrl: string | null;
   /** true quand `merchantUrl` est un lien affilié (mention obligatoire). */
   isAffiliate: boolean;
+  /** Le lien direct de la boutique, présent seulement quand `merchantUrl` est affilié : c'est lui qu'on partage hors de l'app. */
+  directUrl?: string;
   productMatchId: string | null;
+}
+
+// ---- Un essai publié dans le Fil (migration 0067, 30 décembre 2026) ----
+// Le membre publie l'image de son essai avec les pièces essayées, et peut
+// demander l'avis des personnes qui voient la publication. C'est une
+// publication « Une photo » ordinaire (visibilité, « j'aime », commentaires,
+// signalement, suppression), sauf pour son image : l'app y écrit toujours
+// « Image générée par IA ». Une app plus ancienne (niveau de vocabulaire
+// sous 3), qui ne sait pas l'écrire, reçoit la publication sans son image,
+// avec ses pièces dans `taggedPieces`.
+
+/** « yes_no » : « Oui » ou « Non » (une image). « which » : une réponse par image, donc par pièce. */
+export type PostTryonVoteKind = "yes_no" | "which";
+
+export interface PostTryonVote {
+  kind: PostTryonVoteKind;
+  /** Réponses par choix, dans l'ordre : [oui, non], ou une par pièce. null :
+   * ce lecteur n'a pas encore répondu (l'auteur, lui, les voit toujours).
+   * Jamais qui a répondu quoi. */
+  counts: number[] | null;
+  /** La réponse de ce lecteur : sa place dans `counts` ; null : aucune. */
+  choice: number | null;
+}
+
+export interface PostTryon {
+  /** Une à cinq pièces ; avec plusieurs images, la pièce n est celle de l'image n. Vide seulement quand le serveur n'a pas
+   * pu les lire : l'image reste celle d'un essai. */
+  pieces: MessageWishCard[];
+  /** null : la publication ne demande pas d'avis (ou plus, l'essayage étant éteint). */
+  vote: PostTryonVote | null;
+}
+
+/** POST /api/posts/:id/tryon-vote : répond, ou change sa réponse. Réponse : PostTryonVote. */
+export interface PostTryonVoteRequest {
+  choice: number;
 }
 
 /** Entrée envoyée par le client pour taguer une pièce à la création d'une
@@ -1220,6 +1304,9 @@ export interface Post {
   /** Épinglée sur le profil depuis cette date, ou null (migration 0049) : sur
    * ses propres publications seulement ; absent sans 0049 (l'app cache l'entrée). */
   pinnedAt?: string | null;
+  /** Un essai publié, avec ses pièces et l'avis demandé (migration 0067) ; absent sinon. Présent : l'image est générée par
+   * IA, et l'app l'écrit. */
+  tryon?: PostTryon;
 }
 
 // Commentaires (Lot F, section 5.A du programme) : à plat, 1 000 caractères
@@ -1261,14 +1348,19 @@ export interface FeedPage {
 }
 
 /** Types de consentement enregistrés (une seule liste, serveur et app). */
-export const CONSENT_TYPES = ["terms", "privacy_policy", "age_declaration", "analytics", "marketing_email", "analyse_video_ia"] as const;
+export const CONSENT_TYPES = ["terms", "privacy_policy", "age_declaration", "analytics", "marketing_email", "analyse_video_ia", "affiliate_links", "piece_trends"] as const;
 export type ConsentType = (typeof CONSENT_TYPES)[number];
 
 /** Consentements facultatifs : ils peuvent être refusés ou retirés à tout
  * moment (chaque choix est un nouvel événement daté). « analyse_video_ia »
  * (lot 4, temps 1 bis) : quelques images réduites d'une vidéo envoyées à un
- * prestataire d'IA pour y trouver la pièce. */
-export const OPTIONAL_CONSENTS: readonly ConsentType[] = ["analytics", "analyse_video_ia"];
+ * prestataire d'IA pour y trouver la pièce. « affiliate_links » (30 décembre
+ * 2026, migration 0062) : compter un achat fait par un « Lien affilié ».
+ * « analytics » et « piece_trends » (avis de l'avocat du 30 décembre 2026,
+ * point 13, migration 0076) : deux cases SÉPARÉES, les statistiques d'usage
+ * que reçoit PostHog, et les pièces qui plaisent, que garde notre serveur.
+ * Accepter ou retirer l'une ne change jamais l'autre. */
+export const OPTIONAL_CONSENTS: readonly ConsentType[] = ["analytics", "analyse_video_ia", "affiliate_links", "piece_trends"];
 
 /** Documents juridiques dont l'acceptation est enregistrée avec sa version. */
 export type LegalDocumentType = "terms" | "privacy_policy";
@@ -1326,15 +1418,25 @@ export const SENTRY_EU_DSN_PATTERN = /^https:\/\/[a-f0-9]+@o\d+\.ingest\.de\.sen
  * simple déclaration à l'inscription, aucune vérification d'âge. */
 export const MINIMUM_AGE = 15;
 
+/** Là où il faut être plus âgé (décision du fondateur, 30 décembre 2026 : 18
+ * ans aux États-Unis au départ). La SEULE table des âges : le serveur la
+ * vérifie à l'inscription, l'app la lit pour ses textes. Pays en deux lettres. */
+export const MINIMUM_AGE_BY_COUNTRY: Readonly<Record<string, number>> = { US: 18 };
+
+/** L'âge demandé à une personne dont on connaît ces pays : le plus élevé. */
+export function minimumAgeFor(countries: readonly string[]): number {
+  return Math.max(MINIMUM_AGE, ...countries.map((country) => MINIMUM_AGE_BY_COUNTRY[country] ?? MINIMUM_AGE));
+}
+
 /** Consentements enregistrés avec la version du texte accepté : les deux
  * documents, et la déclaration d'âge (« Je certifie avoir au moins 15 ans »). */
-export type VersionedConsentType = LegalDocumentType | "age_declaration" | "analytics" | "analyse_video_ia";
+export type VersionedConsentType = LegalDocumentType | "age_declaration" | "analytics" | "analyse_video_ia" | "affiliate_links" | "piece_trends";
 
 export const CONSENT_VERSIONS: Record<VersionedConsentType, string> = {
   ...LEGAL_DOCUMENT_VERSIONS,
   age_declaration: `${MINIMUM_AGE}-ans-2026-09-25`,
-  // Texte de la case « statistiques d'usage » (lot 2).
-  analytics: "statistiques-2026-09-30",
+  // Texte de la case « statistiques d'usage » : celui de l'avocat du 30 décembre 2026, qui nomme PostHog.
+  analytics: "statistiques-2026-12-30",
   // Texte de l'écran « Analyse automatique de la vidéo » (lot 4, temps 1 bis).
   // Texte complété le 2026-10-06 (durée de conservation chez Anthropic), avant
   // toute mise en ligne : aucun accord n'avait été donné sur la version du 10-05.
@@ -1344,6 +1446,12 @@ export const CONSENT_VERSIONS: Record<VersionedConsentType, string> = {
   // récupérée par le service vidéo de Spotto sans être gardée, 16 images au
   // plus). Texte à faire valider par le juriste avant d'allumer l'analyse des liens.
   analyse_video_ia: "analyse-video-ia-2026-11-15",
+  // Texte de la question « Ouvrir avec un lien affilié » (30 décembre 2026, demandé
+  // par l'avocat). Il remplace « Vos achats vous rapportent » (version sans « -b »),
+  // jamais mis en ligne : aucun accord n'avait été donné sur l'ancien texte.
+  affiliate_links: "liens-affilies-2026-12-30-b",
+  // Texte de la case « pièces qui plaisent » : mot pour mot celui de l'avocat (30 décembre 2026, point 13).
+  piece_trends: "pieces-qui-plaisent-2026-12-30",
 };
 
 /** Versions dont l'acceptation reste valable. Une mise à jour qui demande
@@ -1356,12 +1464,17 @@ export const CONSENT_VERSIONS: Record<VersionedConsentType, string> = {
 export const ACCEPTED_CONSENT_VERSIONS: Record<VersionedConsentType, readonly string[]> = {
   terms: ["projet-2026-09-25"],
   privacy_policy: ["projet-2026-09-25", "projet-2026-09-29", "projet-2026-09-30", "projet-2026-09-30-b", "projet-2026-10-05", "projet-2026-10-05-b", "projet-2026-10-06", "projet-2026-10-25", "projet-2026-10-27", "projet-2026-11-05"],
-  age_declaration: [CONSENT_VERSIONS.age_declaration],
-  analytics: [CONSENT_VERSIONS.analytics],
+  age_declaration: [CONSENT_VERSIONS.age_declaration, "18-ans-2026-12-30"],
+  // L'accord donné sur l'ancien texte (lot 2) reste valable : même but, mêmes
+  // données, même destinataire (PostHog, nommé dans la politique acceptée avec
+  // lui). Le nouveau texte le nomme dans la case ; personne n'a à répondre de nouveau.
+  analytics: ["statistiques-2026-09-30", CONSENT_VERSIONS.analytics],
   // La version du 2026-10-06 (vidéo du téléphone seulement) reste valable pour
   // une vidéo du téléphone : personne n'a à accepter de nouveau. Elle ne vaut
   // PAS pour un lien (VIDEO_LINK_CONSENT_VERSIONS ci-dessous).
   analyse_video_ia: ["analyse-video-ia-2026-10-06", CONSENT_VERSIONS.analyse_video_ia],
+  affiliate_links: [CONSENT_VERSIONS.affiliate_links],
+  piece_trends: [CONSENT_VERSIONS.piece_trends],
 };
 
 /** Analyse d'un lien TikTok ou Instagram (lot « vidéo auto ») : seuls les
@@ -1375,8 +1488,12 @@ export const VIDEO_LINK_CONSENT_VERSIONS: readonly string[] = [CONSENT_VERSIONS.
  * ce texte couvre (une vidéo du téléphone, pas un lien). Toute autre version
  * que celle en vigueur reste refusée. */
 export const LEGACY_RECORDABLE_CONSENT_VERSIONS: Partial<Record<VersionedConsentType, readonly string[]>> = {
+  // Un âge plus élevé dans certains pays : sa propre déclaration, enregistrée sous la version envoyée.
+  age_declaration: ["18-ans-2026-12-30"],
   // Précision par écrit avec l'IA (lot 7B) : son propre texte d'accord, enregistré lui aussi sous la version envoyée.
   analyse_video_ia: ["analyse-video-ia-2026-10-06", "piece-nommee-ia-2026-12-01"],
+  // Les apps installées montrent encore l'ancien texte des statistiques d'usage : enregistré sous sa version.
+  analytics: ["statistiques-2026-09-30"],
 };
 
 /** Précision par écrit avec l'IA (retours du build 4, lot 7B) : version du
@@ -1394,6 +1511,17 @@ export const LEGACY_RECORDABLE_CONSENT_VERSIONS: Partial<Record<VersionedConsent
  * ou refuser l'un ne change jamais l'autre. */
 export const NAMED_PIECE_CONSENT_VERSION = "piece-nommee-ia-2026-12-01";
 export const NAMED_PIECE_CONSENT_VERSIONS: readonly string[] = [NAMED_PIECE_CONSENT_VERSION];
+
+/** La déclaration d'âge que l'app envoie : celle de l'âge demandé dans ce pays
+ * (« Je certifie avoir au moins 18 ans » aux États-Unis). */
+export function ageDeclarationVersion(minimumAge: number): string {
+  return minimumAge > MINIMUM_AGE ? "18-ans-2026-12-30" : CONSENT_VERSIONS.age_declaration;
+}
+
+/** Les textes d'accord qui permettent de noter une pièce (« piece_trends »,
+ * migration 0076) : le serveur et la base les relisent à chaque ligne. L'accord
+ * aux statistiques d'usage (« analytics ») ne vaut JAMAIS ici, ni l'inverse. */
+export const USAGE_TRENDS_CONSENT_VERSIONS: readonly string[] = ACCEPTED_CONSENT_VERSIONS.piece_trends;
 
 /** Précision par écrit avec l'IA (lot 7B) : champ facultatif du formulaire de
  * POST /api/searches/:id/run, envoyé par la nouvelle app SEULEMENT quand le
@@ -1446,6 +1574,10 @@ export interface ConsentStatus {
    * (NAMED_PIECE_CONSENT_VERSIONS), à part du statut des vidéos ci-dessus.
    * Absent : serveur plus ancien (rien n'est alors demandé). */
   namedPiece?: { grantedAt: string | null; decidedAt: string | null; version: string | null };
+  /** « Pièces qui plaisent », sur le seul « piece_trends » : la case peut-elle
+   * être proposée à ce membre ? Faux ou absent (serveur plus ancien) : l'app ne
+   * montre rien et ne demande rien ; un accord déjà donné reste retirable. */
+  offered?: boolean;
 }
 
 export interface ConsentInput {
@@ -1460,6 +1592,12 @@ export interface ConsentInput {
 
 export interface RecordConsentsRequest {
   consents: ConsentInput[];
+}
+
+/** POST /api/consents : 204 d'habitude ; ceci quand un accord facultatif n'a
+ * pas été enregistré, parce que la fonction est éteinte dans le pays du membre. */
+export interface RecordConsentsResponse {
+  notRecorded: ConsentType[];
 }
 
 /** « piece_received » (lot 5) : une personne vous a envoyé une pièce (in-app, jamais push).
@@ -1549,9 +1687,12 @@ export const MODERATION_NOTE_MAX_LENGTH = 500;
 /** Ce que la personne concernée apprend d'une décision : jamais qui l'a prise. */
 export interface ModerationNotice {
   action: ModerationActionType;
-  targetType: ReportTargetType;
+  /** « look » (migration 0077) : la page web d'un look, arrêtée ; elle se signale par e-mail, jamais dans l'app. */
+  targetType: ReportTargetType | "look";
   reason: ModerationReason | null;
   note: string | null;
+  /** Masqué tout seul après plusieurs signalements, avant notre vérification. Absent d'un ancien serveur. */
+  automatic?: boolean;
 }
 
 export type ModerationStatus = "open" | "handled";
@@ -1598,6 +1739,8 @@ export type ModerationPreview =
       deletedAt?: string | null;
       /** Ce message portait une publication. */
       sharedPost?: boolean;
+      /** « Avis » : ce message porte l'image d'un essai, lisible par GET /api/admin/moderation/messages/:id/tryon-image. */
+      tryonImage?: { messageId: string; width: number; height: number };
     }
   | {
       kind: "collection";
@@ -1733,14 +1876,23 @@ export const PROFILE_PARTS = ["bio", "avatar"] as const;
 export type ProfilePart = (typeof PROFILE_PARTS)[number];
 
 /** Retirer la bio ou la photo d'un profil : motif obligatoire (comme masquer
- * ou suspendre), note facultative montrée à la personne. Définitif. Pour la
- * photo, le serveur efface d'abord le fichier ; s'il n'y parvient pas, rien
- * n'est changé. */
+ * ou suspendre), note facultative montrée à la personne. Définitif. La photo
+ * est gardée 30 jours dans un espace privé, puis effacée (migration 0069) ;
+ * sans elle, le serveur efface d'abord le fichier ; s'il n'y parvient pas,
+ * rien n'est changé. */
 export interface RemoveProfilePartRequest {
   userId: string;
   part: ProfilePart;
   reason: ReportReason;
   note?: string;
+}
+
+/** Réponse à une décision de la modération (prise ou annulée). `filesPending` :
+ * la décision est prise, mais une photo de cette personne n'a pas encore pu
+ * quitter son adresse publique (ou y revenir) ; le serveur recommence seul. */
+export interface ModerationDecisionResponse {
+  actionId: string;
+  filesPending?: true;
 }
 
 export interface CreateReportRequest {
@@ -1763,6 +1915,86 @@ export interface BlockedUser {
 /** En-tête par lequel l'app iPhone donne son numéro de build (CFBundleVersion)
  * à chaque appel du serveur. Le site ne l'envoie jamais. */
 export const APP_BUILD_HEADER = "x-spotto-build";
+
+// --- Lot « États-Unis » (30 décembre 2026) : ce qui dépend du pays ---
+
+/** La région réglée sur l'appareil (« US »), quelle que soit la langue de l'app. */
+export const APP_REGION_HEADER = "x-app-region";
+/** Le pays de l'App Store du membre (« USA », donné par StoreKit) : app iPhone seulement. */
+export const STORE_COUNTRY_HEADER = "x-store-country";
+
+/** GET /api/country-rules : ce qui est ouvert là où est la personne, d'après ce
+ * que son appareil envoie, et son compte si elle est connectée. Le serveur
+ * refuse de toute façon. */
+export interface CountryRules {
+  minimumAge: number;
+  /** Statistiques d'usage. Faux : l'app ne demande pas l'accord, ne montre pas le réglage et n'envoie rien. */
+  usageStats: boolean;
+}
+
+/** Demander le retrait d'une image, sans compte (migration 0073) : une image
+ * intime montrée sans accord, une image où l'on figure, ou une œuvre
+ * reprise sans permission. */
+export const REMOVAL_KINDS = ["intimate", "pictured", "copyright"] as const;
+export type RemovalKind = (typeof REMOVAL_KINDS)[number];
+export const REMOVAL_TEXT_MAX_LENGTH = 2000;
+export const REMOVAL_NAME_MAX_LENGTH = 200;
+
+/** POST /api/removal-requests. */
+export interface CreateRemovalRequest {
+  kind: RemovalKind;
+  /** Où est l'image : un lien, un nom de compte, une description. */
+  location: string;
+  /** Droit d'auteur, obligatoire : l'œuvre d'origine. */
+  work?: string;
+  /** Écrit en toutes lettres : il vaut signature. */
+  name: string;
+  /** Pour répondre. */
+  email: string;
+  /** La déclaration de bonne foi, cochée. */
+  statement: true;
+}
+
+export interface RemovalReceipt {
+  /** « ABCD-2345-EFGH » : à garder pour suivre la demande. */
+  reference: string;
+  /** Au plus tard, 48 heures après l'envoi. */
+  dueAt: string;
+}
+
+export type RemovalState = "open" | "removed" | "refused";
+
+/** GET /api/removal-requests/:reference : jamais le contenu de la demande. */
+export interface RemovalStatus extends RemovalReceipt {
+  state: RemovalState;
+  createdAt: string;
+  handledAt: string | null;
+  /** Rien n'a été retiré : pourquoi. */
+  answer: string | null;
+}
+
+/** GET /api/admin/removals (administrateurs) : les ouvertes, la plus urgente d'abord, puis les dernières closes. */
+export interface AdminRemoval extends RemovalStatus {
+  id: string;
+  kind: RemovalKind;
+  language: AppLocale;
+  /** Heures avant l'échéance, négatif si elle est passée ; null : close. */
+  hoursLeft: number | null;
+  /** Effacés un an après la réponse. */
+  location: string | null;
+  work: string | null;
+  name: string | null;
+  email: string | null;
+  /** Contenus masqués, copies identiques comprises. */
+  takenDown: number;
+}
+
+export interface AdminRemovalDecision {
+  state: RemovalState;
+  takenDown: number;
+  /** Une photo n'a pas encore quitté son adresse publique ; le serveur recommence tout seul. */
+  filesPending: boolean;
+}
 
 /** Code d'erreur (réponse 426) : ce build est sous le minimum réglé sur le serveur. */
 export const UPDATE_REQUIRED_ERROR = "update_required";
@@ -1809,6 +2041,8 @@ export interface MessagesStatus {
   reactions?: boolean;
   /** Le petit « + » (migration 0061) : les autres émojis de la grille sont possibles. Absent chez un serveur plus ancien, ou faux sans 0061 : l'app garde les six réactions, sans « + ». */
   reactionEmojis?: boolean;
+  /** 1er janvier 2027 : le serveur retire sans laisser de trace un message que l'autre membre n'a pas encore ouvert (`unsendFrom` d'une conversation dit lesquels à coup sûr). Absent chez un serveur plus ancien (lu comme faux) : l'app garde la question d'avant. */
+  unsend?: boolean;
   /** Lot « découverte » (migration 0051) : les notifications d'activité sur le téléphone sont possibles (PUSH_ENABLED et 0051), même sans la messagerie. Absent chez un serveur plus ancien (lu comme faux) : l'app cache leurs quatre interrupteurs. */
   activityPush?: boolean;
 }
@@ -1877,6 +2111,8 @@ export interface MessageWishCard {
   merchantUrl: string | null;
   /** Lien affilié (mention obligatoire). */
   isAffiliate: boolean;
+  /** Le lien direct de la boutique, présent seulement quand `merchantUrl` est affilié : c'est lui qu'on partage hors de l'app. */
+  directUrl?: string;
   productMatchId: string | null;
   priceMin: number | null;
   currency: string | null;
@@ -1899,6 +2135,18 @@ export interface ChatMessage {
   replyTo?: MessageQuote | null;
   /** La publication envoyée dans ce message ; null : aucune. */
   post?: MessagePostCard | null;
+  /** « Avis » (migration 0064) : l'essai envoyé dans ce message, avec ses pièces ; absent sinon. `wish` porte alors la première pièce, pour les apps plus anciennes. */
+  tryon?: MessageTryonCard;
+}
+
+/** Un essai envoyé à un ami pour avoir son avis : l'image, et les pièces
+ * essayées. L'image n'a pas d'adresse : elle se lit par
+ * GET /api/messages/:id/tryon-image, avec la connexion d'un des deux membres. */
+export interface MessageTryonCard {
+  /** null : l'image n'est plus gardée (30 jours passés) ; les pièces restent. */
+  image: { width: number; height: number; expiresAt: string } | null;
+  /** Une à cinq pièces, dans l'ordre de l'essai. */
+  pieces: MessageWishCard[];
 }
 
 /** Lot « pièces échangées » : une pièce envoyée dans une conversation, dans un sens ou dans l'autre. `id` : son message. */
@@ -1993,6 +2241,10 @@ export interface ConversationThread {
    * n'apprend pas si elle a été regardée). Absent chez un serveur plus ancien
    * (lu comme null). */
   readReceipts?: ConversationReadReceipts | null;
+  /** 1er janvier 2027 : la date du plus ancien de VOS messages dont on est sûr que l'autre membre ne l'a pas ouvert ; celui-là
+   * et les suivants peuvent être retirés sans laisser de trace (« Retirer »). Absent : aucun, ou on ne peut pas le dire (rien à
+   * montrer dans `readReceipts`, message d'avant que les deux réglages soient allumés, serveur plus ancien). */
+  unsendFrom?: string;
   /** Lot « messages, plus de confort » : les messages aimés ou supprimés depuis `changedSince` (relecture). */
   changed?: ChatMessage[];
   /** À renvoyer dans `changedSince` à la relecture suivante. */
@@ -2027,6 +2279,8 @@ export interface SendMessageResponse {
   /** Confirmations de lecture juste après l'envoi (mêmes règles que pour
    * ConversationThread) ; absent chez un serveur plus ancien. */
   readReceipts?: ConversationReadReceipts | null;
+  /** Comme pour ConversationThread. */
+  unsendFrom?: string;
 }
 
 // ---- Collections d'envies (lot collections, migration 0033) ----
@@ -2139,6 +2393,8 @@ export interface SharedCollectionItem {
   merchantUrl: string | null;
   /** Lien affilié (mention obligatoire). */
   isAffiliate: boolean;
+  /** Le lien direct de la boutique, présent seulement quand `merchantUrl` est affilié : c'est lui qu'on partage hors de l'app. */
+  directUrl?: string;
   productMatchId: string | null;
   priceMin: number | null;
   currency: string | null;
@@ -2163,8 +2419,8 @@ export interface KeepSharedItemResponse {
 // ---- Alertes prix et stock (lot 2, migration 0036 ; nouvelle version, 0041) ----
 // Une envie surveillée (la cloche) prévient son membre quand une recherche
 // faite dans Spotto montre la même pièce (même lien de boutique) sous le prix
-// qu'il a choisi, ou de retour en stock. Aucune surveillance en tâche de
-// fond : seulement les recherches que les membres font déjà. Un achat ne
+// qu'il a choisi, ou de retour en stock. Avec NIGHT_PRICE_CHECK_ENABLED (serveur,
+// éteint par défaut), la page de la boutique est aussi relue la nuit. Un achat ne
 // sert jamais aux alertes des autres. Une alerte ne dit jamais quelle
 // recherche, quel signalement ni quel membre est à son origine.
 
@@ -2271,6 +2527,23 @@ export function isCountryCurrency(raw: string | null | undefined, country: strin
   const local = COUNTRY_CURRENCIES[country];
   if (!local) return null;
   return alertCurrency(raw, country) === local;
+}
+
+/** Devise du pays d'où notre serveur lit les pages des boutiques (Francfort). */
+const READING_SERVER_CURRENCY = "EUR";
+
+/** Un prix lu par notre serveur sur la page d'une boutique peut-il être montré
+ * à un membre de ce pays ? Décision du fondateur du 31 décembre 2026 (« si la
+ * pièce a un prix, il faut l'afficher ») : oui dans la devise du pays, et aussi
+ * dans une autre, telle que la page l'écrit, jamais convertie. Une exception :
+ * l'euro pour un pays qui ne l'a pas. Une boutique qui adapte ses prix au
+ * visiteur montre l'euro à notre serveur, en Allemagne, et une autre devise au
+ * membre : le prix serait faux. Pays ou devise inconnus ici : non. */
+export function readPriceShown(raw: string | null | undefined, country: string): boolean {
+  const local = COUNTRY_CURRENCIES[country];
+  const currency = alertCurrency(raw, country);
+  if (!local || currency === null) return false;
+  return currency === local || currency !== READING_SERVER_CURRENCY;
 }
 
 /** GET /api/alerts/status : les alertes sont-elles disponibles (migrations
@@ -2621,6 +2894,8 @@ export interface VideoProduct {
   /** Lien à ouvrir : affilié s'il existe (mention obligatoire), sinon le lien de la boutique. */
   merchantUrl: string;
   isAffiliate: boolean;
+  /** Le lien direct de la boutique, présent seulement quand `merchantUrl` est affilié : c'est lui qu'on partage hors de l'app. */
+  directUrl?: string;
   /** Nombre de « C'est bien cette pièce » de membres qui n'ont pas eux-mêmes
    * apporté cette pièce (comptes suspendus écartés). */
   confirmations: number;
@@ -2710,6 +2985,8 @@ export interface VideoFoundPiece {
   /** Lien à ouvrir : affilié s'il existe (mention obligatoire), sinon le lien de la boutique. */
   merchantUrl: string;
   isAffiliate: boolean;
+  /** Le lien direct de la boutique, présent seulement quand `merchantUrl` est affilié : c'est lui qu'on partage hors de l'app. */
+  directUrl?: string;
   /** Membres distincts qui l'ont trouvée depuis cette vidéo. */
   finders: number;
   /** « C'est bien cette pièce » de membres qui ne l'ont pas apportée eux-mêmes. */
@@ -2732,6 +3009,8 @@ export interface VideoPieceOffer {
   merchantName: string | null;
   merchantUrl: string;
   isAffiliate: boolean;
+  /** Le lien direct de la boutique, présent seulement quand `merchantUrl` est affilié : c'est lui qu'on partage hors de l'app. */
+  directUrl?: string;
   inStock?: boolean | null;
   /** Mention des boutiques douteuses (OFFER_MARKS), comme sur l'écran Résultat ; absente : aucune. */
   mark?: OfferMark | null;
@@ -2782,6 +3061,8 @@ export interface MostSpottedPiece {
   /** Lien à ouvrir : affilié s'il existe (mention obligatoire), sinon le lien de la boutique. */
   merchantUrl: string;
   isAffiliate: boolean;
+  /** Le lien direct de la boutique, présent seulement quand `merchantUrl` est affilié : c'est lui qu'on partage hors de l'app. */
+  directUrl?: string;
   /** Membres distincts qui l'ont trouvée ou confirmée pendant la période (« 128 fois »). */
   members: number;
   /** L'adresse publique de la vidéo où elle a été le plus trouvée (sans paramètre de suivi). */
@@ -2832,6 +3113,13 @@ export type TryonStatus =
       ageGate: TryonAgeGate;
       consent: TryonConsentState;
       remaining: TryonRemaining;
+      /** « Avis » (migration 0064) : l'image d'un essai peut être envoyée à un ami. Absent ou faux : l'app ne propose que le partage de l'iPhone. */
+      sharing?: boolean;
+      /** Vidéo et direct (30 décembre 2026) : absents tant que le serveur ne les propose pas. */
+      video?: TryonVideoStatus;
+      live?: TryonLiveStatus;
+      /** « Avis » dans le Fil (migration 0067) : l'essai peut être publié, par POST /api/tryon/posts. Absent ou faux : l'app ne le propose pas. */
+      publishing?: boolean;
     };
 
 /** POST /api/tryon/age-gate : date de naissance AAAA-MM-JJ (jamais gardée). */
@@ -2843,14 +3131,24 @@ export interface TryonAgeGateResponse {
   ageGate: Exclude<TryonAgeGate, "unknown">;
 }
 
-/** POST /api/tryon/consent : la version lue par le membre. */
+/** Un consentement par façon d'essayer : « photo » (par défaut), « video » et
+ * « live » (le direct). Ces deux-là vont à un autre prestataire, et leur texte
+ * n'est pas le même : l'un ne vaut jamais pour l'autre. */
+export type TryonConsentMode = "photo" | "video" | "live";
+
+/** POST /api/tryon/consent : la version lue par le membre. DELETE : le mode
+ * dans l'adresse (« ?mode=live »). */
 export interface TryonConsentRequest {
   version: string;
+  mode?: TryonConsentMode;
 }
 
 /** POST et DELETE /api/tryon/consent. */
 export interface TryonConsentResponse {
   consent: TryonConsentState;
+  /** Retrait de l'accord photo seulement : il reste une image d'essai publiée ou
+   * envoyée. L'app demande s'il faut l'effacer aussi (DELETE /api/tryon/images). */
+  imagesLeft?: boolean;
 }
 
 /** GET /api/tryon/consent : le consentement du membre, lisible même fonction
@@ -2862,6 +3160,9 @@ export interface TryonConsentReadResponse {
     /** Version du texte de consentement en vigueur sur le serveur. */
     version: string;
   };
+  /** Ceux de la vidéo et du direct : chacun absent s'il n'y a rien à y accepter ni à y retirer. */
+  video?: { given: boolean; version: string };
+  live?: { given: boolean; version: string };
 }
 
 /** POST /api/tryon (multipart : photo, itemId, attestSelf). */
@@ -2905,7 +3206,93 @@ export type TryonErrorCode =
   | "tryon_image_unreadable"
   | "tryon_provider_unavailable"
   | "tryon_timeout"
-  | "tryon_rate_limited";
+  | "tryon_rate_limited"
+  /** « Avis » : envoi à un ami coupé (essayage éteint, ou base sans 0064). */
+  | "tryon_share_unavailable"
+  /** « Avis » : ces octets ne sont pas l'image d'un essai de ce membre dans les dernières 24 heures. */
+  | "tryon_image_unknown"
+  /** « Avis » : ni un ami, ni une conversation déjà ouverte. */
+  | "tryon_friends_only";
+
+// Essayage vidéo et direct (30 décembre 2026, migration 0063), éteints par
+// défaut. TYPES SEULEMENT, comme tout ce bloc.
+
+/** Essai vidéo : quota de la période en cours. */
+export interface TryonVideoStatus {
+  /** Compris dans la formule du membre (limite supérieure à 0). */
+  available: boolean;
+  limit: number;
+  remaining: number;
+  consent: TryonConsentState;
+}
+
+/** Essai en direct : mêmes champs, en SECONDES. */
+export interface TryonLiveStatus {
+  available: boolean;
+  limit: number;
+  remaining: number;
+  consent: TryonConsentState;
+}
+
+/** POST /api/tryon/video (multipart : video, itemId, attestSelf). La vidéo se
+ * prépare ensuite : relire GET /api/tryon/video/:eventId toutes les 3 à 5 s. */
+export interface TryonVideoStartResponse {
+  eventId: string;
+}
+
+/** GET /api/tryon/video/:eventId. Prête (« done ») : GET …/content la donne,
+ * en entier (sans lecture par morceaux : à télécharger, puis à lire). */
+export type TryonVideoJobResponse = { status: "pending" } | { status: "done" } | { status: "failed"; error: TryonErrorCode | TryonLiveErrorCode; message: string };
+
+/** POST /api/tryon/live et POST /api/tryon/live/:eventId/piece. */
+export interface TryonLivePieceRequest {
+  itemId: string;
+}
+export interface TryonLiveStartRequest extends TryonLivePieceRequest {
+  attestSelf: true;
+}
+
+/** L'image de la pièce (« data:image/jpeg;base64,… », ou à défaut son adresse
+ * https) et la consigne, à donner telles quelles au direct. */
+export interface TryonLivePieceResponse {
+  garmentImage: string;
+  prompt: string;
+}
+
+/** `token` : jeton d'une minute pour se connecter, valable pour un seul modèle
+ * et `maxSeconds` au plus. À demander APRÈS l'accès à la caméra : un direct
+ * accordé puis jamais commencé coûte sa durée entière au service. */
+export interface TryonLiveStartResponse extends TryonLivePieceResponse {
+  eventId: string;
+  token: string;
+  expiresAt: string;
+  maxSeconds: number;
+}
+
+/** POST /api/tryon/live/:eventId/beat : dès la connexion, puis toutes les 5 s. */
+export interface TryonLiveBeatResponse {
+  elapsedSeconds: number;
+  maxSeconds: number;
+}
+
+/** POST /api/tryon/live/:eventId/end. `remainingSeconds` null : illisible, relire le statut. */
+export interface TryonLiveEndResponse {
+  seconds: number;
+  remainingSeconds: number | null;
+}
+
+/** Codes d'erreur de la vidéo et du direct, en plus de TryonErrorCode. */
+export type TryonLiveErrorCode =
+  /** Essai inexistant, ou celui de quelqu'un d'autre. */
+  | "tryon_not_found"
+  /** La formule du membre ne comprend pas ce type d'essai. */
+  | "tryon_not_included"
+  | "tryon_video_invalid"
+  | "tryon_video_duration"
+  | "tryon_video_failed"
+  | "tryon_live_ended"
+  /** Trois directs accordés et jamais commencés en un jour. */
+  | "tryon_live_unreported";
 
 // ---- Analyse automatique d'un lien vidéo (lot « vidéo auto », novembre 2026) ----
 // Décision du fondateur (14 et 15 novembre 2026) : un lien TikTok ou Instagram
@@ -3237,8 +3624,9 @@ export function pieceLabelKey(label: string): string {
 // Ces champs ne sont envoyés qu'à une app qui dit les comprendre
 // (paramètre `v=2` des lectures et de l'envoi).
 
-/** Niveau de vocabulaire que l'app annonce au serveur (paramètre `v`). */
-export const CLIENT_LEVEL = "2";
+/** Niveau de vocabulaire que l'app annonce au serveur (paramètre `v`). « 3 » :
+ * elle écrit « Image générée par IA » sur un essai publié (`Post.tryon`). */
+export const CLIENT_LEVEL = "3";
 
 /** Longueur maximale de l'extrait d'un message cité. */
 export const MESSAGE_QUOTE_MAX_LENGTH = 80;
@@ -3339,9 +3727,10 @@ export interface MessageQuote {
 /** Une publication envoyée dans un message, relue pour la personne qui
  * regarde à chaque affichage. `available: false` : supprimée, masquée,
  * signalée par elle, ou qu'elle n'a pas le droit de voir (rien d'autre n'est
- * transmis : ni auteur, ni légende, ni image). */
+ * transmis : ni auteur, ni légende, ni image). `tryon` : un essai publié ; sa
+ * miniature est générée par IA, et l'app l'écrit. */
 export type MessagePostCard =
-  | { available: true; id: string; author: PostAuthor; thumbUrl: string | null; caption: string | null }
+  | { available: true; id: string; author: PostAuthor; thumbUrl: string | null; caption: string | null; tryon?: true }
   | { available: false };
 
 /** PUT /api/messages/:id/reaction : aimer un message, ou ne plus l'aimer.
@@ -3897,6 +4286,8 @@ export interface SharedLooksList {
 
 export interface StopLookRequest {
   link: string;
+  /** Le motif que lira l'auteur (migration 0077). Absent d'une ancienne app : « autre ». */
+  reason?: ReportReason;
 }
 
 /** 404 : page inconnue, arrêtée, expirée, compte suspendu ou supprimé (une seule réponse). */
@@ -3950,6 +4341,8 @@ export interface FriendWish {
   merchantUrl: string | null;
   /** Lien affilié (mention obligatoire). */
   isAffiliate: boolean;
+  /** Le lien direct de la boutique, présent seulement quand `merchantUrl` est affilié : c'est lui qu'on partage hors de l'app. */
+  directUrl?: string;
   priceMin: number | null;
   currency: string | null;
   /** Le nom des collections « Mes amis » (non masquées) où l'envie est
@@ -4043,4 +4436,157 @@ export const LENS_CATEGORY_FIELD = "category";
 /** Un identifiant de la liste fermée, exactement (casse comprise) ; tout le reste : non. */
 export function isLensCategory(value: unknown): value is LensCategory {
   return typeof value === "string" && (LENS_CATEGORY_IDS as readonly string[]).includes(value);
+}
+
+/** GET /api/affiliation/status : devant quelles boutiques demander l'accord, une seule fois ?
+ * Affiliation éteinte, sans programme actif, sans les migrations 0062, 0063, 0068 et 0071 (la question dit que la pièce s'ajoute
+ * à Mes achats), ou choix déjà fait : `askFor` vide, l'app ne demande rien. */
+export interface AffiliationStatus {
+  /** Sites (sans « www. », sous-domaines compris) dont le lien affilié attend l'accord du membre, avec le nom du réseau qui
+   * reçoit le clic : la question le dit. */
+  askFor: { site: string; network: string }[];
+  /** Les réseaux des boutiques partenaires en ce moment, pour Réglages ; vide dans les mêmes cas (sauf le choix déjà fait). */
+  networks: string[];
+  /** L'accord est donné : ses liens vers ces boutiques sont affiliés. */
+  granted: boolean;
+}
+
+/** POST /api/affiliation/link { url, matchId? } : le lien à ouvrir juste après l'accord (le lien reçu, tel quel, s'il n'y a pas de programme). */
+export interface AffiliationLinkResponse {
+  url: string;
+  isAffiliate: boolean;
+}
+
+/** Un achat signalé par une boutique partenaire, qui attend le membre (30 décembre 2026, migration 0068). */
+export interface ReportedPurchase {
+  id: string;
+  /** true : c'est bien cette pièce, l'app l'ajoute sans rien demander ; false : elle demande d'abord. */
+  sure: boolean;
+  /** La proposition ouverte : l'app ne redemande jamais « Vous l'avez achetée ? » pour elle. */
+  matchId: string;
+  title: string;
+  imageUrl: string;
+  /** L'image de la boutique, bien plus nette ; null quand elle n'est pas connue. */
+  imageHdUrl: string | null;
+  merchantName: string | null;
+}
+
+/** GET /api/purchases/reported : aucun, si l'affiliation est éteinte ou sans les migrations 0068 et 0071. « ?from=shop » : le membre
+ * revient d'une boutique partenaire, le serveur relit aussi les achats chez le réseau. */
+export interface ReportedPurchases {
+  purchases: ReportedPurchase[];
+  /** Une relecture est en route : redemander une fois après ce temps. Absent : rien à attendre. */
+  askAgainInMs?: number;
+}
+
+/** POST /api/purchases/reported/:id { answer: "yes" | "no" }. « yes » : la pièce de Mes achats ; « no » : null. */
+export interface AnswerReportedPurchaseResponse {
+  vaultItemId: string | null;
+  alreadyInVault: boolean;
+  /** La mention de la pièce : la vente est acceptée pour de bon, ou seulement signalée. Aucune des deux : le montant
+   * signalé ne l'a pas payée. */
+  verified: boolean;
+  reported: boolean;
+  /** La récompense vraiment donnée pour cette commande ; null : aucune (ou plus lisible). */
+  bonus: { searches: number; photos: number } | null;
+}
+
+/** Les données de la notification « La boutique nous signale votre achat. » : ni la pièce, ni la boutique (un cadeau
+ * reste secret). Une app plus ancienne ne les connaît pas : la notification ouvre l'app, rien de plus. */
+export const PURCHASES_PUSH_DATA = { screen: "purchases" } as const;
+
+export function isPurchasesPushData(data: unknown): boolean {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return false;
+  const entries = Object.entries(data);
+  return entries.length === 1 && entries[0]![0] === "screen" && entries[0]![1] === PURCHASES_PUSH_DATA.screen;
+}
+
+// ---- Formules (30 décembre 2026, migration 0063) ----
+
+export type MemberFormulaName = "gratuit" | "video" | "miroir";
+/** Un compteur affiché : `limit` compte les bonus d'achat déjà reçus. */
+export interface FormulaCounter {
+  limit: number;
+  remaining: number;
+}
+
+/** GET /api/membership : la formule du membre, ses compteurs et la date où ils repartent.
+ * Serveur sans 0063 : 404, l'app ne montre rien de tout cela. */
+export interface MembershipStatus {
+  formula: MemberFormulaName;
+  /** Fin de la période (ISO 8601, UTC) : les compteurs repartent, rien n'est reporté. */
+  periodEnd: string;
+  /** Le même jour, à Paris (« AAAA-MM-JJ »), à afficher. */
+  resetsOn: string;
+  /** L'abonnement se renouvelle-t-il à cette date ? null : inconnu, compte gratuit, ou formule offerte (voir `paidWithApple`). */
+  willRenew: boolean | null;
+  /** L'autre formule qui commence à cette date (baisse déjà choisie) ; null : la même, ou rien.
+   * Absent, comme les deux champs suivants : serveur plus ancien. */
+  nextFormula?: Exclude<MemberFormulaName, "gratuit"> | null;
+  /** Vrai : Apple fait payer ce membre en ce moment (`willRenew` null : renouvellement pas encore connu, ou
+   * formule plus haute offerte par-dessus). Faux : rien n'est prélevé (gratuite, ou offerte). */
+  paidWithApple?: boolean;
+  /** Le vrai plafond de recherches de la période, bonus reçus compris, quand aucun compteur n'est montré ; null sinon. */
+  fairUseSearches?: number | null;
+  /** null : aucun compteur de recherches à montrer (abonné, sans la migration 0073). */
+  searches: FormulaCounter | null;
+  /** null : essayage éteint, ou pas dans cette formule. `live` : des secondes. */
+  photos: FormulaCounter | null;
+  videos: FormulaCounter | null;
+  live: FormulaCounter | null;
+  /** Ce que rapporte chaque achat signalé par une boutique partenaire ; null : récompenses pas encore ouvertes. */
+  purchaseBonus: { searches: number; photos: number } | null;
+  /** Un abonnement se prend à SUBSCRIPTION_MINIMUM_AGE ans, partout. « unknown » : la date de naissance est demandée avant
+   * l'achat (POST /api/membership/age). Absent : serveur plus ancien, qui ne la demande pas. */
+  subscriptionAge?: TryonAgeGate;
+  /** Les abonnements en vente ; vide : aucun. Les prix viennent toujours de l'App Store. */
+  offers: MembershipOffer[];
+  /** Ce qui baissera au renouvellement (`resetsOn`), jamais avant : à dire au membre d'ici là. Absent : rien ne baisse,
+   * serveur plus ancien, ou base sans la migration 0074. */
+  quotaDrops?: QuotaDrop[];
+}
+
+/** Un quota d'un abonné qui baisse à son renouvellement, bonus d'achat à part. `live` : des minutes de miroir. */
+export interface QuotaDrop {
+  kind: "searches" | "photos" | "videos" | "live";
+  from: number;
+  to: number;
+}
+
+/** L'âge pour prendre un abonnement, dans tous les pays (décision du fondateur, 30 décembre 2026). */
+export const SUBSCRIPTION_MINIMUM_AGE = 18;
+
+/** POST /api/membership/age : date de naissance AAAA-MM-JJ (jamais gardée, seul « majeur » ou « mineur » l'est). */
+export interface SubscriptionAgeRequest {
+  birthDate: string;
+}
+
+export interface SubscriptionAgeResponse {
+  subscriptionAge: Exclude<TryonAgeGate, "unknown">;
+}
+
+export interface MembershipOffer {
+  formula: Exclude<MemberFormulaName, "gratuit">;
+  /** Le numéro du produit dans l'App Store. */
+  productId: string;
+  photos: number;
+  videos: number;
+  liveMinutes: number;
+  /** Les recherches de chaque mois, dites avant l'achat. */
+  fairUseSearches: number;
+  /** Ce que dure au plus UNE séance de miroir, dit avant l'achat. Absent : pas de miroir dans cette formule, miroir éteint, ou
+   * serveur plus ancien. */
+  liveSessionSeconds?: number;
+}
+
+/** 422 : l'achat n'est pas un de nos abonnements, ou sa signature n'est pas celle d'Apple. */
+export const APPLE_PURCHASE_INVALID_ERROR = "apple_purchase_invalid";
+/** 409 : cet abonnement est déjà lié à un autre compte. */
+export const APPLE_PURCHASE_OTHER_MEMBER_ERROR = "apple_purchase_other_member";
+
+/** POST /api/membership/apple { transaction } : l'achat signé par Apple, tel que l'iPhone le donne. */
+export interface AppleTransactionResponse {
+  /** `applied` : la formule est à jour ; `not_active` : achat reconnu, déjà terminé ou remboursé. */
+  result: "applied" | "not_active";
+  formula: MemberFormulaName;
 }

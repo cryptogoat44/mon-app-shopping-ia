@@ -32,12 +32,15 @@ const TIME_MAX_SCALE = 1.6;
 export function ConversationRow({
   summary,
   onPress,
+  onPressIn,
   label,
   actions,
   choice = false,
 }: {
   summary: ConversationSummary;
   onPress: () => void;
+  /** Le doigt se pose : la conversation se lit déjà (lib/prepared-messages.ts). */
+  onPressIn?: () => void;
   label?: string;
   /** Version 6 : la ligne d'un choix (« Envoyer dans… », « Nouveau message ») : on choisit une personne, son nom en
    * demi-gras et l'aperçu en gris ; ni gras, ni point pour un message non lu. */
@@ -50,12 +53,12 @@ export function ConversationRow({
   // mesurée, et donnée dès le premier rendu ; le texte reçoit sa largeur maximale (la ligne moins la photo et son
   // écart) : un nom ou un message longs se coupent, l'heure et la pastille restent.
   const { width: windowWidth } = useWindowDimensions();
-  if (!actions || actions.length === 0) return <RowContent summary={summary} onPress={onPress} label={label} choice={choice} />;
+  if (!actions || actions.length === 0) return <RowContent summary={summary} onPress={onPress} onPressIn={onPressIn} label={label} choice={choice} />;
   const width = rowWidth(windowWidth);
   return (
     <View>
       <ActionContextMenu actions={actions} width={width}>
-        {(menu) => <RowContent summary={summary} onPress={onPress} label={label} menu={menu} textMaxWidth={width - CONVERSATION_AVATAR - space.cell} />}
+        {(menu) => <RowContent summary={summary} onPress={onPress} onPressIn={onPressIn} label={label} menu={menu} textMaxWidth={width - CONVERSATION_AVATAR - space.cell} />}
       </ActionContextMenu>
     </View>
   );
@@ -64,6 +67,7 @@ export function ConversationRow({
 function RowContent({
   summary,
   onPress,
+  onPressIn,
   label,
   menu,
   textMaxWidth,
@@ -71,6 +75,7 @@ function RowContent({
 }: {
   summary: ConversationSummary;
   onPress: () => void;
+  onPressIn?: () => void;
   label?: string;
   menu?: ContextMenuTriggerProps;
   /** Dans le menu d'appui long d'iOS : la largeur maximale calculée du texte (point 41). */

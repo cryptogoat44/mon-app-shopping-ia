@@ -11,6 +11,7 @@ import { appSources, elements, fakeSource, lineOf, type Source } from "./charte-
 
 /** Les seules Modal de l'app, et pourquoi. */
 const MODAL_ALLOWED: Record<string, string> = {
+  "components/tryon-cabin.tsx": "la cabine d'essayage : un écran entier, noir le jour et la nuit (croquis validés le 30 décembre 2026)",
   "components/sheet.tsx": "LA feuille commune (R1) : fenêtre sans animation, voile en fondu, panneau qui glisse",
   "components/confirm-dialog.tsx": "la question avant de détruire sur le site (R3) : une boîte au centre, en fondu",
   "components/message-actions-sheet.tsx": "le menu en verre d'un message (croquis « Menu en verre », R15), en fondu",
@@ -20,13 +21,17 @@ const MODAL_ALLOWED: Record<string, string> = {
 
 /** Une Modal qui monte du bas : seulement un écran entier opaque (la présentation d'iOS), jamais une feuille. */
 const SLIDE_ALLOWED: Record<string, string> = {
+  "components/tryon-cabin.tsx": "la cabine d'essayage, écran entier opaque ; un fondu sous « Réduire les animations »",
   "components/avatar-photo-flow.tsx": "le cadrage, écran entier opaque comme celui de Photos ; un fondu sous « Réduire les animations »",
 };
 
 /** Alert.alert hors de lib/confirm.ts, et pourquoi. */
 const ALERT_ALLOWED: Record<string, string> = {
+  "components/tryon-cabin.tsx": "la même chose dans la cabine d'essayage : l'appareil photo refusé, et « Ouvrir les Réglages de l'iPhone »",
   "components/avatar-photo-flow.tsx":
     "R29 : l'appareil photo refusé (menu d'iOS, aucune feuille pour le dire) : la phrase et « Ouvrir les Réglages de l'iPhone » ; rien n'est détruit",
+  // 30 décembre 2026 : la vidéo et le miroir de l'essayage, en un seul endroit pour les deux.
+  "lib/tryon-refused.ts": "R29 : l'appareil photo ou l'ajout à Photos refusé, depuis la vidéo ou le miroir ; rien n'est détruit",
 };
 
 const CONFIRM = "lib/confirm.ts";

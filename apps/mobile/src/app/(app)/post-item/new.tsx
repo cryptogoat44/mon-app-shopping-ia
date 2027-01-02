@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, BackHandler, Image, Keyboard, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import * as ImagePicker from "expo-image-picker";
-import { Stack, useFocusEffect, useRouter } from "expo-router";
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { PEOPLE_TAGS_MAX, POST_PHOTOS_MAX, type PrivacyLevel, type PublicProfile, type VaultItem } from "@monapp/shared-types";
 import { useAuth } from "@/lib/auth-context";
@@ -20,6 +20,7 @@ import { getRecentlySpotted } from "@/api/client";
 import type { Piece } from "@/api/types";
 import { CameraIcon, CloseIcon, PlusIcon, iconEdge } from "@/components/icons";
 import { useToast } from "@/lib/toast-context";
+import { useStableHandlers } from "@/lib/use-stable-handlers";
 import { useAnnounce } from "@/lib/accessibility";
 import { confirmDestructive } from "@/lib/confirm";
 import { loadErrorMessage } from "@/lib/load-error";
@@ -34,6 +35,7 @@ import { pressOnce } from "@/lib/press-lock";
 import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { TextTabs } from "@/components/text-tabs";
 import { Skeleton } from "@/components/skeleton";
+import { VerifiedMark } from "@/components/verified-mark";
 import { TextField } from "@/components/text-field";
 import { themedStyles } from "@/theme/themed-styles";
 import { Sheet, SheetRow, SheetRows } from "@/components/sheet";
@@ -110,10 +112,13 @@ export default function NewPostScreen() {
   const [submitting, setSubmitting] = useState(false);
   // Lot F : une publication « achat » se fait aussi d'ici, à partir d'une
   // pièce du Vault (auparavant seulement depuis le détail de la pièce).
-  const [mode, setMode] = useState<"photo" | "vault">("photo");
+  // `achat` : la pièce vient d'être achetée (la fête, components/purchase-party.tsx) ; elle est déjà choisie, et rien n'est
+  // publié sans « Publier ».
+  const { achat: bought } = useLocalSearchParams<{ achat?: string }>();
+  const [mode, setMode] = useState<"photo" | "vault">(bought ? "vault" : "photo");
   const [vaultItems, setVaultItems] = useState<VaultItem[] | null>(null);
   const [vaultError, setVaultError] = useState<string | null>(null);
-  const [vaultItemId, setVaultItemId] = useState<string | null>(null);
+  const [vaultItemId, setVaultItemId] = useState<string | null>(bought ?? null);
 
   function loadVault() {
     setVaultError(null);
@@ -124,6 +129,10 @@ export default function NewPostScreen() {
         setVaultError(t.publish.vaultLoadError);
       });
   }
+
+  useEffect(() => {
+    if (bought) loadVault();
+  }, [bought]);
 
   function chooseMode(next: "photo" | "vault") {
     setMode(next);
@@ -257,8 +266,9 @@ export default function NewPostScreen() {
         return;
       }
       setSubmitting(true);
+      const words = caption.trim() || undefined;
       try {
-        await sharePurchasePost(vaultItemId, privacy, caption.trim() || undefined);
+        await sharePurchasePost(vaultItemId, privacy, words);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
         showToast(t.publish.published);
         if (mountedRef.current) safeBack();
@@ -266,9 +276,9 @@ export default function NewPostScreen() {
         const message = e instanceof ApiError ? e.message : t.publish.error;
         if (!mountedRef.current) showToast(message);
         else setError(message);
-      } finally {
-        setSubmitting(false);
       }
+      // Plus de `finally` (le compilateur React ne sait pas le lire) ; l'erreur ne relance rien, rendu aux mêmes moments.
+      setSubmitting(false);
       return;
     }
     if (!imageUri) {
@@ -282,13 +292,13 @@ export default function NewPostScreen() {
     const creating = startUpload(sending.current.length);
     setUpload(creating);
     let postId: string;
+    // Les pièces de ce picker proviennent toujours d'une recherche
+    // récente (getRecentlySpotted), jamais du Vault — voir
+    // docs/points-de-vigilance.md pour le sélecteur Vault, pas encore
+    // ajouté à cette étape.
+    const taggedPieces = pieces.map((piece) => ({ productMatchId: piece.id }));
+    const peopleTags = extras.peopleTags ? people.map((person) => person.id) : [];
     try {
-      // Les pièces de ce picker proviennent toujours d'une recherche
-      // récente (getRecentlySpotted), jamais du Vault — voir
-      // docs/points-de-vigilance.md pour le sélecteur Vault, pas encore
-      // ajouté à cette étape.
-      const taggedPieces = pieces.map((piece) => ({ productMatchId: piece.id }));
-      const peopleTags = extras.peopleTags ? people.map((person) => person.id) : [];
       postId = (await createLifestylePost({ caption: caption.trim(), imageUri, privacy, taggedPieces, peopleTags })).id;
     } catch (e) {
       const message = e instanceof ApiError ? e.message : t.publish.error;
@@ -327,7 +337,7 @@ export default function NewPostScreen() {
   // L'envoi des photos 2 à 5 et son échec, dits aussi sur l'iPhone (analyse VoiceOver du 16 décembre 2026).
   useAnnounce(progress);
   // Une saisie à ne pas perdre sans le demander (R3, R6).
-  const dirty = photos.length > 0 || caption.trim().length > 0 || pieces.length > 0 || people.length > 0 || vaultItemId !== null;
+  const dirty = photos.length > 0 || caption.trim().length > 0 || pieces.length > 0 || people.length > 0 || vaultItemId !== (bought ?? null);
   // Ni soi-même, ni une personne déjà choisie.
   const peopleCandidates = peopleResults?.filter((person) => person.id !== profile?.id && !people.some((chosen) => chosen.id === person.id)) ?? null;
 
@@ -341,17 +351,16 @@ export default function NewPostScreen() {
   const cancelLock = useRef(false);
 
   // Android : le bouton retour pose la même question tant qu'une saisie est là (l'envoi en cours, lui, va au bout).
-  const askDiscardRef = useRef(askDiscard);
-  askDiscardRef.current = askDiscard;
+  const latest = useStableHandlers({ askDiscard });
   useFocusEffect(
     useCallback(() => {
       if (Platform.OS !== "android" || !dirty || busy) return;
       const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-        askDiscardRef.current();
+        latest.askDiscard();
         return true;
       });
       return () => subscription.remove();
-    }, [dirty, busy])
+    }, [dirty, busy, latest])
   );
 
   return (
@@ -435,11 +444,12 @@ export default function NewPostScreen() {
                       accessibilityState={{ checked: chosen }}
                       // Le site ne lit pas accessibilityState (react-native-web) : l'état coché passe par aria-checked.
                       aria-checked={chosen}
-                      accessibilityLabel={item.title}
+                      accessibilityLabel={[item.title, item.verified ? t.profile.verified : null].filter(Boolean).join(", ")}
                     >
                       <View style={styles.vaultThumb}>
                         <SpotImage hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} style={styles.photoPreview} fit="cover" size="small" />
                         <PhotoEdge corner={radius.tileSmall} />
+                        {item.verified ? <VerifiedMark /> : null}
                         {chosen ? <View pointerEvents="none" style={styles.vaultChosen} /> : null}
                       </View>
                       <Text style={[styles.vaultTitle, chosen ? styles.vaultTitleChosen : null]} numberOfLines={vaultLarge ? undefined : 2} maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.caption, room * (vaultLarge ? 0.48 : 0.32))}>

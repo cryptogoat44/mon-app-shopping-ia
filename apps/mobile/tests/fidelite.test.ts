@@ -369,15 +369,16 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     // Croquis 39 « Un seul Envoyer » (validé par le fondateur le 16 décembre 2026) : « Je l'ai achetée » et « Partager »
     // passent dans « Plus », avant le signalement (components/result-feedback-sheet.tsx) ; « Envoyer » ouvre la feuille
     // commune, qui remplace le lien « Envoyer à un ami ».
-    const actions = screen.slice(screen.indexOf("<ActionRow labels={actionLabels}"), screen.indexOf("<PieceExtraActions"));
+    const actions = screen.slice(screen.indexOf("<ActionRow labels={actionLabels}"), screen.indexOf("</ActionRow>", screen.indexOf("<ActionRow labels={actionLabels}")));
     expect(actions).toContain("actions={moreActions(piece, true)}");
     expect(actions).toContain("onPress={handleSend}");
     expect(actions).not.toContain("StockReportLink");
     const more = screen.slice(screen.indexOf("function moreActions("), screen.indexOf("function handleSend("));
     // Retours du fondateur sur le build 11 (16 décembre 2026, point 5) : plus de sous-menu des catégories posé par-dessus
-    // « Plus » : le menu se referme, puis la feuille commune « Dans quelle catégorie ? » (components/category-sheet.tsx).
+    // « Plus ». Depuis le 30 décembre 2026, plus de catégorie à choisir du tout : la pièce s'ajoute et se range toute seule.
     // Point 46 (retours du build 12 dans le simulateur, 17 décembre 2026) : le sac d'iOS, comme les autres lignes du menu.
-    expect(more).toContain('{ key: "bought", label: t.result.markAsBought, systemImage: "bag", onPress: () => openCategories(target, hold) }');
+    expect(more).toMatch(/key: "bought",\s+label: t\.result\.markAsBought,\s+systemImage: "bag",/);
+    expect(more).toContain("void handleBought(target);");
     expect(more).not.toContain("submenu");
     expect(more).toContain('key: "share",');
     expect(more).toContain("if (target.real) actions.push(...reportActions(target));");
@@ -406,9 +407,9 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     expect(styleOf(row, "cell")).toContain("flex: 1, minHeight: CELL_HEIGHT");
     expect(styleOf(row, "half")).toContain('flexBasis: "50%", flexGrow: 1, minHeight: CELL_HEIGHT');
     expect(styleOf(row, "inner")).toContain("minHeight: CELL_HEIGHT");
-    for (const cell of ["cell", "half", "inner"]) expect(styleOf(row, cell), cell).not.toMatch(/border|backgroundColor/);
-    for (const cell of ["cell", "half", "inner"]) expect(styleOf(row, cell), cell).not.toMatch(/[{ ,]height: /);
-    expect(row).toContain("const twoPerRow = cells > 1 && actionsInTwoRows(width, fontScale, labels, cells);");
+    for (const cell of ["cell", "half", "third", "inner"]) expect(styleOf(row, cell), cell).not.toMatch(/border|backgroundColor/);
+    for (const cell of ["cell", "half", "third", "inner"]) expect(styleOf(row, cell), cell).not.toMatch(/[{ ,]height: /);
+    expect(row).toContain("const perRow = actionsPerRow(width, fontScale, labels, cells);");
     // Pictogrammes de la rangée commune (24 points, version 6 ; 26 sur le croquis), le mot en 13 dessous.
     expect(ACTION_ICON_SIZE).toBe(24);
     expect(row).toContain("export const ACTION_ROW_ICON_SIZE = ACTION_ICON_SIZE;");
@@ -497,7 +498,7 @@ describe("Résultat, « Autres propositions » (maquette 5)", () => {
     expect(styleOf(screen, "sectionTitle")).toContain("fontFamily: serifFont");
     expect(styleOf(screen, "sectionTitle")).toContain("fontSize: font.title, lineHeight: serifLineHeight.title");
     expect(screen).toContain("accessibilityLabel={t.result.count(others.length, null)}");
-    for (const path of ["components/result-complement.tsx", "components/no-price-section.tsx"]) expect(code(path), path).toContain("fontSize: font.title, lineHeight: serifLineHeight.title");
+    expect(code("components/result-complement.tsx")).toContain("fontSize: font.title, lineHeight: serifLineHeight.title");
   });
 
   it("deux colonnes à 8 pt portés par chaque carte ; refusé : space-between et 48 % dans ces grilles", () => {
@@ -576,7 +577,8 @@ describe("Fiche d'une envie (maquette 6)", () => {
     const row = envie.slice(start, factsAt);
     expect(row).toContain("{price}");
     expect(row.indexOf("{shop}")).toBeGreaterThan(row.indexOf("{price}"));
-    expect(envie).toContain("const shop = item.merchantName ? t.wishlistItem.atShop(item.merchantName) : null;");
+    // Fluidité (30 décembre 2026) : `shown`, la fiche lue ou, en attendant, ce que la grille en montrait.
+    expect(envie).toContain("const shop = shown.merchantName ? t.wishlistItem.atShop(shown.merchantName) : null;");
     const facts = envie.slice(factsAt, envie.indexOf("})()}"));
     expect(facts).toContain('testID="dernier-prix-vu"');
     expect(facts).toContain('testID="etat-du-stock"');
@@ -596,7 +598,7 @@ describe("Fiche d'une envie (maquette 6)", () => {
     expect(row).toContain("<WishBoughtButton");
     expect(row).toContain("<WishAlertButton");
     // Lot « finitions de l'œil » : deux par rangée dès qu'un libellé ne tient plus sur une ligne (largeur ET taille du texte).
-    expect(code("components/action-row.tsx")).toContain("const twoPerRow = cells > 1 && actionsInTwoRows(width, fontScale, labels, cells);");
+    expect(code("components/action-row.tsx")).toContain("const perRow = actionsPerRow(width, fontScale, labels, cells);");
     expect(envie).toMatch(/<ActionLines style=\{styles\.lines\}>\s*\{canReportWish\(alerts, alertState\) \? \(\s*<StockReportLink /);
     expect(code("components/stock-report-sheet.tsx")).toContain('testID="plus-disponible"');
     expect(envie).toContain("externalIcon");
@@ -680,7 +682,9 @@ describe("Réglages (maquette 7)", () => {
   // mot ; l'accord de l'IA reste écrit sous son interrupteur, sans rien ouvrir.
   it("les phrases nécessaires restent à l'écran ou à un geste (« En savoir plus »), mot pour mot (consentements, statistiques, compte privé, précision par l'IA)", () => {
     for (const phrase of ["[t.settings.analyticsOn, t.settings.analyticsWhenOff]", "[t.settings.analyticsOff, t.settings.analyticsWhenOn]", 'consentLine("terms")', 'consentLine("privacy_policy")']) expect(settings, phrase).toContain(phrase);
-    expect(blockOf("t.settings.dataSection")).toContain("more={{ order: [t.settings.analyticsTitle, t.settings.namedPieceTitle,");
+    expect(blockOf("t.settings.dataSection")).toContain("more={{ order: [...(usageStats ? [t.settings.analyticsTitle] : []), t.settings.namedPieceTitle,");
+    // Point 13 de l'avocat (30 décembre 2026) : l'interrupteur vaut accord, le texte accepté reste donc écrit dessous.
+    expect(blockOf("t.settings.dataSection")).toContain("footnote={consentsFailed ? t.settings.latestVideoUnavailable : t.legal.analyticsPrompt}");
     expect(code("components/private-account-setting.tsx")).toContain("detail={t.privateAccount.settingHelp}");
     expect(blockOf("t.privateAccount.sectionTitle")).toContain("more={{ order: [t.privateAccount.settingTitle, t.forYou.settingTitle,");
     // Le texte d'une ligne montrée (`detail`) est rangé dans la feuille de son bloc, ouverte par « En savoir plus ».
@@ -882,7 +886,8 @@ describe("partie B1 : l'interrupteur du site", () => {
   const web = code("components/switch.web.tsx");
   // Nouveau look (version 6) : les réglages passent tous par la ligne commune (components/settings-rows.tsx), qui porte
   // l'interrupteur et ses couleurs une seule fois.
-  const users = ["components/settings-rows.tsx", "components/wish-alert-sheet.tsx"];
+  // L'avis demandé dans le Fil (30 décembre 2026) : l'interrupteur de la feuille « Nouvelle publication » d'un essai.
+  const users = ["components/settings-rows.tsx", "components/tryon-publish-sheet.tsx", "components/wish-alert-sheet.tsx"];
   const throughRow = ["app/(app)/settings.tsx", "components/activity-push-setting.tsx", "components/discoverable-setting.tsx", "components/latest-video-setting.tsx", "components/message-push-setting.tsx", "components/private-account-setting.tsx", "components/read-receipts-setting.tsx", "components/named-piece-setting.tsx", "components/wish-alerts-setting.tsx"];
 
   it("iPhone : le Switch de React Native, centré sur sa ligne ; site : un interrupteur annoncé comme tel, piste 51 × 31, zone de 44", () => {

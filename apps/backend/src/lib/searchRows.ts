@@ -21,16 +21,19 @@ import { parisDayStart } from "./matchFeedback.js";
 import { FAILURE_KINDS } from "./searchMeasure.js";
 import { reviewOffers, sectionOrder, type OfferReview, type TrustOffer } from "./shopTrust.js";
 import { luxuryResaleOf } from "./luxuryResale.js";
+import { isListingPage, listingsLast } from "./listingPage.js";
 import { searchVerdict } from "./verdict.js";
 import { edgeColorField } from "./edgeColor.js";
 import { merchantPageFactsEnabled } from "./merchantImage.js";
+import { badLinksLast, linkIssue } from "./resultLinks.js";
 import { rememberedShopOffer } from "./shopFacts.js";
 
 /** Prix lu sur la page de la boutique (retours du build 5) : `{ shopOffer }`
  * seulement pour une proposition sans prix dont la page est déjà en mémoire
  * (aucune lecture ici), dans la devise du pays `country` ; `{}` sinon. */
 function shopOfferField(m: Pick<MatchRow, "merchant_url" | "price_min">, country: string | undefined): { shopOffer?: ShopOffer } {
-  if (country === undefined) return {};
+  // Un lien reconnu mauvais (lib/resultLinks.ts) : le prix lu là-bas serait celui d'une autre pièce.
+  if (country === undefined || linkIssue(m.merchant_url) !== null) return {};
   const shopOffer = rememberedShopOffer(m.merchant_url, country, { priceMin: priceOf(m.price_min) });
   return shopOffer ? { shopOffer } : {};
 }
@@ -139,8 +142,10 @@ function priceOf(value: number | string | null): number | null {
   return value === null ? null : Number(value);
 }
 
-/** Une proposition rangée, telle que les règles des boutiques douteuses la lisent (lib/shopTrust.ts). */
+/** Une proposition rangée, telle que les règles des boutiques douteuses la lisent (lib/shopTrust.ts). Une page de liste
+ * (lib/listingPage.ts) n'a pas de prix : il ne sert jamais à juger celui des autres, même rangé avant cette règle. */
 export function trustOfferOf(row: Pick<MatchRow, "merchant_url" | "price_min" | "currency">): TrustOffer {
+  if (isListingPage(row.merchant_url)) return { merchantUrl: row.merchant_url, priceValue: null, currency: null };
   return { merchantUrl: row.merchant_url, priceValue: priceOf(row.price_min), currency: row.currency };
 }
 
@@ -156,7 +161,7 @@ export function keptMatchRows<T extends Pick<MatchRow, "merchant_url" | "price_m
  * jugent toutes les propositions de la recherche ensemble (les prix se
  * comparent d'une section à l'autre) ; chaque section (Lens, boutiques, vos
  * mots) garde sa place et ses propositions, sans les retirées, avec leurs
- * mentions. L'ordre dans chaque section (sectionOrder) : seule « Cette pièce
+ * mentions, les pages de liste après les vraies pages (displayedSection). L'ordre dans chaque section (sectionOrder) : seule « Cette pièce
  * dans d'autres boutiques » est rangée par les mentions (la boutique
  * officielle de la marque de la pièce en tête, notée à l'enregistrement :
  * brand_shop ; boutiques connues un peu remontées ; offres signalées à la
@@ -175,12 +180,34 @@ function trustedMatches(matches: readonly MatchRow[]): { match: MatchRow; mark: 
       origin,
       rows,
       sorted.filter((match) => (match.origin ?? "lens") !== origin).map(trustOfferOf)
-    ).map(({ row, review }) => ({ match: row, mark: review.mark, demoted: origin === "shopping" && review.demoted }))
+    ).map(({ row, review }) => ({ match: withoutListingPrice(row), mark: review.mark, demoted: origin === "shopping" && (review.demoted || isListingPage(row.merchant_url) || linkIssue(row.merchant_url) !== null) }))
   );
 }
 
+/** Une page de liste rangée avant le 30 décembre 2026 a pu garder un prix : il n'est plus montré ni compté. */
+function withoutListingPrice(row: MatchRow): MatchRow {
+  return isListingPage(row.merchant_url) ? { ...row, price_min: null, price_max: null, currency: null } : row;
+}
+
 /** Une proposition d'une section, telle que l'ordre affiché la lit. */
-export type DisplayedRow = Pick<MatchRow, "merchant_url" | "price_min" | "currency"> & { brand_shop?: boolean | null };
+export type DisplayedRow = Pick<MatchRow, "merchant_url" | "price_min" | "currency"> & { brand_shop?: boolean | null; title_tier?: number | null };
+
+/** « Du plus proche au moins proche » (fondateur, 30 décembre 2026), pour
+ * « Cette pièce dans d'autres boutiques » : le titre qui nomme la marque et le
+ * modèle (0), puis la marque seule (1), puis les autres (2), noté à
+ * l'enregistrement (title_tier, lightSort.verdictTier). L'ordre d'avant est
+ * gardé dans chaque groupe : la boutique de la marque et les boutiques connues
+ * ne passent plus devant une offre plus proche. Une offre signalée (demoted)
+ * reste en fin de section. Un seul palier inconnu : l'ordre d'avant. */
+function closestTitleFirst(ordered: readonly number[], rows: readonly DisplayedRow[], reviews: readonly OfferReview[]): number[] {
+  const tiers = rows.map((row) => row.title_tier ?? null);
+  if (tiers.includes(null)) return [...ordered];
+  // La boutique de la marque n'écrit presque jamais la marque dans ses titres (« TOP SATINÉ » chez Zara) : la boutique la
+  // dit à sa place. Elle vaut donc un titre qui nomme la marque, sans passer devant celui qui nomme aussi le modèle.
+  const tier = (index: number) => (rows[index]!.brand_shop === true ? Math.min(tiers[index]!, 1) : tiers[index]!);
+  const group = (index: number) => (reviews[index]!.demoted ? 3 : tier(index));
+  return [...ordered].sort((a, b) => group(a) - group(b));
+}
 
 /** L'ordre AFFICHÉ d'une section (celui de GET /api/searches/:id, ci-dessus),
  * pour une section dont on tient les lignes (`rows`, par rang) et les autres
@@ -188,7 +215,11 @@ export type DisplayedRow = Pick<MatchRow, "merchant_url" | "price_min" | "curren
  * à l'autre). Sert aussi aux grandes images des résultats
  * (lib/merchantImage.ts) : les 8 cartes lues sont les 8 premières affichées.
  * Les règles jugent chaque offre parmi toutes celles de la recherche, quel que
- * soit leur ordre : le même jugement qu'en une fois. */
+ * soit leur ordre : le même jugement qu'en une fois.
+ * Une page de liste reconnue à coup sûr (lib/listingPage.ts, 30 décembre 2026)
+ * passe après toutes les vraies pages de pièce de la section, quel que soit
+ * l'ordre d'avant ; un lien vérifié et reconnu mauvais (lib/resultLinks.ts,
+ * interrupteur allumé), tout à la fin ; sans eux, rien ne change. */
 export function displayedSection<T extends DisplayedRow>(
   origin: MatchOrigin,
   rows: readonly T[],
@@ -196,26 +227,30 @@ export function displayedSection<T extends DisplayedRow>(
 ): { row: T; review: OfferReview }[] {
   const reviews = reviewOffers([...rows.map(trustOfferOf), ...others]).slice(0, rows.length);
   const indices = rows.map((_, index) => index);
-  return sectionOrder(
+  const ordered = sectionOrder(
     origin,
     indices,
     reviews,
     rows.map((row) => ({ brandShop: row.brand_shop === true }))
-  ).map((index) => ({ row: rows[index]!, review: reviews[index]! }));
+  );
+  const closest = origin === "shopping" ? closestTitleFirst(ordered, rows, reviews) : ordered;
+  const linkOf = (index: number) => rows[index]!.merchant_url;
+  return badLinksLast(listingsLast(closest, linkOf), linkOf).map((index) => ({ row: rows[index]!, review: reviews[index]! }));
 }
 
 /** Les lignes d'une section qui viennent d'être rangées (routes/searches.ts,
  * saveComplementRows), dans l'ordre où GET /api/searches/:id les affichera
  * (displayedSection) : prix, devise et boutique de la marque (seulement quand
- * le oui a été noté, `brandShopNoted`) repris de ce qui vient d'être inséré,
+ * le oui a été noté, `brandShopNoted`) et palier du titre (`tiersNoted`) repris de ce qui vient d'être inséré,
  * `inserted` et `sent` ligne pour ligne. Si l'insertion ne les rend pas ligne
  * pour ligne dans l'ordre envoyé : l'ordre reçu (le rang), sans tri. */
 export function resultImageOrder<R extends { id: string; merchant_url: string }>(
   inserted: readonly R[],
-  sent: readonly { merchantUrl: string; priceValue: number | null; currency: string | null; brandShop?: boolean }[],
+  sent: readonly { merchantUrl: string; priceValue: number | null; currency: string | null; brandShop?: boolean; titleTier?: number }[],
   origin: MatchOrigin,
   brandShopNoted: boolean,
-  others: readonly TrustOffer[]
+  others: readonly TrustOffer[],
+  tiersNoted = false
 ): R[] {
   if (inserted.length !== sent.length || inserted.some((row, index) => row.merchant_url !== sent[index]!.merchantUrl)) return [...inserted];
   const section = inserted.map((row, index) => ({
@@ -224,6 +259,7 @@ export function resultImageOrder<R extends { id: string; merchant_url: string }>
     price_min: sent[index]!.priceValue,
     currency: sent[index]!.currency,
     brand_shop: brandShopNoted && sent[index]!.brandShop === true,
+    title_tier: tiersNoted ? (sent[index]!.titleTier ?? null) : null,
   }));
   return displayedSection(origin, section, others).map(({ row }) => row.row);
 }
@@ -377,9 +413,13 @@ export function toProductSearch(
         ...(mark ? { offerMark: mark } : {}),
         // « shopping » seulement : rangée en fin de section (jamais affiché ; la grande carte prise dans la section ne la choisit pas).
         ...(demoted ? { demoted: true as const } : {}),
+        // Page de liste et non la pièce (lib/listingPage.ts) : jamais « Meilleure proposition » (absente sinon).
+        ...(isListingPage(m.merchant_url) ? { listing: true as const } : {}),
+        // Lien vérifié et reconnu mauvais (lib/resultLinks.ts) : page disparue, renvoyée ailleurs, d'une autre pièce ou de gros (absent sinon).
+        ...(linkIssue(m.merchant_url) !== null ? { badLink: true as const } : {}),
         // Stock affiché (0056) : seulement quand Google l'a dit (absent : inconnu).
         ...(typeof m.in_stock === "boolean" ? { inStock: m.in_stock } : {}),
-        // Prix lu sur la page de la boutique (retours du build 5) : proposition sans prix, déjà en mémoire, devise du pays (absent sinon).
+        // Prix lu sur la page de la boutique (retours du build 5) : proposition sans prix, déjà en mémoire (absent sinon).
         ...shopOfferField(m, options.shopOffers),
         // La pièce chez sa marque (lot 7, build 5) : seulement interrupteur allumé et les conditions de brandShopOf vraies.
         ...(options.brandShopFirst === true && brandShopOf(m, mark) ? { brandShop: true as const } : {}),
@@ -399,9 +439,10 @@ export function toProductSearch(
  *   visuelle, le oui n'y est écrit (routes/searches.ts, boutiques ensuite,
  *   interrupteur allumé) que dans ce cas (lib/shopTrust.ts, isBrandPiece).
  * Jamais sur « Résultats pour vos mots » (la marque lue par l'IA n'est pas
- * forcément celle de la pièce écrite par le membre). */
-export function brandShopOf(match: Pick<MatchRow, "origin" | "brand_shop" | "title_tier">, mark: OfferMark | null): boolean {
-  if (mark !== "official_shop" || match.brand_shop !== true) return false;
+ * forcément celle de la pièce écrite par le membre), ni sur une page de liste
+ * de la marque (lib/listingPage.ts) ou un lien reconnu mauvais. */
+export function brandShopOf(match: Pick<MatchRow, "origin" | "brand_shop" | "title_tier"> & { merchant_url?: string }, mark: OfferMark | null): boolean {
+  if (mark !== "official_shop" || match.brand_shop !== true || isListingPage(match.merchant_url) || linkIssue(match.merchant_url) !== null) return false;
   const origin = match.origin ?? "lens";
   if (origin === "lens") return true;
   return origin === "shopping" && match.title_tier === 0;

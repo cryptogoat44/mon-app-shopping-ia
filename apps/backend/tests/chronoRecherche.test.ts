@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SEARCH_CHRONO_STEPS } from "@monapp/shared-types";
 import {
   CHRONO_LOG_MESSAGE,
   CHRONO_STEPS,
@@ -91,7 +92,11 @@ describe("le chronomètre rendu à l'app (lot « chrono dans les statistiques »
     addStep(chrono, "lensMs", 4_200.4);
     Object.assign(chrono, { lensFrom: "call", lens: "found", shopsAwaited: true });
     const sent = chronoReply(chrono, 6_250);
-    expect(Object.keys(sent)).toEqual(["lensFrom", "lens", "shopsMode", "shops", ...CHRONO_STEPS]);
+    // 31 décembre 2026 (lot « vitesse du serveur ») : `linksMs`, étape du journal du serveur seulement ;
+    // ce que l'app reçoit reste exactement sa liste fermée (SEARCH_CHRONO_STEPS).
+    expect(Object.keys(sent)).toEqual(["lensFrom", "lens", "shopsMode", "shops", ...SEARCH_CHRONO_STEPS]);
+    expect(CHRONO_STEPS.filter((step) => !(SEARCH_CHRONO_STEPS as readonly string[]).includes(step))).toEqual(["linksMs"]);
+    expect(CHRONO_STEPS.indexOf("linksMs")).toBe(CHRONO_STEPS.indexOf("discardMs") + 1);
     expect(sent).toMatchObject({ lensFrom: "call", lens: "found", shopsMode: null, shops: "pending", lensMs: 4_200, launchMs: 5_250, photoMs: null });
     expect(JSON.stringify(sent)).not.toContain(ID.slice(0, 8));
     // Réponse partie : le total réglé, celui de la ligne.

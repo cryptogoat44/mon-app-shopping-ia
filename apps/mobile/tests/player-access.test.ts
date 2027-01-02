@@ -174,20 +174,47 @@ describe("module natif de l'image du lecteur : takeSnapshot et le redessin (crea
     ]);
   });
 
-  it("aucun autre code natif dans l'app : ce module, la recherche d'image d'iOS (plugin) et le contour de la pièce entourée", () => {
+  it("aucun autre code natif dans l'app : ce module, la recherche d'image d'iOS (plugin), le contour de la pièce entourée, la page d'une boutique, la photo du miroir, la zone d'écriture qui suit le clavier et le flou derrière le menu d'un message", () => {
     const native = files(MOBILE, /\.(swift|m|mm|h|podspec)$/).map((path) => relative(MOBILE, path).split("\\").join("/"));
     expect(native.sort()).toEqual(
       [
+        // 1er janvier 2027 : la zone d'écriture des messages, sur la courbe du clavier de l'iPhone.
+        "modules/typing-dock/ios/TypingDock.podspec",
+        "modules/typing-dock/ios/TypingDockModule.swift",
+        "modules/typing-dock/ios/TypingDockView.swift",
+        "modules/typing-dock/ios/TypingWatch.swift",
+        // 1er janvier 2027 : le flou de tout l'écran derrière le menu d'un message, dessiné par l'iPhone.
+        "modules/screen-blur/ios/ScreenBlur.podspec",
+        "modules/screen-blur/ios/ScreenBlurModule.swift",
+        "modules/screen-blur/ios/ScreenBlurView.swift",
         "modules/spotto-player-snapshot/ios/SpottoPlayerSnapshot.podspec",
         "modules/spotto-player-snapshot/ios/SpottoPlayerSnapshotModule.swift",
         "plugins/recherche-image/SpottoRechercheImage.swift",
         // Croquis n° 3 de l'entourage, validé le 29 décembre 2026 : la lumière suit le vrai contour, calculé sur l'image déjà
         // affichée. Ce module ne lit ni l'écran, ni le lecteur (tests/piece-contour.test.ts).
         ...["PieceContour.swift", "PieceFinder.swift", "PieceLayers.swift", "PieceOutline.podspec", "PieceOutlineModule.swift", "SubjectMask.swift"].map((name) => `modules/piece-outline/ios/${name}`),
+        // Croquis « direct », validé le 30 décembre 2026 : la photo du miroir de l'essayage, prise sur la vidéo du direct déjà
+        // ouverte. Ce module ne lit ni l'écran, ni le lecteur, et ne touche ni à la caméra ni au son. VideoMention.swift grave la
+        // mention « générée par IA » dans la vidéo produite, un fichier de l'app, quand le membre l'enregistre ou la partage.
+        ...["FrameTaker.swift", "MirrorJPEG.swift", "MirrorPicture.podspec", "MirrorPictureModule.swift", "MirrorPixels.swift", "VideoMention.swift"].map((name) => `modules/mirror-picture/ios/${name}`),
+        // Retour du fondateur du 30 décembre 2026 (« parfois le lien qu'on a retenu ne renvoie pas vers la pièce ») : la page
+        // d'une boutique dans l'écran Safari d'iOS, et l'adresse où la boutique l'a renvoyée (tests/annonce-retiree.test.ts).
+        "modules/shop-browser/ios/ShopBrowser.podspec",
+        "modules/shop-browser/ios/ShopBrowserModule.swift",
       ].sort()
     );
-    expect(readdirSync(join(MOBILE, "modules")).sort()).toEqual(["piece-outline", "spotto-player-snapshot"]);
-    for (const path of native.filter((name) => name.startsWith("modules/piece-outline/") && name.endsWith(".swift"))) expect(swiftCode(join(MOBILE, path)), path).not.toMatch(/WebKit|WKWebView|UIScreen|drawHierarchy|takeSnapshot|createPDF|AVFoundation/);
+    expect(readdirSync(join(MOBILE, "modules")).sort()).toEqual(["mirror-picture", "piece-outline", "screen-blur", "shop-browser", "spotto-player-snapshot", "typing-dock"]);
+    // La zone d'écriture ne lit que la place du clavier : aucune image, aucun média, aucun mot tapé.
+    for (const path of native.filter((name) => name.startsWith("modules/typing-dock/") && name.endsWith(".swift"))) {
+      expect(swiftCode(join(MOBILE, path)), path).not.toMatch(/WebKit|WKWebView|AVFoundation|drawHierarchy|takeSnapshot|createPDF|UITextField|UITextView|URLSession/);
+    }
+    for (const path of native.filter((name) => /^modules\/(piece-outline|shop-browser|mirror-picture|screen-blur)\//.test(name) && name.endsWith(".swift"))) {
+      const swift = swiftCode(join(MOBILE, path));
+      expect(swift, path).not.toMatch(/WebKit|WKWebView|UIScreen|drawHierarchy|takeSnapshot|createPDF/);
+      // Aucun ne lit ni ne copie un média : sauf la vidéo produite par l'essayage, prise d'un fichier de l'app et de rien d'autre.
+      if (path.endsWith("/VideoMention.swift")) expect(swift).toContain("guard source.isFileURL, target.isFileURL else { return done(false) }");
+      else expect(swift, path).not.toMatch(/AVFoundation/);
+    }
   });
 
   it("aucun fichier de l'app n'appelle une autre capture ; AUCUN ne télécharge un média (build 9 : le téléchargement du build 7 est retiré)", () => {

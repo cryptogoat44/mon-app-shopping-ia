@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
-import { DatabaseReadError } from "./validation.js";
+import { z } from "zod";
+import { DatabaseReadError, parseDbRows } from "./validation.js";
 
 // Plusieurs photos par publication, et identifier des personnes (lot « vie
 // sociale », migration 0047). La photo 1 reste dans la publication
@@ -82,4 +83,13 @@ export function resetPostExtrasProbe(): void {
   schemaReadyAt = null;
   schemaMissingAt = null;
   schemaProbe = null;
+}
+
+const FILE_ROWS = z.array(z.object({ media_url: z.string(), media_thumb_url: z.string() }));
+
+/** Les fichiers des photos 2 à 5 d'une publication de `userId`. Lecture impossible : erreur. */
+export async function extraPhotoUrls(fastify: Db, userId: string, postId: string): Promise<string[]> {
+  if (!(await postExtrasReady(fastify))) return [];
+  const rows = await fastify.supabaseAdmin.from("post_media").select("media_url, media_thumb_url").eq("post_id", postId).eq("user_id", userId);
+  return parseDbRows(FILE_ROWS, rows, "Fichiers d'une publication").flatMap((photo) => [photo.media_url, photo.media_thumb_url]);
 }

@@ -3,17 +3,18 @@
 // éteint : le droit de retrait prime (GET /api/tryon/consent se lit même
 // fonction éteinte). Le retrait (DELETE /api/tryon/consent) passe par une
 // confirmation ; le consentement sera redemandé avant le prochain essai.
-// Version iPhone : rien (extra-data-settings.tsx), règle 2.5.19 d'Apple.
+// Version iPhone : son propre groupe (components/tryon-settings.tsx).
 // Version 6 : une ligne ; à droite l'état de l'accord, le retrait juste dessous, puis la boîte de confirmation commune
 // du site (lib/confirm.ts, R3) ; la règle complète est dans « En savoir plus » du bloc.
 import { useRef, useState } from "react";
 import { t } from "@/i18n";
-import { tryonText } from "@/i18n/tryon.web";
-import { withdrawTryonConsent } from "@/lib/tryon-api.web";
-import { canWithdrawConsent, failureOf, withdrawFailureMessage } from "@/lib/tryon-flow.web";
-import { updateTryonStatus } from "@/lib/tryon-status.web";
-import { useTryonConsentGiven } from "@/lib/use-tryon-consent.web";
-import { useTryonStatus } from "@/lib/use-tryon-status.web";
+import { tryonText } from "@/i18n/tryon";
+import { canWithdrawConsent, failureOf, withdrawFailureMessage } from "@/lib/tryon-flow";
+import { useToast } from "@/lib/toast-context";
+import { updateTryonStatus } from "@/lib/tryon-status";
+import { withdrawPhotoConsent } from "@/lib/tryon-withdraw";
+import { useTryonConsentGiven } from "@/lib/use-tryon-consent";
+import { useTryonStatus } from "@/lib/use-tryon-status";
 import { confirmDestructive } from "@/lib/confirm";
 import { SettingsError, SettingsRow } from "@/components/settings-rows";
 
@@ -25,6 +26,7 @@ export const extraDataTitles = (): readonly string[] => [tryonText.settings.titl
 export function ExtraDataSettings() {
   const status = useTryonStatus();
   const given = useTryonConsentGiven();
+  const { showToast } = useToast();
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
   // Double appui avant le nouveau rendu : un seul retrait part.
@@ -36,7 +38,7 @@ export function ExtraDataSettings() {
     setPhase("withdrawing");
     setError(null);
     try {
-      const consent = await withdrawTryonConsent();
+      const consent = await withdrawPhotoConsent(showToast);
       updateTryonStatus({ consent });
       setPhase("withdrawn");
     } catch (e) {

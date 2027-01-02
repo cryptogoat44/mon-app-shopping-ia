@@ -110,6 +110,8 @@ describe.skipIf(!migrated)("messages, plus de confort, sur la base de développe
     const erased = await send(alice, bruno, { text: "À effacer" });
     expect((await request(bruno, "PUT", `/api/messages/${erased.message.id}/reaction`, { liked: true })).statusCode).toBe(200);
     expect((await request(bruno, "DELETE", `/api/messages/${erased.message.id}`)).statusCode).toBe(404);
+    // 1er janvier 2027 : ouvert par Bruno ; sinon, il n'en resterait rien (essai suivant).
+    expect((await request(bruno, "POST", `/api/conversations/${conversationId}/read`)).statusCode).toBe(204);
     expect((await request(alice, "DELETE", `/api/messages/${erased.message.id}`)).statusCode).toBe(204);
     expect(await row(erased.message.id)).toMatchObject({ body: null, post_id: null, reply_to_id: null, shared_post: false });
     expect((await row(erased.message.id))?.deleted_at).toEqual(expect.any(String));
@@ -131,6 +133,38 @@ describe.skipIf(!migrated)("messages, plus de confort, sur la base de développe
     expect(await exportOf(alice)).toContain("Signalé avant d'être supprimé");
     // Un message supprimé peut encore être signalé.
     expect((await request(bruno, "POST", "/api/reports", { targetType: "message", targetId: erased.message.id, reason: "spam" })).statusCode).toBe(204);
+  });
+
+  // 1er janvier 2027 (lib/unsend.ts). Ce que la fausse base ne prouve pas : les dates à la microseconde dans les conditions
+  // d'écriture, les clés étrangères (aperçu, citation) et le déclencheur de 0032 au message suivant.
+  it("retirer un message pas encore ouvert : sa ligne part, la conversation de l'autre membre redevient exactement celle d'avant", async () => {
+    const first = await send(alice, bruno, { text: "Déjà ouvert" });
+    expect((await request(bruno, "POST", `/api/conversations/${conversationId}/read`)).statusCode).toBe(204);
+    const listed = async (user: TestUser) => (await request(user, "GET", "/api/conversations?v=2")).json().conversations.find((one: { id: string }) => one.id === conversationId);
+    const unread = async () => (await request(bruno, "GET", "/api/messages/status")).json().unreadCount;
+    const before = { list: await listed(bruno), messages: (await thread(bruno)).messages };
+    expect(before.list).toMatchObject({ unread: false, lastMessage: { text: "Déjà ouvert" } });
+    const one = await send(alice, bruno, { text: "Retiré en premier", replyToId: first.message.id });
+    const two = await send(alice, bruno, { text: "Retiré ensuite", replyToId: one.message.id });
+    expect(two.unsendFrom).toBe(one.message.createdAt);
+    expect((await thread(alice)).unsendFrom).toBe(one.message.createdAt);
+    expect(await unread()).toBe(1);
+    expect((await request(alice, "DELETE", `/api/messages/${one.message.id}`)).statusCode).toBe(204);
+    expect(await row(one.message.id)).toBeNull();
+    // L'autre, qui le citait, reste non lu, sans citation.
+    expect(await unread()).toBe(1);
+    expect(await row(two.message.id)).toMatchObject({ body: "Retiré ensuite", reply_to_id: null });
+    expect(await listed(bruno)).toMatchObject({ unread: true, lastMessage: { text: "Retiré ensuite" } });
+    expect((await request(alice, "DELETE", `/api/messages/${two.message.id}`)).statusCode).toBe(204);
+    expect(await row(two.message.id)).toBeNull();
+    expect(await unread()).toBe(0);
+    expect(await listed(bruno)).toEqual(before.list);
+    expect((await thread(bruno)).messages).toEqual(before.messages);
+    expect(await listed(alice)).toMatchObject({ lastMessageAt: first.message.createdAt, lastMessage: { text: "Déjà ouvert" } });
+    // Le message suivant repart d'un bon pied.
+    const next = await send(alice, bruno, { text: "Le bon" });
+    for (const user of [alice, bruno]) expect(await listed(user)).toMatchObject({ lastMessageAt: next.message.createdAt, lastMessage: { text: "Le bon" } });
+    expect(await unread()).toBe(1);
   });
 
   it("la publication supprimée : le message reste valide (post_id vidé, shared_post vrai) et l'app reçoit « indisponible »", async () => {

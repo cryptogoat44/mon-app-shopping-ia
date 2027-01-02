@@ -1,5 +1,5 @@
-import { useCallback, useRef } from "react";
-import { useScrollToTop } from "expo-router";
+import { useCallback, useEffect, useRef } from "react";
+import { useFocusEffect, useNavigation, useScrollToTop } from "expo-router";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 
 // Retours du build 4, points 2 (capture 15) : « en appuyant sur l'icône en bas
@@ -43,6 +43,40 @@ export function useTabScrollToTop(target: () => ScrollTopTarget | null | undefin
     },
   });
   useScrollToTop(proxy);
+}
+
+/** Revenir sur cet onglet DEPUIS UN AUTRE le rouvre tout en haut (retour du fondateur sur le build 16, 1er janvier 2027 :
+ * « quand je veux aller voir mes envies, je retombe pas en haut de la page de mes envies directement si j'avais déjà regardé mes
+ * envies et que j'étais descendu dedans un petit peu juste avant »). Une fiche ouverte par-dessus puis refermée n'est pas un
+ * changement d'onglet : la liste est retrouvée où elle était. `target` est relu à ce moment ; rien s'il n'est pas à l'écran. */
+export function useTopFromAnotherTab(target: () => ScrollTopTarget | null | undefined): void {
+  const navigation = useNavigation();
+  const latest = useRef(target);
+  useEffect(() => {
+    latest.current = target;
+  });
+  const shownTab = useCallback(() => {
+    const state = navigation.getState();
+    return state?.routes[state.index ?? 0]?.key ?? null;
+  }, [navigation]);
+  /** Cet onglet, noté en arrivant dessus ; un autre a été montré depuis : on revient d'ailleurs. */
+  const own = useRef<string | null>(null);
+  const elsewhere = useRef(false);
+  useEffect(
+    () =>
+      navigation.addListener("state", () => {
+        if (own.current !== null && shownTab() !== own.current) elsewhere.current = true;
+      }),
+    [navigation, shownTab]
+  );
+  useFocusEffect(
+    useCallback(() => {
+      own.current = shownTab();
+      if (!elsewhere.current) return;
+      elsewhere.current = false;
+      scrollTargetToTop(latest.current(), false);
+    }, [shownTab])
+  );
 }
 
 /** Pour une liste rangée dans un composant enfant (les Envies) : un ref « à rappel »

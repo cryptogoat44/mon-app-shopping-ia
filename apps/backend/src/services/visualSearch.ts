@@ -1,7 +1,8 @@
 import type { FastifyInstance } from "fastify";
-import { exclusionReason, isCountryOrEuSite, withoutDuplicates } from "./matchFilters.js";
+import { exclusionReason, withoutDuplicates } from "./matchFilters.js";
+import { isListingPage } from "../lib/listingPage.js";
 import { withoutDubiousOffers } from "../lib/shopTrust.js";
-import { isLocalCurrency, measureLens, type FilterCounts, type LensMeasure } from "./lensMeasure.js";
+import { measureLens, type FilterCounts, type LensMeasure } from "./lensMeasure.js";
 import { DEFAULT_LOCALE, type SearchLocale } from "./lensSettings.js";
 import { serpApiProvider } from "./serpapi.js";
 import type { ImageSearchResponse, ProviderVisualMatch, SearchProvider } from "./searchProvider.js";
@@ -35,9 +36,6 @@ export const MAX_MATCHES = 30;
 // premières s'ajoutent au plus 10 propositions avec un prix trouvées plus loin,
 // dans l'ordre de Google. Rien n'est retiré : la liste passe à 40 au plus.
 export const MAX_PRICED_ADDITIONS = 10;
-// Les 6 premières de Google restent à leur place, la moitié du premier écran :
-// la pièce exacte s'y trouve le plus souvent (supposé ; réglage à revoir avec la mesure).
-export const FIXED_TOP = 6;
 
 type UsableMatch = ProviderVisualMatch & { title: string; link: string };
 
@@ -62,11 +60,33 @@ export function withCleanTexts(match: ProviderVisualMatch): ProviderVisualMatch 
   return { ...match, title: withoutNul(match.title), link: withoutNul(match.link), source: withoutNul(match.source), thumbnail: withoutNul(match.thumbnail), image: withoutNul(match.image) };
 }
 
+// Un seul séparateur, suivi d'exactement trois chiffres (« 34,965 € ») : des
+// milliers ou des décimales, selon la langue. Le fournisseur y lit toujours des
+// milliers (essai du 1er janvier 2027 : des bottines à 34,965 €, soit 34,97 €,
+// affichées 34 965 €).
+const ONE_SEPARATOR_THREE_DIGITS = /^\D*(\d{1,3})([.,])(\d{3})\D*$/;
+
+/** Le nombre d'un prix du fournisseur, relu avec la langue de la recherche
+ * (`hl`) quand son texte est à double sens : le séparateur des décimales de
+ * cette langue donne le prix au centime, celui des milliers garde le nombre
+ * reçu, un autre ne prouve rien : aucun prix (la page de la boutique le
+ * donnera peut-être). Sans texte, ou texte sans double sens : le nombre reçu. */
+function readAmount(price: ProviderVisualMatch["price"], hl: string): number | undefined {
+  const value = price?.extracted_value;
+  const written = ONE_SEPARATOR_THREE_DIGITS.exec(price?.value ?? "");
+  if (value === undefined || !written) return value;
+  const [, units, separator, rest] = written;
+  const parts = new Intl.NumberFormat(hl, { useGrouping: true }).formatToParts(1234567.8);
+  if (units!.startsWith("0") || parts.some((part) => part.type === "decimal" && part.value === separator)) return Math.round(Number(`${units}.${rest}`) * 100) / 100;
+  return parts.some((part) => part.type === "group" && part.value === separator) ? value : undefined;
+}
+
 /** Prix et devise rangeables tels quels, sinon aucun prix. Un prix sans devise
  * n'est pas gardé : sa devise n'est jamais devinée (avant le lot « premier
- * essai », il était enregistré en euros et affiché comme tel). */
-export function storablePrice(price: ProviderVisualMatch["price"]): Pick<VisualMatch, "priceValue" | "currency"> {
-  const value = price?.extracted_value;
+ * essai », il était enregistré en euros et affiché comme tel). `hl` : la langue
+ * de la recherche, celle dans laquelle le prix est écrit (readAmount). */
+export function storablePrice(price: ProviderVisualMatch["price"], hl: string = DEFAULT_LOCALE.hl): Pick<VisualMatch, "priceValue" | "currency"> {
+  const value = readAmount(price, hl);
   const currency = withoutNul(price?.currency)?.trim() || null;
   const currencyFits = currency !== null && [...currency].length <= MAX_CURRENCY_CHARACTERS;
   if (value === undefined || !Number.isFinite(value) || value < 0 || value > MAX_PRICE || !currencyFits) {
@@ -75,10 +95,19 @@ export function storablePrice(price: ProviderVisualMatch["price"]): Pick<VisualM
   return { priceValue: value, currency };
 }
 
+/** Le prix d'une proposition : aucun pour une page de liste reconnue à coup
+ * sûr (lib/listingPage.ts, 30 décembre 2026) — c'est celui d'une autre pièce.
+ * Sa place dans la réponse ne change pas ici (l'IA des boutiques lit les
+ * titres dans l'ordre de Google) : elle passe après les vraies pages à
+ * l'affichage (lib/searchRows.ts). */
+export function offerPrice(link: string, price: ProviderVisualMatch["price"], hl?: string): Pick<VisualMatch, "priceValue" | "currency"> {
+  return isListingPage(link) ? { priceValue: null, currency: null } : storablePrice(price, hl);
+}
+
 // Rang renuméroté APRÈS filtrage : le rang de Google compte aussi les
 // réseaux sociaux écartés, et une liste qui commençait au rang 2 posait
 // problème ailleurs (audit Lot Q, ROB-04).
-function toVisualMatch(match: UsableMatch, index: number): VisualMatch {
+function toVisualMatch(match: UsableMatch, index: number, hl?: string): VisualMatch {
   return {
     rank: index + 1,
     productName: match.title,
@@ -86,35 +115,24 @@ function toVisualMatch(match: UsableMatch, index: number): VisualMatch {
     imageHdUrl: match.image ?? null,
     merchantName: match.source ?? null,
     merchantUrl: match.link,
-    ...storablePrice(match.price),
+    ...offerPrice(match.link, match.price, hl),
     ...(typeof match.in_stock === "boolean" ? { inStock: match.in_stock } : {}),
   };
 }
 
-/** Groupe de proximité, pour le classement : 0 prix dans la devise du pays ;
- * 1 site du pays (.fr) ou .eu ; 2 le reste. */
-function proximityGroup(match: UsableMatch, country: string): number {
-  const { priceValue, currency } = storablePrice(match.price);
-  if (priceValue !== null && isLocalCurrency(currency, country)) return 0;
-  return isCountryOrEuSite(match.link, country) ? 1 : 2;
-}
-
-/** Les 6 premières de Google à leur place ; ensuite les prix dans la devise du
- * pays, puis les sites du pays ou .eu, puis le reste, dans l'ordre de Google à
- * l'intérieur de chaque groupe. Rien n'est retiré. */
-function byProximity(matches: UsableMatch[], country: string): UsableMatch[] {
-  const rest = matches.slice(FIXED_TOP).map((match, index) => ({ match, index, group: proximityGroup(match, country) }));
-  rest.sort((a, b) => a.group - b.group || a.index - b.index);
-  return [...matches.slice(0, FIXED_TOP), ...rest.map(({ match }) => match)];
-}
-
-/** Propositions gardées et classées, ce que chaque filtre a écarté, et le rang
- * d'origine chez Google des propositions ajoutées par la règle des prix (pour la
- * mesure). `country` : pays de la recherche, dont le site passe devant quand un
- * marchand propose le même article sur plusieurs sites de pays. */
+/** Propositions gardées, DANS L'ORDRE DE GOOGLE (du plus proche au moins proche
+ * de l'image : décision du fondateur du 30 décembre 2026, « classer ces
+ * résultats, peu importe le prix, le stock, etc., du plus proche de la
+ * recherche » ; avant, un prix dans la devise du pays ou un site du pays
+ * passait devant à partir de la septième), ce que chaque filtre a écarté, et le
+ * rang d'origine chez Google des propositions ajoutées au-delà des 30 premières
+ * (pour la mesure ; elles viennent donc après elles). `country` : pays de la recherche, dont le site passe devant quand un
+ * marchand propose le même article sur plusieurs sites de pays ; `hl` : sa
+ * langue, celle des prix écrits. */
 export function filterVisualMatches(
   response: Pick<ImageSearchResponse, "matches" | "received">,
-  country: string
+  country: string,
+  hl?: string
 ): { matches: VisualMatch[]; counts: FilterCounts; addedRanks: number[]; dubious: { hidden: number; suspicious: number } } {
   const complete = response.matches.map(withCleanTexts).filter(isComplete);
   const reasons = complete.map((match) => exclusionReason(match.link));
@@ -124,11 +142,11 @@ export function filterVisualMatches(
   // bas ET adresse douteuse — jamais rangées, ni gardées dans le cache ; elles
   // ne prennent la place d'aucune autre. Comptées à part (hors mesure : un
   // compteur de plus demanderait une migration).
-  const dubious = withoutDubiousOffers(unique, (match) => ({ merchantUrl: match.link, ...storablePrice(match.price) }));
+  const dubious = withoutDubiousOffers(unique, (match) => ({ merchantUrl: match.link, ...offerPrice(match.link, match.price, hl) }));
   const trusted = dubious.kept;
-  const added = trusted.slice(MAX_MATCHES).filter((match) => storablePrice(match.price).priceValue !== null).slice(0, MAX_PRICED_ADDITIONS);
+  const added = trusted.slice(MAX_MATCHES).filter((match) => offerPrice(match.link, match.price, hl).priceValue !== null).slice(0, MAX_PRICED_ADDITIONS);
   return {
-    matches: byProximity([...trusted.slice(0, MAX_MATCHES), ...added], country).map(toVisualMatch),
+    matches: [...trusted.slice(0, MAX_MATCHES), ...added].map((match, index) => toVisualMatch(match, index, hl)),
     counts: {
       removedIncomplete: response.received - complete.length,
       // Pages sans vente : écartées comme les réseaux sociaux et comptées avec
@@ -190,7 +208,7 @@ export async function searchProductsByImageUrl(
     : options.signal
       ? await IMAGE_SEARCH_PROVIDER.searchByImage(imageUrl, locale, options.signal)
       : await IMAGE_SEARCH_PROVIDER.searchByImage(imageUrl, locale);
-  const { matches, counts, addedRanks, dubious } = filterVisualMatches(response, locale.country);
+  const { matches, counts, addedRanks, dubious } = filterVisualMatches(response, locale.country, locale.hl);
   // Des nombres seulement : jamais une adresse ni un titre.
   if (dubious.hidden + dubious.suspicious > 0) fastify.log.info({ provider: IMAGE_SEARCH_PROVIDER.name, ...dubious }, "Offres douteuses écartées");
   if (matches.length === 0) {

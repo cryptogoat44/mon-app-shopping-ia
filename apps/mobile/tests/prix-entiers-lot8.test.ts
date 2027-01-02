@@ -119,8 +119,9 @@ describe("point 75 · « Statistiques d'usage », « Afficher mes dernières cap
         .map((f) => `components/${f}`),
       "app/(app)/settings.tsx",
     ];
-    // La seule autre place d'un interrupteur : la feuille de l'alerte de prix (pas une ligne de Réglages).
-    expect(files.filter((file) => /<Switch\b/.test(read(file)))).toEqual(["components/settings-rows.tsx", "components/wish-alert-sheet.tsx"]);
+    // Les seules autres places d'un interrupteur : la feuille de l'alerte de prix et celle d'un essai publié dans le Fil
+    // (pas des lignes de Réglages). 1er janvier 2027 (essai du build 16) : et les deux alertes d'une pièce, sur la carte et dans la page.
+    expect(files.filter((file) => /<Switch\b/.test(read(file))).sort()).toEqual(["components/alert-switches.tsx", "components/settings-rows.tsx", "components/tryon-publish-sheet.tsx", "components/wish-alert-sheet.tsx"]);
     // Le plafond de la ligne compte l'interrupteur : « mot entier », marge de la police système comprise.
     const before = row.slice(0, row.search(/<Switch\b/));
     const title = before.slice(before.lastIndexOf("<Text style={styles.title}"));
@@ -315,14 +316,14 @@ describe("point 76 · « boutique · prix » d'une carte : sur deux lignes quand
     // Empilés : la boutique sur sa ligne (raccourcie là si besoin), le prix sur la sienne, sans limite de lignes.
     const stacked = proposal.slice(proposal.indexOf("if (stacked) {"), proposal.indexOf("return (", proposal.indexOf("if (stacked) {") + 30));
     expect(stacked).toContain("{price ? <Text style={styles.cardMeta} maxFontSizeMultiplier={priceCap}>{price}</Text> : null}");
-    for (const file of ["components/words-outcome.tsx", "components/price-sorted-list.tsx", "components/no-price-section.tsx", "components/result-complement.tsx", "app/(app)/spot/result.tsx"]) {
+    for (const file of ["components/words-outcome.tsx", "components/price-sorted-list.tsx", "components/result-complement.tsx", "app/(app)/spot/result.tsx"]) {
       expect(read(file), file).toContain("neighbour={list[i ^ 1]?.piece}");
     }
   });
 });
 
 describe("point 77 · la copie d'un long message dans son menu : son début, à la taille de la conversation", () => {
-  const base = { top: 55, bottom: 844 - 70 - 16, gap: 10, capsuleHeight: 52, messageTop: 107 };
+  const base = { top: 55, bottom: 844 - 70 - 16, gap: 10, capsuleHeight: 52 };
 
   it("un message qui tient : rien ne change (ni lignes en moins, ni réduction)", () => {
     expect(previewLinesFor({ anchorHeight: 60, room: 300, textHeight: 44, line: 22 })).toBeNull();
@@ -349,15 +350,15 @@ describe("point 77 · la copie d'un long message dans son menu : son début, à 
     const place = menuPlacement({ ...base, anchorTop: 120, anchorHeight: fit.height, menuHeight: 290, overhang: REACTION_BADGE_OVERHANG });
     expect(place.previewHeight).toBeCloseTo(fit.height, 6);
     expect(previewFitFor(fit.height, place.previewHeight, true)).toBeNull();
-    if (place.side === "below") expect(place.menuTop).toBeCloseTo(place.previewTop + fit.height + REACTION_BADGE_OVERHANG + 10, 6);
-    else expect(place.menuTop + 290 + 10 + 52 + 10).toBeCloseTo(place.previewTop, 6);
+    // 1er janvier 2027 : le menu toujours sous le message, les réactions au-dessus.
+    expect(place.menuTop).toBeCloseTo(place.previewTop + fit.height + REACTION_BADGE_OVERHANG + 10, 6);
   });
 
   it("le menu et la conversation : la même bulle, son texte au même plafond, limité aux premières lignes", () => {
     const sheet = read("components/message-actions-sheet.tsx");
-    expect(sheet).toContain("const place = anchor && copy && copy.height < anchor.height ? placeFor(anchor, copy.height, copy.height) : fullPlace;");
-    expect(sheet).toContain("const lifted = typeof preview === \"function\" ? preview(copy ? copy.lines : null) : preview;");
-    expect(sheet).toContain("{lifted && anchor && place && !noRoom ? (");
+    expect(sheet).toContain("const place = anchor && copy && copy.height < anchor.height ? placeFor(anchor, copy.height) : fullPlace;");
+    expect(sheet).toContain("const lifted = preview?.(copy ? copy.lines : null, flight) ?? null;");
+    expect(sheet).toContain("const covers = Boolean(lifted && anchor && place) && !noRoom;");
     expect(sheet).toContain('testID="message-souleve"');
     const screen = read("app/(app)/conversation.tsx");
     expect(screen).toContain("const textCap = wordSafeMaxScale(shownText, font.body, bubbleTextWidth(windowWidth));");

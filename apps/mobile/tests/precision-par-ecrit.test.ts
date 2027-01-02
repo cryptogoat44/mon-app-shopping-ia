@@ -200,7 +200,7 @@ function launched(matches: ProductMatch[], extra: Partial<ProductSearch> = {}): 
   };
 }
 
-describe("prix d'abord : une proposition qui nomme la pièce n'est jamais repliée", () => {
+describe("une proposition qui nomme la pièce écrite passe en grand", () => {
   // Une pleine sans prix en tête, puis la recherche visuelle avec prix.
   const result = toSpotResult(launched([match("l1", 1, null, "Pink wide leg jeans"), match("l2", 2, 305), match("l3", 3, null)], { sortedByWords: true, wordsMatchedIds: ["l1"] }));
 
@@ -208,42 +208,42 @@ describe("prix d'abord : une proposition qui nomme la pièce n'est jamais repli�
     expect(result.wordsMatchedIds).toEqual(["l1"]);
     const best = bestProposalIndex(result, "fr");
     expect(best).toBe(0);
-    expect(bigCardLabel(best, best, 0, allPieces(result)[best], pieceMatchesWords(result, best))).toBe("words");
-    expect(wordsSortNote(result, best)).toBe("words");
+    expect(bigCardLabel(best, 0, allPieces(result)[best], pieceMatchesWords(result, best))).toBe("words");
+    expect(wordsSortNote(result, best)).toBe(true);
   });
 
-  it("jamais dans « Sans prix », même quand une autre carte est en grand", () => {
-    const sections = priceFirstSections(result, 1);
-    expect(sections.others.map(({ piece }) => piece.id)).toEqual(["l1"]);
-    expect(sections.withoutPrice.map(({ piece }) => piece.id)).toEqual(["l3"]);
+  it("chaque carte à sa place quand une autre est en grand, avec ou sans prix (30 décembre 2026 : plus de section « Sans prix »)", () => {
+    expect(priceFirstSections(result, 1).others.map(({ piece }) => piece.id)).toEqual(["l1", "l3"]);
   });
 
-  it("refusé : sans wordsMatchedIds (ancien serveur, résultat relu), « prix d'abord » d'avant", () => {
+  it("sans wordsMatchedIds (ancien serveur, résultat relu) : la première reçue, « Meilleure proposition »", () => {
     const old = toSpotResult(launched([match("l1", 1, null), match("l2", 2, 305)], { sortedByWords: true }));
-    expect(bestProposalIndex(old, "fr")).toBe(1);
-    expect(priceFirstSections(old, 1).withoutPrice.map(({ piece }) => piece.id)).toEqual(["l1"]);
-    expect(bigCardLabel(1, 1, 0, allPieces(old)[1], pieceMatchesWords(old, 1))).toBe("bestWithPrice");
+    expect(bestProposalIndex(old, "fr")).toBe(0);
+    expect(bigCardLabel(0, 0, allPieces(old)[0], pieceMatchesWords(old, 0))).toBe("best");
   });
 
   it("correction du tour 1 : la proposition marquée n'est plus là (retirée à la relecture) — la suivante, la veste, n'est jamais marquée", () => {
     const shifted = toSpotResult(launched([match("l2", 2, 305, "Black leather jacket"), match("l3", 3, null)], { sortedByWords: true, wordsMatchedIds: ["l1"] }));
     expect(pieceMatchesWords(shifted, 0)).toBe(false);
-    expect(bigCardLabel(0, 0, 0, allPieces(shifted)[0], pieceMatchesWords(shifted, 0))).toBe("best");
+    expect(bigCardLabel(0, 0, allPieces(shifted)[0], pieceMatchesWords(shifted, 0))).toBe("best");
     expect(bestProposalIndex(shifted, "fr")).toBe(0);
-    expect(priceFirstSections(shifted, 0).withoutPrice.map(({ piece }) => piece.id)).toEqual(["l3"]);
   });
 
   it("un identifiant marqué n'importe où dans la liste compte, pas seulement en tête ; une forme inconnue ne compte pas", () => {
     const middle = toSpotResult(launched([match("l1", 1, 305), match("l2", 2, null, "Pink trousers"), match("l3", 3, null)], { sortedByWords: true, wordsMatchedIds: ["l2"] }));
     expect(bestProposalIndex(middle, "fr")).toBe(1);
-    expect(priceFirstSections(middle, 0).withoutPrice.map(({ piece }) => piece.id)).toEqual(["l3"]);
     const odd = toSpotResult(launched([match("l1", 1, 305)], { sortedByWords: true, wordsMatchedIds: 3 as unknown as string[] }));
     expect(odd.wordsMatchedIds).toBeUndefined();
   });
 
-  it("une pleine avec prix passe devant une pleine sans prix", () => {
+  it("deux pleines : la première dans l'ordre reçu, même sans prix (30 décembre 2026) ; un mauvais lien laisse sa place", () => {
     const both = toSpotResult(launched([match("l1", 1, null), match("l2", 2, 49), match("l3", 3, 305)], { sortedByWords: true, wordsMatchedIds: ["l1", "l2"] }));
-    expect(bestProposalIndex(both, "fr")).toBe(1);
+    expect(bestProposalIndex(both, "fr")).toBe(0);
+    expect(bestProposalIndex({ ...both, pieces: both.pieces.map((piece, index) => (index === 0 ? { ...piece, badLink: true as const } : piece)) }, "fr")).toBe(1);
+    // 31 décembre 2026 : les deux ont un mauvais lien, une vraie page passe devant ; sans aucune vraie page, la première nommée.
+    const bad = (count: number) => ({ ...both, pieces: both.pieces.map((piece, index) => (index < count ? { ...piece, badLink: true as const } : piece)) });
+    expect(bestProposalIndex(bad(2), "fr")).toBe(2);
+    expect(bestProposalIndex(bad(3), "fr")).toBe(0);
   });
 });
 
@@ -324,7 +324,7 @@ describe("le cas du fondateur rejoué de bout en bout (fonctions réelles de l'a
     // 3. L'écran : la grande carte reste celle de l'image (le blouson), sans « Triées selon vos mots », avec la ligne honnête.
     const best = bestProposalIndex(result, "fr");
     expect(best).toBe(0);
-    expect(wordsSortNote(result, best)).toBeNull();
+    expect(wordsSortNote(result, best)).toBe(false);
     expect(wordsOutcome(result, "pantalon rose", true, false)).toBe("unmatched");
     // 4. Interrupteur allumé : la place réservée, puis les pantalons roses trouvés avec ses mots (une seule demande des boutiques).
     expect(wordsOutcome(result, "pantalon rose", true, true)).toBe("unmatched-pending");

@@ -56,9 +56,9 @@ function LookRow({ look, onStopped }: { look: SharedLookSummary; onStopped: (id:
       // Déjà arrêtée ou expirée : elle disparaît de la liste.
       if (e instanceof ApiError && e.status === 404) onStopped(look.id);
       else showToast(e instanceof ApiError ? e.message : t.common.genericError);
-    } finally {
-      setBusy(false);
     }
+    // Plus de `finally` (le compilateur React ne sait pas le lire) ; l'erreur ne relance rien, rendu aux mêmes moments.
+    setBusy(false);
   }
 
   /** « Arrêter le partage » : la question au centre ; seul « Arrêter » arrête. */

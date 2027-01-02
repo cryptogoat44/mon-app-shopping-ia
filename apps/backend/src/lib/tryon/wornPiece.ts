@@ -12,7 +12,7 @@
 import words from "@monapp/shared-types/pieces-portees.json" with { type: "json" };
 
 /** Les mots d'un nom : minuscules, sans accents ; apostrophes et tirets séparent. */
-function wordsOf(text: string): string[] {
+export function wordsOf(text: string): string[] {
   return (
     text
       .normalize("NFD")
@@ -23,7 +23,7 @@ function wordsOf(text: string): string[] {
 }
 
 /** Le mot du nom est-il ce mot, tel quel ou au pluriel ? */
-function sameWord(nameWord: string, word: string): boolean {
+export function sameWord(nameWord: string, word: string): boolean {
   return nameWord === word || nameWord === `${word}s` || nameWord === `${word}es` || nameWord === `${word}x`;
 }
 
@@ -49,8 +49,9 @@ const ALWAYS_NOT_WORN = (words.nonPorteesToujours ?? []).map(wordsOf);
 /** Le nom dit-il un vêtement : un mot de vêtement n'importe où, ou un mot
  * « en tête » (« haut », « body ») placé avant tout mot de pièce non portée
  * et pas suivi d'un tel mot (sinon il qualifie la pièce : « Sac haut de
- * gamme », « Cross body bag ») ? */
-function namesGarment(name: readonly string[]): boolean {
+ * gamme », « Cross body bag ») ? Sert aussi au filtre de la vidéo et du direct
+ * (intimateWear.ts). */
+export function namesGarment(name: readonly string[]): boolean {
   if (mentions(name, GARMENTS)) return true;
   for (let index = 0; index < name.length; index++) {
     if (startsAt(name, index, NOT_WORN)) return false;

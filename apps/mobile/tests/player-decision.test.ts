@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../src/lib/api-error";
-import { afterPlayerFailure, afterSpotFailure, decidePlayer, embedFailureReason, openingPath, playerOffered, playerPossible, playerStaysOffered, retryAfterMinutes, retryOffered, type PlayerDecisionInput } from "../src/lib/player-decision";
+import { afterPlayerFailure, afterSpotFailure, decidePlayer, embedFailureReason, openingPath, playerOffered, playerPossible, playerStaysOffered, retryOffered, type PlayerDecisionInput } from "../src/lib/player-decision";
 
 // Mission « liens vidéo » : lecteur officiel ou écran de secours ? Option du
 // build × interrupteur du serveur × module de l'instantané × accord ×
@@ -177,23 +177,11 @@ describe("retours du build 5 : la vraie raison, et « Réessayer » seulement qu
     expect(retryOffered("embed_limited")).toBe(true);
   });
 
-  it("build 11 : « Réessayez dans N min », N lu dans Retry-After (minute du dessus, au moins 1) ; sans en-tête : null", () => {
-    const limited = (seconds: number | null) => new ApiError(429, { error: "rate_limited", message: "x" }, seconds);
-    expect(retryAfterMinutes(limited(1))).toBe(1);
-    expect(retryAfterMinutes(limited(60))).toBe(1);
-    expect(retryAfterMinutes(limited(61))).toBe(2);
-    expect(retryAfterMinutes(limited(2_520))).toBe(42);
-    expect(retryAfterMinutes(limited(3_600))).toBe(60);
-    expect(retryAfterMinutes(limited(null))).toBeNull();
-    expect(retryAfterMinutes(limited(0))).toBeNull();
-    // Seulement pour un 429.
-    expect(retryAfterMinutes(new ApiError(503, { error: "embed_busy", message: "x" }, 120))).toBeNull();
-    expect(retryAfterMinutes(new TypeError("Network request failed"))).toBeNull();
-  });
-
   it("build 11 : une réponse inconnue est passagère (« Réessayer ») ; seuls les refus connus gardent la phrase d'avant", () => {
     for (const status of [408, 409, 410, 413, 418, 0]) expect(embedFailureReason(api(status, "unknown")), String(status)).toBe("embed_busy");
-    for (const status of [400, 401, 403, 404, 422, 426]) expect(embedFailureReason(api(status, "x")), String(status)).toBe("embed_unavailable");
+    // 1er janvier 2027 : plus le 401 (une session vraiment finie ferme l'écran d'elle-même : lib/session-expiry.ts).
+    expect(embedFailureReason(api(401, "x"))).toBe("embed_busy");
+    for (const status of [400, 403, 404, 422, 426]) expect(embedFailureReason(api(status, "x")), String(status)).toBe("embed_unavailable");
   });
 
   it("503, 502 ou réseau coupé : passager", () => {

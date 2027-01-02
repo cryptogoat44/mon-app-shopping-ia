@@ -10,8 +10,9 @@ décider où rendre l'app plus fluide.
 - Les statistiques partent chez **PostHog, hébergé dans l'Union européenne**
   (Francfort). Même code pour l'app iPhone et pour le site.
 - **Rien n'est mesuré sans l'accord « statistiques d'usage »** du membre
-  (case facultative, décochée par défaut ; retrait possible à tout moment
-  dans Réglages → Vos données). Les chiffres ne parlent donc que des membres
+  (question facultative, posée une seule fois, trois jours au moins après la
+  création du compte ; retrait possible à tout moment dans Réglages → Vos
+  données). Avant sa réponse, un nouveau membre n'est pas compté. Les chiffres ne parlent donc que des membres
   qui ont accepté.
 - Chaque événement porte seulement des **choix dans une liste fermée**, des
   **nombres** et des **oui/non**. Jamais un lien, un texte tapé, un nom ou
@@ -82,6 +83,7 @@ vous verrez dans PostHog.
     | `photo_camera` | pris une photo avec l'appareil photo (app iPhone) |
     | `photo_share` | partagé une capture ou une photo vers Spotto (feuille de partage) |
     | `photo_visual_search` | envoyé une capture depuis la recherche d'image de l'iPhone |
+    | `photo_kept` | touché « Retrouver cette pièce » : la photo d'une pièce gardée dont l'annonce n'est plus en ligne |
 
     Astuce : toutes les valeurs commencent par `link`, `video` ou `photo`.
     Dans PostHog, le filtre « `entry` contient `link` » prend donc tous les
@@ -652,22 +654,12 @@ Seuls les membres qui ont accepté les statistiques envoient :
 - **`look_stopped`** : une page arrêtée depuis Réglages → Vos données →
   « Pages look partagées » (`from` = `settings`). Une page arrêtée par la
   modération ou expirée n'est pas comptée.
-- **`look_signup`** : envoyé juste après `signup_completed` quand
-  l'inscription est partie de « Trouver la mienne » **dans la même session
-  de l'onglet** (drapeau gardé en mémoire seulement, jamais sur l'appareil ni
-  dans l'adresse). Il **sous-compte** : lien de confirmation de l'e-mail
-  ouvert dans un autre onglet ou sur un autre appareil, onglet fermé entre
-  les deux, ou inscrit qui refuse les statistiques — tous ceux-là ne sont pas
-  comptés.
 
 Jamais la pièce, la boutique, le prix, le lien ni un identifiant.
 
-**Lire « pages créées → inscriptions venues d'une page »** : dans PostHog,
-un graphique **Trends** avec deux séries, `look_shared` (filtre `reused` =
-false, pour ne compter qu'une fois chaque page) et `look_signup`, par
-semaine. Le rapport des deux donne un ordre de grandeur (au plus bas, voir
-ci-dessus), pas une conversion exacte : un `look_signup` n'est relié à
-aucune page en particulier. **Les vues ne sont pas comptées** : on ne sait
+Les inscriptions venues d'une page ne sont plus comptées depuis le 1er janvier
+2027 : à l'inscription, personne n'a encore répondu à la question des
+statistiques. **Les vues ne sont pas comptées** : on ne sait
 pas combien de personnes ouvrent un lien (décision n° 3, rien n'est
 enregistré sur des inconnus).
 
@@ -843,10 +835,13 @@ d'images refusées dit si l'instantané voit la vidéo sur l'iPhone) ; et
 
 Derrière l'interrupteur `INSTAGRAM_ELSEWHERE_CARD` (éteint tant que le build 9
 n'est pas assemblé). Dans l'app iPhone, pour un lien Instagram, le téléphone
-lit une fois la page d'intégration de la publication et n'en garde que
-quelques oui/non. Deux événements :
+lit la page d'intégration de la publication et n'en garde que quelques
+oui/non ; depuis le build 17, un « non » est relu (jusqu'à trois fois), puis
+vérifié derrière la carte. Deux événements :
 
-- **`ig_playability`** : ce que cette lecture a dit.
+- **`ig_playability`** : ce que la PREMIÈRE lecture a dit (les relectures ne
+  sont pas comptées). Ce n'est donc pas le nombre de cartes « À voir dans
+  Instagram » montrées : une première lecture « non » peut être démentie.
   - `verdict` = `playable` (la publication se lira), ou la raison :
     `music_locked` (pas de fichier, musique du catalogue d'Instagram — règle à
     confirmer par la sonde), `copyright_blocked` (signalée pour droit
@@ -861,8 +856,8 @@ quelques oui/non. Deux événements :
   - `source` = `precheck` (la lecture du téléphone) ; `oembed` (la réponse de
     notre serveur) est prévu pour le lot du lecteur Instagram.
   - `kind` = `video`, `photos`, `mixed`, ou `unknown` (pas de verdict lisible).
-  - `late` = `yes` quand le verdict est arrivé après l'attente de 1,5 s : il
-    est seulement compté, l'écran ne change pas.
+  - `late` = `yes` quand le verdict est arrivé après l'attente de 1,5 s
+    (depuis le build 17, il compte quand même, sauf si la vidéo est déjà là).
 - **`ig_not_playable_action`** : sur la carte « À voir dans Instagram »,
   `action` = `open_instagram` (« Ouvrir dans Instagram »), `open_piece` (une
   pièce déjà trouvée touchée), `screenshot_steps` (« Ou revenir avec une

@@ -10,8 +10,8 @@
 // éteint par défaut : la route répond alors une liste vide, sans rien lire).
 // L'app n'a rien d'autre à savoir : liste vide, panne, 404 (serveur plus
 // ancien) → aucune galerie, en silence, la grande image d'avant.
-import { PRODUCT_MATCH_PHOTOS_MAX, type ShopImage, type ShopOffer } from "@monapp/shared-types";
-import { readShopImage, readShopOffer } from "./shop-offer";
+import { PRODUCT_MATCH_PHOTOS_MAX, type ShopImage, type ShopOffer, type ShopSizes } from "@monapp/shared-types";
+import { readShopImage, readShopOffer, readShopSizes } from "./shop-offer";
 
 /** Interrupteur de l'app : à `false`, l'écran est exactement celui d'avant ce lot (la tuile seule) et la route n'est
  * jamais appelée. */
@@ -176,11 +176,14 @@ export interface PhotoFacts {
   photos: string[];
   offer: ShopOffer | null;
   image: ShopImage | null;
+  /** Les tailles de la pièce et leur disponibilité, quand la boutique les dit (27 décembre 2026) ; absentes sinon. */
+  sizes?: ShopSizes;
 }
 
 export function readPhotoFacts(body: unknown): PhotoFacts {
-  const raw = body && typeof body === "object" ? (body as { offer?: unknown; image?: unknown }) : {};
-  return { photos: readPhotosResponse(body), offer: readShopOffer(raw.offer), image: readShopImage(raw.image) };
+  const raw = body && typeof body === "object" ? (body as { offer?: unknown; image?: unknown; sizes?: unknown }) : {};
+  const sizes = readShopSizes(raw.sizes);
+  return { photos: readPhotosResponse(body), offer: readShopOffer(raw.offer), image: readShopImage(raw.image), ...(sizes ? { sizes } : {}) };
 }
 
 /** Image principale vérifiée par le serveur à essayer en grand : seulement si elle n'est ni l'image déjà affichée ni sa

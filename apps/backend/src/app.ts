@@ -27,6 +27,8 @@ import moderationRoutes from "./routes/moderation.js";
 import piecesRoutes from "./routes/pieces.js";
 import searchCapacityRoutes from "./routes/searchCapacity.js";
 import appVersionRoutes from "./routes/appVersion.js";
+import countryRulesRoutes from "./routes/countryRules.js";
+import removalsRoutes from "./routes/removals.js";
 import conversationsRoutes from "./routes/conversations.js";
 import collectionsRoutes from "./routes/collections.js";
 import savedPostsRoutes from "./routes/savedPosts.js";
@@ -34,11 +36,25 @@ import forYouRoutes from "./routes/forYou.js";
 import pushTokensRoutes from "./routes/pushTokens.js";
 import wishAlertsRoutes from "./routes/wishAlerts.js";
 import tryonRoutes from "./routes/tryon.js";
+import tryonLiveRoutes from "./routes/tryonLive.js";
+import tryonPostsRoutes from "./routes/tryonPosts.js";
+import { hideTryonPicturesFromOlderApps } from "./lib/tryon/publishedImage.js";
+import { addSignedPhotosToReplies } from "./lib/photoAddresses.js";
 import videoLinksRoutes from "./routes/videoLinks.js";
 import videoLinkAnalysisRoutes from "./routes/videoLinkAnalysis.js";
 import videoLinkFilmstripRoutes from "./routes/videoLinkFilmstrip.js";
 import videoLinkMediaRoutes from "./routes/videoLinkMedia.js";
 import looksRoutes from "./routes/looks.js";
+import affiliationRoutes from "./routes/affiliation.js";
+import awinNotificationsRoutes from "./routes/awinNotifications.js";
+import membershipRoutes from "./routes/membership.js";
+import reportedPurchasesRoutes from "./routes/reportedPurchases.js";
+import adminRoutes from "./routes/admin.js";
+import adminArretRoutes from "./routes/adminArret.js";
+import adminInstallationRoutes from "./routes/adminInstallation.js";
+import { watchAdminRoutes } from "./lib/admin/guard.js";
+import { waitForAnsweredReplies } from "./lib/answeredReplies.js";
+import { addAffiliateLinksToReplies } from "./lib/affiliation/replyLinks.js";
 import { flushAfterResponse } from "./lib/wishAlertsSend.js";
 import { MULTIPART_LIMITS, isTooManyPartsError } from "./lib/multipartErrors.js";
 import { ImageQueueFullError } from "./lib/imageSafety.js";
@@ -87,6 +103,14 @@ const reportedToSentry = new Set<string>();
 export async function buildApp(options: { logger?: LoggerOption } = {}): Promise<FastifyInstance> {
   const fastify = Fastify({ logger: loggerOptions(options.logger ?? true) });
 
+  // Avant toute route : une route d'administration sans niveau, sans limite ou
+  // sans ligne de journal empêche le serveur de démarrer (lib/admin/guard.ts).
+  watchAdminRoutes(fastify);
+
+  // Toutes les origines : l'app iPhone n'en a pas, et les adresses du site web
+  // ne sont pas dans le dépôt. Sans risque ici, aucun cookie : une session de
+  // membre voyage dans un en-tête que la page d'un autre site n'a pas. Les
+  // routes d'administration, elles, refusent toute autre origine que la leur.
   await fastify.register(cors, { origin: true });
   // Formulaires avec fichier : 10 Mo par fichier, et (revue de sécurité du
   // 12 novembre 2026) des plafonds pour tout le reste. Sans eux, la
@@ -147,11 +171,28 @@ export async function buildApp(options: { logger?: LoggerOption } = {}): Promise
   // fois par minute (lib/wishAlertsSend.ts). Jamais attendu, jamais en erreur.
   fastify.addHook("onResponse", async (request, reply) => flushAfterResponse(fastify, request, reply));
 
+  // Un refus déjà envoyé part avec son message, même quand la route se termine
+  // par « return; ». Avant tout autre « preSerialization », et avant les routes
+  // (lib/answeredReplies.ts).
+  waitForAnsweredReplies(fastify);
+
   // Messages d'erreur dans la langue de l'utilisateur (lot 3) — voir lib/messages.ts.
   fastify.addHook("preSerialization", async (request, reply, payload) => {
     if (reply.statusCode < 400 || !isErrorBody(payload)) return payload;
     return { ...payload, message: localizeMessage(payload.message, reply.statusCode, requestLocale(request)) };
   });
+
+  // Affiliation (AFFILIATE_ENABLED, éteinte par défaut) : le lien affilié est
+  // posé dans la réponse, jamais dans la base (lib/affiliation/replyLinks.ts).
+  if (env.AFFILIATE_ENABLED) addAffiliateLinksToReplies(fastify);
+
+  // L'image d'un essai publié ne part qu'à une app qui écrit « Image générée
+  // par IA » dessus (lib/tryon/publishedImage.ts).
+  hideTryonPicturesFromOlderApps(fastify);
+
+  // Les photos des membres (migration 0074) : une adresse signée qui expire, à
+  // la place de l'adresse d'origine. En dernier (lib/photoAddresses.ts).
+  addSignedPhotosToReplies(fastify);
 
   // Mise à jour obligatoire de l'app iPhone (lot « app iPhone prête »,
   // lib/appVersion.ts) : un build sous le minimum réglé chez Render reçoit
@@ -186,6 +227,8 @@ export async function buildApp(options: { logger?: LoggerOption } = {}): Promise
   await fastify.register(piecesRoutes);
   await fastify.register(searchCapacityRoutes);
   await fastify.register(appVersionRoutes);
+  await fastify.register(countryRulesRoutes);
+  await fastify.register(removalsRoutes);
   await fastify.register(conversationsRoutes);
   await fastify.register(collectionsRoutes);
   await fastify.register(savedPostsRoutes);
@@ -195,6 +238,11 @@ export async function buildApp(options: { logger?: LoggerOption } = {}): Promise
   // Essayage virtuel photo (lot « essayage virtuel »), éteint par défaut :
   // TRYON_ENABLED et le drapeau feature_flags.tryon (routes/tryon.ts).
   await fastify.register(tryonRoutes);
+  // Essayage vidéo et direct (Decart), éteints par défaut : en plus,
+  // TRYON_VIDEO_ENABLED, TRYON_LIVE_ENABLED et la migration 0063.
+  await fastify.register(tryonLiveRoutes);
+  // « Avis dans le Fil » (migration 0067) : éteint avec lui (routes/tryonPosts.ts).
+  await fastify.register(tryonPostsRoutes);
   await fastify.register(videoLinksRoutes);
   // Analyse automatique d'un lien TikTok ou Instagram (lot « vidéo auto »),
   // coupée par défaut : VIDEO_LINK_ANALYSIS_ENABLED et les réglages du
@@ -211,6 +259,20 @@ export async function buildApp(options: { logger?: LoggerOption } = {}): Promise
   // défaut (LOOK_PAGES_ENABLED) ; la seule route sans compte d'un visiteur
   // est GET /api/looks/public/:token (routes/looks.ts).
   await fastify.register(looksRoutes);
+  // Affiliation : la question de l'accord et le lien d'une boutique. Éteinte : « rien à demander », liens directs.
+  await fastify.register(affiliationRoutes);
+  // Awin prévient d'un achat : 404 sans AWIN_NOTIFY_SECRET ou affiliation éteinte.
+  await fastify.register(awinNotificationsRoutes);
+  // Les trois formules et l'abonnement Apple (migration 0063) : 404 sans elle ;
+  // les achats aussi tant que SUBSCRIPTIONS_ENABLED est coupé.
+  await fastify.register(membershipRoutes);
+  // L'achat signalé par une boutique partenaire (migrations 0068 et 0071) : sans elles ou affiliation éteinte, aucun.
+  await fastify.register(reportedPurchasesRoutes);
+  // Le site d'administration (migration 0070), éteint par défaut : ADMIN_SITE_ENABLED.
+  // L'adresse de la fiche rouge n'existe qu'avec ADMIN_STOP_HASH.
+  await fastify.register(adminRoutes);
+  await fastify.register(adminInstallationRoutes);
+  await fastify.register(adminArretRoutes);
 
   // Exclue du filet anti-abus "default" : les sondes de disponibilité de
   // Render l'appellent très régulièrement, ça n'a rien à voir avec un abus.

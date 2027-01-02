@@ -50,6 +50,8 @@ function createPin() {
       list = nextList;
       listener = nextListener;
     },
+    /** La liste est tout en haut (ou tirée) : rien de ce que le membre lit n'est au-dessous (components/capsule-room.tsx). */
+    atTop: () => offset < 1,
     /** Une liste vient d'être posée, tout en haut. */
     reset() {
       offset = 0;

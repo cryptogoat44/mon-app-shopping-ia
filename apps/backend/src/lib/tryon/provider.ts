@@ -24,6 +24,8 @@ export interface TryonRunInput {
    * fournisseur ne dépasse jamais le sien (FASHN : 90 s) ; sans cette
    * valeur, il prend le sien. Plus rien : rien n'est soumis (« timeout »). */
   timeLeftMs?: number;
+  /** Le fournisseur a accepté l'essai : son numéro chez lui (lib/tryon/providerJobs.ts). */
+  onAccepted?: (job: string) => void;
 }
 
 export interface TryonRunOutput {

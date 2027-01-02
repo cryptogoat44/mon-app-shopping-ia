@@ -8,7 +8,7 @@ import { PreferencesProvider } from "@/lib/preferences-context";
 import { AnalyticsSession } from "@/components/analytics-session";
 import { WebTitle } from "@/components/web-title";
 import { NewVersionBanner } from "@/components/new-version-banner";
-import { resolveRootRoute, rootContent } from "@/lib/root-route";
+import { resolveRootRoute, shownRoute, rootContent } from "@/lib/root-route";
 import { StartupWaiting } from "@/components/connecting";
 import { Opening } from "@/components/opening";
 import { openingAllowed } from "@/lib/opening";
@@ -17,11 +17,15 @@ import { useVisualSearchIntake } from "@/lib/visual-search-intake";
 import { clearPlayerSnapshots } from "@/lib/player-snapshot-files";
 import { useSharedItemWaitingNotice } from "@/lib/use-shared-item";
 import { useAppFonts } from "@/theme/fonts";
+import { useAppCountry } from "@/lib/use-app-country";
 import { useMinimumVersionCheck, useUpdateRequired } from "@/lib/use-app-update";
 import { UpdateRequiredScreen } from "@/components/update-required";
+import { useUnderMinimumAge } from "@/lib/use-age-signal";
+import { UnderMinimumAgeScreen } from "@/components/under-minimum-age";
 import { color, getActiveScheme } from "@/theme/tokens";
 import { routeBackGesture } from "@/lib/use-back-gesture";
 import { refreshClock } from "@/lib/use-clock";
+import { noteScreen } from "@/lib/contact-trail";
 import { themedStyles } from "@/theme/themed-styles";
 import { duration, easing } from "@/theme/motion";
 import { APP_NAME_DISPLAY } from "@/constants/brand";
@@ -64,6 +68,10 @@ function RootNavigator() {
   useEffect(() => {
     refreshClock();
   }, [pathname]);
+  // Pour « Nous contacter » : les derniers écrans, en mémoire seulement.
+  useEffect(() => {
+    noteScreen(pathname);
+  }, [pathname]);
   // La police éditoriale (theme/fonts.ts) n'était jamais chargée : tous les
   // titres tombaient dans une police par défaut (audit Lot Q, UX-01). On
   // garde l'écran de démarrage tant qu'elle n'est pas prête — sauf en cas
@@ -71,12 +79,18 @@ function RootNavigator() {
   // secours plutôt que de rester bloquée.
   const [fontsLoaded, fontError] = useAppFonts();
   const fontsReady = fontsLoaded || fontError !== null;
-  const route = fontsReady ? resolveRootRoute({ session, profileStatus, profile }) : "splash";
+  const destination = fontsReady ? resolveRootRoute({ session, profileStatus, profile }) : "splash";
+  // Après « Se connecter », l'écran et sa roue restent jusqu'à ce que l'app soit prête (lib/root-route.ts).
+  const [last, setLast] = useState(destination);
+  if (destination !== "splash" && destination !== last) setLast(destination);
+  const route = shownRoute(destination, last);
   // Partage reçu sans être connecté : il s'ouvrira après la connexion, on le dit.
   useSharedItemWaitingNotice(route === "welcome");
   // App iPhone sous le build minimal réglé sur le serveur (lot « app iPhone
   // prête ») : « Mettez à jour Spotto » remplace toute l'app, connecté ou non.
   useMinimumVersionCheck();
+  // Le pays de l'App Store, transmis au serveur (essayage, statistiques, âge minimum : lot « États-Unis »).
+  useAppCountry();
   const updateRequired = useUpdateRequired();
   const showUpdate = updateRequired !== null && fontsReady;
 
@@ -97,6 +111,9 @@ function RootNavigator() {
     if (showUpdate || (route !== "splash" && !opening)) SplashScreen.hideAsync();
   }, [route, showUpdate, opening]);
 
+  // La tranche d'âge d'Apple, là où la loi l'exige (lib/age-signal.ts) ; jamais une attente : l'app s'ouvre pendant ce temps.
+  const underAge = useUnderMinimumAge(route !== "splash" && !opening && !showUpdate);
+
   // Site : un écran d'attente pendant le démarrage, jamais une page vide ;
   // iPhone : l'écran de démarrage du système reste affiché, puis le fond de l'app.
   const content = rootContent(route, pathname, fontsReady, Platform.OS, nativeSplashHidden);
@@ -112,6 +129,7 @@ function RootNavigator() {
   }, [content]);
 
   if (showUpdate) return <UpdateRequiredScreen storeUrl={updateRequired.storeUrl} />;
+  if (underAge) return <UnderMinimumAgeScreen />;
   if (content === "native-splash") return null;
   if (content === "waiting") return <StartupWaiting />;
   if (content === "app-background") return <View style={styles.appBackground} />;

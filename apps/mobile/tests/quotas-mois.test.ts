@@ -12,7 +12,7 @@ import { termsOfUse } from "../src/legal/conditions";
 import { termsOfUseEn } from "../src/legal/conditions.en";
 import { privacyPolicy } from "../src/legal/confidentialite";
 import { privacyPolicyEn } from "../src/legal/confidentialite.en";
-import * as siteExtra from "../src/legal-extra/confidentialite-extra.web";
+import { privacyExtraEn, privacyExtraFr } from "../src/legal-extra/confidentialite-extra";
 
 // Lot quotas (migration 0053) : la part du mois d'un compte gratuit, dite
 // AVANT l'effort (« Il vous reste 12 recherches ce mois-ci » à 20 ou moins,
@@ -95,7 +95,24 @@ describe("ce qui est annoncé avant de chercher", () => {
     expect(monthlyQuotaCopy(100, "2026-11-01", "fr")[0]).toBe("Vous avez utilisé vos 100 recherches d'octobre.");
     expect(monthlyQuotaCopy(100, "2027-01-01", "fr")).toEqual(["Vous avez utilisé vos 100 recherches de décembre.", "Elles reviennent le 1er janvier."]);
     // Limite ou date inconnues : sans elles, jamais un chiffre inventé.
+    // 30 décembre 2026, avec les formules, la part repart à la date de chaque membre ; « ce mois-ci » et « le début du mois
+    // prochain » seraient faux pour lui. Sans elles (serveur d'aujourd'hui), les phrases d'avant restent, mot pour mot (relecture).
     expect(monthlyQuotaCopy(null, null, "fr")).toEqual(["Vous avez utilisé toutes vos recherches de ce mois-ci.", "Elles reviennent au début du mois prochain."]);
+    expect(monthlyQuotaCopy(null, null, "fr", true)).toEqual(["Vous avez utilisé toutes vos recherches.", "Elles reviennent chaque mois."]);
+  });
+
+  it("une date qui n'est pas un 1er : jamais un nom de mois, « ce mois-ci » ni « le mois prochain »", () => {
+    const mine = (remaining: number) => quota(remaining, 250, "2027-01-14", "2027-01-13T23:00:00.000Z");
+    expect(monthlyQuotaCopy(250, "2027-01-14", "fr")).toEqual(["Vous avez utilisé vos 250 recherches.", "Elles reviennent le 14 janvier."]);
+    const low = limitsNotice(status({ monthly: mine(12) }), NOW);
+    expect(low).toEqual({ kind: "month_low", remaining: 12, until: "2027-01-14" });
+    expect(noticeText(low!, NOW, "fr").title).toBe("Il vous reste 12 recherches jusqu'au 14 janvier.");
+    const usedUp = limitsNotice(status({ monthly: mine(0), today: 0 }), NOW);
+    expect(noticeText(usedUp!, NOW, "fr")).toEqual({ title: "Vous avez utilisé vos 250 recherches.", body: "Elles reviennent le 14 janvier." });
+    expect(capacityCopy("capacity_user_month", "2027-01-14", status({ monthly: mine(0) }), NOW, "fr")[1]).toBe("Elles reviennent le 14 janvier.");
+    setActiveLocale("en");
+    expect(noticeText(low!, NOW, "en").title).toBe("You have 12 searches left until January 14.");
+    expect(monthlyQuotaCopy(250, "2027-01-14", "en")).toEqual(["You've used your 250 searches.", "They'll be back on January 14."]);
   });
 
   it("la part du mois épuisée passe avant tout, sauf la pause du service ; elle bloque encore après minuit, jusqu'au 1er", () => {
@@ -138,6 +155,8 @@ describe("refus du serveur : part du mois atteinte", () => {
       "Elles reviennent le 1er décembre.",
     ]);
     expect(capacityCopy("capacity_user_month", "2026-12-01", null, NOW, "fr")).toEqual(["Vous avez utilisé toutes vos recherches de ce mois-ci.", "Elles reviennent le 1er décembre."]);
+    // La date d'un membre (formules) n'est pas un 1er : pas de « ce mois-ci ».
+    expect(capacityCopy("capacity_user_month", "2027-01-14", null, NOW, "fr", undefined, "gratuit")).toEqual(["Vous avez utilisé toutes vos recherches.", "Elles reviennent le 14 janvier."]);
   });
 
   it("aucune correction proposée : un nouvel essai serait refusé", () => {
@@ -194,26 +213,70 @@ describe("textes FR et EN", () => {
 describe("textes juridiques (sans nouvelle version)", () => {
   const text = (document: { sections: readonly { blocks: readonly unknown[] }[] }) => JSON.stringify(document.sections);
 
-  it("conditions d'utilisation : 100 recherches par mois pour un compte gratuit, 8 par jour pour tous, en français et en anglais", () => {
-    expect(text(termsOfUse)).toContain("un compte gratuit peut lancer 100 recherches par mois civil, du 1er à 0 h (heure de Paris) au 1er du mois suivant, et chaque compte 8 recherches par jour");
-    expect(text(termsOfUseEn)).toContain("a free account can run 100 searches per calendar month, from 12 am (Paris time) on the 1st to the 1st of the following month, and every account 8 searches per day");
+  // 30 décembre 2026 (formules) : « 100 par mois civil » et « 8 par jour » se règlent sur le serveur et changent avec les formules ;
+  // le mois devient celui de chaque compte. Le texte dit qu'il y a des limites et que l'app les annonce, sans nombre à démentir.
+  // Même jour : la part du jour ne vaut plus que pour un compte gratuit ; une formule payante n'a que son plafond du mois.
+  it("conditions d'utilisation : des recherches limitées par mois et par jour, sans nombre ni 1er du mois, en français et en anglais", () => {
+    expect(text(termsOfUse)).toContain("un compte gratuit peut lancer un nombre limité de recherches par mois et par jour");
+    // La phrase qui reste vraie pour tous, abonnés compris.
+    expect(text(termsOfUse)).toContain("Quand le service entier est très sollicité, les recherches peuvent aussi être suspendues pour un temps");
+    expect(text(termsOfUse)).toContain("quand elles sont utilisées, elle vous dit quand elles reviennent");
+    expect(text(termsOfUseEn)).toContain("a free account can run a limited number of searches per month and per day");
+    expect(text(termsOfUseEn)).toContain("When the whole service is under heavy demand, searches may also be paused for a while");
+    expect(text(termsOfUseEn)).toContain("when they are used up, it tells you when they come back");
+    for (const document of [termsOfUse, termsOfUseEn]) {
+      expect(text(document)).not.toMatch(/\b\d+ (?:recherches|searches)\b|mois civil|calendar month/);
+    }
     // Le cache ne compte pas, une panne non plus.
     expect(text(termsOfUse)).toContain("une recherche servie par notre mémoire des recherches récentes, ou qui échoue pour une raison technique, n'est pas comptée");
+  });
+
+  it("conditions : les formules payantes, vraies aussi tant qu'aucune n'est en vente, sans prix ni nombre d'essais", () => {
+    const section = (document: typeof termsOfUse, title: string) => JSON.stringify(document.sections.find((one) => one.title === title)?.blocks);
+    const french = section(termsOfUse, "Formules payantes");
+    const english = section(termsOfUseEn, "Paid plans");
+    for (const part of ["peut proposer des formules payantes", "avec votre compte Apple", "Il se renouvelle chaque mois, sauf si vous le résiliez", "Supprimer l'app ou votre compte Spotto ne le résilie pas", "jusqu'au renouvellement", "Un remboursement se demande à Apple"]) expect(french).toContain(part);
+    // Décision du fondateur (30 décembre 2026) : un nombre de recherches par mois, plus jamais « illimitées ».
+    expect(french).toContain("Une formule comprend un nombre de recherches par mois, écrit dans l'app avant l'achat.");
+    expect(english).toContain("A plan includes a number of searches per month, shown in the app before you buy.");
+    for (const one of [french, english]) expect(one).not.toMatch(/illimité|unlimited/);
+    // 18 ans, dans tous les pays.
+    expect(french).toContain("réservées aux personnes de 18 ans et plus, dans tous les pays");
+    expect(english).toContain("for people aged 18 and over, in every country");
+    for (const part of ["may offer paid plans", "with your Apple account", "It renews every month, unless you cancel it", "Deleting the app or your Spotto account does not cancel it", "until the renewal", "Refunds are requested from Apple"]) expect(english).toContain(part);
+    for (const one of [french, english]) expect(one).not.toMatch(/€|\$|\b(?:250|500|100|200)\b/);
+    // « Spotto ne vend rien » serait faux avec un abonnement : il ne vend aucune pièce.
+    expect(text(termsOfUse)).toContain("Spotto ne vend aucune pièce.");
+    expect(text(termsOfUseEn)).toContain("Spotto does not sell any piece.");
+    for (const document of [termsOfUse, termsOfUseEn]) expect(text(document)).not.toMatch(/ne vend rien|sells nothing/);
   });
 
   it("politique : le compteur du mois, le statut d'abonnement conservé (sans nommer de prestataire), l'export et la suppression", () => {
     for (const policy of [text(privacyPolicy), text(privacyPolicyEn)]) {
       expect(policy).not.toMatch(/revenuecat|revenue cat/i);
     }
-    expect(text(privacyPolicy)).toContain("compte vos recherches du jour et du mois civil à partir de l'historique de vos recherches, y compris les recherches que vous avez effacées pendant le mois en cours ; aucun compteur de plus n'est enregistré");
+    // 30 décembre 2026 (formules) : « mois civil » et « aucun compteur de plus n'est enregistré » deviennent faux : le mois est celui
+    // du compte, et le serveur garde ce que chaque compte utilise.
+    expect(text(privacyPolicy)).toContain("compte vos recherches du jour et du mois à partir de l'historique de vos recherches, y compris les recherches que vous avez effacées pendant le mois en cours.");
+    expect(text(privacyPolicy)).toContain("Spotto enregistre aussi ce que votre compte utilise chaque mois");
+    expect(text(privacyPolicyEn)).toContain("Spotto also records what your account uses each month");
+    for (const policy of [text(privacyPolicy), text(privacyPolicyEn)]) expect(policy).not.toMatch(/aucun compteur de plus|no other counter|ne sont pas enregistrés|counters are not stored/);
+    // L'achat chez Apple : ce qui part, ce qui revient, et combien de temps c'est gardé. « Jamais après la suppression » serait faux :
+    // l'achat en cours reste, sans la personne, jusqu'à la fin du mois payé (0063), pour ne pas servir deux fois.
+    expect(text(privacyPolicy)).toContain("ne reçoit jamais votre moyen de paiement");
+    expect(text(privacyPolicyEn)).toContain("never receives your payment method");
+    expect(text(privacyPolicy)).toContain("Vos achats d'abonnement et ce que votre compte utilise chaque mois\u00a0: 13 mois après la fin du mois concerné. Si vous supprimez votre compte, tout cela est effacé, sauf l'achat d'un mois payé encore en cours\u00a0: son numéro, sa formule, ses dates et ce qui en a été utilisé restent jusqu'à la fin de ce mois, sans votre nom ni votre numéro de membre");
+    expect(text(privacyPolicyEn)).toContain("Your subscription purchases and what your account uses each month: 13 months after the end of the month concerned. If you delete your account, all of this is erased, except the purchase of a paid month that is still running: its number, its plan, its dates and what was used of it stay until the end of that month, without your name or your member number");
     expect(text(privacyPolicy)).toContain("Si vous avez un abonnement, Spotto conserve son type, sa date de fin, d'où vient l'information et la date de sa dernière mise à jour");
     expect(text(privacyPolicy)).toContain("Votre statut d'abonnement : gardé tant que votre compte existe, mis à jour à chaque changement, et effacé avec votre compte.");
     expect(text(privacyPolicyEn)).toContain("If you have a subscription, Spotto keeps its type, its end date, where the information came from and the date it was last updated");
   });
 
-  it("site seulement : 5 essais par mois pour un compte gratuit (jamais dans les textes de l'app iPhone)", () => {
-    expect(JSON.stringify(siteExtra.privacyExtraFr.sections)).toContain("un compte gratuit a 5 essais par mois civil, remis à zéro le 1er de chaque mois à 0 h (heure de Paris)");
-    expect(JSON.stringify(siteExtra.privacyExtraEn.sections)).toContain("a free account has 5 try-ons per calendar month, reset on the 1st of each month at 12 am (Paris time)");
-    for (const document of [termsOfUse, termsOfUseEn, privacyPolicy, privacyPolicyEn]) expect(text(document)).not.toMatch(/essayage|5 essais|try-on/i);
+  // 30 décembre 2026 : l'essayage est dans l'app aussi, et la date de retour est propre à chaque membre : jamais « le 1er du mois ».
+  it("essayage : 5 essais par mois pour un compte gratuit, leur retour écrit dans l'essayage ; rien dans les conditions", () => {
+    expect(JSON.stringify(privacyExtraFr.sections)).toContain("un compte gratuit a 5 essais par mois ; la date à laquelle ils reviennent est écrite dans l'essayage");
+    expect(JSON.stringify(privacyExtraEn.sections)).toContain("a free account has 5 try-ons per month; the date they come back is shown in the try-on");
+    for (const extra of [privacyExtraFr, privacyExtraEn]) expect(JSON.stringify(extra)).not.toMatch(/mois civil|calendar month|1er de chaque mois/);
+    for (const document of [termsOfUse, termsOfUseEn]) expect(text(document)).not.toMatch(/essayage|5 essais|try-on/i);
   });
 });

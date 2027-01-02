@@ -106,6 +106,10 @@ export interface IgState {
    * dans une publication mêlée, la vidéo d'avant se voit encore autour de la copie. 0 : aucune demande encore
    * (l'ouverture : le script annonce aussi la photo adoptée, une seule fois ; elle est déjà en place). */
   announced: number;
+  /** La page dit que la vidéo se lit, mais ne l'a pas encore posée : on l'attend encore (IG_LATE_VIDEO_MS). */
+  late: boolean;
+  /** Un lien « /reel/ » ou « /tv/ » : jamais une photo seule. */
+  reel: boolean;
 }
 
 export type IgEvent =
@@ -131,7 +135,12 @@ export interface IgOutput {
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
-export function igInitialState(input: { startAt?: number; scripted: boolean }): IgState {
+/** « no_video » (une seconde après le chargement) alors que la page dit elle-même que la vidéo se lit : son lecteur est
+ * parfois demandé à part, et arrive plus tard (vraies pages, 1er janvier 2027 : 3 ouvertures sur 19). Le script continue
+ * de la chercher : on lui laisse ce délai de plus avant de rouvrir la page. */
+export const IG_LATE_VIDEO_MS = 4_000;
+
+export function igInitialState(input: { startAt?: number; scripted: boolean; reel?: boolean; silenced?: boolean }): IgState {
   return {
     phase: input.scripted ? "loading" : "card",
     cardReason: input.scripted ? null : "script_off",
@@ -144,8 +153,9 @@ export function igInitialState(input: { startAt?: number; scripted: boolean }): 
     playing: false,
     ended: false,
     muted: true,
-    unmuteOnPlay: true,
-    silenced: false,
+    // Le son coupé par le membre le reste dans un lecteur rouvert.
+    unmuteOnPlay: input.silenced !== true,
+    silenced: input.silenced === true,
     shownTime: null,
     requested: null,
     aim: null,
@@ -158,6 +168,8 @@ export function igInitialState(input: { startAt?: number; scripted: boolean }): 
     item: { index: 0, count: null },
     navigating: false,
     announced: 0,
+    late: false,
+    reel: input.reel === true,
   };
 }
 
@@ -227,7 +239,7 @@ export function igStep(state: IgState, event: IgEvent): IgOutput {
 
   switch (event.type) {
     case "timer":
-      if (event.id === "found" && s.phase === "loading") toCard(s.flags === null ? "no_answer" : "not_found");
+      if (event.id === "found" && s.phase === "loading") toCard(s.late ? "no_video" : s.flags === null ? "no_answer" : "not_found");
       else if (event.id === "adopt" && s.phase === "adopting") toCard("not_adopted");
       else if (event.id === "prime" && s.phase === "priming") toCard("not_primed");
       // L'image de la pause n'a pas été annoncée : elle est redemandée à l'instant montré, ou à celui du saut encore en
@@ -312,6 +324,12 @@ function onMessage(
 
     case "igFlags": {
       const flags = message.flags;
+      // « Une photo seule » à l'adresse d'une vidéo : la page est arrivée sans ses données, seule la couverture s'y voit.
+      // Jamais montrée à la place de la vidéo (décision du fondateur, 1er janvier 2027) : une page vide, à rouvrir.
+      if (s.reel && flags.playable === true && flags.kind === "photos" && flags.items === 1) {
+        if (s.phase === "loading") toCard("no_video");
+        return out;
+      }
       set({ flags, item: { index: s.item.index, count: flags.playable === true ? flags.items : s.item.count } });
       if (s.phase !== "loading") return out;
       if (flags.playable === false) toCard("not_playable");
@@ -402,7 +420,11 @@ function onMessage(
 
     case "igError":
       if (message.code === "no_video") {
-        if (s.phase === "loading") toCard("no_video");
+        if (s.phase !== "loading") return out;
+        if (s.flags?.playable === true && !s.late) {
+          set({ late: true });
+          out.timers.push({ id: "found", ms: IG_LATE_VIDEO_MS });
+        } else toCard("no_video");
       } else if (message.code === "video_lost") {
         if (s.phase !== "loading") toCard("lost");
       } else if (s.phase === "ready" && s.media === "video") set({ needsTap: "play", playing: false });

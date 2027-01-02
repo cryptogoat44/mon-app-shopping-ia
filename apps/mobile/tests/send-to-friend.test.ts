@@ -19,7 +19,6 @@ const screen = read("app/(app)/spot/result.tsx");
 const card = read("components/proposal-card.tsx");
 const list = read("components/price-sorted-list.tsx");
 const complement = read("components/result-complement.tsx");
-const noPrice = read("components/no-price-section.tsx");
 // Croquis 39 « Un seul Envoyer » (validé par le fondateur le 16 décembre 2026) : le lien « Envoyer à un ami » est devenu
 // la case « Envoyer » de la grande carte, qui ouvre la feuille commune (components/send-sheet.tsx) ; une personne
 // choisie, la proposition part par le même `matchId`.
@@ -120,7 +119,6 @@ describe("l'action envoie la bonne pièce", () => {
     for (const [name, source] of [
       ["liste triée", list],
       ["complément", complement],
-      ["sans prix", noPrice],
     ] as const) {
       expect(source, name).not.toContain("sendAction");
       // La balise entière (sur une ou plusieurs lignes, retours du build 5) : jusqu'à sa fin « /> ».
@@ -192,8 +190,8 @@ describe("la grande carte et la liste ne changent pas", () => {
       expect(screen).toContain(button);
     }
     const more = body(screen, "function moreActions(", "function handleSend(");
-    // Point 5 : la feuille des catégories, pour la pièce du menu ouvert (plus de sous-menu par-dessus le menu).
-    expect(more).toContain("onPress: () => openCategories(target, hold)");
+    // « Je l'ai achetée » vise la pièce du menu ouvert ; plus de catégorie à choisir (30 décembre 2026).
+    expect(more).toContain("void handleBought(target);");
     expect(more).toContain("void shareFor(target);");
     // La feuille vise la pièce retenue à l'ouverture (gardée affichée pendant qu'elle redescend), jamais la grande carte du moment.
     expect(screen).toContain("const sendShown = useSheetContent(sendTarget);");

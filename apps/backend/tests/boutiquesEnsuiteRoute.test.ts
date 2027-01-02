@@ -3,6 +3,7 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import multipart from "@fastify/multipart";
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SEARCH_CHRONO_STEPS } from "@monapp/shared-types";
 
 // Boutiques ensuite (2026-11-08, migration 0031), partie sans base (aucun
 // réseau) : le lancement POST /api/searches/:id/run et la nouvelle route
@@ -62,9 +63,10 @@ import { resetStockColumnProbe, stockColumnReady } from "../src/lib/stockColumn.
 import { resetVerdictColumnProbe, verdictColumnReady } from "../src/lib/verdictColumn.js";
 import type { LensMeasure } from "../src/services/lensMeasure.js";
 import type { TextSearchResponse } from "../src/services/searchProvider.js";
-import { observeBreakerAfter } from "../src/lib/searchBreaker.js";
+import { breakerPause, observeBreakerAfter } from "../src/lib/searchBreaker.js";
 import { resetEarlyJobs, waitForEarlyJobs } from "../src/lib/earlyComplement.js";
-import { CHRONO_LOG_MESSAGE, CHRONO_STEPS, flushParkedChronos, resetSearchChronos } from "../src/lib/searchChrono.js";
+import { CHRONO_LOG_MESSAGE, flushParkedChronos, resetSearchChronos } from "../src/lib/searchChrono.js";
+import { inWaves } from "./vagues.js";
 
 const lensMock = vi.mocked(searchProductsByImageUrl);
 const shoppingMock = vi.mocked(serpApiTextProvider.searchByText);
@@ -104,6 +106,8 @@ class FakeDb {
   missingColumns = new Set<string>();
   /** Insertions refusées par la base (contrainte, panne) : `true` pour les refuser. */
   refuseInsert: ((table: string, rows: Row[]) => boolean) | null = null;
+  /** Mises à jour refusées de la même façon. */
+  refuseUpdate: ((table: string, values: Row) => boolean) | null = null;
   /** Chaque insertion tentée dans product_matches (lignes envoyées). */
   readonly matchInserts: Row[][] = [];
 
@@ -223,6 +227,7 @@ class FakeQuery implements PromiseLike<Result> {
       if (!this.returning) return { data: null, error: null };
     } else {
       affected = table.filter((row) => this.filters.every((keep) => keep(row)));
+      if (this.action === "update" && this.db.refuseUpdate?.(this.table, this.values as Row)) return { data: null, error: { code: "57014", message: "mise à jour refusée" } };
       if (this.action === "update") for (const row of affected) Object.assign(row, this.values);
       if (this.action === "delete") for (const row of affected) table.splice(table.indexOf(row), 1);
       if (this.action !== "select" && !this.returning) return { data: null, error: null };
@@ -640,6 +645,8 @@ describe("boutiques ensuite : vos mots ne partent nulle part", () => {
     // La réponse et la base suivent l'ordre de vos mots (la 3ᵉ en tête)…
     expect(launched.json().sortedByWords).toBe(true);
     expect(launched.json().matches[0].productName).toBe("Veste rouge brodée");
+    // 30 décembre 2026 : le lancement dit que l'ordre est celui de la ressemblance (vos mots d'abord) ; l'app l'écrit.
+    expect(launched.json().rankedByLikeness).toBe(true);
     // … et l'ordre de Google n'est gardé que jusqu'au début de l'étape.
     expect(matchRows(id).map((row) => [row.rank, row.lens_rank])).toEqual([
       [1, 3],
@@ -761,8 +768,10 @@ describe("ordre des boutiques : un oui sur la ligne de la boutique officielle de
     const rows = shoppingRows(id);
     expect(rows).toHaveLength(5);
     expect(rows.some((row) => "brand_shop" in row)).toBe(false);
-    // zara.com n'est pas mise en tête : rangée comme une boutique connue (2 places au plus), avec sa mention.
-    expect(shoppingHosts(res.json())).toEqual(["boutique-d.fr", "www.zara.com", "boutique-e.fr", "shop.mango.com", "boutique-c.fr"]);
+    // zara.com n'est pas reconnue comme la boutique de la marque : rangée comme une boutique connue, avec sa mention.
+    // Depuis le 30 décembre 2026 (décision du fondateur : du plus proche au moins proche), les titres qui nomment la
+    // marque passent d'abord ; les boutiques connues ne remontent qu'à ressemblance égale.
+    expect(shoppingHosts(res.json())).toEqual(["boutique-d.fr", "boutique-e.fr", "www.zara.com", "shop.mango.com", "boutique-c.fr"]);
     expect(res.json().matches.find((match: { merchantUrl: string }) => match.merchantUrl.includes("zara.com")).offerMark).toBe("official_shop");
     const warnings = logs.map((line) => JSON.parse(line) as Record<string, unknown>).filter((line) => String(line.msg).startsWith("Boutique de la marque non notée"));
     expect(warnings).toEqual([expect.objectContaining({ code: "42703" })]);
@@ -1334,8 +1343,13 @@ describe("précision par écrit (lot 7A) : le cas du fondateur, par les routes",
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(body.sortedByWords).toBe(false);
+    expect(body.rankedByLikeness).toBe(true);
     expect(body.wordsUnmatched).toBe(true);
     expect("wordsMatchedIds" in body).toBe(false);
+    // Relue plus tard, une recherche ne dit pas si des mots l'avaient rangée : rien n'est affirmé (30 décembre 2026).
+    const relue = await target.inject({ method: "GET", url: `/api/searches/${id}`, headers: { "x-compte": USER } });
+    expect(relue.statusCode).toBe(200);
+    expect("rankedByLikeness" in relue.json()).toBe(false);
     expect(body.matches.map((match: { productName: string }) => match.productName)).toEqual(FOUNDER_LENS.map((match) => match.productName));
     // Les mots ne sont pas enregistrés.
     expect(JSON.stringify(db.rows("product_searches"))).not.toContain("pantalon rose");
@@ -1733,7 +1747,7 @@ describe("boutiques lancées tôt (EARLY_COMPLEMENT_ENABLED) et chronomètre", (
     expect(lines).toHaveLength(1);
     const line = lines[0]!;
     expect(line).toMatchObject({ id: id.slice(0, 8), launch: "ok", http: 200, lensFrom: "call", lens: "found", shopsMode: "early", shops: "shown" });
-    for (const step of ["authMs", "photoMs", "checksMs", "imageMs", "lockMs", "framingMs", "cacheMs", "uploadMs", "reserveMs", "lensMs", "discardMs", "saveMs", "breakerMs", "launchMs", "appRequestMs", "shopsStartMs", "joinWaitMs", "aiMs", "shoppingMs", "shopsSaveMs", "shopsMs", "shopsReadyMs"]) {
+    for (const step of ["authMs", "photoMs", "checksMs", "imageMs", "lockMs", "framingMs", "cacheMs", "uploadMs", "reserveMs", "lensMs", "discardMs", "linksMs", "saveMs", "breakerMs", "launchMs", "appRequestMs", "shopsStartMs", "joinWaitMs", "aiMs", "shoppingMs", "shopsSaveMs", "shopsMs", "shopsReadyMs"]) {
       expect(typeof line[step], step).toBe("number");
     }
     // Ni l'identifiant entier, ni le compte, ni les mots, ni la requête, ni un titre, ni une adresse.
@@ -1759,7 +1773,8 @@ describe("boutiques lancées tôt (EARLY_COMPLEMENT_ENABLED) et chronomètre", (
   // événement de statistiques par recherche (search_chrono) ; la ligne du journal ne change pas.
   it("chronomètre rendu à l'app : le lancement porte les étapes faites, la réponse qui apporte les boutiques la ligne entière (une fois) ; rien de personnel", async () => {
     const target = await buildTrackedApp();
-    const keys = ["lensFrom", "lens", "shopsMode", "shops", ...CHRONO_STEPS];
+    // 31 décembre 2026 (lot « vitesse du serveur ») : le journal a une étape de plus, `linksMs`, que l'app ne reçoit pas.
+    const keys = ["lensFrom", "lens", "shopsMode", "shops", ...SEARCH_CHRONO_STEPS];
     const id = preparedSearch();
     const launched = await launch(target, id, { complement: "deferred", query: WORDS });
     expect(launched.statusCode).toBe(200);
@@ -1794,5 +1809,127 @@ describe("boutiques lancées tôt (EARLY_COMPLEMENT_ENABLED) et chronomètre", (
       for (const secret of [id.slice(0, 8), byApp.slice(0, 8), USER, WORDS, "rouge", QUERY, "Exemplor", "lens-exemple", "https://"]) expect(text).not.toContain(secret);
       for (const value of Object.values(reply)) expect(value === null || typeof value === "number" || /^[a-z_]{2,16}$/.test(String(value))).toBe(true);
     }
+  });
+});
+
+// Lot « vitesse du serveur » (31 décembre 2026) : ce que le lancement attendait
+// l'un après l'autre sans raison part ensemble. Aucun appel payant de plus, et
+// les boutiques ne partent toujours pas avant la fin de Lens.
+describe("les attentes en série du lancement", () => {
+  const LAUNCHES: [string, Record<string, string>, boolean][] = [
+    ["boutiques ensuite", { complement: "deferred" }, true],
+    ["app déjà installée", {}, true],
+    ["voie C coupée", {}, false],
+  ];
+
+  /** Un stockage dont l'effacement répond après 60 ms ; note ce qui était déjà enregistré quand il finit. */
+  function slowErase(remove: () => Promise<{ error: null }> = async () => ({ error: null })) {
+    const seen = { started: 0, ended: 0, savedAtEnd: -1 };
+    const from = db.storage.from;
+    db.storage.from = () => ({
+      ...from(),
+      remove: async () => {
+        seen.started += 1;
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        seen.ended += 1;
+        seen.savedAtEnd = db.matchInserts.length;
+        return remove();
+      },
+    });
+    return seen;
+  }
+
+  it.each(LAUNCHES)("%s : l'image s'efface pendant l'enregistrement, et la réponse attend qu'elle soit effacée", async (_name, fields, voieC) => {
+    env.VOIE_C_ENABLED = voieC;
+    const erase = slowErase();
+    const id = preparedSearch();
+    const res = await launch(await buildApp(), id, fields);
+    expect(res.statusCode).toBe(200);
+    // Effacée une fois, avant la réponse ; les propositions étaient déjà enregistrées quand l'effacement a fini.
+    expect(erase).toEqual({ started: 1, ended: 1, savedAtEnd: expect.any(Number) });
+    expect(erase.savedAtEnd).toBeGreaterThan(0);
+    expect(lensMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(LAUNCHES)("%s : enregistrement refusé par la base, l'image est effacée quand même avant la réponse", async (_name, fields, voieC) => {
+    env.VOIE_C_ENABLED = voieC;
+    const erase = slowErase();
+    db.refuseInsert = (table) => table === "product_matches";
+    const id = preparedSearch();
+    const res = await launch(await buildApp(), id, fields);
+    expect(res.json().status).toBe("failed");
+    expect(erase).toMatchObject({ started: 1, ended: 1 });
+  });
+
+  it("stockage en panne : journalisé, jamais une recherche payée puis perdue", async () => {
+    slowErase(async () => {
+      throw new Error("connexion coupée vers analyses/secret.jpg");
+    });
+    const id = preparedSearch();
+    const res = await launch(await buildApp(), id, { complement: "deferred" });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().matches).toHaveLength(LENS.length);
+    expect(logLines("Image analysée non supprimée après la recherche")).toEqual([expect.objectContaining({ errorName: "Error" })]);
+    expect(logs.join("\n")).not.toContain("secret.jpg");
+  });
+
+  it("le disjoncteur juge l'issue une fois écrite, et la réponse l'attend ; ni lui ni l'effacement n'ajoutent d'appel payant", async () => {
+    let judged: unknown = null;
+    const id = preparedSearch();
+    vi.mocked(observeBreakerAfter).mockImplementationOnce(async () => {
+      judged = searchRow(id).outcome;
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      judged = `${String(judged)}, jugée`;
+    });
+    const res = await launch(await buildApp(), id, { complement: "deferred" });
+    expect(res.statusCode).toBe(200);
+    expect(judged).toBe("found, jugée");
+    expect(reserveMock).toHaveBeenCalledTimes(1);
+    expect(paidCalls()).toEqual({ ai: 0, shopping: 0, shoppingReservations: 0 });
+  });
+
+  it.each(LAUNCHES)("%s : issue refusée par la base, le disjoncteur juge quand même, une fois, avant la réponse", async (_name, fields, voieC) => {
+    env.VOIE_C_ENABLED = voieC;
+    const judged: string[] = [];
+    vi.mocked(observeBreakerAfter).mockClear();
+    vi.mocked(observeBreakerAfter).mockImplementationOnce(async () => {
+      judged.push("commence");
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      judged.push("fini");
+    });
+    // Seule l'écriture de l'issue est refusée : elle porte le nom du fournisseur.
+    db.refuseUpdate = (table, values) => table === "product_searches" && "provider" in values;
+    const id = preparedSearch();
+    const res = await launch(await buildApp(), id, fields);
+    expect(res.statusCode).toBe(500);
+    expect(logLines("Échec d'enregistrement du résultat de la recherche")).toHaveLength(1);
+    expect(observeBreakerAfter).toHaveBeenCalledTimes(1);
+    expect(judged).toEqual(["commence", "fini"]);
+  });
+
+  it("disjoncteur ouvert : refusé avant tout appel, rien de réservé ni de déposé, la recherche reste en attente", async () => {
+    vi.mocked(breakerPause).mockResolvedValueOnce({ minutesLeft: 3 });
+    const erase = slowErase();
+    const id = preparedSearch();
+    const res = await launch(await buildApp(), id, { complement: "deferred" });
+    expect(res.statusCode).toBe(503);
+    expect(res.json().error).toBe("search_paused");
+    expect(lensMock).not.toHaveBeenCalled();
+    expect(reserveMock).not.toHaveBeenCalled();
+    expect(erase.started).toBe(0);
+    expect(searchRow(id).status).toBe("pending");
+  });
+
+  it("l'issue s'écrit pendant que les propositions se relisent : une attente de moins dans la base", async () => {
+    const target = await buildApp();
+    // Les sondes de la base sont connues après une première recherche.
+    await deferredLaunch(target);
+    const real = db.from.bind(db);
+    const counted = inWaves({ from: real, rpc: async () => ({ data: null, error: null }) });
+    db.from = counted.db.from as typeof db.from;
+    await deferredLaunch(target);
+    const saved = counted.waves.findIndex((wave) => wave.includes("affiliate_links"));
+    // Propositions, relues pour leurs liens, liens ; puis l'issue ET les propositions ensemble ; puis leurs liens.
+    expect(counted.waves.slice(saved + 1).map((wave) => [...wave].sort())).toEqual([["product_matches", "product_searches"], ["affiliate_links"]]);
   });
 });

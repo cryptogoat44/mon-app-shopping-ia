@@ -39,6 +39,15 @@ export function TrashIcon({ size = 20, tint = color.danger, strokeWidth = iconSt
   );
 }
 
+/** « Retirer » (1er janvier 2027) : la flèche qui revient sur ses pas. */
+export function UnsendIcon({ size = 20, tint = color.danger, strokeWidth = iconStroke(size) }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d="M8.5 5L4.5 9l4 4M5 9h9.5a5 5 0 0 1 0 10H9" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
 export function FlagIcon({ size = 20, tint = color.danger, strokeWidth = iconStroke(size) }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">

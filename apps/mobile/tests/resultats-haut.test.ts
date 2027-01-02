@@ -215,7 +215,8 @@ describe("la pastille « prix · Voir chez … » de la barre du haut", () => {
   it("le même toucher et le même libellé que « Voir chez … » ; cachée, elle ne prend aucun toucher et n'est pas lue", () => {
     const pill = screen.slice(screen.indexOf("const buyPill ="), screen.indexOf("const seenDay ="));
     expect(pill).toContain("showBigCard && piece.merchantUrl ? (");
-    expect(pill).toContain('<Button size="compact" label={pillText} accessibilityLabel={heroPrice ? `${heroPrice}, ${buyLabel}` : buyLabel} onPress={handleOpenMerchant}');
+    // 30 décembre 2026 (l'avocat : la mention sur chaque lien affilié) : la pastille n'a pas la place de l'écrire, VoiceOver la dit.
+    expect(pill).toContain('<Button size="compact" label={pillText} accessibilityLabel={[heroPrice, buyLabel, isAffiliateLink(piece) ? t.result.affiliateDisclosure : null].filter(Boolean).join(", ")} onPress={handleOpenMerchant}');
     expect(screen).toContain("{ shop: opensOfferPage(piece) ? null : piece.merchantName, short: t.result.viewShort }, pillWidth,");
     expect(pill).toContain('pointerEvents={pillShown ? "auto" : "none"}');
     expect(pill).toContain("accessibilityElementsHidden={!pillShown}");
@@ -269,6 +270,7 @@ describe("analyse « expérience » n° 10 et n° 23 : « Garder » et les pasti
     expect(read("src/components/tab-bar.tsx")).toMatch(/\) : badge \? \(\s*<Pop active atMount from=\{0\.4\} style=\{\[styles\.badge, badgeStyle\]\}>\s*<NoticeFill alone \/>\s*<\/Pop>\s*\) : null\}/);
     expect(read("src/components/tab-bar.tsx")).toContain("<Pop active atMount from={0.4} style={styles.count}>");
     // Le cœur du bouton « J'aime » d'une publication (le cœur du double toucher avait déjà le sien).
-    expect(read("src/components/post-card.tsx")).toMatch(/<Pop key=\{post\.id\} active=\{reacted\}>\s+<HeartIcon size=\{HEART_ICON\} tint=\{reacted \? color\.signeMot : color\.encre\} filled=\{reacted\}/);
+    // 1er janvier 2027 (essai du build 16) : il se remplit de bronze d'abord, comme le signet ; il bat ensuite.
+    expect(read("src/components/post-card.tsx")).toMatch(/<Pop key=\{post\.id\} active=\{reacted\} delay=\{keepFill\.fill\}>\s+<LikeIcon liked=\{reacted\} size=\{HEART_ICON\} tint=\{color\.encre\}/);
   });
 });

@@ -36,6 +36,7 @@ import {
   deviceDay,
   MIN_AWAY_MS,
   noStepFor,
+  publishRoute,
   PURCHASE_CONTEXTS,
   purchaseContextOf,
   purchaseQuestionKey,
@@ -45,7 +46,6 @@ import {
   SAME_PIECE_DEBOUNCE_MS,
   targetOfPiece,
   targetOfWish,
-  vaultItemRoute,
   WEB_HIDE_WINDOW_MS,
   type ShopReturn,
 } from "../src/lib/purchase-question";
@@ -165,7 +165,12 @@ describe("1. « Garder » allume l'alerte de baisse de prix", () => {
     // Fin du morceau : la fonction qui suit keepPiece (openCategory n'existe plus).
     const keep = body(screen, "async function handleKeep()", "function startKeep(");
     expect(keep).toContain("await addToWishlist(piece);");
-    expect(keep).toContain('if (!(await keepPiece(piece, "save"))) setActionError(t.result.keepError);');
+    // 30 décembre 2026 : depuis la cabine de l'essayage, l'échec se dit aussi par-dessus elle (la page est cachée).
+    // 1er janvier 2027 (essai du build 16) : gardée ici, la carte de l'alerte paraît où l'on est (components/keep-alert-pop.tsx).
+    expect(keep).toContain("if (await keepAndPop(piece, pops)) return;");
+    expect(keep).toContain('const saved = await keepPiece(target, "save");');
+    expect(keep).toContain("setActionError(t.result.keepError);");
+    expect(keep).toContain("if (tryonOpen.current) showToast(t.result.keepError);");
     expect(keep).toContain("turnOnKeepAlert(wish.id, piece, { country: keepAlertCountry, bought: bought.has(piece.id) }, origin).catch(() => null)");
     expect(keep).toContain("setKeptWishes((prev) => new Map(prev).set(piece.id, saved));");
     // Charte d'homogénéité (16 décembre 2026) : la case commune de la rangée (components/action-row.tsx).
@@ -314,8 +319,11 @@ describe("5. « Baisse de prix » dans l'app", () => {
   it("affichée après le prix de la vignette (lue par VoiceOver) et au-dessus du dernier prix vu sur la fiche, sans requête de plus", () => {
     const panel = code("components/wishlist-panel.tsx");
     // Version 6, la légende commune d'une case : le dernier prix vu à la place du prix gardé, « Baisse de prix » juste après.
+    // Vitesse (31 décembre 2026) : la rangée mémorisée reçoit les baisses de ses deux envies, déjà écrites.
+    expect(panel).toContain("leftDrop={drops.get(left!.id) ?? null}");
+    expect(panel).toContain("rightDrop={right ? (drops.get(right.id) ?? null) : null}");
     expect(panel).toMatch(
-      /const drop = drops\.get\(item\.id\);\s*return \{\s*name: item\.name,\s*price: drop \?\? displayPrice\(item\),\s*\.\.\.\(drop \? \{ state: t\.wishAlerts\.priceDrop \} : null\),/
+      /function captionOf\(item: WishlistItem, drop: string \| null\): PieceCaptionText \{\s*return \{\s*name: item\.name,\s*price: drop \?\? displayPrice\(item\),\s*\.\.\.\(drop \? \{ state: t\.wishAlerts\.priceDrop \} : null\),/
     );
     expect(panel).toContain("<PieceCaption text={text} layout={layout} />");
     // Plus grande taille du texte (retours du build 11, point 69) : le prix et la baisse ne grandissent que tant que leurs
@@ -325,13 +333,14 @@ describe("5. « Baisse de prix » dans l'app", () => {
     expect(caption).toContain("<Text style={styles.state} maxFontSizeMultiplier={wordSafeMaxScale(text.state, font.caption, width)}>");
     expect(caption.indexOf("{text.price}")).toBeLessThan(caption.indexOf("{text.state}"));
     // Analyse VoiceOver du 16 décembre 2026 : le nom, le prix affiché (avec sa devise), puis la baisse en mots.
-    expect(panel).toContain("accessibilityLabel={cellLabel(item)}");
+    expect(panel).toContain("accessibilityLabel={cellLabel(item, drop)}");
     expect(panel).toContain('return [item.name, displayPrice(item), drop ? t.wishAlerts.priceDropAtSpoken(drop) : null].filter(Boolean).join(", ");');
     expect(panel).toContain("const country = searchCountryFrom(acceptLanguage());");
     expect(panel).toContain("const drops = priceDropPrices(view.visible, alertStates, alerts, country, getActiveLocale());");
     const wishScreen = code("app/(app)/envie.tsx");
     expect(wishScreen.indexOf('testID="baisse-de-prix"')).toBeLessThan(wishScreen.indexOf('testID="dernier-prix-vu"'));
-    expect(wishScreen).toContain("const drop = priceDropNow(alerts, alertState, { priceFrom: item.priceMin, currency: item.currency }, { country, inVault: item.inVault === true });");
+    // Fluidité (30 décembre 2026) : la fiche s'ouvre avec ce que la grille montrait ; la baisse attend la fiche lue (« item »), comme avant.
+    expect(wishScreen).toContain("const drop = item !== null && priceDropNow(alerts, alertState, { priceFrom: item.priceMin, currency: item.currency }, { country, inVault: item.inVault === true });");
     // Les cloches sont déjà lues : aucune requête de plus.
     expect(panel.match(/fetchWishAlertStates\(/g)?.length).toBe(1);
   });
@@ -360,6 +369,27 @@ describe("6. Le retour sur l'iPhone", () => {
     expect(run).toHaveBeenCalledTimes(1);
     expect(SHEET_CLOSE_FALLBACK_MS).toBe(700);
     expect(code("lib/use-purchase-question.ts")).toContain('const afterBrowser = afterSheetClose(Platform.OS !== "ios");');
+  });
+
+  // Relecture : la question des récompenses (lib/rewards.ts) passe avant la boutique ; ses secondes n'en sont pas passées dedans.
+  it("après la question des récompenses : le temps compte depuis l'ouverture ; jamais ouverte, ce n'est pas un retour", async () => {
+    let clock = 0;
+    const returns: ShopReturn[] = [];
+    const watcher = createShopWatcher("ios", () => clock, (back) => returns.push(back));
+    await watcher.open(target, "result", async () => {
+      clock += 40_000;
+      const openedAt = clock;
+      clock += 5_000;
+      return { blocked: false, openedAt };
+    });
+    expect(returns.map((back) => back.awayMs)).toEqual([5_000]);
+    expect(questionDue({ awayMs: 5_000, userId: "u-1", owned: false, sheetOpen: false })).toBe(false);
+    returns.length = 0;
+    await watcher.open(target, "result", async () => {
+      clock += 40_000;
+      return { blocked: false, openedAt: null };
+    });
+    expect(returns).toEqual([]);
   });
 
   it("refusé : fermée après 29 s ; retour immédiat (« locked », double toucher) ; Android", async () => {
@@ -408,6 +438,30 @@ describe("6. Le retour sur l'iPhone", () => {
 describe("7. Le retour sur le site", () => {
   const target = targetOfPiece(piece())!;
   const opened = async () => ({ blocked: false as const });
+
+  it("après la question des récompenses : les 10 s repartent de l'ouverture ; jamais ouverte, rien n'est guetté", async () => {
+    let clock = 0;
+    const returns: ShopReturn[] = [];
+    const watcher = createShopWatcher("web", () => clock, (back) => returns.push(back));
+    await watcher.open(target, "result", async () => {
+      clock += 40_000;
+      return { blocked: false, openedAt: clock };
+    });
+    clock += 1_000;
+    watcher.appStateChanged("background");
+    clock += 59_000;
+    watcher.appStateChanged("active");
+    expect(returns.map((back) => back.awayMs)).toEqual([60_000]);
+    returns.length = 0;
+    await watcher.open(target, "result", async () => {
+      clock += 3_000;
+      return { blocked: false, openedAt: null };
+    });
+    watcher.appStateChanged("background");
+    clock += 60_000;
+    watcher.appStateChanged("active");
+    expect(returns).toEqual([]);
+  });
 
   it("permis : page cachée moins de 10 s après le clic, revenue après 30 s", async () => {
     let clock = 0;
@@ -517,25 +571,26 @@ describe("10. Jamais pour une pièce déjà au Vault", () => {
     expect(screen).toContain("owned: (target) => bought.has(target.matchId),");
     // Résultat rouvert : owned.bought rejoint l'ensemble `bought`.
     expect(screen).toContain("setBought((previous) => withIds(previous, owned.bought));");
-    expect(code("app/(app)/envie.tsx")).toContain("owned: () => item?.inVault === true || alertState?.bought === true,");
+    // 30 décembre 2026 : ni pour une annonce qui n'est plus en ligne (tests/annonce-retiree.test.ts).
+    expect(code("app/(app)/envie.tsx")).toContain("owned: () => item?.inVault === true || alertState?.bought === true || (shopLink !== null && goneListings.isGone(shopLink)),");
   });
 });
 
 describe("11. Où la question peut être posée", () => {
   it("permis : grande carte, cartes (sections, complément, « Sans prix », lignes triées), fiche d'une Envie avec productMatchId", () => {
     expect(targetOfPiece(piece())).toMatchObject({ matchId: "m-1", title: "Veste en daim" });
-    expect(targetOfWish({ productMatchId: "m-9", title: "Veste", imageUrl: "https://images.example/v.jpg", imageHdUrl: null })).toMatchObject({ matchId: "m-9", piece: null });
+    expect(targetOfWish({ productMatchId: "m-9", title: "Veste", imageUrl: "https://images.example/v.jpg", imageHdUrl: null, affiliateUrl: null, merchantUrl: null })).toMatchObject({ matchId: "m-9", piece: null, partner: false });
     expect(PURCHASE_CONTEXTS.map(purchaseContextOf)).toEqual(["result", "similar", "wishlist", "price_alert"]);
     const call = "() => openMerchantLink({ matchId: piece.real ? piece.id : null, url, context: merchantContextFor(piece), placement, mark: merchantMarkFor(piece) }),\n      piece\n    );";
     expect(code("app/(app)/spot/result.tsx")).toContain(`const outcome = await purchase.watch.open(\n      merchantContextFor(piece),\n      ${call}`);
     expect(code("components/proposal-card.tsx")).toContain(`const outcome = await shop.open(\n      merchantContextFor(piece),\n      ${call}`);
     // Toutes ces cartes sont des ProposalCard (lien « Voir chez … » : ShopLink).
-    for (const path of ["components/price-sorted-list.tsx", "components/result-complement.tsx", "components/no-price-section.tsx"]) expect(code(path), path).toContain("<ProposalCard");
-    expect(code("components/merchant-link-button.tsx")).toContain("const outcome = await shop.open(context, () => openMerchantLink({ matchId, url, context }));");
+    for (const path of ["components/price-sorted-list.tsx", "components/result-complement.tsx"]) expect(code(path), path).toContain("<ProposalCard");
+    expect(code("components/merchant-link-button.tsx")).toContain("const outcome = await shop.open(context, () => openMerchantLink({ matchId, url, context, pieceUrl }));");
   });
 
   it("refusé : Envie sans productMatchId ; pièce de démonstration ; autres contextes ; MerchantLinkButton sans contexte ; seuls result.tsx et envie.tsx fournissent le contexte", async () => {
-    expect(targetOfWish({ productMatchId: null, title: "Veste", imageUrl: "https://images.example/v.jpg", imageHdUrl: null })).toBeNull();
+    expect(targetOfWish({ productMatchId: null, title: "Veste", imageUrl: "https://images.example/v.jpg", imageHdUrl: null, affiliateUrl: null, merchantUrl: null })).toBeNull();
     expect(targetOfPiece(piece({ real: false }))).toBeNull();
     for (const context of ["vault", "post", "received"] as const) expect(purchaseContextOf(context)).toBeNull();
     // Sans écran qui guette : la boutique s'ouvre, rien de plus.
@@ -580,30 +635,32 @@ describe("12. Stockage et compte", () => {
 describe("13. « Oui, je l'ai achetée »", () => {
   const target = { matchId: "m-1", title: "Veste en daim", imageUrl: "https://images.example/veste.jpg" };
 
-  it("permis : catégorie → la pièce au Vault → « Ajoutée à votre Vault » → « Partager… » ferme la feuille puis ouvre la fiche, et le Vault est prévenu", async () => {
+  // 30 décembre 2026 (demande du fondateur) : plus de catégorie à choisir, le serveur range la pièce.
+  it("permis : la pièce au Vault → « Ajoutée à votre Vault » → « Publier » ferme la feuille puis ouvre « Nouvelle publication », et le Vault est prévenu", async () => {
     const add = vi.fn(async () => ({ id: "v-1" }));
     const changed = vi.fn();
-    expect(await addToVaultFromQuestion(target, "clothing", { add, changed })).toEqual({ kind: "added", vaultItemId: "v-1", alreadyInVault: false });
-    expect(add.mock.calls).toEqual([[{ title: "Veste en daim", imageUrl: "https://images.example/veste.jpg", category: "clothing", productMatchId: "m-1" }]]);
+    expect(await addToVaultFromQuestion(target, { add, changed })).toEqual({ kind: "added", vaultItemId: "v-1", alreadyInVault: false });
+    expect(add.mock.calls).toEqual([[{ title: "Veste en daim", imageUrl: "https://images.example/veste.jpg", productMatchId: "m-1" }]]);
     expect(changed).toHaveBeenCalledTimes(1);
-    expect(await addToVaultFromQuestion(target, "shoes", { add: async () => ({ id: "v-1", alreadyInVault: true }), changed })).toEqual({ kind: "added", vaultItemId: "v-1", alreadyInVault: true });
-    expect(vaultItemRoute("v-1")).toEqual({ pathname: "/vault-item/[id]", params: { id: "v-1" } });
+    expect(await addToVaultFromQuestion(target, { add: async () => ({ id: "v-1", alreadyInVault: true }), changed })).toEqual({ kind: "added", vaultItemId: "v-1", alreadyInVault: true });
+    // « Que la personne puisse le publier si elle le souhaite » (le fondateur, même jour) : « Nouvelle publication », pièce choisie.
+    expect(publishRoute("v-1")).toEqual({ pathname: "/post-item/new", params: { achat: "v-1" } });
     const sheet = code("components/purchase-question-sheet.tsx");
-    expect(sheet).toContain("{step.alreadyInVault ? t.retrouverPieces.alreadyInVault : t.result.boughtToast}");
-    expect(body(sheet, "function share(", "async function keep(")).toContain("afterClose.schedule(() => router.push(vaultItemRoute(vaultItemId)));\n    onClose();");
+    expect(code("components/purchase-party.tsx")).toContain("const added = party.alreadyInVault ? t.retrouverPieces.alreadyInVault : party.verified ? text.verified : party.reported ? text.reported : t.result.boughtToast;");
+    expect(body(sheet, "function publish(", "async function keep(")).toContain("afterClose.schedule(() => router.push(publishRoute(vaultItemId)));\n    onClose();");
     expect(sheet).toContain("onDismiss={() => afterClose.flush()}");
     // Écran Résultat : « Ajoutée au Vault » sur la pièce ; fiche : inVault.
     expect(body(code("app/(app)/spot/result.tsx"), "function questionActionsFor(", "function reportActions(")).toContain("setBought((prev) => new Set(prev).add(touched.id));");
     expect(code("app/(app)/envie.tsx")).toContain("setItem((current) => (current ? { ...current, inVault: true } : current));");
   });
 
-  it("refusé : échec réseau → « L'ajout au Vault a échoué. », sans seconde question ; aucune publication sans « Partager dans mon fil »", async () => {
+  it("refusé : échec réseau → « L'ajout au Vault a échoué. », sans seconde question ; aucune publication sans le bouton de « Nouvelle publication »", async () => {
     const changed = vi.fn();
-    expect(await addToVaultFromQuestion(target, "clothing", { add: async () => Promise.reject(new TypeError("réseau")), changed })).toEqual({ kind: "failed" });
+    expect(await addToVaultFromQuestion(target, { add: async () => Promise.reject(new TypeError("réseau")), changed })).toEqual({ kind: "failed" });
     expect(changed).not.toHaveBeenCalled();
     // « Vault » devient « Mes achats » (décision du fondateur du 16 décembre 2026) ; l'erreur dit quoi faire.
     expect(fr.result.boughtError).toBe("La pièce n'a pas pu être ajoutée à Mes achats. Réessayez.");
-    const failed = body(code("components/purchase-question-sheet.tsx"), '{step.kind === "addFailed" ? (', '{step.kind === "added" ? (');
+    const failed = body(code("components/purchase-question-sheet.tsx"), '{step.kind === "addFailed" ? (', '{step.kind === "added" && target ? (');
     expect(failed).toContain("{t.result.boughtError}");
     expect(failed).not.toContain("shareTitle");
     for (const path of ["components/purchase-question-sheet.tsx", "lib/use-purchase-question.ts", "lib/purchase-question.ts"]) {
@@ -676,7 +733,7 @@ describe("16. Statistiques (catalogue fermé, ajout seulement)", () => {
     expect(sanitizeProps("price_drop_shown", { count: 3 })).toEqual({ count: 3 });
     // Chaque retour repéré est compté avant de décider de la question.
     const hook = code("lib/use-purchase-question.ts");
-    expect(hook.indexOf('track("shop_returned", { context: back.context, away_ms: back.awayMs });')).toBeLessThan(hook.indexOf("if (questionDue(facts(back)))"));
+    expect(hook.indexOf('track("shop_returned", { context: back.context, away_ms: back.awayMs });')).toBeLessThan(hook.indexOf("else afterBrowser.schedule(() => void show(back));"));
     expect(hook.match(/track\("purchase_question", \{ action: "shown"/g)).toHaveLength(1);
     // Une seule réponse par question.
     expect(body(code("components/purchase-question-sheet.tsx"), "function answer(", "function dismiss()")).toContain("if (answered.current || !question) return;\n    answered.current = true;");
@@ -689,10 +746,10 @@ describe("16. Statistiques (catalogue fermé, ajout seulement)", () => {
     // Les quatre événements sont à la fin du catalogue (ajout seulement),
     // suivis seulement de ceux du lot « alertes visibles », ajoutés après.
     const keys = Object.keys(ANALYTICS_EVENTS);
-    expect(keys.slice(-10, -6)).toEqual(["shop_returned", "purchase_question", "price_watch_changed", "price_drop_shown"]);
-    expect(keys.slice(-6, -4)).toEqual(["news_banner_shown", "news_line_opened"]);
+    expect(keys.slice(-9, -5)).toEqual(["shop_returned", "purchase_question", "price_watch_changed", "price_drop_shown"]);
+    expect(keys.slice(-5, -3)).toEqual(["news_banner_shown", "news_line_opened"]);
     // Puis ceux de la page look (lot « page look »), puis celui de la galerie d'une pièce (retours du build 4).
-    expect(keys.slice(-4, -1)).toEqual(["look_shared", "look_stopped", "look_signup"]);
+    expect(keys.slice(-3, -1)).toEqual(["look_shared", "look_stopped"]);
     expect(keys.slice(-1)).toEqual(["piece_gallery_swiped"]);
   });
 
@@ -728,7 +785,7 @@ describe("17. Textes (FR avec « vous », EN), juridiques compris", () => {
       no: "Non, pas encore",
       later: "Plus tard",
       shareTitle: "La partager dans votre fil ?",
-      share: "Partager…",
+      publish: "Publier",
       noThanks: "Non merci",
       turnOnAlert: "Activer l'alerte",
     });
@@ -738,7 +795,7 @@ describe("17. Textes (FR avec « vous », EN), juridiques compris", () => {
       no: "Not yet",
       later: "Later",
       shareTitle: "Share it in your feed?",
-      share: "Share…",
+      publish: "Post",
       keepAndFollow: "Save it and follow its price?",
       keepOnly: "Save it?",
       noThanks: "No thanks",
@@ -805,7 +862,7 @@ describe("18. Relecture : le message sous la grande carte", () => {
     expect(screen).toContain('alert={alertLine && !alertLine.soldOut ? "none" : keptNoticeAlert(keptWishes.get(piece.id), bought.has(piece.id))}');
     expect(screen).not.toContain('alert={keptWishes.get(piece.id)?.alert ?? "none"}');
     expect(body(screen, "async function handleBought(", "async function turnOnAlertFor(")).toContain("setBought((prev) => new Set(prev).add(target.id));");
-    expect(body(screen, "addToVault: async (category) => {", "noStep: () =>")).toContain('if (outcome.kind === "added") {\n          setBought((prev) => new Set(prev).add(touched.id));');
+    expect(body(screen, "addToVault: async () => {", "noStep: () =>")).toContain('if (outcome.kind === "added") {\n          setBought((prev) => new Set(prev).add(touched.id));');
   });
 });
 
@@ -832,7 +889,7 @@ describe("19. Relecture : le message sous la grande carte ne se relit pas", () =
 });
 
 describe("20. Relecture : « Vous l'avez achetée ? » défile sur un petit écran", () => {
-  /** La feuille est plafonnée et toutes ses étapes (pièce, question, catégories…) sont dans une zone qui défile, sous la
+  /** La feuille est plafonnée et toutes ses étapes (pièce, question, partage…) sont dans une zone qui défile, sous la
    * poignée : depuis le build 11, la feuille commune (components/sheet.tsx) la dessine au-dessus de ce qu'on lui donne. */
   const scrolls = (source: string) => {
     const common = code("components/sheet.tsx");
@@ -848,7 +905,8 @@ describe("20. Relecture : « Vous l'avez achetée ? » défile sur un petit écr
       grabber < common.indexOf("{children}") &&
       sheet !== -1 &&
       open > sheet &&
-      ['{target ? (', '{step.kind === "ask" ? (', '{step.kind === "category" ? (', '{step.kind === "done" ? ('].every((part) => {
+      // 30 décembre 2026 : la question reste là pendant l'ajout, et la fête (components/purchase-party.tsx) a sa propre photo.
+      ['{target && step.kind !== "added" ? (', '{step.kind === "ask" || step.kind === "adding" ? (', '{step.kind === "added" && target ? (', '{step.kind === "done" ? ('].every((part) => {
         const at = source.indexOf(part);
         return at > open && at < close;
       })
@@ -863,12 +921,13 @@ describe("20. Relecture : « Vous l'avez achetée ? » défile sur un petit écr
     expect(sheet).toContain("scroll: { flexGrow: 0, flexShrink: 1 },");
   });
 
-  it("refusé : sans plafond, ou la catégorie hors de la zone qui défile (les dernières catégories hors de l'écran)", () => {
+  it("refusé : sans plafond, ou une étape hors de la zone qui défile", () => {
     const sheet = code("components/purchase-question-sheet.tsx");
     expect(scrolls(sheet.replace('maxHeight: "90%",', ""))).toBe(false);
     expect(scrolls(sheet.replace("<ScrollView", "<View").replace("</ScrollView>", "</View>"))).toBe(false);
-    const categoryOutside = sheet.replace('{step.kind === "category" ? (', "").replace("</ScrollView>", '</ScrollView>{step.kind === "category" ? (');
-    expect(scrolls(categoryOutside)).toBe(false);
+    const added = '{step.kind === "added" && target ? (';
+    const addedOutside = sheet.replace(added, "").replace("</ScrollView>", `</ScrollView>${added}`);
+    expect(scrolls(addedOutside)).toBe(false);
   });
 });
 

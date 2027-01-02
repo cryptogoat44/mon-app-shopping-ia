@@ -116,7 +116,8 @@ describe("écran de la collection d'un ami et section du profil", () => {
     // confirmé au centre), et l'appui long sur la carte ouvre le même (components/report-block-menu.tsx, useReportBlock).
     expect(section).toContain("label={t.collections.optionsLabel(collection.name)}");
     expect(section).toContain("{ userId, collectionId: collection.id },");
-    expect(section).toContain("onReported: () => setCollections((current) => withoutCollection(current, collection.id)),");
+    // 1er janvier 2027 : oubliée aussi de ce qui est gardé pendant la session (lib/known-content.ts).
+    expect(section).toMatch(/onReported: \(\) => \{\s*knownFriendCollections\.forget\(userId\);\s*setCollections\(\(current\) => withoutCollection\(current, collection\.id\)\);\s*\},/);
     // Point 41 (retours du build 12, 17 décembre 2026) : la largeur de la carte, connue d'avance, donnée au menu d'iOS.
     // Version 6 : celle de la couverture (112), ou du plus long mot de son nom, qui n'est jamais coupé.
     expect(section).toContain("const width = cardWidth(collection.name);");

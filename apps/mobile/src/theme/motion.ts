@@ -70,6 +70,31 @@ export const beat = { scale: 1.15, up: 100, down: 150 } as const;
  * 0,6 s (un chargement rapide ne montre aucun mouvement). */
 export const breath = { delay: 600, half: 1200, low: 0.6 } as const;
 
+/** Un appui long sur un message ouvre son menu au bout de ce temps (essai du build 16, 1er janvier 2027 : « le temps qu'on passe à
+ * appuyer sur le message n'est pas assez rapide » ; React Native attend sinon une demi-seconde). Un doigt qui fait défiler
+ * la conversation bouge avant : il n'ouvre rien. */
+export const MESSAGE_HOLD_MS = 220;
+
+/** Le menu d'un message, mesuré image par image sur l'enregistrement d'Instagram du fondateur (1er janvier 2027 : « Fais exactement
+ * comme Instagram, pas les couleurs et autres mais au niveau des animations et du placement »). Tout part du même instant, celui où
+ * l'appui long aboutit ; `at` : quand chaque mouvement commence (ms). Joué par lib/message-menu-motion.ts.
+ * - `press` : sous le doigt, la bulle se resserre un peu avant que le menu s'ouvre (l'appui long dure MESSAGE_HOLD_MS) ;
+ * - `travel` : la bulle quitte sa place, reprend sa taille et gagne le bord de l'écran ;
+ * - `menu` : le menu, accroché sous elle, grandit depuis un point, en haut, à 28 % de sa largeur ;
+ * - `capsule` : les réactions s'ouvrent depuis le doigt, sur le bord du bas de leur capsule ;
+ * - `glyph` : chaque émoji gonfle depuis sa base et se pose, l'un après l'autre (`step`) ;
+ * - `blur` : tout l'écran derrière se floute, et redevient net ;
+ * - `close` : tout repart ensemble ; la bulle retrouve sa place. */
+export const messageMenu = {
+  press: { at: 120, ms: 100, scale: 0.95 },
+  travel: { at: 0, spring: { stiffness: 462, damping: 34, mass: 1 } },
+  menu: { at: 37, from: 0.05, fade: 70, spring: { stiffness: 529, damping: 34, mass: 1 }, origin: "28% 5%" },
+  capsule: { at: 105, from: 0.5, fade: 60, spring: { stiffness: 1936, damping: 81, mass: 1 } },
+  glyph: { at: 122, step: 17, up: 100, hold: 40, down: 160, peak: 1.29 },
+  blur: { open: 220, close: 200 },
+  close: 200,
+} as const;
+
 /** Deux touchers comptent pour un double toucher dans cette fenêtre (publications, messages, image en grand). */
 export const DOUBLE_TAP_MS = 300;
 
@@ -113,7 +138,11 @@ export const welcomeWater = { words: 1567, sentence: 367, top: 467, cta: 500, lo
  * - `swap` : dans les résultats, l'autre proposition monte jusqu'à la grande image : la page d'avant s'efface (`out`), la nouvelle
  *   paraît (`in`) ; la photo voyage au-dessus (`photoFlight.fly`) ;
  * - `keepEcho` : « Garder » réussi, l'icône Profil prend le bronze (`up`), le garde un instant (`hold`) et le rend (`down`) ;
- *   elle saute à peine (`bounce` : hauteur en points, part de sa taille, allers-retours par seconde, amortissement). */
+ *   elle saute à peine (`bounce` : hauteur en points, part de sa taille, allers-retours par seconde, amortissement) ;
+ * - `likeHeart` (essai du build 16, 1er janvier 2027 : « un cœur plus sympa […] pas juste un cœur en 2D qui pope ») : deux appuis sur
+ *   une photo, un cœur de bronze poli naît sous le doigt (`from`, sa taille de départ ; `settle` et `swing`, son ressort), tourne
+ *   sur lui-même (30 images calculées en volume, components/heart-burst.tsx), bat deux fois (`beats` : quand, de combien), puis
+ *   s'envole de `rise` points à partir de `leave`. */
 export const keepFill = { fill: 560, tilt: 9, outline: 0.43 } as const;
 export const bellSwing = { swing: 1500, fill: 180, angle: 15, turns: 3.1, fade: 330, wait: 280 } as const;
 export const priceRoll = { wait: 500, roll: 900, note: 950, shift: 6 } as const;
@@ -121,6 +150,7 @@ export const glint = { wait: 700, cross: 1200 } as const;
 export const photoFlight = { fly: 380, read: 120, guard: 1200, pixels: 1200 } as const;
 export const floors = { glide: 700, tiles: 260 } as const;
 export const swap = { out: 180, in: 330 } as const;
+export const likeHeart = { lasts: 1050, appear: 80, from: 0.45, settle: 125, swing: 72, beats: [{ at: 400, by: 0.1 }, { at: 560, by: 0.06 }], beat: 170, leave: 770, rise: 46 } as const;
 export const keepEcho = { up: 230, hold: 680, down: 600, bounce: { lift: 2.2, scale: 0.16, turns: 2.1, fade: 200 } } as const;
 
 /** La bande de rechargement (validée par le fondateur le 26 décembre 2026 : on doit SENTIR que l'app recharge ; components/refresh-band.tsx).
@@ -128,6 +158,24 @@ export const keepEcho = { up: 230, hold: 680, down: 600, bounce: { lift: 2.2, sc
  * - `extend` : la soie gagne la moitié de la bande, de `reach` points ; `retract` : elle se retire ; `check` : la coche se dessine ;
  * - `close` : le temps que la bande se referme ; `settle` : le titre retenu est déjà à sa place, rien ne doit se voir. */
 export const refreshBand = { busy: 700, result: 1000, extend: 620, retract: 480, reach: 62, check: 360, close: 480, settle: 0 } as const;
+
+/** L'attente de l'essayage (croquis « attente », validé par le fondateur le 30 décembre 2026) : la soie du logo passe sur la
+ * photo (`sweep`), encore et encore ; dessous, un trait gagne vite les neuf dixièmes (`line`, la durée la plus fréquente d'un
+ * essai), puis presque plus rien (`rest`) : il n'arrive jamais au bout avant l'image. */
+export const tryonWait = { sweep: 2900, line: 12000, rest: 60000 } as const;
+
+/** Se filmer pour l'essayage vidéo (croquis « vcompte », « vfilme » et « vattente », validés par le fondateur le 30 décembre
+ * 2026) : un grand chiffre par seconde (`beat`) qui paraît, se pose et pâlit ; le trait de la prise se vide d'un pas égal pendant
+ * les dix secondes (`take`) ; celui de l'attente avance par petits pas (`wait`), de plus en plus courts (lib/tryon-video.ts). */
+export const tryonFilm = { beat: 1000, take: 10000, wait: 4000 } as const;
+
+/** La fête d'un achat (« B : la soie se retire », choisie par le fondateur le 30 décembre 2026 ; components/purchase-party.tsx), une
+ * seule fois, comptée du moment où la pièce est vraiment dans Mes achats :
+ * - `photo` : la vignette de la question devient la grande photo, déjà sous la soie du logo ;
+ * - `slide` : la soie glisse et la découvre, à partir de `hold` ;
+ * - `words` : les mots montent un par un, comme l'eau ; `others` : ses autres achats se rangent de chaque côté ;
+ * - `sheet` : ouverte toute seule, la feuille finit d'abord de monter. */
+export const purchaseParty = { photo: 380, hold: 300, slide: 1200, words: 620, others: 1300, sheet: 320 } as const;
 
 /** « Réduire les animations » (R13, croquis 8 « Transparence et mouvements réduits ») : rien ne glisse, ne grandit ni
  * ne rebondit ; ce qui paraît ou s'en va passe par un fondu `quick`. */

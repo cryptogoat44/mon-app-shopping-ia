@@ -30,7 +30,8 @@ describe("lookupVideoLink garde le coupe-circuit du serveur `instagramControls`"
   it("coupé par le serveur : `false` arrive jusqu'au lecteur", async () => {
     expect(await playersFor({ tiktok: true, instagram: true, instagramControls: false })).toEqual({ tiktok: true, instagram: true, instagramControls: false });
     const gate = readFileSync(join(__dirname, "..", "src", "components", "official-gate.tsx"), "utf8");
-    expect(gate).toContain("controlsAllowed={lookup?.players.instagramControls !== false}");
+    expect(gate).toContain("const driven = lookup?.players.instagramControls !== false;");
+    expect(gate).toContain("controlsAllowed={driven}");
   });
 
   it("absent (serveur plus ancien, ou réglage par défaut), ou toute autre valeur : rien n'est coupé, le champ n'existe pas", async () => {
@@ -40,10 +41,14 @@ describe("lookupVideoLink garde le coupe-circuit du serveur `instagramControls`"
     expect(await playersFor(null)).toStrictEqual({ tiktok: false, instagram: false });
   });
 
-  it("« Réessayer » : l'ancienne réponse est oubliée avant de décider, le script coupé le reste", () => {
+  // 30 décembre 2026 (demande du fondateur) : plus de bouton « Réessayer », le lien est relu tout seul ; la règle reste :
+  // jamais de lecteur ouvert sans connaître les interrupteurs du serveur.
+  it("le lien relu tout seul : rien n'est décidé avant la nouvelle réponse, le script coupé le reste", () => {
     const gate = readFileSync(join(__dirname, "..", "src", "components", "official-gate.tsx"), "utf8");
-    const retry = gate.slice(gate.indexOf("const retry = useCallback("), gate.indexOf("const [busy, setBusy]"));
-    expect(retry).toMatch(/setLookup\(undefined\);\s+setStage\(\{ kind: "checking" \}\);\s+setAttempt\(/);
+    expect(gate).toContain('if (kind === "lookup" || kind === "shortLink") return setLookup(undefined);');
+    expect(gate).toContain('if (stage.kind !== "checking" || lookup === undefined || consent === null || start.pending) return;');
+    // Un échec passager ne vaut pas une réponse : `lookup` reste inconnu.
+    expect(gate).toContain('if (!absent && (reason === "embed_busy" || error instanceof NoSessionError)) return failed("server_unknown", "lookup");');
   });
 
   it("script coupé : l'app ne connaît ni l'instant ni la photo affichés dans la carte d'Instagram ; refusé : « 0:00 » ou « 1 » inventés", () => {

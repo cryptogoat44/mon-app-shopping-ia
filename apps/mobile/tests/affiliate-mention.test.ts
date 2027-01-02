@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
-import { affiliateMentionForm, isAffiliateLink, type AffiliateMentionForm } from "../src/lib/affiliate-link";
+import { affiliateMentionForm, isAffiliateLink, linkToShare, type AffiliateMentionForm } from "../src/lib/affiliate-link";
 
 // Lot « mention Lien affilié » : la mention est VISIBLE partout où un lien
 // vers une boutique est montré, ouvert ou partagé — et nulle part tant
@@ -25,24 +25,23 @@ const button = read("components/merchant-link-button.tsx");
 
 describe("la mention visible : un seul composant, qui ne décide rien", () => {
   it("sans lien affilié, rien à l'écran — quelle que soit la forme demandée, ancien serveur compris", () => {
-    for (const options of [{}, { explain: true }, { inline: true }, { explain: true, inline: true }]) {
+    for (const options of [{}, { explain: true }]) {
       expect(affiliateMentionForm(false, options)).toBe("none");
       expect(affiliateMentionForm(undefined, options)).toBe("none");
     }
-    expect(mention).toContain("const form = affiliateMentionForm(isAffiliate, { explain, inline });");
+    expect(mention).toContain("const form = affiliateMentionForm(isAffiliate, { explain });");
     expect(mention).toContain('if (form === "none") return null;');
   });
 
-  it("avec un lien affilié : le texte seul, à la suite d'un libellé, ou dépliable", () => {
+  it("avec un lien affilié : le texte seul, ou dépliable ; toujours la phrase entière", () => {
     expect(affiliateMentionForm(true)).toBe("plain");
-    expect(affiliateMentionForm(true, { inline: true })).toBe("inline");
     expect(affiliateMentionForm(true, { explain: true })).toBe("explain");
-    // Les trois formes écrivent le même texte, du catalogue. Nouveau look (version 6) : à la suite du nom de la boutique,
-    // en minuscules (« Maison Rivière, lien affilié ») ; la virgule vient de la ligne qui la porte (components/post-card.tsx).
+    // Les deux formes écrivent le même texte, du catalogue. 30 décembre 2026 : la phrase de l'avocat est trop longue pour suivre
+    // le nom de la boutique sur sa ligne (« Maison Rivière, lien affilié », version 6) ; elle est dessous.
     expect(mention.match(/\{t\.result\.affiliateDisclosure\}/g)).toHaveLength(2);
-    expect(mention).toContain('if (form === "inline") return <Text style={styles.inline}>{t.result.affiliateDisclosure.toLocaleLowerCase()}</Text>;');
-    // Jamais raccourcie : c'est le nom de la boutique qui cède la place.
-    expect(mention).toContain("inline: { flexShrink: 0, ");
+    expect(mention).not.toContain("inline");
+    // Jamais raccourcie : elle passe à la ligne.
+    expect(mention).not.toContain("numberOfLines");
   });
 
   it("touchée, elle déplie « Comment Spotto se rémunère » et ce que signifie « lien affilié »", () => {
@@ -97,7 +96,7 @@ interface Surface {
   /** Ce que le fichier doit contenir : le lien confié à la règle, puis à la mention. */
   wiring: string[];
   flag: (links: Links) => boolean;
-  options: { explain?: boolean; inline?: boolean };
+  options: { explain?: boolean };
   form: AffiliateMentionForm;
 }
 
@@ -108,7 +107,7 @@ const surfaces: Surface[] = [
     file: "app/(app)/spot/result.tsx",
     // Croquis 47 « Une seule explication » (validé par le fondateur le 16 décembre 2026) : la mention reste écrite sous le
     // lien ; ce qu'elle veut dire est dans « À propos » (section « Liens affiliés », quand un lien affilié est là).
-    wiring: ["<AffiliateMention isAffiliate={isAffiliateLink(piece)} centered />", "<AboutResultsLink facts={about} />"],
+    wiring: ["<AffiliateMention isAffiliate={isAffiliateLink(piece)} url={piece.merchantUrl} centered />", "<AboutResultsLink facts={about} />"],
     flag: appRule,
     options: {},
     form: "plain",
@@ -116,7 +115,7 @@ const surfaces: Surface[] = [
   {
     name: "Résultat — la carte ou la ligne d'une proposition",
     file: "components/proposal-card.tsx",
-    wiring: ["const isAffiliate = isAffiliateLink(piece);", "<AffiliateMention isAffiliate={isAffiliate} />", "isAffiliate ? t.result.affiliateDisclosure : null"],
+    wiring: ["const isAffiliate = useAffiliateNow(isAffiliateLink(piece), piece.merchantUrl);", "<AffiliateMention isAffiliate={isAffiliate} />", "isAffiliate ? t.result.affiliateDisclosure : null"],
     flag: appRule,
     options: {},
     form: "plain",
@@ -156,10 +155,10 @@ const surfaces: Surface[] = [
   {
     name: "Publication — une pièce taguée",
     file: "components/post-card.tsx",
-    wiring: ["<AffiliateMention isAffiliate={piece.isAffiliate} inline />", "piece.isAffiliate ? t.result.affiliateDisclosure : null,"],
+    wiring: ["<AffiliateMention isAffiliate={piece.isAffiliate} url={piece.merchantUrl} />", "affiliateNow(rewardedShops, piece.isAffiliate, piece.merchantUrl) ? t.result.affiliateDisclosure : null,"],
     flag: serverFlag,
-    options: { inline: true },
-    form: "inline",
+    options: {},
+    form: "plain",
   },
   {
     name: "Collection d'un ami — une envie",
@@ -187,6 +186,25 @@ const surfaces: Surface[] = [
     form: "explain",
   },
   {
+    // « Avis » (30 décembre 2026) : une ligne par pièce de l'essai envoyé à un ami ou publié dans le Fil ; « isAffiliate »
+    // calculé par le serveur.
+    name: "Messages et Fil — les pièces d'un essai",
+    file: "components/tried-piece-line.tsx",
+    wiring: ["openMerchantLink(", "<AffiliateMention isAffiliate={piece.isAffiliate} url={piece.merchantUrl} />", "piece.isAffiliate ? `${label}, ${t.result.affiliateDisclosure}` : label"],
+    flag: serverFlag,
+    options: {},
+    form: "plain",
+  },
+  {
+    // Plusieurs pièces publiées : la ligne est une réponse, son carré fléché ouvre la boutique (triedPieceLabel dit la mention).
+    name: "Publication — laquelle des pièces essayées",
+    file: "components/post-tryon.tsx",
+    wiring: ["openTriedPiece(piece, \"post\")", "<AffiliateMention isAffiliate={piece.isAffiliate} url={piece.merchantUrl} onTint />", "accessibilityLabel={triedPieceLabel(piece)}"],
+    flag: serverFlag,
+    options: {},
+    form: "plain",
+  },
+  {
     name: "Pièces reçues — une pièce",
     file: "components/received-pieces.tsx",
     wiring: ["<MerchantLinkButton", "isAffiliate={piece.isAffiliate}"],
@@ -209,7 +227,7 @@ const surfaces: Surface[] = [
     // et chaque autre boutique, ouverte par openMerchantLink, avec sa mention (« isAffiliate » calculé par le serveur).
     name: "Pièce trouvée depuis une vidéo — la pièce et ses autres boutiques",
     file: "app/(app)/spot/piece-video.tsx",
-    wiring: ["<MerchantLinkButton", "isAffiliate={piece.isAffiliate}", "openMerchantLink(", "<AffiliateMention isAffiliate={offer.isAffiliate} />", "offer.isAffiliate ? t.result.affiliateDisclosure : null"],
+    wiring: ["<MerchantLinkButton", "isAffiliate={piece.isAffiliate}", "openMerchantLink(", "<AffiliateMention isAffiliate={offer.isAffiliate} url={offer.merchantUrl} />", "offer.isAffiliate ? t.result.affiliateDisclosure : null"],
     flag: serverFlag,
     options: viaButton,
     form: "explain",
@@ -220,6 +238,16 @@ const surfaces: Surface[] = [
     file: "components/video-products.tsx",
     wiring: ["<MerchantLinkButton", "isAffiliate={product.isAffiliate}"],
     flag: serverFlag,
+    options: viaButton,
+    form: "explain",
+  },
+  {
+    // Le miroir de l'essayage (30 décembre 2026) : la photo choisie porte une autre pièce que celle de la fiche ouverte. Ses
+    // deux liens quand l'app les a ; sinon, « affiliate » du serveur (pièce d'un proche).
+    name: "Miroir éteint — la pièce de la photo choisie",
+    file: "components/tryon-mirror-done.tsx",
+    wiring: ["<MerchantLinkButton", "isAffiliate={raw ? isAffiliateLink(raw) : piece.affiliate}"],
+    flag: appRule,
     options: viaButton,
     form: "explain",
   },
@@ -242,7 +270,7 @@ describe("aucun endroit oublié", () => {
   it("tout fichier qui ouvre une boutique figure dans la liste ci-dessus (ou est le bouton commun)", () => {
     const openers = (readdirSync(SRC, { recursive: true }) as string[])
       .filter((file) => file.endsWith(".tsx"))
-      .filter((file) => /openMerchantLink\(|<MerchantLinkButton/.test(read(file)))
+      .filter((file) => /openMerchantLink\(|openTriedPiece\(piece, "|<MerchantLinkButton/.test(read(file)))
       .map((file) => file.split("\\").join("/"))
       .sort();
     const known = [...new Set([...surfaces.map((surface) => surface.file), "components/merchant-link-button.tsx"])].sort();
@@ -250,7 +278,7 @@ describe("aucun endroit oublié", () => {
   });
 
   it("les fichiers qui ouvrent une boutique sans passer par le bouton commun affichent la mention eux-mêmes", () => {
-    for (const file of ["app/(app)/spot/result.tsx", "components/proposal-card.tsx", "components/post-card.tsx", "app/(app)/spot/piece-video.tsx"]) {
+    for (const file of ["app/(app)/spot/result.tsx", "components/proposal-card.tsx", "components/post-card.tsx", "app/(app)/spot/piece-video.tsx", "components/tried-piece-line.tsx"]) {
       const source = read(file);
       expect(source, file).toContain("openMerchantLink(");
       expect(source, file).toContain("<AffiliateMention isAffiliate={");
@@ -258,11 +286,20 @@ describe("aucun endroit oublié", () => {
   });
 });
 
-describe("liens partagés : la mention voyage avec le lien", () => {
+// Affiliation (30 décembre 2026) : hors de l'app part toujours le lien de la boutique. La mention ne sert plus que si le
+// lien de la boutique est inconnu (réponse d'un ancien serveur).
+describe("liens partagés : le lien de la boutique, jamais un lien affilié", () => {
+  it("la règle : le lien de la boutique d'abord ; à défaut, le lien affilié et sa mention", () => {
+    expect(linkToShare(affiliated)).toEqual({ url: affiliated.merchantUrl, affiliate: false });
+    expect(linkToShare(direct)).toEqual({ url: direct.merchantUrl, affiliate: false });
+    expect(linkToShare({ merchantUrl: null, affiliateUrl: affiliated.affiliateUrl })).toEqual({ url: affiliated.affiliateUrl, affiliate: true });
+    expect(linkToShare({ merchantUrl: null, affiliateUrl: null })).toEqual({ url: null, affiliate: false });
+  });
+
   it("proposition partagée depuis le Résultat : la règle, puis le texte (français et anglais)", () => {
-    expect(read("app/(app)/spot/result.tsx")).toContain("t.result.shareMessage(target.name, url, isAffiliateLink(target))");
+    expect(read("app/(app)/spot/result.tsx")).toContain('t.result.shareMessage(target.name, link.url ?? "", link.affiliate)');
     expect(fr.result.shareMessage("Veste", affiliated.affiliateUrl, isAffiliateLink(affiliated))).toBe("Veste\nhttps://reseau.example/clic?id=1 (lien affilié)\n\nRepérée avec Spotto.");
-    expect(en.result.shareMessage("Jacket", affiliated.affiliateUrl, isAffiliateLink(affiliated))).toBe("Jacket\nhttps://reseau.example/clic?id=1 (affiliate link)\n\nSpotted with Spotto.");
+    expect(en.result.shareMessage("Jacket", affiliated.affiliateUrl, isAffiliateLink(affiliated))).toBe("Jacket\nhttps://reseau.example/clic?id=1 (Spotto may earn a commission if you buy)\n\nSpotted with Spotto.");
     for (const links of [direct, none]) {
       expect(fr.result.shareMessage("Veste", links.merchantUrl, isAffiliateLink(links))).toBe("Veste\nhttps://marchand.example/p\n\nRepérée avec Spotto.");
       expect(en.result.shareMessage("Jacket", links.merchantUrl, isAffiliateLink(links))).toBe("Jacket\nhttps://marchand.example/p\n\nSpotted with Spotto.");
@@ -271,7 +308,7 @@ describe("liens partagés : la mention voyage avec le lien", () => {
 
   it("envie partagée hors de Spotto : la règle aussi (texte testé dans share-wish.test.ts)", () => {
     const share = read("lib/share-wish.ts");
-    expect(share).toContain("return isAffiliateLink(item);");
+    expect(share).toContain("return linkToShare(item).affiliate;");
     expect(share).toContain("wishShareIsAffiliate(item) ? ` ${t.wishlistItem.affiliateMention}` : \"\"");
     // Croquis 39 « Un seul Envoyer » : « Copier le lien » et « Partager vers… » de la feuille « Envoyer » d'une envie.
     expect(read("components/send-sheet.tsx")).toContain("(await shareWishOutside(target))");
@@ -282,8 +319,9 @@ describe("liens partagés : la mention voyage avec le lien", () => {
 
 describe("textes de la mention, en français et en anglais", () => {
   it("la mention, son explication, son titre et son aide existent dans les deux langues", () => {
-    expect(fr.result.affiliateDisclosure).toBe("Lien affilié");
-    expect(en.result.affiliateDisclosure).toBe("Affiliate link");
+    // La phrase de l'avocat (30 décembre 2026), aussi après l'accord.
+    expect(fr.result.affiliateDisclosure).toBe("Lien affilié : Spotto peut toucher une commission");
+    expect(en.result.affiliateDisclosure).toBe("We may earn a commission if you buy");
     expect(fr.settings.howWeEarn).toBe("Comment Spotto se rémunère");
     expect(en.settings.howWeEarn).toBe("How Spotto earns money");
     for (const catalogue of [fr, en]) {

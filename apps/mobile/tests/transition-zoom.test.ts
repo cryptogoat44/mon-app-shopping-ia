@@ -81,13 +81,17 @@ describe("les grilles et les grandes images", () => {
 
   it("Envies → la grande image de l'envie ; Mes achats → la grande image de la pièce ; le toucher d'avant gardé ailleurs", () => {
     const panel = read("src/components/wishlist-panel.tsx");
-    expect(panel).toMatch(/<ZoomLink href=\{\{ pathname: "\/envie", params: \{ id: item\.id \} \}\}>\s+<Pressable\s+\{\.\.\.listRowPress\}\s+onPress=\{openWish\}\s+\{\.\.\.menu\}/);
-    expect(panel).toContain('const openWish = () => router.push({ pathname: "/envie", params: { id: item.id } });');
+    expect(panel).toMatch(/<ZoomLink href=\{\{ pathname: "\/envie", params: \{ id: item\.id \} \}\}>\s+<Pressable\s+\{\.\.\.listRowPress\}\s+onPress=\{\(\) => gestures\.open\(item\)\}\s+\{\.\.\.menu\}/);
+    // Vitesse (31 décembre 2026) : la case mémorisée ouvre par un geste stable ; c'est toujours openWish.
+    expect(panel).toContain("open: openWish,");
+    // Fluidité (30 décembre 2026) : ce que la grille montre est gardé avant, pour que la fiche s'ouvre avec (lib/known-content.ts).
+    expect(panel).toMatch(/function openWish\(item: WishlistItem\) \{[^}]*router\.push\(\{ pathname: "\/envie", params: \{ id: item\.id \} \}\);/);
     expect(read("src/app/(app)/envie.tsx")).toMatch(/<ZoomTarget>\s+<ProductFrame /);
     const profile = read("src/app/(app)/(tabs)/profile/index.tsx");
     expect(profile).toMatch(/<ZoomLink href=\{\{ pathname: "\/vault-item\/\[id\]", params: \{ id: item\.id \} \}\}>\s+<Pressable/);
     expect(profile).toContain("onPress={() => openVaultItem(item)}");
     // Nouveau look (version 6) : la même grande photo que l'envie (components/product-frame.tsx).
-    expect(read("src/app/(app)/vault-item/[id].tsx")).toMatch(/<ZoomTarget>\s+<ProductFrame\s+enlargeable\s+hdUri=\{item\.imageHdUrl\}/);
+    // Fluidité (30 décembre 2026) : `shown`, la pièce lue ou, en attendant, ce que la grille en montrait.
+    expect(read("src/app/(app)/vault-item/[id].tsx")).toMatch(/<ZoomTarget>\s+<ProductFrame\s+enlargeable\s+hdUri=\{shown\.imageHdUrl\}/);
   });
 });

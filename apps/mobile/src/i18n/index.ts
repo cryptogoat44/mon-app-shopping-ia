@@ -29,6 +29,11 @@ export function setDeviceRegion(region: string | null): void {
   deviceRegion = region && /^[A-Za-z]{2}$/.test(region) ? region.toUpperCase() : null;
 }
 
+/** La région réglée sur l'appareil (« US ») ; null : inconnue. */
+export function getDeviceRegion(): string | null {
+  return deviceRegion;
+}
+
 /** En-tête Accept-Language envoyé au serveur : la langue de l'app, suivie
  * pour l'anglais de la région de l'appareil (pays de la recherche visuelle). */
 export function acceptLanguage(): string {

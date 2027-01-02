@@ -61,7 +61,6 @@ export const ANALYTICS_EVENTS = {
   // la durée de la première requête au serveur qui aboutit (ok) ou échoue ;
   // au-dessus de 10 s, le serveur dormait (server-first-response.ts).
   server_first_response: { wait_ms: duration, context: oneOf(["launch", "resume"]), ok: bool },
-  signup_completed: { locale: oneOf(["fr", "en"]) },
   // Lot « mesure du parcours » : où commence un parcours (journey-entries.ts),
   // une fois, dès que l'app accepte l'entrée (lien reconnu, fichier lisible),
   // avant toute analyse — jamais le lien ni le fichier.
@@ -130,18 +129,12 @@ export const ANALYTICS_EVENTS = {
   // Mesure du parcours : wait_ms, du départ de la recherche à son issue.
   text_search_launched: {},
   text_search_completed: { outcome: oneOf([...TEXT_SEARCH_STATUSES, "failed"]), results_count: count, wait_ms: duration },
-  // « Voir plus » sous « Autres propositions ». ATTENTION, changement de sens
-  // avec le lot « prix d'abord » (2026-11-03) : quand une proposition a un
-  // prix, cette section ne montre plus que celles avec prix (les autres sont
-  // repliées sous « Sans prix »). price_first dit lequel : vrai, la section ne
-  // compte que des propositions avec prix ; faux ou absent (versions
-  // d'avant), toute la recherche visuelle, comme avant — séries comparables
-  // en filtrant sur price_first différent de vrai (relecture, F5).
+  // « Voir plus » sous « Autres propositions ». ATTENTION au sens de
+  // price_first : vrai (du 3 novembre au 30 décembre 2026, « prix d'abord »),
+  // la section ne comptait que des propositions avec prix ; faux ou absent
+  // (avant, et depuis le 30 décembre 2026), toute la recherche visuelle —
+  // séries comparables en filtrant sur price_first différent de vrai.
   similar_results_opened: { price_first: bool },
-  // Prix d'abord (2026-11-03) : section repliée « Sans prix » ouverte, avec son
-  // nombre de propositions, et d'où : son bouton (« section ») ou « Ce n'est
-  // pas la bonne pièce ? » (« not_right », avant toute nouvelle recherche).
-  no_price_results_opened: { results_count: count, context: oneOf(["section", "not_right"]) },
   // Tri des résultats (2026-11-08, lib/result-sort.ts) : tri ou filtre « Avec
   // prix seulement » changé sur l'écran Résultat — le nouveau choix et ce qui
   // a changé, jamais la recherche ni les pièces. Stock affiché (lot « stock
@@ -154,9 +147,8 @@ export const ANALYTICS_EVENTS = {
   wishlist_sort_changed: { sort: oneOf(WISHLIST_SORTS), in_collection: bool },
   wishlist_item_added: { context: oneOf(["result"]) },
   vault_item_added: { source: oneOf(["spotter", "photo"]), category: oneOf(["clothing", "watches", "accessories", "shoes", "bags", "home", "other"]) },
-  // Prix d'abord (2026-11-03), écran Résultat seulement (lib/price-first.ts) :
-  // rang d'origine (ordre du serveur, inchangé), place affichée et section
-  // repliée « Sans prix ». La place est celle de la disposition proposée
+  // Écran Résultat seulement (lib/price-first.ts) :
+  // rang d'origine (ordre du serveur, inchangé) et place affichée. La place est celle de la disposition proposée
   // d'office (1 = la grande carte d'office). Sans geste de la personne, c'est
   // celle de l'écran au moment du clic : elle change quand « vos mots »
   // répondent, comme l'écran. Dès qu'elle touche une carte ou agit sur la
@@ -168,7 +160,7 @@ export const ANALYTICS_EVENTS = {
   // (OFFER_MARKS, lot « recherche confiance » ; « none » : aucune mention),
   // pour savoir si les boutiques officielles sont davantage choisies. Absente
   // ailleurs (pas d'offre, ou pièces déjà repérées d'une vidéo).
-  merchant_link_opened: { context: oneOf(MERCHANT_LINK_CONTEXTS), rank: count, displayed_position: count, in_no_price_section: bool, mark: oneOf([...OFFER_MARKS, "none"]) },
+  merchant_link_opened: { context: oneOf(MERCHANT_LINK_CONTEXTS), rank: count, displayed_position: count, mark: oneOf([...OFFER_MARKS, "none"]) },
   post_published: { type: oneOf(["lifestyle", "purchase"]), visibility: VISIBILITY, tagged_count: count },
   post_visibility_changed: { visibility: VISIBILITY },
   post_shared: { method: oneOf(["native", "copy"]) },
@@ -378,9 +370,9 @@ export const ANALYTICS_EVENTS = {
   player_error: { link_platform: PLAYER_PLATFORM, code: oneOf(["1001", "2001", "3001", "3002"]) },
   player_zoom: { gesture: oneOf(["double_tap", "pinch"]) },
   // Build 9, lot « Instagram prévisible » (rangé ici, avant les événements que leurs tests veulent en fin de catalogue) :
-  // ce que la pré-lecture de la page d'intégration d'Instagram a dit d'une publication (verdict : lisible, ou la
+  // ce que la première pré-lecture de la page d'intégration d'Instagram a dit d'une publication (verdict : lisible, ou la
   // raison ; source : la pré-lecture du téléphone, ou l'oEmbed de notre serveur ; kind : la sorte, « unknown » sans
-  // verdict lisible ; late : verdict arrivé après l'attente de 1,5 s, donc pas appliqué) ; puis, sur la carte « À voir
+  // verdict lisible ; late : verdict arrivé après l'attente de 1,5 s) ; puis, sur la carte « À voir
   // dans Instagram », le geste de la personne. Jamais le lien, le code de la publication, le compte, la musique, la
   // pièce ni une adresse.
   ig_playability: {
@@ -430,7 +422,6 @@ export const ANALYTICS_EVENTS = {
   // prix, le lien ni un identifiant.
   look_shared: { method: oneOf(["native", "copy"]), reused: bool },
   look_stopped: { from: oneOf(["settings"]) },
-  look_signup: {},
   // Retours du build 4 (galerie d'une pièce, lot 9b) : sur la grande carte
   // d'un résultat, le membre est passé à une autre photo de la pièce (balayage,
   // flèche du site ou VoiceOver), une fois au plus par pièce montrée. Aucune

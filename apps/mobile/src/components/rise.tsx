@@ -16,12 +16,13 @@ import { color } from "@/theme/tokens";
 const useNativeDriver = Platform.OS !== "web";
 
 /** Monte à sa place, une fois, à son apparition si `active` ; sinon une simple vue, qui le reste. `order` : son rang
- * dans la suite ; `shift` : d'où elle vient (points). */
+ * dans la suite ; `shift` : d'où elle vient (points) ; `lasts` : en combien de temps (ms). */
 export function Rise({
   active = true,
   order = 0,
   delay = 0,
   shift = water.shift,
+  lasts = water.rise,
   style,
   onLayout,
   ref,
@@ -31,6 +32,7 @@ export function Rise({
   order?: number;
   delay?: number;
   shift?: number;
+  lasts?: number;
   style?: StyleProp<ViewStyle>;
   onLayout?: (event: LayoutChangeEvent) => void;
   ref?: Ref<View>;
@@ -39,7 +41,7 @@ export function Rise({
   const [shown] = useState(() => (active && !reduceMotionNow() ? new Animated.Value(0) : null));
   useEffect(() => {
     if (!shown) return;
-    const rise = Animated.timing(shown, { toValue: 1, delay: delay + order * water.step, duration: water.rise, easing: easing.standard, useNativeDriver });
+    const rise = Animated.timing(shown, { toValue: 1, delay: delay + order * water.step, duration: lasts, easing: easing.standard, useNativeDriver });
     const cancel = afterOpening(() => rise.start());
     return () => {
       cancel();

@@ -4,9 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import marque from "@monapp/shared-types/marque.json";
 import { APP_NAME_DISPLAY } from "../src/constants/brand";
 import { setActiveLocale } from "../src/i18n";
-import { tryonText } from "../src/i18n/tryon.web";
-import { TRYON_CONSENT_TEXT_VERSION, tryonFr } from "../src/i18n/tryon-fr.web";
-import { tryonEn } from "../src/i18n/tryon-en.web";
+import { tryonText } from "../src/i18n/tryon";
+import { TRYON_CONSENT_TEXT_VERSION, tryonFr } from "../src/i18n/tryon-fr";
+import { tryonEn } from "../src/i18n/tryon-en";
 
 // Essayage virtuel photo : le catalogue de textes réservé au site
 // (src/i18n/tryon-*.web.ts). Hors de fr.ts et en.ts, qui partent aussi dans
@@ -40,7 +40,7 @@ afterEach(() => {
   vi.resetModules();
 });
 
-describe("catalogue de l'essayage (site seulement)", () => {
+describe("catalogue de l'essayage (app et site)", () => {
   it("les deux langues ont exactement les mêmes clés, dans le même ordre", () => {
     expect(keys(tryonEn)).toEqual(keys(tryonFr));
     expect(texts(tryonEn)).toHaveLength(texts(tryonFr).length);
@@ -70,37 +70,46 @@ describe("catalogue de l'essayage (site seulement)", () => {
     setActiveLocale("en");
     expect(tryonText.entry.button).toBe("Try on");
     expect(tryonText.consent.accept).toBe("I agree");
-    expect(tryonText.photo.attest).toBe("This photo is of me");
+    expect(tryonText.photo.attest).toBe("By starting the try-on, you confirm that you're the person in this photo and 18 or over.");
   });
 });
 
 describe("textes demandés par le lot", () => {
   it("consentement : le texte français à l'identique, le nom du produit tiré de BRAND", () => {
-    expect(tryonFr.consent.body).toBe(
-      `Pour créer votre essayage, votre photo est envoyée à FASHN (Royaume-Uni) et à ses prestataires, dont certains aux États-Unis et en Asie. Elle n'est ni conservée par ${APP_NAME_DISPLAY} ni utilisée pour entraîner une IA. Utilisez uniquement une photo de vous. L'image produite est générée par IA. Vous pouvez retirer votre consentement à tout moment dans Réglages.`
+    // 30 décembre 2026 (croquis « accord » validé) : trois courts paragraphes, les mêmes dans l'app et sur le site.
+    expect(tryonFr.consent.body).toBe("Votre photo est envoyée à FASHN, au Royaume-Uni, qui crée l'image. Certains de ses prestataires sont aux États-Unis et en Asie.");
+    // Le même jour, « Avis » : l'image envoyée à un ami est gardée 30 jours (migration 0064) ; publiée dans le Fil, tant que la
+    // publication existe (0067).
+    expect(tryonFr.consent.promise).toContain(`${APP_NAME_DISPLAY} ne garde pas votre photo. L'image non plus, sauf si vous l'envoyez à un ami (30 jours au plus) ou la publiez dans votre Fil (tant que la publication existe). Nous n'autorisons pas FASHN à s'en servir pour entraîner une IA.`);
+    // Avocat, 30 décembre 2026 (« v4 ») : ce que chacun garde, dit d'emblée.
+    expect(tryonFr.consent.times).toBe(
+      "FASHN efface votre photo à la fin de la demande, au plus tard sous un jour. L'image créée y reste disponible 60 minutes. Une trace technique, sans image, est conservée. Nous gardons 12 mois la date, la pièce, la réussite ou l'échec, la durée et le coût de l'essai, sans image."
     );
-    expect(tryonEn.consent.body).toBe(
-      `To create your try-on, your photo is sent to FASHN (United Kingdom) and its service providers, some of them in the United States and Asia. It is neither kept by ${APP_NAME_DISPLAY} nor used to train an AI. Only use a photo of yourself. The image produced is AI-generated. You can withdraw your consent at any time in Settings.`
-    );
+    expect(tryonEn.consent.times).toMatch(/within one day at the latest.*60 minutes.*12 months/);
+    expect(tryonFr.consent.kept).toContain("s'efface dès que vous supprimez le message");
+    expect(tryonFr.consent.usage).toContain("Pendant 24 heures");
+    expect(tryonFr.consent.choice).toBe("Le rendu donne une idée de la pièce sur vous, pas de la taille à prendre. Utilisez uniquement une photo de vous. Vous pouvez retirer votre accord à tout moment dans Réglages.");
+    expect(tryonEn.consent.body).toContain("Your photo is sent to FASHN, in the United Kingdom");
+    expect(tryonEn.consent.promise).toContain(APP_NAME_DISPLAY);
+    expect(tryonEn.consent.choice).toContain("Settings");
     expect([tryonFr.consent.accept, tryonFr.consent.cancel, tryonFr.consent.learnMore]).toEqual(["J'accepte", "Annuler", "En savoir plus"]);
     expect([tryonEn.consent.accept, tryonEn.consent.cancel]).toEqual(["I agree", "Cancel"]);
   });
 
-  it("« En savoir plus » : ce qui part, combien de temps, pas d'entraînement, 12 mois d'usage, retrait ; règles d'usage", () => {
-    expect(tryonFr.consent.kept).toContain("au plus tard sous un jour");
-    expect(tryonFr.consent.kept).toContain("60 minutes au plus");
-    expect(tryonFr.consent.training).toContain("entraîner une IA");
-    expect(tryonFr.consent.usage).toContain("12 mois");
+  it("« En savoir plus » : ce qui part, les deux images gardées, l'empreinte, retrait ; règles d'usage", () => {
+    // Les durées de FASHN et les 12 mois sont passés dans le texte lu d'emblée (`times`).
+    expect(tryonFr.consent.kept).toContain("30 jours au plus");
+    expect(tryonFr.consent.usage).toContain("13 mois");
     expect(tryonFr.consent.withdraw).toContain("Réglages");
     expect(tryonFr.consent.rules.join(" ")).toMatch(/photo de vous.*autre personne.*mineur/);
     expect(tryonFr.consent.rules.join(" ")).toContain("comme une vraie photo");
-    expect(tryonEn.consent.kept).toContain("60 minutes at most");
+    expect(tryonEn.consent.kept).toContain("30 days at most");
   });
 
-  it("photo : conseils, case « Cette photo est la mienne », « Lancer l'essai », durée annoncée", () => {
+  it("photo : conseils, la phrase au-dessus du bouton (mots de l'avocat, 30 décembre 2026 ; sans case à cocher depuis le 1er janvier 2027), « Lancer l'essai », durée annoncée", () => {
     // Glossaire (16 décembre 2026) : ni « (e) » ni « · ».
     expect(tryonFr.photo.tips).toEqual(["Personne d'autre sur la photo", "En pied ou à mi-corps", "Une bonne lumière", "Des vêtements ajustés"]);
-    expect(tryonFr.photo.attest).toBe("Cette photo est la mienne");
+    expect(tryonFr.photo.attest).toBe("En lançant l'essai, vous confirmez être la personne sur cette photo et avoir 18 ans ou plus.");
     expect(tryonFr.photo.launch).toBe("Lancer l'essai");
     expect(tryonFr.running.duration).toBe("Environ 10 secondes.");
     expect([tryonFr.result.save, tryonFr.result.report]).toEqual(["Enregistrer l'image", "Signaler"]);
@@ -132,7 +141,7 @@ describe("nom du produit : jamais écrit en dur dans le catalogue", () => {
   it("avec un autre nom dans marque.json, le nouveau nom arrive dans les textes, l'ancien nulle part", async () => {
     vi.resetModules();
     vi.doMock("@monapp/shared-types/marque.json", () => ({ default: { ...marque, nom: "Zorglub" } }));
-    const [{ tryonFr: fr }, { tryonEn: en }] = await Promise.all([import("../src/i18n/tryon-fr.web"), import("../src/i18n/tryon-en.web")]);
+    const [{ tryonFr: fr }, { tryonEn: en }] = await Promise.all([import("../src/i18n/tryon-fr"), import("../src/i18n/tryon-en")]);
     for (const catalog of [fr, en]) {
       const all = texts(catalog);
       expect(all.filter((text) => NOM.test(text))).toEqual([]);

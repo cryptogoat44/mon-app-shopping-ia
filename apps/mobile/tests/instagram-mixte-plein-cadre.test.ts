@@ -65,7 +65,7 @@ describe("le cadre est calculé AVANT que la vue web soit montée, et ne change 
   it("la porte de la pré-lecture donne le format lu et la fin de la pré-lecture (son verdict, ou l'attente passée)", () => {
     expect(PRECHECK).toContain("export const IgPreReadContext = createContext<{ aspect: number | null; settled: boolean }>({ aspect: null, settled: true });");
     expect(PRECHECK).toContain("if (precheck.playable === true) setKnownAspect(precheck.aspect);");
-    expect(PRECHECK).toContain('const preRead = useMemo(() => ({ aspect: knownAspect, settled: state.kind !== "waiting" }), [knownAspect, state.kind]);');
+    expect(PRECHECK).toContain('const preRead = useMemo(() => ({ aspect: knownAspect, settled }), [knownAspect, settled]);');
     // L'attente reste bornée (1,5 s) : la pré-lecture ne retient jamais le lecteur plus longtemps.
     expect(PRECHECK).toContain("export const IG_PRECHECK_WAIT_MS = 1_500;");
   });

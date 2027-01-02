@@ -7,17 +7,15 @@ import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 import { sanitizeProps } from "../src/lib/analytics-events";
 import { matchToPiece } from "../src/lib/spot-result";
-import { bestProposalIndex, bigCardLabel, firstAvailableIndex, isSoldOut, priceFirstSections, wordsSortNote } from "../src/lib/price-first";
+import { bestProposalIndex, bigCardLabel, closestIndex, isSoldOut, priceFirstSections } from "../src/lib/price-first";
 import {
   bigCardShown,
   DEFAULT_RESULT_VIEW,
   nothingWithFilters,
-  parseResultView,
   priceSortedList,
   priceSummary,
   resultLayout,
   resultViewChangeProps,
-  serializeResultView,
   stockFilterShown,
   type ResultView,
 } from "../src/lib/result-sort";
@@ -26,8 +24,9 @@ import type { IndexedPiece } from "../src/lib/result-sections";
 // Stock affiché (lot « stock visible ») : « En stock » ou « Épuisée » quand
 // Google le disait au moment de la recherche (serveur, migration 0056), rien
 // quand c'est inconnu ; le filtre « En stock seulement » retire les offres
-// épuisées et garde les inconnues ; une offre épuisée n'est jamais la grande
-// carte d'office (« Meilleure proposition ») quand une autre existe.
+// épuisées et garde les inconnues. Décision du fondateur du 30 décembre 2026
+// (« peu importe le prix, le stock ») : une offre épuisée garde sa place,
+// grande carte comprise, avec sa mention « Épuisée ».
 type Lists = Pick<SpotResult, "pieces" | "complement">;
 
 /** Une proposition : identifiant, prix (null : sans prix), stock (undefined : inconnu). */
@@ -89,101 +88,26 @@ describe("la réponse du serveur : seulement un vrai oui ou non", () => {
   });
 });
 
-describe("la grande carte d'office : jamais une offre épuisée quand une autre existe", () => {
-  it("permis : la première avec prix est épuisée — la suivante avec prix, pas épuisée, passe en grand, et c'est elle la « Meilleure proposition »", () => {
-    const result = lists([piece("l1", 30, false), piece("l2", 40), piece("l3", 50, true)]);
+describe("la grande carte d'office : le stock ne change aucune place (30 décembre 2026)", () => {
+  it("la plus proche reste en grand, même épuisée, et reste « Meilleure proposition » ; avant, la suivante en stock passait devant", () => {
+    const result = lists([piece("l1", 30, false), piece("l2", 40), piece("l3", 50, true)], [piece("s1", 20, true)]);
     const best = bestProposalIndex(result, "fr");
-    expect(best).toBe(1);
-    expect(firstAvailableIndex(result)).toBe(1);
-    expect(bigCardLabel(best, best, firstAvailableIndex(result))).toBe("best");
-    // Touchée par la personne, l'offre épuisée passe en grand, mais n'est pas « Meilleure proposition ».
-    expect(bigCardLabel(0, best, firstAvailableIndex(result))).toBe("other");
-    // Elle garde sa place dans sa section.
-    expect(ids(priceFirstSections(result, best).others)).toEqual(["l1", "l3"]);
-  });
-
-  it("permis : aucune offre avec prix n'est disponible — la première non épuisée, même sans prix ou dans les boutiques", () => {
-    expect(bestProposalIndex(lists([piece("l1", 30, false), piece("l2", null)]), "fr")).toBe(1);
-    expect(bestProposalIndex(lists([piece("l1", 30, false)], [piece("s1", 20)]), "fr")).toBe(1);
-    expect(bestProposalIndex({ ...lists([piece("l1", 30, false), piece("l2", null)]), complement: { ...lists([]).complement!, late: true } }, "fr")).toBe(1);
-  });
-
-  it("refusé : sans stock connu, ou quand tout est épuisé, rien ne change — la grande carte et son libellé sont ceux d'avant", () => {
-    const unknown = lists([piece("l1", 30), piece("l2", 40)]);
-    expect(bestProposalIndex(unknown, "fr")).toBe(0);
-    expect(firstAvailableIndex(unknown)).toBe(0);
-    expect(bigCardLabel(0, 0, firstAvailableIndex(unknown))).toBe("best");
-    const allSoldOut = lists([piece("l1", 30, false), piece("l2", 40, false)]);
-    expect(bestProposalIndex(allSoldOut, "fr")).toBe(0);
-    expect(bigCardLabel(0, 0, firstAvailableIndex(allSoldOut))).toBe("best");
-    // Une offre en stock n'est pas mise devant une mieux classée au stock inconnu : rien n'est favorisé.
-    expect(bestProposalIndex(lists([piece("l1", 30), piece("l2", 40, true)]), "fr")).toBe(0);
-  });
-});
-
-describe("tout est épuisé dans la recherche visuelle : l'ordre reçu, jamais l'ordre affiché des boutiques (aucune marque mise en avant)", () => {
-  /** Une boutique du complément, avec son rang reçu de Google. */
-  const shop = (id: string, price: number | null, rank: number, extra: Partial<Piece> = {}): Piece => ({ ...piece(id, price), rank, ...extra });
-
-  it("refusé : la boutique de la marque, remontée en tête de « Cette pièce dans d'autres boutiques », n'est ni la grande carte d'office ni « Meilleure proposition »", () => {
-    // Affichée en premier : la boutique de la marque (rang 12) ; reçue en premier : s1 (rang 11), sans prix.
-    const noPrice = lists([piece("l1", 30, false), piece("l2", 40, false)], [shop("brand", null, 12, { offerMark: "official_shop" }), shop("s1", null, 11)]);
-    expect(bestProposalIndex(noPrice, "fr")).toBe(3);
-    expect(firstAvailableIndex(noPrice)).toBe(3);
-    expect(bigCardLabel(2, bestProposalIndex(noPrice, "fr"), firstAvailableIndex(noPrice), noPrice.complement!.shopping[0])).toBe("other");
-    // s1 a un prix : la grande carte d'office ; touchée, la boutique de la marque reste « Autre proposition ».
-    const priced = lists([piece("l1", 30, false)], [shop("brand", 50, 12, { offerMark: "official_shop" }), shop("s1", 40, 11)]);
-    const best = bestProposalIndex(priced, "fr");
-    expect(best).toBe(2);
-    expect(bigCardLabel(1, best, firstAvailableIndex(priced), priced.complement!.shopping[0])).toBe("other");
-    expect(bigCardLabel(best, best, firstAvailableIndex(priced), priced.complement!.shopping[1])).toBe("best");
-  });
-
-  it("permis : sans stock connu, ou une offre visuelle disponible, rien ne change ; la première reçue épuisée : la première de l'écran, comme avant", () => {
-    expect(firstAvailableIndex(lists([piece("l1", 30)], [shop("brand", 50, 12), shop("s1", 40, 11)]))).toBe(0);
-    expect(firstAvailableIndex(lists([piece("l1", 30, false), piece("l2", null)], [shop("brand", 50, 12)]))).toBe(1);
-    expect(firstAvailableIndex(lists([piece("l1", 30, false)], [shop("brand", 50, 12), shop("s1", 40, 11, { inStock: false })]))).toBe(0);
-  });
-
-  it("refusé : boutiques arrivées après le premier affichage — la grande carte épuisée sans prix n'est jamais « … avec prix »", () => {
-    const late = { ...lists([piece("l1", null, false)], [piece("s1", 30)]), complement: { ...lists([], [piece("s1", 30)]).complement!, late: true } };
-    const best = bestProposalIndex(late, "fr");
     expect(best).toBe(0);
-    expect(firstAvailableIndex(late)).toBe(0);
-    expect(bigCardLabel(best, best, firstAvailableIndex(late), late.pieces[0])).toBe("best");
-    // Même hors de ce cas, « … avec prix » demande un vrai prix et une offre disponible.
-    expect(bigCardLabel(2, 2, 0, piece("x", null))).toBe("other");
-    expect(bigCardLabel(2, 2, 0, piece("x", 30, false))).toBe("other");
+    expect(bigCardLabel(best, closestIndex(result), result.pieces[best])).toBe("best");
+    expect(ids(priceFirstSections(result, best).others)).toEqual(["l2", "l3"]);
+    for (const other of [lists([piece("l1", null, false), piece("l2", null)]), lists([piece("l1", 30, false), piece("l2", 40, false)]), lists([piece("l1", 30), piece("l2", 40, true)])]) expect(bestProposalIndex(other, "fr")).toBe(0);
   });
 
-  it("permis : « … avec prix » sur une offre avec prix, disponible, mise en grand d'office", () => {
-    expect(bigCardLabel(2, 2, 0, piece("x", 30))).toBe("bestWithPrice");
-    expect(bigCardLabel(2, 2, 0, piece("x", 30, true))).toBe("bestWithPrice");
-  });
-});
-
-describe("tri par vos mots : le texte dit l'ordre de l'écran", () => {
-  it("refusé : la première a un prix mais est épuisée — pas « Avec prix d'abord, puis selon vos mots »", () => {
-    const result = { ...lists([piece("l1", 20, false), piece("l2", 25)]), sortedByWords: true };
-    const start = bestProposalIndex(result, "fr");
-    expect(start).toBe(1);
-    expect(wordsSortNote(result, start)).toBeNull();
+  it("la pièce chez sa marque épuisée n'est pas mise en avant : elle garde sa place", () => {
+    const result = lists([piece("l1", null), { ...piece("l2", 40, false), brandShop: true }]);
+    expect(bestProposalIndex(result, "fr")).toBe(0);
   });
 
-  it("refusé : rien n'a de prix, la première est épuisée — pas « Avec prix d'abord » au-dessus d'une carte sans prix", () => {
-    const result = { ...lists([piece("l1", null, false), piece("l2", null)]), sortedByWords: true };
-    const start = bestProposalIndex(result, "fr");
-    expect(start).toBe(1);
-    expect(wordsSortNote(result, start)).toBeNull();
-    // Une boutique sans prix non plus : toujours aucun texte d'ordre.
-    const withShop = { ...lists([piece("l1", null, false), piece("l2", null)], [piece("b1", null)]), sortedByWords: true };
-    expect(wordsSortNote(withShop, bestProposalIndex(withShop, "fr"))).toBeNull();
-  });
-
-  it("permis : les premières n'ont pas de prix — « Avec prix d'abord, puis selon vos mots », comme avant", () => {
-    const result = { ...lists([piece("l1", null), piece("l2", null, false), piece("l3", 25)]), sortedByWords: true };
-    expect(wordsSortNote(result, bestProposalIndex(result, "fr"))).toBe("priceThenWords");
-    expect(wordsSortNote(result, 0)).toBe("words");
+  it("aucune vraie page dans la recherche visuelle : la première REÇUE des boutiques, jamais celle que le serveur remonte (aucune marque mise en avant)", () => {
+    const shop = (id: string, price: number | null, rank: number, extra: Partial<Piece> = {}): Piece => ({ ...piece(id, price), rank, ...extra });
+    const result = lists([{ ...piece("l1", null), listing: true }], [shop("brand", 50, 12, { offerMark: "official_shop" }), shop("s1", 40, 11, { inStock: false })]);
+    expect(bestProposalIndex(result, "fr")).toBe(2);
+    expect(bigCardLabel(1, closestIndex(result), result.complement!.shopping[0])).toBe("other");
   });
 });
 
@@ -192,8 +116,7 @@ describe("« En stock seulement » : les épuisées retirées, les inconnues gar
 
   it("permis : en « Pertinence », dans chaque section ; trié par prix, dans la liste unique", () => {
     const layout = resultLayout(result, STOCK_ONLY, { selectedIndex: 0, pickedInPriceList: false, country: "fr" });
-    expect(ids(layout.sections.others)).toEqual([]);
-    expect(ids(layout.sections.withoutPrice)).toEqual(["l3"]);
+    expect(ids(layout.sections.others)).toEqual(["l3"]);
     expect(ids(layout.sections.shopping)).toEqual(["s2"]);
     expect(ids(priceSortedList(result, "price_asc", { country: "fr", inStockOnly: true }))).toEqual(["l1", "s2", "l3"]);
     expect(layout.emptyWithStockFilter).toBe(false);
@@ -244,18 +167,6 @@ describe("« En stock seulement » : les épuisées retirées, les inconnues gar
   });
 });
 
-describe("le choix gardé sur l'appareil", () => {
-  it("permis : « En stock seulement » relu tel quel", () => {
-    expect(parseResultView(serializeResultView({ sort: "price_asc", withPriceOnly: false, inStockOnly: true }))).toEqual({ sort: "price_asc", withPriceOnly: false, inStockOnly: true });
-  });
-
-  it("refusé : une valeur illisible ou un choix d'avant ce lot ne l'allume jamais", () => {
-    expect(parseResultView(JSON.stringify({ sort: "relevance", withPriceOnly: true, inStockOnly: "oui" }))).toEqual({ sort: "relevance", withPriceOnly: true });
-    expect(parseResultView(JSON.stringify({ sort: "relevance", withPriceOnly: false }))).toEqual(DEFAULT_RESULT_VIEW);
-    expect(serializeResultView(DEFAULT_RESULT_VIEW)).toBe(JSON.stringify({ sort: "relevance", withPriceOnly: false }));
-  });
-});
-
 describe("statistiques : result_view_changed, sans changer le sens des propriétés d'avant", () => {
   it("permis : « stock_filter » quand c'est lui qui change, et in_stock_only à chaque changement", () => {
     expect(resultViewChangeProps(DEFAULT_RESULT_VIEW, { ...DEFAULT_RESULT_VIEW, inStockOnly: true })).toEqual({ sort: "relevance", with_price_only: false, in_stock_only: true, change: "stock_filter" });
@@ -290,9 +201,9 @@ describe("les textes et l'accessibilité", () => {
       source: "according to Google, at the time of the search",
     });
     expect(fr.result.about.prices).toBe("Relevés au moment de la recherche ; ils ont pu changer depuis. Vérifiez-les chez la boutique avant d'acheter.");
-    expect(fr.result.about.stock).toBe("« En stock » et « Épuisée » : d'après Google au moment de la recherche, ou d'après la page de la boutique lue par Spotto. Toutes les tailles ne sont pas forcément disponibles.");
+    expect(fr.result.about.stock).toBe("« En stock » et « Épuisée » : d'après Google au moment de la recherche, ou d'après la page de la boutique lue par Spotto. Toutes les tailles ne sont pas forcément disponibles. Quand Spotto a pu les lire sur la page de la boutique, elles sont écrites sous le prix ; elles ont pu changer depuis.");
     expect(en.result.about.prices).toBe("Recorded at the time of the search; they may have changed since. Check them at the shop before you buy.");
-    expect(en.result.about.stock).toBe("“In stock” and “Sold out”: according to Google at the time of the search, or to the shop's page as read by Spotto. Not every size is necessarily available.");
+    expect(en.result.about.stock).toBe("“In stock” and “Sold out”: according to Google at the time of the search, or to the shop's page as read by Spotto. Not every size is necessarily available. When Spotto was able to read them on the shop's page, they are written under the price; they may have changed since.");
     expect([fr.result.inStockOnly, en.result.inStockOnly]).toEqual(["En stock seulement", "In stock only"]);
     // Retours du build 5 (relecture du lot « résultats-données ») : le filtre masque aussi ce que la page de la boutique dit épuisé.
     expect(fr.result.inStockOnlyHint).toBe("Masque les offres annoncées épuisées, par Google ou sur la page de la boutique. Celles dont le stock est inconnu restent.");
@@ -319,7 +230,9 @@ describe("les textes et l'accessibilité", () => {
     const card = read("src/components/proposal-card.tsx");
     // Lot « fidélité aux maquettes » : sur la carte de la grille, un « · » (non lu) sépare les deux mentions quand les deux sont là.
     // 26 décembre 2026 : posé dans l'écart (absolu), dans la même case que « En stock » ; passé à la ligne, la rangée le coupe.
-    const dot = String.raw`\s*\{\/\*[^*]*\*\/\}\n\s*<View style=\{styles\.stock\}>\n\s*\{piece\.offerMark && typeof piece\.inStock === "boolean" \? \(\n\s*<Text style=\{styles\.markDot\} accessible=\{false\}>\n\s*·\n\s*<\/Text>\n\s*\) : null\}\n`;
+    // 1er janvier 2027 : la case seulement quand il y a un stock à dire (vide, son écart décalait « Prix lu sur le site »).
+    expect(card).toContain("const stockShown = stock !== null && !stock.read;");
+    const dot = String.raw`(?:\s*\{\/\*[^*]*\*\/\}\n)+\s*\{stockShown \? \(\n\s*<View style=\{styles\.stock\}>\n\s*\{piece\.offerMark \? \(\n\s*<Text style=\{styles\.markDot\} accessible=\{false\}>\n\s*·\n\s*<\/Text>\n\s*\) : null\}\n`;
     // Retours du build 5 : la ligne de la liste triée a disparu ; la liste triée montre les mêmes cartes de grille.
     expect(card.match(new RegExp(String.raw`<OfferMarkNote piece=\{piece\} maxWidth=\{cardWidth\} \/>\n` + dot + String.raw`\s*<StockNote piece=\{piece\} withReadStock=\{false\} maxWidth=\{cardWidth\} \/>`, "g"))).toHaveLength(1);
     expect(card).toMatch(/  marks: \{[^}]*columnGap: space\.md[^}]*overflow: "hidden" \}/);
@@ -328,7 +241,7 @@ describe("les textes et l'accessibilité", () => {
     const screen = read("src/app/(app)/spot/result.tsx");
     expect(screen.indexOf("<OfferMarkNote piece={piece} maxWidth={pageWidth} />")).toBeGreaterThan(-1);
     expect(screen.indexOf("<StockNote piece={piece} maxWidth={pageWidth} />")).toBeGreaterThan(screen.indexOf("<OfferMarkNote piece={piece} maxWidth={pageWidth} />"));
-    expect(screen).toContain("bigCardLabel(selectedIndex, bestIndex, firstAvailableIndex(result), allPieces(result)[selectedIndex], pieceMatchesWords(result, selectedIndex))");
+    expect(screen).toContain("bigCardLabel(selectedIndex, closestIndex(result), allPieces(result)[selectedIndex], pieceMatchesWords(result, selectedIndex))");
   });
 
   it("le filtre : un interrupteur, avec son libellé et ce qu'il fait, juste sous la barre de tri", () => {

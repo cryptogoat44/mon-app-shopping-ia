@@ -159,7 +159,7 @@ describe("Fil : « Rechercher un profil » s'ouvre sur place (croquis 15)", () =
     const header = feed.slice(feed.indexOf("const titleRow = ("), feed.indexOf("return (", feed.indexOf("const titleRow = (")));
     expect(header).toMatch(/<TabRootHeader\s+title=\{t\.feed\.title\}\s+titles=\{\s*withForYou \? \(\s*<TextTabs\s+variant="titles"/);
     // Recette du build 12 (point 51) : le titre tient sur une ligne et rétrécit au très grand texte (components/screen-header.tsx).
-    expect(code("components/screen-header.tsx")).toMatch(/<ScreenTitle style=\{styles\.rootTitle\} lines=\{1\}>\s*\{title\}\s*<\/ScreenTitle>/);
+    expect(code("components/screen-header.tsx")).toMatch(/<ScreenTitle style=\{styles\.rootTitle\} oneLine>\s*\{title\}\s*<\/ScreenTitle>/);
     expect(header).toContain("onPress={openProfileSearch}");
     expect(feed).toMatch(/function openProfileSearch\(\) \{\s*\(withForYou && segment === "forYou" \? forYouList\.current : followingList\.current\)\?\.scrollToOffset\(\{ offset: 0, animated: false \}\);\s*profileSearch\.start\(\);\s*\}/);
     // Refusé : un changement d'écran pour la recherche (jamais « /people-search » depuis la loupe). Croquis 54 (validé le
@@ -230,9 +230,10 @@ describe("Fil : « Rechercher un profil » s'ouvre sur place (croquis 15)", () =
     // sous le profil ouvert ou un autre onglet, le retour fait son travail habituel et la recherche reste là.
     const back = panel.slice(panel.indexOf("useFocusEffect("), panel.indexOf("return () => subscription.remove();"));
     expect(back).toContain('BackHandler.addEventListener("hardwareBackPress"');
-    expect(back).toContain("stopRef.current();");
+    // Fluidité (30 décembre 2026) : le même geste, toujours à jour, sans écrire une référence pendant le rendu (lib/use-stable-handlers.ts).
+    expect(back).toContain("stop();");
     // L'écran « Rechercher un profil » (la même recherche, ouverte d'emblée) revient en arrière à la place.
-    expect(panel).toContain("stopRef.current = onCancel ?? search.stop;");
+    expect(panel).toContain("const { stop } = useStableHandlers({ stop: onCancel ?? search.stop });");
     expect(panel).not.toMatch(/useEffect\(/);
   });
 

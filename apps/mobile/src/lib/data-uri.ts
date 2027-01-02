@@ -37,6 +37,17 @@ export function decodeBase64(text: string): Uint8Array | null {
   return bytes;
 }
 
+/** Les octets, en base64 standard. */
+export function encodeBase64(bytes: Uint8Array): string {
+  const parts: string[] = [];
+  for (let start = 0; start < bytes.length; start += 3) {
+    const [a, b, c] = [bytes[start]!, bytes[start + 1], bytes[start + 2]];
+    const group = (a << 16) | ((b ?? 0) << 8) | (c ?? 0);
+    parts.push(ALPHABET[group >> 18]! + ALPHABET[(group >> 12) & 63]! + (b === undefined ? "=" : ALPHABET[(group >> 6) & 63]!) + (c === undefined ? "=" : ALPHABET[group & 63]!));
+  }
+  return parts.join("");
+}
+
 const IMAGE_DATA_URI = /^data:(image\/(?:jpeg|png|webp));base64,/;
 
 /** Image en « data: » (JPEG, PNG ou WebP, en base64) : son type et ses octets ; null sinon. */

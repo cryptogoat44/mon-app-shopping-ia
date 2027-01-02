@@ -1,14 +1,14 @@
 import { formatDayMonth, formatLongDate, formatPrice } from "@/lib/format";
 import { useClockText } from "@/lib/use-clock";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { AccessibilityInfo, Animated, Keyboard, Platform, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SafeAreaView } from "@/components/safe-area";
-import { useLocalSearchParams, useNavigation, usePreventZoomTransitionDismissal, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useNavigation, usePreventZoomTransitionDismissal, useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import * as Haptics from "expo-haptics";
-import type { MatchFeedbackReason, PrivacyLevel, ProductSearch, ShopOffer, VaultCategory, VerdictLevel, WishAlertState } from "@monapp/shared-types";
+import type { MatchFeedbackReason, PrivacyLevel, ProductSearch, ShopOffer, ShopSizes, VerdictLevel, WishAlertState } from "@monapp/shared-types";
 import { color, font, lineHeight, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { reduceMotionNow, useReduceMotion } from "@/lib/use-reduce-motion";
 import { duration, easing, glint, keepFill, REDUCED_FADE_MS } from "@/theme/motion";
@@ -18,6 +18,7 @@ import { contentWidth, overlineMaxScale, sectionTitleMaxScale, smallestCap, word
 import { lienSouligne } from "@/theme/accent";
 import { surtitre } from "@/theme/surtitre";
 import { acceptLanguage, getActiveLocale, t } from "@/i18n";
+import { tryonText } from "@/i18n/tryon";
 import { backOneStep, closeSpotter, returnToVideo, videoStepBelow } from "@/lib/spot-navigation";
 import { addToWishlist, loadSpotResult } from "@/api/client";
 import { clearLastSpotResult, getLastSpotResult, rememberLaunchExtras, withLaunchExtras } from "@/api/spotSession";
@@ -30,15 +31,13 @@ import { afterShops, requestShops, shopsPending, type ShopsOutcome } from "@/lib
 import { marksRowReserved, priceMarksHeld, reservedMarksHeight, shopsArrivalAnnouncement } from "@/lib/shops-wave";
 import { allPieces, merchantContextFor, merchantMarkFor, opensOfferPage, rowHasMarksAt } from "@/lib/result-sections";
 import {
-  bestProposalIndex,
   bigCardLabel,
-  firstAvailableIndex,
   chooseCard,
   clickPlacements,
+  closestIndex,
   hasPrice,
   holdCard,
   NO_CHOICE,
-  noPriceAnywhere,
   noPriceNoticeShown,
   pieceMatchesWords,
   startIndexOf,
@@ -49,8 +48,7 @@ import {
   type ClickPlacement,
   type StartOptions,
 } from "@/lib/price-first";
-import { cheapestIndex, DEFAULT_RESULT_VIEW, isPriceSort, mostExpensiveIndex, pieceOfferSummary, priceListHeadCount, priceSummary, resultLayout, shownProposalCount, sortedCardLabel, stockFilterShown, type ResultSort, type ResultView, type SortedCardLabel } from "@/lib/result-sort";
-import { usePreferences } from "@/lib/preferences-context";
+import { cheapestIndex, DEFAULT_RESULT_VIEW, isPriceSort, mostExpensiveIndex, pieceOfferSummary, priceListHeadCount, priceSummary, resultLayout, resultViewChangeProps, shownProposalCount, sortedCardLabel, stockFilterShown, type ResultView, type SortedCardLabel } from "@/lib/result-sort";
 import { searchCountryFrom } from "@/lib/foreign-shop";
 import { getDraft, shopWordsAllowed } from "@/lib/spot-draft";
 import { autoTextSearchDue, autoTextSearchWords, claimAutoTextSearch } from "@/lib/auto-text-search";
@@ -85,10 +83,12 @@ import { ResultComplement, ShopsPending, textSearchStatusNote } from "@/componen
 import { TextSearchAlreadyUsed, TextSearchPrompt } from "@/components/text-search-prompt";
 import { cardPriceText, CheapestBadge, OfferWatchContext, ProposalCard, ProposalLiftContext, ProposalMenuContext } from "@/components/proposal-card";
 import { ShopPriceNote } from "@/components/shop-price-note";
+import { ShopSizesNote } from "@/components/shop-sizes";
 import { FiltersEmpty, ResultInfoLine, ResultSortBar, WithPriceOnlyEmpty } from "@/components/result-sort-bar";
 import { PriceSortedList } from "@/components/price-sorted-list";
-import { NoPriceSection } from "@/components/no-price-section";
 import { YourPieceChip } from "@/components/your-piece";
+import { CompareSheet } from "@/components/compare-sheet";
+import { comparedPieces } from "@/lib/compare-pieces";
 import { VideoAttestLine } from "@/components/video-attest-line";
 import { AnotherPieceButton, openAnotherPiece, useAnotherPieceLookup } from "@/components/another-piece-link";
 import { EraseThisSearchLink } from "@/components/history-erase-sheet";
@@ -105,6 +105,7 @@ import { marksPullUp } from "@/lib/price-row";
 import { ForeignShopNote } from "@/components/foreign-shop-note";
 import { OfferMarkNote } from "@/components/offer-mark";
 import { AboutResultsContext, AboutResultsLink } from "@/components/about-results";
+import { rankingNote } from "@/lib/ranking-note";
 import { aboutFacts } from "@/lib/about-results";
 import { StockNote } from "@/components/stock-note";
 import { VerdictLine, verdictLineShown } from "@/components/verdict-line";
@@ -112,26 +113,32 @@ import { ACTION_ROW_ICON_SIZE, ActionCell, ActionCellMenu, ActionRow } from "@/c
 import { verdictToTrack } from "@/lib/verdict";
 import { LuxuryResaleEntry } from "@/components/luxury-resale";
 import { luxuryResaleToTrack } from "@/lib/luxury-resale";
+import { KeepAlertPop } from "@/components/keep-alert-pop";
 import { KeptNotice } from "@/components/kept-notice";
 import { KeepIcon } from "@/components/living-icons";
 import { WishAlertSheet } from "@/components/wish-alert-sheet";
 import { PriceAlertCard } from "@/components/price-alert-card";
+import { TryonCell } from "@/components/tryon-cell";
+import { TryonWindow } from "@/components/tryon-window";
 import { PurchaseQuestionSheet, type PurchaseQuestionActions } from "@/components/purchase-question-sheet";
 import { StockReportLink, StockReportSheet } from "@/components/stock-report-sheet";
 import { useAuth } from "@/lib/auth-context";
 import { alertLineState, keepAlertAllowed, keptEarlier, keptNoticeAlert, turnOffKeepAlert, turnOnKeepAlert, type AlertLineChoice, type AlertLineState, type KeepAlertOrigin, type KeptWish } from "@/lib/keep-alert";
+import { keepAlertPops, keepAlertReady } from "@/lib/keep-alert-pop";
 import { useAlertLine } from "@/lib/use-alert-line";
 import { addToVaultFromQuestion, noStepFor, type QuestionTarget } from "@/lib/purchase-question";
 import { ShopWatchContext, usePurchaseQuestion } from "@/lib/use-purchase-question";
 import { vaultChanged } from "@/lib/vault-changes";
 import { track } from "@/lib/analytics";
 import { openWishlistFromSpotter } from "@/lib/wishlist-link";
-import { isAffiliateLink } from "@/lib/affiliate-link";
+import { isAffiliateLink, linkToShare } from "@/lib/affiliate-link";
+import { pieceToTry } from "@/lib/tryon-cabin";
+import { useTryonEntry } from "@/lib/use-tryon-entry";
 import { AffiliateMention } from "@/components/affiliate-mention";
-import { PieceExtraActions } from "@/components/piece-extra-actions";
 import { usePushOffer } from "@/components/push-offer-sheet";
 import { ZoomTarget } from "@/components/zoom-transition";
 import { Pop } from "@/components/pop";
+import { LimitSheetOnce } from "@/components/limit-sheet";
 import { LookConfirmSheet } from "@/components/look-confirm-sheet";
 import { SendSheet } from "@/components/send-sheet";
 import { useSheetContent } from "@/components/sheet";
@@ -143,7 +150,6 @@ import { shareOutsideInMenu } from "@/lib/wish-menu";
 import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
 import { withPressed } from "@/theme/pressed";
-import { CategorySheet, afterMenuCloses } from "@/components/category-sheet";
 import { useUnkeepPiece } from "@/lib/use-unkeep-piece";
 import { removals } from "@/lib/undo-removal";
 import { themedStyles } from "@/theme/themed-styles";
@@ -158,8 +164,7 @@ function displayPrice(piece: Piece): string {
 function bigCardLabelText(label: BigCardLabel): string {
   if (label === "words") return t.result.matchesYourWords;
   if (label === "brand") return t.result.brandStore;
-  if (label === "best") return t.result.bestProposal;
-  return label === "bestWithPrice" ? t.result.bestWithPrice : t.result.otherProposal;
+  return label === "best" ? t.result.bestProposal : t.result.otherProposal;
 }
 
 /** Surtitre de la grande carte en tri par prix (lib/result-sort.ts, sortedCardLabel) : jamais « Meilleure proposition ». */
@@ -239,7 +244,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // part). Tout retour sur cet écran relit donc la recherche sur le serveur.
   const fromLaunch = useRef(state.kind === "ready");
   // Ce que la personne a fait de la grande carte (lib/price-first.ts,
-  // BigCardChoice) : aucun geste, elle suit l'ordre « prix d'abord » ; dès
+  // BigCardChoice) : aucun geste, elle suit l'ordre de l'écran (lib/price-first.ts) ; dès
   // qu'elle en touche une ou agit sur la grande carte, celle-ci ne change plus
   // d'elle-même. La ref, tenue à jour avec l'état, sert à handleTextSearchDone,
   // appelé depuis le rendu où « Chercher » a été touché.
@@ -261,11 +266,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const [alertTarget, setAlertTarget] = useState<{ pieceId: string; wish: { id: string; title: string } } | null>(null);
   const [alertSheetOpen, setAlertSheetOpen] = useState(false);
   const [bought, setBought] = useState<Set<string>>(new Set());
-  // Retours du fondateur sur le build 11 (16 décembre 2026, point 5) : « Je l'ai achetée » ouvre la feuille commune
-  // « Dans quelle catégorie ? » (components/category-sheet.tsx) pour CETTE pièce, une fois son menu refermé ; plus de
-  // sous-menu posé par-dessus le premier. `hold` : la grande carte (elle ne change plus d'elle-même ensuite).
-  const [categoryTarget, setCategoryTarget] = useState<{ piece: Piece; hold: boolean } | null>(null);
-  const categoryShown = useSheetContent(categoryTarget);
+  // « Je l'ai achetée » en cours d'envoi : un second appui sur la même pièce n'en ajoute pas une deuxième.
+  const buying = useRef(new Set<string>());
   // Point 7 : « Gardée » se touche pour retirer la pièce des Envies (lib/use-unkeep-piece.ts) : la pièce dont l'Envie
   // est en train d'être retrouvée (la case est occupée), et, pendant les 4 s d'« Annuler », l'Envie de chaque pièce
   // retirée (« Garder » de nouveau l'annule au lieu d'en créer une autre).
@@ -293,8 +295,6 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const sendShown = useSheetContent(sendTarget);
   const [blockedMerchantUrl, setBlockedMerchantUrl] = useState<string | null>(null);
   const [showAllOthers, setShowAllOthers] = useState(false);
-  // Section « Sans prix » dépliée : son bouton, ou « Ce n'est pas la bonne pièce ? » (relecture ORD-5).
-  const [noPriceOpen, setNoPriceOpen] = useState(false);
   const [correctionsOpen, setCorrectionsOpen] = useState(false);
   // « Résultat incohérent » : motif changé ou retiré dans cet écran (null : retiré). Charte d'homogénéité (R2, 16 décembre
   // 2026) : le menu de « Plus » (components/result-feedback-sheet.tsx), plus de feuille.
@@ -364,8 +364,6 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const barHeight = Platform.OS === "web" ? FLOATING_BAR.webHeight : FLOATING_BAR.height;
   const tabBar = keyboardOpen ? null : <ResultTabBar viewport={heroReveal.viewport} scrolled={heroReveal.scrolled} scrollToTop={heroReveal.scrollToTop} />;
   // Pour amener l'écran sur une section (relecture E2, ORD-5).
-  const noPriceSection = useRef<View>(null);
-  const noPriceTop = useRef(0);
   const revealWords = useRef(false);
   // À faire une fois « Ce n'est pas la bonne pièce ? » refermée.
   const afterCorrectionsSheet = useRef<(() => void) | null>(null);
@@ -393,15 +391,12 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const [launchWords] = useState(() => (fromLaunch.current ? (launch?.draft.words ?? null) : null));
   const [wordsSentToShops] = useState(() => fromLaunch.current && launch !== null && shopWordsAllowed(launch.draft));
   const [autoText, setAutoText] = useState<"idle" | "running" | "done">("idle");
-  // Tri et filtre (lib/result-sort.ts) : les filtres gardés sur l'appareil, les mêmes à chaque nouvelle recherche ;
-  // le tri, pour cette recherche seulement (b9) : chaque nouvelle recherche, ou une recherche rouverte depuis
-  // l'historique, s'ouvre en « Pertinence ». Tri par prix (retours du build 5) : la même page
-  // qu'en « Pertinence » ; en grand, la première du tri, ou la carte que la
-  // personne a touchée (ou sur laquelle elle a agi) — rouvert depuis
-  // « Récemment spottées », la pièce de la vignette, comme une carte touchée.
-  const { resultView: keptView, chooseResultView } = usePreferences();
-  const [sort, setSort] = useState<ResultSort>(DEFAULT_RESULT_VIEW.sort);
-  const view: ResultView = { ...keptView, sort };
+  // Tri et filtres (lib/result-sort.ts), pour cette recherche seulement : chaque recherche, nouvelle ou rouverte depuis
+  // l'historique, s'ouvre en « Pertinence », sans filtre (b9 pour le tri ; décision du fondateur du 30 décembre 2026
+  // pour les filtres : « enlever ces filtres à la base où on met qu'avec prix directement »). Tri par prix (retours du
+  // build 5) : la même page qu'en « Pertinence » ; en grand, la première du tri, ou la carte que la personne a touchée
+  // (ou sur laquelle elle a agi) — rouvert depuis « Récemment spottées », la pièce de la vignette, comme une carte touchée.
+  const [view, setView] = useState<ResultView>(DEFAULT_RESULT_VIEW);
   const priceSort = isPriceSort(view.sort) ? view.sort : null;
   const [pickedInPriceList, setPickedInPriceList] = useState(Boolean(matchId));
   // Le tri au moment où « Chercher » a été touché ne suffit pas (handleTextSearchDone) : le tri en cours.
@@ -411,14 +406,20 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const [stockReport, setStockReport] = useState<StockReportTarget | null>(null);
   // Zoom à deux doigts sur place de la grande carte (retours du build 3) : la page ne défile pas pendant le pincement.
   const [zoomState, setZoomState] = useState<ZoomState>("idle");
+  const [compareOpen, setCompareOpen] = useState(false);
   const { session, profile } = useAuth();
+  // « Essayer » (croquis validé par le fondateur le 30 décembre 2026) : la cabine s'ouvre par-dessus la page
+  // (components/tryon-window.tsx) ; tant qu'elle est là, rien d'autre ne s'ouvre d'ici.
+  const tryon = useTryonEntry();
+  const tryonOpen = useRef(false);
+  tryonOpen.current = tryon.openFor !== null;
   // Parcours 3 : « Vous l'avez achetée ? » au retour de la boutique, pour la
   // grande carte et tous les « Voir chez … » des cartes (lib/use-purchase-question.ts) ;
   // jamais pour une pièce déjà au Vault, ni par-dessus une autre feuille.
   const purchase = usePurchaseQuestion({
     userId: session?.user.id ?? null,
     owned: (target) => bought.has(target.matchId),
-    sheetOpen: correctionsOpen || stockReport !== null || sendTarget !== null || categoryTarget !== null,
+    sheetOpen: correctionsOpen || stockReport !== null || sendTarget !== null || tryon.openFor !== null,
   });
   // Pays de la recherche, pour l'alerte de baisse de prix de « Garder » (lib/keep-alert.ts).
   const keepAlertCountry = searchCountryFrom(acceptLanguage());
@@ -426,6 +427,19 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // « Garder » qui allume une alerte, « Gardée. On vous prévient si le prix baisse ? », puis la demande d'iOS ; une seule
   // fois (rien n'est proposé quand cet appareil a déjà répondu pour les alertes), jamais au lancement de l'app.
   const alertsPushOffer = usePushOffer("alerts");
+  // Retour du fondateur sur le build 16 (1er janvier 2027) : la pièce qu'on vient de garder, dont l'alerte se propose là où on
+  // est (components/keep-alert-pop.tsx) ; null : pas de carte. Page quittée : elle ne l'attend pas au retour.
+  const [alertPop, setAlertPop] = useState<Piece | null>(null);
+  const alertPopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        if (alertPopTimer.current) clearTimeout(alertPopTimer.current);
+        setAlertPop(null);
+      },
+      []
+    )
+  );
   const saveAlertLine = useAlertLine(alertsPushOffer.offer);
 
   // Retours du build 5 (prix lu sur le site, lib/shop-offer.ts) : les prix lus arrivés pendant la visite (`arrivedOffers`)
@@ -444,18 +458,16 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // (simulateur du fondateur sur 2e5b8be, 26 décembre 2026 : le lien arrivait après les résultats et poussait toute la page).
   const anotherPiece = useAnotherPieceLookup(result?.searchId ?? (state.kind === "loading" ? state.searchId : null), Platform.OS === "ios");
   // Voie C (lot c) : l'indice désigne toutes les propositions de l'écran —
-  // recherche visuelle d'abord, puis les sections du complément. Prix
-  // d'abord (lib/price-first.ts) : sans choix de la personne, la grande carte
-  // est la mieux classée avec un prix, d'abord dans la devise du pays de la
-  // recherche (comme « Boutique à l'étranger ») — ou, rouverte depuis
-  // « Récemment spottées », la proposition de la vignette ; une pièce déjà
-  // gardée ou achetée passe devant.
+  // recherche visuelle d'abord, puis les sections du complément. Sans choix de
+  // la personne, la grande carte est la plus proche de la recherche, sans prix
+  // ou épuisée comprise (lib/price-first.ts, 30 décembre 2026) — ou, rouverte
+  // depuis « Récemment spottées », la proposition de la vignette ; une pièce
+  // déjà gardée ou achetée passe devant.
   const startOptions: StartOptions = { country: searchCountryFrom(acceptLanguage()), matchId: matchId ?? null };
   // Relecture du lot : la grande carte de « Pertinence » se choisit sur les prix connus à l'ouverture (`openingResult`) ;
   // un prix lu compte au geste suivant pour le tri, les filtres et « Le moins cher », jamais pour changer la grande carte.
   // withOffers ne change jamais l'ordre : les indices sont les mêmes que dans `result`.
   const openingResult = readyResult ? withOffers(readyResult, arrivedOffers, "attach") : null;
-  const bestIndex = openingResult ? bestProposalIndex(openingResult, startOptions.country) : 0;
   const startIndex = openingResult ? startIndexOf(choice, openingResult, startOptions) : 0;
   const selectedIndex = choice.chosen ?? startIndex;
   // Tri des résultats (lib/result-sort.ts) : en « Pertinence » sans filtre,
@@ -493,7 +505,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // Place de chaque proposition pour les statistiques du clic, dans la disposition de l'écran.
   const placements: ReadonlyMap<number, ClickPlacement> = result ? clickPlacements(result, startIndex) : new Map();
 
-  // Retours du build 5 : un prix lu arrive (grande carte, carte à l'écran, relecture) — jamais d'une autre devise.
+  // Retours du build 5 : un prix lu arrive (grande carte, carte à l'écran, relecture), dans la devise de sa page (lib/shop-offer.ts, offerForCountry).
   function receiveOffers(offers: ReadonlyMap<string, ShopOffer>) {
     const accepted = [...offers].flatMap(([id, offer]) => {
       const kept = offerForCountry(offer, startOptions.country);
@@ -505,6 +517,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       return fresh.length === 0 ? previous : new Map([...previous, ...fresh]);
     });
   }
+  // Les tailles lues sur la page de la boutique, par proposition (components/shop-sizes.tsx).
+  const [arrivedSizes, setArrivedSizes] = useState<ReadonlyMap<string, ShopSizes>>(() => new Map());
+  const receiveSizes = (matchId: string, sizes: ShopSizes) => setArrivedSizes((previous) => (previous.has(matchId) ? previous : new Map([...previous, [matchId, sizes]])));
   const receiveOffersRef = useRef(receiveOffers);
   receiveOffersRef.current = receiveOffers;
   const receiveOffer = (matchId: string, offer: ShopOffer) => receiveOffersRef.current(new Map([[matchId, offer]]));
@@ -832,12 +847,17 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     setActionError(null);
     // Point 7 : « Gardée » touchée retire la pièce des Envies, avec « Annuler ».
     if (kept.has(piece.id)) return void handleUnkeep(piece);
-    noticeToShow.current = piece.id;
+    // La carte de l'alerte dit « Gardée » là où on est : la page ne bouge plus. Sans alerte possible, son message, en vue.
+    const pops = alertPops(piece);
+    noticeToShow.current = pops ? null : piece.id;
     // Retirée il y a moins de 4 s : la garder de nouveau annule le retrait (comme keepPiece), et « Gardée » remplace
     // « Retirée de vos Envies · Annuler », dont le bouton ne ferait plus rien.
     const pendingWish = pendingUnkeep.current.get(piece.id);
     if (pendingWish && removals.cancel("wish", pendingWish)) return void showToast(t.result.kept);
-    if (!(await keepPiece(piece, "save"))) setActionError(t.result.keepError);
+    if (await keepAndPop(piece, pops)) return;
+    setActionError(t.result.keepError);
+    // La page est sous la cabine : le message court passe au-dessus.
+    if (tryonOpen.current) showToast(t.result.keepError);
   }
 
   /** Le message de « Garder » vient d'arriver : le signet finit de se remplir, puis la page le fait voir s'il est derrière la
@@ -904,8 +924,27 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
    * le dit (la carte n'a pas la ligne « Ajoutée à vos Envies » de la grande carte). */
   async function keepCard(target: Piece) {
     if (kept.has(target.id)) return;
-    if (await keepPiece(target, "save")) showToast(t.result.kept);
+    const pops = alertPops(target);
+    const saved = await keepAndPop(target, pops);
+    if (saved && pops) return;
+    if (saved) showToast(t.result.kept);
     else showToast(t.result.keepError);
+  }
+
+  /** « Garder » cette pièce fera paraître la carte de l'alerte (lib/keep-alert-pop.ts). */
+  function alertPops(target: Piece): boolean {
+    return keepAlertPops(alerts, target, { country: keepAlertCountry, bought: bought.has(target.id) }, tryonOpen.current);
+  }
+
+  /** « Garder », puis la carte de l'alerte, une fois le signet rempli. Jamais pour une pièce déjà retirée entre-temps. */
+  async function keepAndPop(target: Piece, pops: boolean): Promise<KeptWish | null> {
+    const touchedAt = Date.now();
+    const saved = await keepPiece(target, "save");
+    if (pops && keepAlertReady(saved) && !unkeepAfterKeep.current.has(target.id)) {
+      if (alertPopTimer.current) clearTimeout(alertPopTimer.current);
+      alertPopTimer.current = setTimeout(() => setAlertPop(target), reduceMotionNow() ? 0 : Math.max(0, keepFill.fill - (Date.now() - touchedAt)));
+    }
+    return saved;
   }
 
   /** Garder `piece` : la grande carte (« Garder »), ou la pièce visée par
@@ -940,7 +979,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       // Croquis 30 : « Garder » touché (pas la question « Vous l'avez achetée ? », déjà une feuille), alerte allumée : le
       // seuil que le serveur a fixé dit sous quel prix la notification partira.
       // Recette du build 12 : pas pour une pièce dont « Gardée » a déjà été touchée (le retrait attend cette Envie).
-      if (origin === "save" && !asked && alert && !unkeepAfterKeep.current.has(piece.id)) {
+      // Jamais depuis la cabine de l'essayage : une feuille de la page ne peut pas s'ouvrir dessous.
+      if (origin === "save" && !asked && alert && !tryonOpen.current && !unkeepAfterKeep.current.has(piece.id)) {
         const below = alert.targetPrice !== null && alert.targetCurrency ? formatPrice(alert.targetPrice, alert.targetCurrency, getActiveLocale()) : null;
         alertsPushOffer.offer({ title: t.wishAlerts.keepPushOfferTitle, body: t.wishAlerts.keepPushOfferBody(below), hint: null });
       }
@@ -973,19 +1013,14 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     };
   }
 
-  /** « Je l'ai achetée » (retours du fondateur sur le build 11, 16 décembre 2026, point 5 et capture 05 : le sous-menu
-   * des catégories s'ouvrait par-dessus le premier menu, « moche, à refaire ») : le menu se referme, puis la feuille
-   * commune « Dans quelle catégorie ? » monte (components/category-sheet.tsx) ; la catégorie choisie vise la pièce du
-   * menu ouvert, jamais celle affichée au moment du choix. `hold` : la grande carte (elle ne change plus d'elle-même). */
-  function openCategories(target: Piece, hold: boolean) {
-    afterMenuCloses(() => setCategoryTarget({ piece: target, hold }));
-  }
-
-  async function handleBought(target: Piece, category: VaultCategory) {
-    if (bought.has(target.id)) return;
+  /** « Je l'ai achetée » : la pièce entre tout de suite dans Mes achats, rangée toute seule (30 décembre 2026, demande du
+   * fondateur : plus de « Dans quelle catégorie ? »). */
+  async function handleBought(target: Piece) {
+    if (bought.has(target.id) || buying.current.has(target.id)) return;
+    buying.current.add(target.id);
     setActionError(null);
     try {
-      const added = await addVaultItemFromMatch({ title: pieceTitle(target.name), imageUrl: target.imageUrl, category, productMatchId: target.id });
+      const added = await addVaultItemFromMatch({ title: pieceTitle(target.name), imageUrl: target.imageUrl, productMatchId: target.id });
       setBought((prev) => new Set(prev).add(target.id));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       // Parcours 3 (correction au passage) : déjà là, le serveur le dit ; le Vault est prévenu, comme depuis la fiche d'une Envie.
@@ -993,6 +1028,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       vaultChanged();
     } catch {
       setActionError(t.result.boughtError);
+    } finally {
+      buying.current.delete(target.id);
     }
   }
 
@@ -1051,6 +1088,13 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     }
   }
 
+  /** Ce que la carte de l'alerte montre allumé (components/keep-alert-pop.tsx). */
+  function alertPopState(target: Piece): { below: number | null; priceOn: boolean; restockOn: boolean } {
+    const saved = knownAlert(target.id);
+    const below = saved?.priceDrop === true && saved.targetPrice !== null && (target.priceFrom === null || saved.targetPrice < target.priceFrom) ? saved.targetPrice : null;
+    return { below, priceOn: saved?.priceDrop === true, restockOn: saved?.restock === true };
+  }
+
   /** « Régler l'alerte », sous la grande carte : la feuille de la cloche, la même que dans les Envies. */
   function editAlertFor(target: Piece) {
     const wishId = keptWishes.get(target.id)?.wishId;
@@ -1075,8 +1119,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     if (!touched) return null;
     const keptWish = keptWishes.get(touched.id);
     return {
-      addToVault: async (category) => {
-        const outcome = await addToVaultFromQuestion({ matchId: touched.id, title: pieceTitle(touched.name), imageUrl: touched.imageUrl }, category, { add: addVaultItemFromMatch, changed: vaultChanged });
+      addToVault: async () => {
+        const outcome = await addToVaultFromQuestion({ matchId: touched.id, title: pieceTitle(touched.name), imageUrl: touched.imageUrl }, { add: addVaultItemFromMatch, changed: vaultChanged });
         if (outcome.kind === "added") {
           setBought((prev) => new Set(prev).add(touched.id));
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -1096,6 +1140,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       },
       turnOnAlert: () => turnOnAlertFor(touched),
       turnOffAlert: () => turnOffAlertFor(touched),
+      undone: () => setBought((prev) => new Set([...prev].filter((id) => id !== touched.id))),
     };
   }
 
@@ -1118,8 +1163,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   }
 
   /** « Plus » sous la grande carte (croquis 39 : « Garder · Envoyer · Plus ») et la fin de l'appui long sur une carte :
-   * « Je l'ai achetée » (la feuille des catégories, une fois ce menu refermé ; la question « Vous l'avez achetée ? »
-   * reste au retour de la boutique),
+   * « Je l'ai achetée » (ajoutée tout de suite ; la question « Vous l'avez achetée ? » reste au retour de la boutique),
    * « Partager » (la page look quand elle est possible), puis le signalement d'une vraie proposition. `hold` : la
    * grande carte (elle ne change plus d'elle-même ensuite). Sur le site, pas de « Partager » dans ce menu : sa feuille
    * de repli lancerait le partage hors du geste, que le navigateur refuserait (lib/wish-menu.ts) ; « Partager vers… »
@@ -1130,7 +1174,15 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     const actions: MenuAction[] = [
       bought.has(target.id)
         ? { key: "bought", label: t.result.bought, systemImage: "bag", disabled: true }
-        : { key: "bought", label: t.result.markAsBought, systemImage: "bag", onPress: () => openCategories(target, hold) },
+        : {
+            key: "bought",
+            label: t.result.markAsBought,
+            systemImage: "bag",
+            onPress: () => {
+              if (hold) holdPiece();
+              void handleBought(target);
+            },
+          },
     ];
     if (shareOutsideInMenu()) {
       actions.push({
@@ -1197,8 +1249,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       }
       return;
     }
-    const url = target.affiliateUrl ?? target.merchantUrl ?? "";
-    const message = t.result.shareMessage(target.name, url, isAffiliateLink(target));
+    // Hors de l'app : le lien de la boutique, jamais un lien affilié (lib/affiliate-link.ts).
+    const link = linkToShare(target);
+    const message = t.result.shareMessage(target.name, link.url ?? "", link.affiliate);
     try {
       if (mode === "copy" || (Platform.OS === "web" && !(typeof navigator !== "undefined" && "share" in navigator))) {
         // Le message entier, pas le lien seul : la mention « lien affilié »
@@ -1310,7 +1363,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     heroReveal.revealHero(result ? (allPieces(result)[index]?.name ?? null) : null, still);
   }
 
-  /** Nouveau tri (pour cette recherche seulement) ou filtre (gardé pour les recherches suivantes). Changer de
+  /** Nouveau tri ou filtre, pour cette recherche seulement. Changer de
    * tri rend la main au tri (la première du tri passe en grand) ; la grande
    * carte de « Pertinence », elle, reste celle d'avant (aucun geste n'est perdu). */
   function changeView(next: ResultView) {
@@ -1320,9 +1373,10 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       setPickedInPriceList(false);
       priceSortRef.current = isPriceSort(next.sort) ? next.sort : null;
       revealWords.current = false;
-      setSort(next.sort);
     }
-    chooseResultView(view, next);
+    const change = resultViewChangeProps(view, next);
+    if (change) track("result_view_changed", change);
+    setView(next);
     // Retours du build 4 : la rangée de pastilles est collée en haut, la page peut être loin dessous ; elle revient en
     // douceur au début de la liste pour que la personne voie l'effet de son geste (rien ne bouge en haut de page).
     heroReveal.afterViewChange();
@@ -1330,28 +1384,13 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
 
   /** « Résultats pour vos mots » vient d'arriver et de prendre sa place : une
    * fois, l'écran l'amène en haut s'il est arrivé au-dessus de la partie
-   * visible (section « Sans prix » dépliée) ; sinon il ne bouge pas — la
+   * visible ; sinon il ne bouge pas — la
    * personne a pu toucher une carte pendant l'attente, passée en grand en haut. */
   function onWordsLayout(event: LayoutChangeEvent) {
     const { y, height } = event.nativeEvent.layout;
     if (!revealWords.current || height === 0) return;
     revealWords.current = false;
     heroReveal.revealArrivedSection(y);
-  }
-
-  /** La section « Sans prix » en haut de l'écran. Sa place est mesurée au
-   * moment du geste : sur le site, onLayout ne suit pas une section qui se
-   * déplace sans changer de taille (« Voir plus » au-dessus, vos mots). */
-  function scrollToWithoutPrice() {
-    const content = (scrollRef.current as unknown as { getInnerViewRef?: () => View | null } | null)?.getInnerViewRef?.();
-    const fallback = () => heroReveal.scrollToSection(noPriceTop.current);
-    if (!noPriceSection.current || !content) return fallback();
-    noPriceSection.current.measureLayout(content, (_x, y) => heroReveal.scrollToSection(y), fallback);
-  }
-
-  function announceWithoutPrice(open: boolean, count: number) {
-    // En file d'attente : dit après ce que VoiceOver lit déjà, sans le couper.
-    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibilityWithOptions(open ? t.result.withoutPriceShown(count) : t.result.withoutPriceHidden(count), { queue: true });
   }
 
   // ---- Rendus ----
@@ -1546,12 +1585,10 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
 
   const reported = reportedFor(piece);
   const alertLine = piece ? alertLineOf(piece) : null;
-  // Prix d'abord (lib/price-first.ts) : « Autres propositions » avec un prix,
-  // le complément, puis la section repliée « Sans prix » ; tout comme avant
-  // quand rien n'a de prix. Chaque clic garde son rang d'origine.
+  // Du plus proche au moins proche (lib/price-first.ts) : « Autres propositions », avec ou sans prix, puis le
+  // complément. Chaque clic garde son rang d'origine.
   const sections = layout.sections;
   const others = sections.others;
-  const withoutPriceCount = sections.withoutPrice.length;
   // 11 autres propositions d'emblée (la meilleure + 11 = 12 images à
   // charger), le reste — jusqu'à 40 au total avec la règle des prix — sur demande.
   const visibleOthers = showAllOthers ? others : others.slice(0, OTHERS_SHOWN_FIRST);
@@ -1559,24 +1596,17 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // Le message « aucun prix » et le texte du tri suivent la grande carte d'office, pas celle que la personne choisit.
   // Relecture du lot : sur les prix affichés (lus compris), jamais « aucun prix » au-dessus d'un prix lu.
   const noticeShown = noPriceNoticeShown(marksResult ?? NO_LISTS, startIndex);
-  const wordsNote = wordsSortNote(result, startIndex);
-  const wordsLine = wordsNote && !priceSort ? (wordsNote === "words" ? t.result.sortedByWords : t.result.sortedByWordsPriceFirst) : null;
-  // « Ce n'est pas la bonne pièce ? » : voir gratuitement les propositions repliées avant toute nouvelle recherche (relecture ORD-5).
+  const wordsLine = wordsSortNote(result, startIndex) && !priceSort ? t.result.sortedByWords : null;
   const successList = successCorrections(corrections.context);
   // Croquis 42 « Mauvais résultat : un seul endroit » (validé par le fondateur le 16 décembre 2026 ; analyse
-  // « expérience » n° 13) : la recherche avec des mots, quand le serveur la propose, est la deuxième solution de la
+  // « expérience » n° 13) : la recherche avec des mots, quand le serveur la propose, est la première solution de la
   // feuille (gratuite) au lieu d'un bloc « Pas tout à fait ça ? » à part en bas de la page ; partie d'elle-même (lien
   // vidéo sans prix), elle reste en bas, à sa place.
   const describeOffered = Boolean(result.searchId && result.complement?.suggestText) && !autoTextRunning;
-  // Trié par prix, pas de section « Sans prix » où descendre : les propositions sans prix sont en fin de liste.
-  const sheetActions = successSheetActions(successList, priceSort ? 0 : withoutPriceCount, describeOffered);
-  // Build 7 : « Votre pièce » touchable, « Entourer à nouveau » : ouvre l'écran où l'on entoure, sur la même image
-  // (la même action que dans « Ce n'est pas la bonne pièce ? ») ; jamais une recherche d'un toucher.
-  // Build 7 (lot « branchement ») : UNE seule action — « Une autre pièce de cette vidéo › » (textes et toucher de
-  // components/another-piece-link.tsx) quand la publication est gardée, sinon « Entourer à nouveau », jamais les deux.
+  const sheetActions = successSheetActions(successList, describeOffered);
   // Croquis 29 (validé par le fondateur le 16 décembre 2026) : « Votre pièce » est une pastille posée sur la grande
-  // image ; « Une autre pièce de cette vidéo › » reste un lien visible, seul à gauche de la rangée du haut (comme sur un
-  // résultat rouvert), et la pastille fait alors seulement voir la zone ; sinon, toucher la pastille l'entoure à nouveau.
+  // image ; « Une autre pièce de cette vidéo › » (components/another-piece-link.tsx) reste un lien visible, seul à gauche
+  // de la rangée du haut, quand la publication est gardée.
   const anotherTarget = anotherPiece.target;
   // Retours du fondateur sur le build 11 (16 décembre 2026, points 17 et 20 : « revenir à la vidéo pour choisir un autre
   // moment ») : une vidéo de la galerie a le même lien, « Une autre pièce de cette vidéo › » : il revient au choix du
@@ -1589,10 +1619,11 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     : galleryVideo
       ? { kind: "video" as const, open: () => returnToVideo(router, galleryVideo) }
       : null;
-  const yourPieceAction =
-    !videoLink && successList.includes("reframe") && !anotherPiece.pending
-      ? { label: t.result.circleAgain, accessibilityLabel: t.result.circleAgainLabel, onPress: corrections.actions.reframe.onPress }
-      : undefined;
+  // Demande du fondateur du 1er janvier 2027 : toucher « Votre pièce » la compare aux propositions, dans tous les cas
+  // (components/compare-sheet.tsx). « Entourer à nouveau », aux mêmes conditions qu'avant, y est rangé sous elle.
+  const yourPieceAction = { label: t.result.compare.title, accessibilityLabel: t.result.compare.openLabel, onPress: () => setCompareOpen(true) };
+  const circleAgain = !videoLink && successList.includes("reframe") && !anotherPiece.pending ? corrections.actions.reframe.onPress : undefined;
+  const compared = comparedPieces({ piece, index: bigIndex }, layout.priceList ?? others, layout.priceList ? null : sections.shopping, layout.priceList ? null : sections.words);
   const showBigCard = layout.bigCard !== null;
   // Build 11 (point 7a) : « Avec prix » ou « En stock » ne retient pas la grande carte de « Pertinence » : elle reste à
   // sa place (la page ne saute plus), son surtitre dit ce qui lui manque ; ses boutons restent utilisables. Plus jamais
@@ -1604,7 +1635,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // Surtitre de la grande carte : en « Pertinence », comme avant ; en tri par prix, toujours exactement vrai (jamais « Meilleure proposition »).
   const bigLabel = priceSort
     ? sortedCardLabelText(sortedCardLabel(bigIndex, priceSort, { cheapest, mostExpensive: priceMarks.mostExpensive, matchesWords: pieceMatchesWords(result, bigIndex) }))
-    : bigCardLabelText(bigCardLabel(selectedIndex, bestIndex, firstAvailableIndex(result), allPieces(result)[selectedIndex], pieceMatchesWords(result, selectedIndex)));
+    : bigCardLabelText(bigCardLabel(selectedIndex, closestIndex(result), allPieces(result)[selectedIndex], pieceMatchesWords(result, selectedIndex)));
   // « Le moins cher » sur la rangée des mentions en « Pertinence » ; en tri par prix, c'est le surtitre qui le dit (jamais deux fois).
   const cheapestBadge = !priceSort && bigIndex === cheapest;
   const lowest = priceMarks.summary ? priceMarks.summary.cheapest.piece : null;
@@ -1621,29 +1652,10 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const verdictNode = verdictLineShown(result.verdict) ? <VerdictLine verdict={result.verdict} /> : null;
   // Croquis 47 « Une seule explication » (validé par le fondateur le 16 décembre 2026) : ce que montre ce résultat, pour
   // les sections de « À propos » (seulement celles qui s'appliquent ; lib/about-results.ts).
-  const about = aboutFacts(allPieces(result), { verdict: verdictNode !== null, resale: Boolean(result.luxuryResale) });
-
-  function toggleWithoutPrice() {
-    const open = !noPriceOpen;
-    setNoPriceOpen(open);
-    if (open) track("no_price_results_opened", { results_count: withoutPriceCount, context: "section" });
-    announceWithoutPrice(open, withoutPriceCount);
-  }
-
-  /** Depuis « Ce n'est pas la bonne pièce ? » : la feuille se referme, la
-   * section s'ouvre et l'écran y descend, une fois la feuille refermée — sur
-   * le site, le lien qui l'a ouverte reprend alors le focus, ce qui fait
-   * remonter la page jusqu'à lui. Filet si la fermeture n'est pas signalée. */
-  function showWithoutPriceFromSheet() {
-    afterCorrectionsSheet.current = scrollToWithoutPrice;
-    setCorrectionsOpen(false);
-    if (!noPriceOpen) {
-      setNoPriceOpen(true);
-      track("no_price_results_opened", { results_count: withoutPriceCount, context: "not_right" });
-    }
-    announceWithoutPrice(true, withoutPriceCount);
-    setTimeout(runAfterCorrectionsSheet, 700);
-  }
+  const about = aboutFacts(allPieces(result), { verdict: verdictNode !== null, resale: Boolean(result.luxuryResale), sort: view.sort });
+  // Relecture juridique du 30 décembre 2026 : comment la liste affichée est rangée (lib/ranking-note.ts) ; null : rien d'écrit.
+  const rankedBy = rankingNote(result, view.sort);
+  const rankedByLabel = rankedBy ? t.result.ranking.notes[rankedBy] : null;
 
   /** Croquis 42 : « Décrire avec des mots » : la feuille se referme, puis « Que cherchez-vous ? » s'ouvre en bas de la
    * page, le champ prêt (la recherche avec des mots de toujours : components/text-search-prompt.tsx). */
@@ -1663,8 +1675,6 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // ce qu'elle coûte. « Entourer à nouveau » garde le cercle de la recherche (spot/ciblage.tsx, `again`). L'ancienne
   // recherche par lien (« Ajouter la vidéo ») garde son explication, sous les lignes.
   const sheetOptions: CorrectionsSheetOption[] = sheetActions.flatMap((action): CorrectionsSheetOption[] => {
-    if (action === "show_without_price")
-      return [{ key: action, label: t.result.notRightWithoutPrice, detail: t.result.notRightWithoutPriceDetail(withoutPriceCount), cost: "free", onPress: showWithoutPriceFromSheet }];
     if (action === "describe") return [{ key: action, label: t.result.notRightDescribe, detail: t.result.notRightDescribeDetail, cost: "free", onPress: describeFromSheet }];
     if (action === "add_video") return [];
     const correction = fromSheet(corrections.actions[action]);
@@ -1694,6 +1704,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
 
   const total = shownProposalCount(layout);
   const heroPrice = cardPriceText(piece);
+  const pieceSizes = arrivedSizes.get(piece.id) ?? null;
   // Plus grande taille du texte (retours du build 11, point 69) : le prix en grand et la boutique à sa suite (plus petite)
   // ne grandissent que tant que chacun de leurs mots tient sur la largeur de la page.
   const heroPriceCap = smallestCap(wordSafeMaxScale(heroPrice ?? "", font.title, pageWidth), wordSafeMaxScale(piece.merchantName ? ` ·\u00a0${piece.merchantName}` : "", font.secondary, pageWidth));
@@ -1716,7 +1727,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             un texte de barre, plafonné comme le titre et « Fermer » (BAR_TEXT_MAX_SCALE) : la pastille tient dans la barre
             de 44 points ; et si elle était plus haute, la barre la suivrait (pillHeight, mesurée), rien n'est tranché. */}
         <View onLayout={(event) => setPillHeight(Math.ceil(event.nativeEvent.layout.height))}>
-          <Button size="compact" label={pillText} accessibilityLabel={heroPrice ? `${heroPrice}, ${buyLabel}` : buyLabel} onPress={handleOpenMerchant} icon={(tint) => <ExternalLinkIcon size={16} tint={tint} />} numberOfLines={1} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE} fullWidth testID="pastille-acheter" />
+          <Button size="compact" label={pillText} accessibilityLabel={[heroPrice, buyLabel, isAffiliateLink(piece) ? t.result.affiliateDisclosure : null].filter(Boolean).join(", ")} onPress={handleOpenMerchant} icon={(tint) => <ExternalLinkIcon size={16} tint={tint} />} numberOfLines={1} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE} fullWidth testID="pastille-acheter" />
         </View>
       </Animated.View>
     ) : null;
@@ -1729,7 +1740,10 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // Les libellés de départ (jamais ceux d'après un toucher : la rangée ne change pas de forme sous le doigt), ceux qui
   // doivent tenir sur une ligne. Croquis 39 « Un seul Envoyer » (validé par le fondateur le 16 décembre 2026) : trois
   // cases, « Garder · Envoyer · Plus » ; « Je l'ai achetée » et « Partager » passent dans « Plus ».
-  const actionLabels = [t.result.keep, t.sendSheet.title, t.result.moreShort];
+  // « Essayer » s'y ajoute quand l'essayage est ouvert et la pièce s'y prête (croquis « fiche » de l'essayage, validé par le
+  // fondateur le 30 décembre 2026).
+  const tryonItem = tryon.itemFor({ matchId: piece.real ? piece.id : null, imageUrls: [piece.imageHdUrl, piece.imageUrl], buyUrl: piece.affiliateUrl ?? piece.merchantUrl, title: piece.name });
+  const actionLabels = [t.result.keep, ...(tryonItem ? [tryonText.entry.button] : []), t.sendSheet.title, t.result.moreShort];
   const screen = (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       {total > 0 ? renderNav(t.result.count(total, null), t.result.count(total, result.query), buyPill) : renderNav(t.result.title, undefined, buyPill)}
@@ -1787,8 +1801,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             (y + hauteur > défilement), qui prendraient alors la ligne d'après comme repère. */}
         <View collapsable={false} testID="verdict-place" style={styles.verdictPlace} />
         {/* Voie C : le décompte, le tri et l'absence de prix parlent de la recherche visuelle seule.
-            Prix d'abord : « aucun prix » quand la recherche visuelle n'en a aucun et que la grande carte
-            d'office n'en a pas non plus (sinon elles sont toutes repliées en bas, avec le même texte). */}
+            « Aucun prix » : quand la recherche visuelle n'en a aucun et que la grande carte d'office n'en a pas non plus. */}
         {/* Lot « fidélité aux maquettes » : le décompte est passé dans la barre du haut ; ici, l'ordre seul, quand il s'applique. */}
         {/* Toujours posée (une boîte vide quand elle n'a rien à dire, jamais aplatie) : l'indice de la rangée collée ne
             dépend d'aucune ligne facultative, sur l'iPhone comme sur le site (retours du build 4). */}
@@ -1871,6 +1884,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                   aspectRatio={heroRatio}
                   onZoomStateChange={setZoomState}
                   onOffer={receiveOffer}
+                  onSizes={receiveSizes}
                 />
               ) : (
                 <PieceTile
@@ -1895,10 +1909,20 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             {/* Version 9 : à l'arrivée d'une recherche, ce qui suit la photo monte à sa place, un bloc après l'autre
                 (components/rise.tsx) ; résultat rouvert, autre pièce choisie : tout est là d'emblée. */}
             <Rise active={arriving} order={0} delay={ARRIVAL_RISE_MS}>
-            <Text style={styles.rankLabel} maxFontSizeMultiplier={overlineMaxScale(bigOutside ? `${bigLabel} ·\u00a0${t.result.bigCardOutside[bigOutside]}` : bigLabel, pageWidth)}>
-              {bigLabel}
-              {bigOutside ? <Text style={styles.outsideNote}>{` ·\u00a0${t.result.bigCardOutside[bigOutside]}`}</Text> : null}
-            </Text>
+            {/* À droite du surtitre, comment la liste affichée est rangée : un simple texte, lu après lui par VoiceOver ; son
+                explication est dans « À propos ⓘ », la seule de l'écran (croquis 47). Ici et pas plus haut : la grande photo
+                garde sa place exacte de l'attente aux résultats. */}
+            <View style={styles.rankRow}>
+              <Text style={styles.rankLabel} maxFontSizeMultiplier={overlineMaxScale(bigOutside ? `${bigLabel} ·\u00a0${t.result.bigCardOutside[bigOutside]}` : bigLabel, pageWidth)}>
+                {bigLabel}
+                {bigOutside ? <Text style={styles.outsideNote}>{` ·\u00a0${t.result.bigCardOutside[bigOutside]}`}</Text> : null}
+              </Text>
+              {rankedByLabel ? (
+                <Text style={styles.rankNote} maxFontSizeMultiplier={overlineMaxScale(rankedByLabel, pageWidth)} testID="classement">
+                  {rankedByLabel}
+                </Text>
+              ) : null}
+            </View>
             <Text style={styles.name} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(piece.name, font.title, pageWidth, "serif")}>
               {piece.name}
             </Text>
@@ -1934,6 +1958,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
               </View>
             ) : null}
 
+            {pieceSizes ? <ShopSizesNote sizes={pieceSizes} /> : null}
             {/* Croquis 29 : la ligne grise sous le prix (le verdict, « Même modèle, même couleur »…), avant « Voir chez … » ;
                 rouverte un autre jour, « Prix vus le … » dessous. */}
             <View style={styles.infoUnderPrice}>
@@ -1977,7 +2002,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             ) : null}
             {/* « Lien affilié » seulement pour un vrai lien affilié (lot garde-fous, lib/affiliate-link.ts). Croquis 47 : la
                 mention reste écrite sous le lien ; ce qu'elle veut dire est dans « À propos » (section « Liens affiliés »). */}
-            <AffiliateMention isAffiliate={isAffiliateLink(piece)} centered />
+            <AffiliateMention isAffiliate={isAffiliateLink(piece)} url={piece.merchantUrl} centered />
 
             {/* Rangée d'actions à pictogrammes (maquette « Écrin » 4, décision 15).
                 Build 11 (croquis 10, décision du fondateur du 14 décembre 2026) : des pictogrammes nus et leur petit
@@ -2011,6 +2036,15 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                 selected={kept.has(piece.id)}
                 accessibilityHint={kept.has(piece.id) ? t.result.keptRemoveHint : undefined}
               />
+              {tryonItem ? (
+                <TryonCell
+                  title={piece.name}
+                  onPress={() => {
+                    holdPiece();
+                    tryon.open(tryonItem);
+                  }}
+                />
+              ) : null}
               <ActionCell
                 icon={(tint) => <SendIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />}
                 label={t.sendSheet.title}
@@ -2027,14 +2061,6 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
               />
             </ActionRow>
             </Rise>
-            {/* Actions propres au site, rien sur iPhone (components/piece-extra-actions). */}
-            <PieceExtraActions
-              matchId={piece.real ? piece.id : null}
-              imageUrls={[piece.imageHdUrl, piece.imageUrl]}
-              buyUrl={piece.affiliateUrl ?? piece.merchantUrl}
-              title={piece.name}
-              style={styles.extraActions}
-            />
             {/* Retour du fondateur sur le build 15 (point 10 ; croquis validé le 28 décembre 2026) : l'alerte, sur une ligne qui ne
                 s'ouvre que si on la touche (« il doit pouvoir l'ignorer »). */}
             {alertLine ? <PriceAlertCard key={piece.id} price={alertLine.price} currency={piece.currency} soldOut={alertLine.soldOut} state={alertLine.state} onChoose={(choice) => setAlertFromPage(piece, choice)} onFolded={heroReveal.revealFoldedLine} style={styles.alertCard} /> : null}
@@ -2114,8 +2140,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                     label={t.result.showMore(hiddenCount)}
                     onPress={() => {
                       setShowAllOthers(true);
-                      // price_first : cette section ne montre que des propositions avec prix (analytics-events.ts, relecture F5).
-                      track("similar_results_opened", { price_first: !noPriceAnywhere(result) });
+                      // price_first : faux depuis le 30 décembre 2026, la section montre aussi les sans prix (analytics-events.ts).
+                      track("similar_results_opened", { price_first: false });
                     }}
                     fullWidth
                     style={styles.secondary}
@@ -2124,9 +2150,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
               </>
             ) : null}
 
-            {/* Voie C (lot c) : le complément, sous « Autres propositions » — jamais à leur place. Prix d'abord : la
-                grande carte n'en vient que si aucune proposition de la recherche visuelle n'a de prix, et jamais
-                quand les boutiques arrivent après l'affichage (boutiques ensuite : la ligne d'attente, à leur place). */}
+            {/* Voie C (lot c) : le complément, sous « Autres propositions » — jamais à leur place. La grande carte n'en
+                vient que pour la pièce chez sa marque, ou quand la recherche visuelle n'a aucune vraie page de pièce
+                (boutiques ensuite : la ligne d'attente, à leur place). */}
             {result.complement?.pending ? <ShopsPending /> : null}
             <ResultComplement source="ai" others={sections.shopping} query={result.complement?.query} onSelect={selectPiece} placements={placements} cheapestIndex={cheapest} />
             <View onLayout={onWordsLayout}>
@@ -2141,22 +2167,6 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                   cheapestIndex={cheapest}
                 />
               )}
-            </View>
-            {/* Prix d'abord : les propositions sans prix en dernier, repliées ; « Que cherchez-vous ? » reste tout en bas (clavier). */}
-            <View
-              ref={noPriceSection}
-              onLayout={(event) => {
-                noPriceTop.current = event.nativeEvent.layout.y;
-              }}
-            >
-              <NoPriceSection
-                pieces={sections.withoutPrice}
-                open={noPriceOpen}
-                onToggle={toggleWithoutPrice}
-                caption={!noticeShown}
-                onSelect={selectPiece}
-                placements={placements}
-              />
             </View>
           </>
         )}
@@ -2222,17 +2232,26 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         />
       ) : null}
 
-      {/* Point 5 (retours du fondateur sur le build 11) : « Je l'ai achetée » → « Dans quelle catégorie ? », la feuille
-          commune, pour la pièce du menu qui l'a ouverte (gardée affichée pendant qu'elle redescend). */}
-      <CategorySheet
-        visible={categoryTarget !== null}
-        onClose={() => setCategoryTarget(null)}
-        onChoose={(category) => {
-          if (!categoryShown) return;
-          if (categoryShown.hold) holdPiece();
-          void handleBought(categoryShown.piece, category);
-        }}
-      />
+      {yourPiece ? (
+        <CompareSheet
+          visible={compareOpen}
+          onClose={() => setCompareOpen(false)}
+          image={yourPiece}
+          pieces={compared}
+          onCircleAgain={
+            circleAgain
+              ? () => {
+                  setCompareOpen(false);
+                  circleAgain();
+                }
+              : undefined
+          }
+          onSee={(index) => {
+            setCompareOpen(false);
+            if (index !== bigIndex) selectPiece(index);
+          }}
+        />
+      ) : null}
 
       <CorrectionsSheet visible={correctionsOpen} onClose={() => setCorrectionsOpen(false)} onDismiss={onCorrectionsSheetDismissed} options={sheetOptions}>
         {successList.length === 1 && successList[0] === "add_video" ? (
@@ -2240,9 +2259,34 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         ) : null}
       </CorrectionsSheet>
 
+      {/* L'alerte de la pièce qu'on vient de garder, là où on est ; après la proposition des notifications, jamais dessous. */}
+      {alertPop && kept.has(alertPop.id) && !alertsPushOffer.open ? (
+        <KeepAlertPop
+          key={alertPop.id}
+          piece={{ name: alertPop.name, imageUrl: alertPop.imageUrl, imageHdUrl: alertPop.imageHdUrl, price: alertPop.priceFrom, currency: alertPop.currency }}
+          {...alertPopState(alertPop)}
+          bottom={resultBottomSpace(insets.bottom, barHeight, 0)}
+          onChoose={(choice) => setAlertFromPage(alertPop, choice)}
+          onClose={() => setAlertPop(null)}
+        />
+      ) : null}
+
       {/* Croquis 30 : la proposition des notifications d'alertes, après le premier « Garder ». */}
       {alertsPushOffer.sheet}
 
+      {/* L'essayage de la grande carte. « Garder » et « Voir chez … » y sont ceux de la page. */}
+      <TryonWindow
+        openFor={tryon.openFor}
+        piece={pieceToTry({ name: piece.name, imageHdUrl: piece.imageHdUrl, imageUrl: piece.imageUrl, price: heroPrice, shop: piece.merchantName }, piece)}
+        keep={{ kept: kept.has(piece.id), busy: unkeepBusy === piece.id, onPress: () => void handleKeep() }}
+        shop={
+          <View>
+            <Button label={buyLabel} onPress={() => void handleOpenMerchant()} icon={(tint) => <ExternalLinkIcon size={18} tint={tint} />} numberOfLines={2} maxFontSizeMultiplier={VIEW_AT_MAX_SCALE} fullWidth testID="boutique-depuis-essayage" />
+            <AffiliateMention isAffiliate={isAffiliateLink(piece)} url={piece.merchantUrl} centered />
+          </View>
+        }
+        onClose={tryon.close}
+      />
       {/* Parcours 3 : « Vous l'avez achetée ? » au retour de la boutique. */}
       <PurchaseQuestionSheet question={purchase.question} actions={purchase.question ? questionActionsFor(purchase.question.target) : null} onClose={purchase.close} />
     </SafeAreaView>
@@ -2342,6 +2386,8 @@ function FailureView({
     running: [t.searchRecovery.runningTitle, t.searchRecovery.runningTip],
     // Fournisseur en panne (disjoncteur, lot garde-fous) : rien n'a été compté.
     paused: [t.result.pausedTitle, t.result.pausedTip],
+    // Compte suspendu par la modération : aucune recherche ne part.
+    suspended: [t.result.suspendedTitle, t.result.suspendedTip],
   }[reason];
 
   return (
@@ -2364,6 +2410,8 @@ function FailureView({
           titre court et la phrase de l'état commun ; dessous, les corrections et « Que cherchez-vous ? » restent (ils
           relancent la recherche), puis « Retour à Spotter » en texte seul. */}
       <EmptyState title={copy[0]} message={copy[1]} style={styles.failState} />
+      {/* Formules : une recherche laissée en arrière-plan, refusée pour le mois : ce qu'on peut faire (rien sans formules). */}
+      {reason === "capacity_user_month" ? <LimitSheetOnce resumesOn={resumesOn} /> : null}
       {textNote ? <Text style={styles.failTip}>{textNote}</Text> : null}
       {error ? <ErrorMessage style={styles.actionError}>{error}</ErrorMessage> : null}
       {corrections.length > 0 ? <CorrectionButtons list={corrections} actions={actions} onAddVideo={onAddVideo} importing={importing} /> : null}
@@ -2419,7 +2467,10 @@ const styles = themedStyles(() => ({
   // Lot « finitions de l'œil » : marges resserrées pour que la rangée d'actions tienne sans défiler (390 × 844, titre de deux lignes).
   // Point 64 des retours du build 11 (les points de la galerie posés SUR ce surtitre) : avec la galerie, il passe sous
   // la bande de ses points (GALLERY_DOTS_BAND), jamais dessus, à toute taille de texte ; sans elle, 8 points comme avant.
+  // Le surtitre à gauche, la mention du classement à droite, sur la même ligne ; en grand texte, elle passe dessous.
+  rankRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", columnGap: space.md },
   rankLabel: { ...surtitre, color: color.acier, marginTop: PIECE_GALLERY ? GALLERY_DOTS_BAND : space.sm },
+  rankNote: { ...surtitre, color: color.acier },
   name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title, marginTop: 4 },
   // Retours du build 5 : le prix en grand (taille du titre, police du téléphone, encre), la boutique à sa suite en gris.
   price: { fontSize: font.title, lineHeight: 28, fontWeight: PRICE_WEIGHT, color: color.encre, marginTop: space.xs },
@@ -2461,7 +2512,6 @@ const styles = themedStyles(() => ({
   actions: { marginTop: space.sm },
   alertCard: { marginTop: space.md },
   actionError: { fontSize: font.caption, marginTop: space.sm },
-  extraActions: { marginTop: space.sm },
   quietLinks: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: space.lg, marginTop: 4 },
   quietLink: { alignSelf: "center", marginTop: 0 },
   luxuryResaleTop: { alignSelf: "flex-start", marginTop: 0 },

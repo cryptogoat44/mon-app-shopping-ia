@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import sharp from "sharp";
 import { createClient } from "@supabase/supabase-js";
 import { env } from "../src/env.js";
-import { authHeaders, buildMultipart, buildTestApp, createTestUser, deleteTestUser, type TestUser } from "./helpers.js";
+import { authHeaders, buildMultipart, buildTestApp, createTestUser, deleteTestUser, photoFile, type TestUser } from "./helpers.js";
 import { vaultLeaks } from "./vaultCounter.js";
 
 // Épingles et lien en bio (lot « vie sociale ») : `linkUrl` s'ajoute au
@@ -146,7 +146,7 @@ describe("supprimer une publication", () => {
     const mp = buildMultipart({ type: "lifestyle", privacy: "public" }, { fieldname: "file", filename: "p.jpg", contentType: "image/jpeg", data: photo });
     const post = (await app.inject({ method: "POST", url: "/api/posts", headers: { ...authHeaders(owner.token), ...mp.headers }, payload: mp.payload })).json();
     await app.inject({ method: "POST", url: `/api/posts/${post.id}/react`, headers: authHeaders(other.token) });
-    const fileName = post.mediaUrl.split("/").pop();
+    const fileName = photoFile(post.mediaUrl);
     expect(await files("post-media")).toContain(fileName);
 
     expect((await app.inject({ method: "DELETE", url: `/api/posts/${post.id}`, headers: authHeaders(other.token) })).statusCode).toBe(404);
@@ -167,6 +167,8 @@ describe("supprimer une publication", () => {
     expect((await app.inject({ method: "DELETE", url: `/api/posts/${post.id}`, headers: authHeaders(owner.token) })).statusCode).toBe(204);
     const stillThere = await app.inject({ method: "GET", url: `/api/vault/${item.id}`, headers: authHeaders(owner.token) });
     expect(stillThere.statusCode).toBe(200);
-    expect(await files("vault-media")).toContain(item.imageUrl.split("/").pop());
+    // Avec la migration 0074, la photo n'est plus montrée à d'autres : son fichier change de nom (les adresses déjà
+    // données s'éteignent). La pièce suit : c'est le fichier qu'elle cite MAINTENANT qui doit être là, et lui seul.
+    expect(await files("vault-media")).toEqual([photoFile(stillThere.json().imageUrl)]);
   });
 });

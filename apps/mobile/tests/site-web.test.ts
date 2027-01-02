@@ -191,7 +191,7 @@ describe("la souris et les liens du site", () => {
     // commune : moins de `<Link>` écrits, autant de vrais liens.
     expect(links).toBeGreaterThanOrEqual(8);
     expect(findings).toEqual([]);
-    for (const path of ["app/sign-up.tsx", "app/complete-profile.tsx"]) expect(read(path), path).toContain("<LegalLinks />");
+    for (const path of ["app/sign-up.tsx", "app/complete-profile.tsx"]) expect(read(path), path).toContain("<SignupAgreement text={");
     for (const href of ["/conditions", "/confidentialite"]) {
       expect(read("components/signup-help.tsx"), href).toContain(`<Link href="${href}" asChild>`);
       expect(read("app/aide.tsx"), href).toMatch(new RegExp(`<ActionLine label=\\{[^}]+\\} href="${href}" />`));

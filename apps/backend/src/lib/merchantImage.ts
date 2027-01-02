@@ -67,6 +67,7 @@ import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import sharp from "sharp";
 import { env } from "../env.js";
 import { isGoogleLink } from "../services/matchFilters.js";
+import { isListingPage } from "./listingPage.js";
 import { IMAGE_REQUEST_HEADERS, MAX_PUBLIC_IMAGE_BYTES, PublicImageError, checkImageUrl, downloadPublicImage, openPublicUrl, type Resolver } from "./publicImage.js";
 import { MAX_INPUT_PIXELS, imageFormatOf } from "./imageSafety.js";
 import {
@@ -79,8 +80,12 @@ import {
   type ShopPage,
   type ShopPageOffer,
 } from "./shopPage.js";
+import type { SizeRead } from "./shopSizes.js";
 
 export const MERCHANT_PAGE_MAX_BYTES = 512 * 1024;
+/** Une page dont les 512 premiers Ko ne disent pas le prix est lue un peu plus loin. Essai du build 17 (31 décembre 2026) :
+ * une grande boutique n'écrit le sien qu'après 836 Ko. */
+export const MERCHANT_PAGE_PRICE_MAX_BYTES = 1536 * 1024;
 export const MERCHANT_PAGE_TIMEOUT_MS = 6_000;
 /** Plus petit côté accepté pour la grande image (les vignettes de Google
  * font environ 180 à 280 px). */
@@ -165,6 +170,8 @@ export interface PageFacts {
   image?: VerifiedImage | null;
   /** Le fichier public de Shopify a déjà été lu pour cette page. */
   shopifyRead?: boolean;
+  /** Tailles de la pièce et leur disponibilité (lib/shopSizes.ts) ; absente ou null : rien de sûr. */
+  sizes?: SizeRead[] | null;
 }
 
 /** Une image téléchargée et mesurée par notre serveur. */
@@ -230,7 +237,7 @@ export function rememberedGallery(pageUrl: string, now = Date.now()): GalleryPag
 
 function sizeOfPage(pageUrl: string, page: GalleryPage): number {
   const chars = (list: readonly string[]) => list.reduce((sum, value) => sum + value.length, 0);
-  const facts = page.facts ? 100 + chars(page.facts.mainCandidates) + (page.facts.image?.url.length ?? 0) + (page.facts.shopifyJsUrl?.length ?? 0) : 0;
+  const facts = page.facts ? 100 + chars(page.facts.mainCandidates) + (page.facts.image?.url.length ?? 0) + (page.facts.shopifyJsUrl?.length ?? 0) + (page.facts.sizes ?? []).reduce((sum, size) => sum + size.label.length + 8, 0) : 0;
   return pageUrl.length + chars(page.photos) + chars(page.pageHosts) + facts;
 }
 
@@ -272,6 +279,7 @@ export function factsOfShopPage(shop: ShopPage, finalUrl: string, now = Date.now
     mainCandidates: shop.mainCandidates,
     platform: shop.platform,
     shopifyJsUrl: shop.shopifyHandle ? shopifyProductJsonUrl(finalUrl, shop.shopifyHandle) : null,
+    ...(shop.sizes ? { sizes: shop.sizes } : {}),
   };
 }
 
@@ -312,7 +320,7 @@ export function galleryOfPage(pageUrl: string, page: { html: string; url: string
   };
 }
 
-/** Une page lue : son texte (512 Ko au plus), son adresse finale, les
+/** Une page lue : son texte (512 Ko, ou 1,5 Mo si le prix n'y est pas), son adresse finale, les
  * octets lus et si la suite a été coupée (pour le journal). */
 export interface MerchantPage {
   html: string;
@@ -321,8 +329,8 @@ export interface MerchantPage {
   truncated?: boolean;
 }
 
-/** Les premiers octets (512 Ko au plus) de la page publique d'une boutique,
- * avec les garde-fous de lib/publicImage.ts ; refus si ce n'est pas du HTML. */
+/** Les premiers octets de la page publique d'une boutique (512 Ko ; jusqu'à
+ * 1,5 Mo tant que son prix n'est pas lu), avec les garde-fous de lib/publicImage.ts ; refus si ce n'est pas du HTML. */
 export async function fetchMerchantPage(pageUrl: string, resolver?: Resolver): Promise<MerchantPage> {
   const signal = AbortSignal.timeout(MERCHANT_PAGE_TIMEOUT_MS);
   const { response, url } = await openPublicUrl(pageUrl, PAGE_REQUEST_HEADERS, signal, resolver);
@@ -334,24 +342,33 @@ export async function fetchMerchantPage(pageUrl: string, resolver?: Resolver): P
   const chunks: Buffer[] = [];
   let size = 0;
   let truncated = false;
+  let limit = MERCHANT_PAGE_MAX_BYTES;
   try {
     for await (const chunk of response) {
       const buffer = chunk as Buffer;
       chunks.push(buffer);
       size += buffer.length;
-      // Assez lu : l'image est annoncée dans l'en-tête de la page.
-      if (size >= MERCHANT_PAGE_MAX_BYTES) {
-        truncated = size > MERCHANT_PAGE_MAX_BYTES || !response.readableEnded;
+      // Assez lu : l'image est annoncée dans l'en-tête de la page ; le prix, parfois bien plus loin.
+      if (size >= limit && limit === MERCHANT_PAGE_MAX_BYTES && saysNoPriceYet(Buffer.concat(chunks).subarray(0, limit), url)) limit = MERCHANT_PAGE_PRICE_MAX_BYTES;
+      if (size >= limit) {
+        truncated = size > limit || !response.readableEnded;
         break;
       }
     }
   } catch {
-    throw new PublicImageError("Page injoignable");
+    // La suite n'est pas venue (trop lente, coupée) : ce qui est déjà lu suffisait jusqu'ici, il sert.
+    if (limit === MERCHANT_PAGE_MAX_BYTES) throw new PublicImageError("Page injoignable");
+    truncated = true;
   } finally {
     response.destroy();
   }
-  const body = Buffer.concat(chunks).subarray(0, MERCHANT_PAGE_MAX_BYTES);
+  const body = Buffer.concat(chunks).subarray(0, limit);
   return { html: body.toString("utf8"), url: url.toString(), bytes: body.length, truncated };
+}
+
+/** Le début de la page ne dit pas encore le prix (ni qu'il est incertain). */
+function saysNoPriceYet(start: Buffer, url: URL): boolean {
+  return extractShopPage(start.toString("utf8"), url.toString()).price === "none";
 }
 
 /** Largeur et hauteur d'une vraie image (premiers octets vérifiés avant
@@ -455,7 +472,9 @@ export async function measureMainImage(data: Buffer): Promise<{ width: number; h
 }
 
 /** Page de la boutique lisible par notre robot : https, et jamais une page de
- * Google (un résultat sans lien direct garde la fiche de Google Shopping). */
+ * Google (un résultat sans lien direct garde la fiche de Google Shopping) ni
+ * une page de liste reconnue à coup sûr (lib/listingPage.ts : ses photos et
+ * ses prix sont ceux d'autres pièces). */
 export function isMerchantPage(url: string | null): url is string {
   if (!url) return false;
   try {
@@ -463,7 +482,7 @@ export function isMerchantPage(url: string | null): url is string {
   } catch {
     return false;
   }
-  return !isGoogleLink(url);
+  return !isGoogleLink(url) && !isListingPage(url);
 }
 
 // ---------------------------------------------------------------------------
@@ -476,7 +495,7 @@ export function isMerchantPage(url: string | null): url is string {
 
 export type PageReadOutcome = "ok" | "refused" | "rate_limited" | "server_error" | "timeout" | "redirects" | "not_html" | "unreachable" | "paused";
 /** Qui a demandé la lecture (pour le journal). */
-export type PageNeed = "card" | "hero" | "pool" | "kept";
+export type PageNeed = "card" | "hero" | "pool" | "kept" | "link";
 
 export const HOST_PAUSE_MS = 6 * 60 * 60 * 1000;
 export const HOST_REFUSALS_WINDOW_MS = 60 * 60 * 1000;
@@ -634,11 +653,11 @@ export async function readShopPage(
   }
   const read = extractShopPage(page.html, page.url);
   // Redirigée vers une autre page du même site (produit retiré renvoyé vers
-  // un autre) : ni prix, ni stock, ni photos, ni image — jamais ceux d'un
-  // autre produit.
+  // un autre) : ni prix, ni stock, ni tailles, ni photos, ni image — jamais
+  // ceux d'un autre produit.
   const redirectedAway = redirectedToOtherPage(pageUrl, page.url);
   const shop: ShopPage = redirectedAway
-    ? { ...read, chosen: false, photos: [], mainCandidates: [], offer: null, price: "none", stock: "unknown", shopifyHandle: null }
+    ? { ...read, chosen: false, name: null, photos: [], mainCandidates: [], offer: null, price: "none", stock: "unknown", shopifyHandle: null, sizes: null }
     : read;
   if (log && !shared) logPageRead(log, need, { outcome: "ok", status: null, ms: Date.now() - started, page, shop, redirectedAway });
   return { page, shop };
@@ -646,11 +665,16 @@ export async function readShopPage(
 
 /** Lit la page, trouve la grande image et la vérifie : son adresse, ou null. */
 export async function findMerchantImage(pageUrl: string, resolver?: Resolver, log: Pick<FastifyBaseLogger, "info"> | null = null, need: PageNeed = "pool"): Promise<string | null> {
-  const { page, shop } = await readShopPage(pageUrl, need, log, resolver);
-  // Galerie (retours du build 4) et faits (build 5) : la page déjà lue
-  // remplit aussi la mémoire, sans rien lire de plus ; seulement interrupteur allumé.
-  if (merchantGalleryEnabled() || merchantPageFactsEnabled()) rememberGallery(pageUrl, galleryOfPage(pageUrl, page, shop));
-  const imageUrl = shop.mainCandidates[0];
+  // Page déjà lue pour vérifier son lien (lib/resultLinks.ts) : ses faits suffisent, la boutique n'est pas redemandée.
+  const remembered = need === "pool" ? usableRememberedGallery(pageUrl)?.facts : undefined;
+  let imageUrl = remembered?.mainCandidates[0];
+  if (!remembered) {
+    const { page, shop } = await readShopPage(pageUrl, need, log, resolver);
+    // Galerie (retours du build 4) et faits (build 5) : la page déjà lue
+    // remplit aussi la mémoire, sans rien lire de plus ; seulement interrupteur allumé.
+    if (merchantGalleryEnabled() || merchantPageFactsEnabled()) rememberGallery(pageUrl, galleryOfPage(pageUrl, page, shop));
+    imageUrl = shop.mainCandidates[0];
+  }
   if (!imageUrl) return null;
   const data = await downloadPublicImage(imageUrl, resolver);
   // Retours du build 11 : ni bandeau, ni logo sur fond blanc (measureMainImage).

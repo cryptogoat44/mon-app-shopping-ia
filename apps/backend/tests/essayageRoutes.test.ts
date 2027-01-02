@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import multipart from "@fastify/multipart";
+import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TryonRunResponse, TryonStatus } from "@monapp/shared-types";
@@ -17,6 +18,8 @@ import { requestLocale } from "../src/lib/locale.js";
 import { LOG_REDACT_PATHS, MASKED_DATA, requestLogFields, scrubLogLine, withoutErrorDetails } from "../src/lib/logPrivacy.js";
 import { AI_DIGITAL_SOURCE_TYPE } from "../src/lib/tryon/band.js";
 import { DEFAULT_FASHN_API_BASE_URL, TRYON_CONSENT_VERSION, type TryonConfig, type TryonConfigState } from "../src/lib/tryon/config.js";
+import { resetPublishing } from "../src/lib/tryon/posts.js";
+import { resetSharing } from "../src/lib/tryon/shares.js";
 import { FakeProvider, type FakeProviderOptions } from "../src/lib/tryon/providers/fake.js";
 import { TryonProviderError, type TryOnProvider, type TryonRunInput, type TryonRunOutput } from "../src/lib/tryon/provider.js";
 import { downloadPublicImage, PublicImageError } from "../src/lib/publicImage.js";
@@ -115,6 +118,9 @@ afterEach(async () => {
 
 beforeEach(() => {
   lines = [];
+  // Les sondes de 0064 et 0067 se souviennent de leur réponse : chaque test a sa base.
+  resetSharing();
+  resetPublishing();
   download.mockRejectedValue(new PublicImageError("Image injoignable"));
 });
 
@@ -232,11 +238,12 @@ describe("éteint : rien n'est proposé, rien ne part", () => {
   it("le message est traduit en anglais ; retirer son consentement reste possible", async () => {
     const fake = database({ flag: false });
     const target = await tryonApp(fake);
-    const english = await target.inject({ method: "POST", url: "/api/tryon/age-gate", payload: { birthDate: "1990-01-01" }, headers: { "accept-language": "en" } });
+    const english = await target.inject({ method: "POST", url: "/api/tryon/age-gate", payload: { birthDate: "1990-01-01" }, headers: { "accept-language": "en-GB" } });
     expect(english.json()).toEqual({ error: "feature_disabled", message: "Virtual try-on isn't available." });
     const withdrawn = await target.inject({ method: "DELETE", url: "/api/tryon/consent" });
     expect(withdrawn.statusCode).toBe(200);
-    expect(withdrawn.json()).toEqual({ consent: { required: true, version: TRYON_CONSENT_VERSION } });
+    // `imagesLeft` : aucune image publiée ni envoyée à effacer (tests/effacerEssais.test.ts).
+    expect(withdrawn.json()).toEqual({ consent: { required: true, version: TRYON_CONSENT_VERSION }, imagesLeft: false });
     expect(fake.table("tryon_profiles")[0]!.consent_withdrawn_at).toBe(NOW.toISOString());
   });
 
@@ -305,7 +312,34 @@ describe("statut : âge, consentement, essais restants", () => {
       ageGate: "unknown",
       consent: { required: true, version: TRYON_CONSENT_VERSION },
       remaining: { free: 5, bonus: 0, nextReset: NEXT_RESET, monthlyLimit: 5 },
+      // « Avis » (0064, 30 décembre 2026) : l'image d'un essai s'envoie à un ami.
+      sharing: true,
     });
+  });
+
+  it("la publication dans le Fil n'est annoncée qu'avec la migration 0067 (ci-dessus : sans elle)", async () => {
+    const fake = database();
+    const { rpc } = fake.db;
+    fake.db.rpc = async (fn, args = {}) => (fn === "tryon_posts_read" ? { data: [], error: null } : rpc(fn, args));
+    expect(await status(await tryonApp(fake))).toMatchObject({ sharing: true, publishing: true });
+  });
+
+  it("sans la migration 0064 : l'essayage marche, l'envoi à un ami n'est pas annoncé, l'essai ne note aucune empreinte", async () => {
+    download.mockResolvedValue(GARMENT);
+    const fake = database({ db: { missing: ["tryon_shares"], missingColumns: { tryon_events: ["result_sha256"] } } });
+    const target = await tryonApp(fake);
+    expect(await status(target)).not.toHaveProperty("sharing");
+    expect((await run(target)).statusCode).toBe(200);
+    expect(events(fake)[0]).not.toHaveProperty("result_sha256");
+  });
+
+  it("avec elle : l'empreinte notée est celle de l'image rendue, à l'octet près", async () => {
+    download.mockResolvedValue(GARMENT);
+    const fake = database();
+    const made = await run(await tryonApp(fake));
+    expect(made.statusCode).toBe(200);
+    const image = Buffer.from(made.json().image.slice("data:image/jpeg;base64,".length), "base64");
+    expect(events(fake)[0]!.result_sha256).toBe(createHash("sha256").update(image).digest("hex"));
   });
 
   it("base illisible : éteint plutôt qu'une erreur (l'app ne propose rien)", async () => {
@@ -380,7 +414,8 @@ describe("consentement versionné", () => {
     expect(await status(target)).toMatchObject({ consent: { required: false } });
 
     const withdrawn = await target.inject({ method: "DELETE", url: "/api/tryon/consent" });
-    expect(withdrawn.json()).toEqual({ consent: { required: true, version: TRYON_CONSENT_VERSION } });
+    // `imagesLeft` : aucune image publiée ni envoyée à effacer (tests/effacerEssais.test.ts).
+    expect(withdrawn.json()).toEqual({ consent: { required: true, version: TRYON_CONSENT_VERSION }, imagesLeft: false });
     expect(await status(target)).toMatchObject({ consent: { required: true } });
     expect(fake.table("tryon_profiles")[0]).toMatchObject({ consent_version: TRYON_CONSENT_VERSION, consent_withdrawn_at: NOW.toISOString() });
     expect((await run(target)).json().error).toBe("tryon_consent_required");
@@ -430,7 +465,7 @@ describe("un essai réussi", () => {
 
   it("le bandeau est dans la langue de l'app (anglais)", async () => {
     const french = await run(await tryonApp(database()));
-    const english = await run(await tryonApp(database()), {}, undefined, { "accept-language": "en" });
+    const english = await run(await tryonApp(database()), {}, undefined, { "accept-language": "en-GB" });
     expect(french.statusCode).toBe(200);
     expect(english.statusCode).toBe(200);
     expect(french.json().image).not.toBe(english.json().image);
@@ -501,7 +536,7 @@ describe("un seul délai par essai, dès la réservation (100 s, sous les 120 s 
     ]);
     const fake = database();
     const target = await tryonApp(fake, { provider, now: clock.now });
-    const response = await run(target, {}, undefined, { "accept-language": "en" });
+    const response = await run(target, {}, undefined, { "accept-language": "en-GB" });
     expect(response.statusCode).toBe(504);
     expect(response.json()).toEqual({ error: "tryon_timeout", message: "The try-on took too long. Please try again in a moment." });
     expect(download).not.toHaveBeenCalled();
@@ -533,8 +568,8 @@ describe("un seul délai par essai, dès la réservation (100 s, sous les 120 s 
   });
 
   it("le délai commun reste sous celui du site (envoi de la photo, bandeau et décompte en plus) et loin de la libération par la base", () => {
-    const sheet = readFileSync(join(__dirname, "../../mobile/src/components/tryon-sheet.web.tsx"), "utf8");
-    const clientTimeout = Number(/const CLIENT_TIMEOUT_MS = ([\d_]+);/.exec(sheet)?.[1]?.replaceAll("_", ""));
+    const flow = readFileSync(join(__dirname, "../../mobile/src/lib/tryon-flow.ts"), "utf8");
+    const clientTimeout = Number(/const CLIENT_TIMEOUT_MS = ([\d_]+);/.exec(flow)?.[1]?.replaceAll("_", ""));
     expect(clientTimeout).toBe(120_000);
     expect(clientTimeout - TRYON_TRY_DEADLINE_MS).toBeGreaterThanOrEqual(20_000);
     const migration = readFileSync(join(__dirname, "../supabase/migrations/0042_essayage_virtuel.sql"), "utf8");
@@ -657,7 +692,7 @@ describe("budget du mois", () => {
     // 100 $ à 0,075 $ le crédit : 1 333 crédits dépensés, plus de quoi payer un essai de plus.
     fake.table("tryon_usage_months").push({ month: "2026-11", credits_used: 1333, tries_succeeded: 1333 });
     const target = await tryonApp(fake);
-    for (const headers of [{}, { "accept-language": "en" }] as Record<string, string>[]) {
+    for (const headers of [{}, { "accept-language": "en-GB" }] as Record<string, string>[]) {
       const response = await run(target, {}, undefined, headers);
       expect(response.statusCode).toBe(503);
       expect(response.json().error).toBe("tryon_budget_reached");
@@ -722,7 +757,7 @@ describe("échecs du fournisseur : un message clair, jamais décompté", () => {
     it(`${failure} → ${httpStatus} ${error}`, async () => {
       const fake = database();
       const target = await tryonApp(fake, { provider: { failure } });
-      const response = await run(target, {}, undefined, { "accept-language": "en" });
+      const response = await run(target, {}, undefined, { "accept-language": "en-GB" });
       expect(response.statusCode).toBe(httpStatus);
       expect(response.json()).toEqual({ error, message: english });
       expect(events(fake)[0]).toMatchObject({ status: "failed", error_code: failure, quota_source: null, credits_used: 0 });
@@ -845,7 +880,7 @@ describe("limites par membre (rallumées le temps du test)", () => {
     for (let index = 0; index < RATE_LIMITS.tryonAgeGate.max; index += 1) {
       expect((await target.inject({ method: "POST", url: "/api/tryon/age-gate", payload: { birthDate: "pas une date" } })).statusCode).toBe(400);
     }
-    const limited = await target.inject({ method: "POST", url: "/api/tryon/age-gate", payload: { birthDate: "1990-01-01" }, headers: { "accept-language": "en" } });
+    const limited = await target.inject({ method: "POST", url: "/api/tryon/age-gate", payload: { birthDate: "1990-01-01" }, headers: { "accept-language": "en-GB" } });
     expect(limited.statusCode).toBe(429);
     expect(limited.json()).toEqual({ error: "tryon_rate_limited", message: "Too many attempts in a short time. Please try again in an hour." });
     expect(limited.headers["retry-after"]).toBeDefined();
@@ -974,7 +1009,7 @@ describe("garde-fou : une pièce qui ne se porte pas sur le corps est refusée a
     error: "tryon_item_not_wearable",
     message: "L'essayage ne fonctionne que pour les vêtements. Les chaussures, sacs, bijoux et accessoires ne peuvent pas être essayés.",
   };
-  const NOT_WEARABLE_EN = { error: "tryon_item_not_wearable", message: "Try-on only works for clothes. Shoes, bags, jewellery and accessories can't be tried on." };
+  const NOT_WEARABLE_EN = { error: "tryon_item_not_wearable", message: "Try-on only works for clothes. Shoes, bags, jewelry and accessories can't be tried on." };
 
   /** La fausse base, avec des pièces nommées de la recherche du membre. */
   function withPieces(fake: Fake): Fake {
@@ -1013,7 +1048,7 @@ describe("garde-fou : une pièce qui ne se porte pas sur le corps est refusée a
       const french = await run(target, { itemId });
       expect(french.statusCode).toBe(422);
       expect(french.json()).toEqual(NOT_WEARABLE_FR);
-      const english = await run(target, { itemId }, undefined, { "accept-language": "en" });
+      const english = await run(target, { itemId }, undefined, { "accept-language": "en-GB" });
       expect(english.statusCode).toBe(422);
       expect(english.json()).toEqual(NOT_WEARABLE_EN);
     }

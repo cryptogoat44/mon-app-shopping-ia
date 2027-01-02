@@ -4,12 +4,12 @@ import { describe, expect, it } from "vitest";
 import { en } from "../src/i18n/en";
 import { fr } from "../src/i18n/fr";
 import { ApiError, parseRetryAfter } from "../src/lib/api-error";
-import { embedFailureReason, retryAfterMinutes, retryOffered } from "../src/lib/player-decision";
+import { embedFailureReason, retryOffered } from "../src/lib/player-decision";
 import { sanitizeProps } from "../src/lib/analytics-events";
 
 // Build 11, essai du fondateur du 15 décembre 2026 (« je n'ai plus du tout la possibilité de spotter… de la lire ») :
 // après 8 ou 9 vidéos Instagram dans l'heure, notre serveur répondait 429 (10 demandes vers Meta par membre et par
-// heure) et l'app disait « Cette vidéo ne peut pas être lue ici », sans « Réessayer ». Désormais : la limite relevée
+// heure) et l'app disait « Cette vidéo ne peut pas être lue ici », sans rien à faire. Désormais : la limite relevée
 // (serveur), et ce 429 dit tel quel, avec le délai (en-tête Retry-After) et « Réessayer » ; une réponse inconnue est
 // passagère.
 
@@ -40,19 +40,21 @@ describe("l'en-tête Retry-After", () => {
 describe("le 429 de nos limites : sa phrase, son délai, « Réessayer »", () => {
   const limited = new ApiError(429, { error: "rate_limited", message: "Trop de tentatives en peu de temps." }, 41 * 60 + 5);
 
-  it("plus jamais « ne peut pas être lue ici » : la raison « embed_limited », passagère, avec N minutes", () => {
+  it("plus jamais « ne peut pas être lue ici » : la raison « embed_limited », passagère, avec son délai", () => {
     expect(embedFailureReason(limited)).toBe("embed_limited");
     expect(retryOffered("embed_limited")).toBe(true);
-    expect(retryAfterMinutes(limited)).toBe(42);
+    expect(limited.retryAfterSeconds).toBe(2_465);
   });
 
-  it("l'écran du lecteur officiel : la phrase avec le délai, et « Réessayer »", () => {
+  // 30 décembre 2026 (demande du fondateur, « on réessaye tout seul ») : le délai est attendu, puis l'essai repart sans
+  // bouton ; la phrase dit que la vidéo s'ouvrira toute seule.
+  it("l'écran du lecteur officiel : la phrase avec le délai, et l'essai qui repart tout seul après lui", () => {
     const gate = read("src", "components", "official-gate.tsx");
-    expect(gate).toContain("const waitMinutes = retryAfterMinutes(error);");
-    expect(gate).toContain('reason === "embed_refused" ? { ...current, unplayable: "refused" } : { kind: "fallback", reason, waitMinutes }');
-    expect(gate).toContain('if (reason === "embed_limited") return post ? t.videoLink.leadLimitedPost(waitMinutes) : t.videoLink.leadLimited(waitMinutes);');
-    expect(gate).toContain('const TRANSIENT: readonly FallbackReason[] = ["server_unknown", "embed_busy", "no_answer", "embed_limited", "webview_error"];');
-    expect(gate).toContain("{TRANSIENT.includes(stage.reason) ? (");
+    // Le délai de l'en-tête devient une heure : les minutes affichées avancent, l'essai part à cette heure.
+    expect(read("src", "lib", "use-player-patience.ts")).toContain("readyAt: limited && retryAfterSeconds ? now + delay : null");
+    expect(gate).toContain("const minutes = guide.readyAt === null ? null : Math.max(1, Math.ceil((guide.readyAt - now) / 60_000));");
+    expect(gate).toContain('if (reason === "embed_busy" || reason === "embed_limited") return failed(reason, "embed", error);');
+    expect(gate).toContain('if (reason === "embed_limited") return post ? t.videoLink.leadWaitingLimitedPost(waitMinutes) : t.videoLink.leadWaitingLimited(waitMinutes);');
     // L'écran du build 6 (site, Android) : la même phrase, sans délai, jamais « Instagram ne répond pas ».
     const screen = read("src", "app", "(app)", "spot", "lecteur.tsx");
     const lead = screen.slice(screen.indexOf("function fallbackLead("), screen.indexOf("function TopBar("));

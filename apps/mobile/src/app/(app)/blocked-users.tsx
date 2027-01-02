@@ -44,9 +44,9 @@ function BlockedUserRow({ user, onUnblocked }: { user: BlockedUser; onUnblocked:
       onUnblocked(user.id);
     } catch (e) {
       showToast(e instanceof ApiError ? e.message : t.blockedUsers.unblockError);
-    } finally {
-      setBusy(false);
     }
+    // Plus de `finally` (le compilateur React ne sait pas le lire) ; l'erreur ne relance rien, rendu aux mêmes moments.
+    setBusy(false);
   }
 
   const actions: MenuAction[] = [{ key: "unblock", label: t.blockedUsers.unblock, systemImage: "hand.raised", disabled: busy, onPress: () => void handleUnblock() }];

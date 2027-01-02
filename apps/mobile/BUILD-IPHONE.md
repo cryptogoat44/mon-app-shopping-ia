@@ -35,7 +35,7 @@ Pour chacune : le nom, la valeur, la visibilité, et les environnements cochés.
 | `EXPO_PUBLIC_TURNSTILE_SITE_KEY` | clé **publique** (« Site Key ») du widget anti-robots Cloudflare Turnstile, la même que sur Render pour le site (`ANTI-ROBOTS.md`). **Jamais** la « Secret Key ». | Plain text | preview, production |
 | `EXPO_PUBLIC_ENVIRONMENT` | `beta` | Plain text | preview seulement |
 | `EXPO_PUBLIC_ENVIRONMENT` | `production` | Plain text | production seulement |
-| `EXPO_PUBLIC_PUBLISHER_NAME`, `_STATUS`, `_ADDRESS`, `_EMAIL`, `_PHONE` | l'identité de l'éditeur, comme sur Render (pages légales et « Nous contacter ») | Plain text | preview, production |
+| `EXPO_PUBLIC_PUBLISHER_NAME`, `_STATUS`, `_ADDRESS`, `_PHONE` | l'identité de l'éditeur, comme sur Render (pages légales). L'adresse e-mail est dans le code depuis le 31 décembre 2026 (`domaineCourriel`, MARQUE.md) | Plain text | preview, production |
 | `SENTRY_AUTH_TOKEN` | le jeton Sentry (section 3) | **Secret** | preview, production |
 
 Les valeurs Sentry, PostHog et des adresses sont celles qui figuraient jusqu'ici
@@ -65,8 +65,8 @@ message en français :
 - pour un build `production` (App Store) seulement, s'il resterait un **texte
   provisoire** à l'écran, ce qu'Apple refuse (règle 2.1 : « placeholder
   text […] should be scrubbed before submission ») :
-  - un des cinq réglages de l'éditeur `EXPO_PUBLIC_PUBLISHER_NAME`, `_STATUS`,
-    `_ADDRESS`, `_EMAIL`, `_PHONE` manque (ou contient encore un texte entre
+  - un des quatre réglages de l'éditeur `EXPO_PUBLIC_PUBLISHER_NAME`, `_STATUS`,
+    `_ADDRESS`, `_PHONE` manque (ou contient encore un texte entre
     crochets) : les pages légales afficheraient « [À compléter : …] » ;
   - un passage entre crochets « [À compléter », « [À vérifier », « [À décider »
     (ou en anglais « [To be completed », « [To be verified », « [To be

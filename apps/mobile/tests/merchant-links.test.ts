@@ -17,6 +17,11 @@ vi.mock("expo-web-browser", () => ({
   openBrowserAsync: vi.fn(async () => ({ type: "opened" })),
 }));
 
+// L'écran Safari de l'app (modules/shop-browser) : absent ici, comme dans un build d'avant ; tests/annonce-retiree.test.ts
+// l'essaie présent.
+vi.mock("expo", () => ({ requireOptionalNativeModule: () => null }));
+vi.mock("@react-native-async-storage/async-storage", () => ({ default: {} }));
+
 // Statistiques d'usage : seul l'appel (« lien marchand ouvert ») est observé.
 vi.mock("../src/lib/analytics", () => ({ track: vi.fn() }));
 
@@ -238,11 +243,11 @@ describe("prix d'abord : place de la proposition dans la statistique du clic", (
       matchId: "match-prix-d-abord",
       url: "https://marchand.example/sans-prix",
       context: "result",
-      placement: { rank: 3, displayed_position: 9, in_no_price_section: true },
+      placement: { rank: 3, displayed_position: 9 },
     });
 
     expect(analyticsMock).toHaveBeenCalledOnce();
-    expect(analyticsMock).toHaveBeenCalledWith("merchant_link_opened", { context: "result", rank: 3, displayed_position: 9, in_no_price_section: true });
+    expect(analyticsMock).toHaveBeenCalledWith("merchant_link_opened", { context: "result", rank: 3, displayed_position: 9 });
     expect(trackMock).toHaveBeenCalledWith("match-prix-d-abord", "result");
   });
 

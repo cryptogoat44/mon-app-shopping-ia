@@ -29,7 +29,7 @@ import {
   deletePushToken,
   deletePushTokenSchema,
   forgetPushTokenEverywhere,
-  pushAvailable,
+  pushAvailableTo,
   pushReady,
   registerPushTokenSchema,
   savePushToken,
@@ -44,7 +44,7 @@ export default async function pushTokensRoutes(fastify: FastifyInstance) {
   // Enregistrer cet appareil, ou rafraîchir son jeton. Notifications coupées
   // (PUSH_ENABLED) ou migration 0035 absente : 404, rien n'est enregistré.
   fastify.put("/api/me/push-token", options, async (request, reply) => {
-    if (!(await pushAvailable(fastify))) return reply.code(404).send(PUSH_UNAVAILABLE);
+    if (!(await pushAvailableTo(fastify, request.user!.id))) return reply.code(404).send(PUSH_UNAVAILABLE);
     const body = parseInput(registerPushTokenSchema, request.body, reply, INVALID_PUSH_TOKEN);
     if (!body) return;
     try {

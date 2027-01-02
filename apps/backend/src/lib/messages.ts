@@ -59,7 +59,7 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
     "This image is also used by other content: nothing was deleted or changed. Please report this case to the technical team.",
   "L'image n'a pas pu être effacée du stockage : rien n'a été changé. Réessayez dans un instant.":
     "The image couldn't be deleted from storage: nothing was changed. Please try again in a moment.",
-  "Le retrait d'une image ne s'annule pas : le fichier a été effacé.": "Removing an image can't be undone: the file has been deleted.",
+  "Le retrait d'une image ne s'annule pas.": "Removing an image can't be undone.",
   "Commentaire introuvable.": "Comment not found.",
   "Contenu introuvable.": "Content not found.",
   "Décision invalide.": "Invalid decision.",
@@ -277,6 +277,16 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   "Votre âge a déjà été vérifié.": "Your age has already been verified.",
   "Indiquez d'abord votre date de naissance.": "Please enter your date of birth first.",
   "L'essayage virtuel est réservé aux personnes majeures.": "Virtual try-on is only available to adults.",
+  "Dans votre pays, l'âge minimum pour s'inscrire est plus élevé. Confirmez votre âge pour continuer.": "The minimum age to sign up is higher in your country. Confirm your age to continue.",
+  "Trop de demandes en ce moment. Réessayez dans une heure, ou écrivez-nous à l'adresse de nos mentions légales.":
+    "Too many requests right now. Try again in an hour, or write to the address in our legal notice.",
+  "Ce formulaire n'est pas disponible pour le moment. Écrivez-nous à l'adresse de nos mentions légales.":
+    "This form isn't available right now. Please write to the address in our legal notice.",
+  "Votre demande est incomplète. Vérifiez chaque champ.": "Your request is incomplete. Please check each field.",
+  "Aucune demande ne porte ce numéro. Vérifiez-le.": "No request has this number. Please check it.",
+  "Cette demande a déjà reçu une réponse.": "This request has already been answered.",
+  "Cette demande n'existe pas.": "This request doesn't exist.",
+  "L'essayage virtuel est réservé aux personnes de 15 ans et plus.": "Virtual try-on is only available to people aged 15 or over.",
   "Acceptez d'abord les conditions de l'essayage virtuel.": "Please accept the virtual try-on terms first.",
   "Les conditions de l'essayage virtuel ont changé. Relisez-les, puis acceptez-les à nouveau.":
     "The virtual try-on terms have changed. Please read them again, then accept them.",
@@ -305,10 +315,34 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   "Vous avez envoyé beaucoup de signalements en peu de temps. Réessayez dans une heure.": "You've sent a lot of reports in a short time. Please try again in an hour.",
   // Garde-fou de l'essayage (lib/tryon/wornPiece.ts) : pièce qui ne se porte pas sur le corps.
   "L'essayage ne fonctionne que pour les vêtements. Les chaussures, sacs, bijoux et accessoires ne peuvent pas être essayés.":
-    "Try-on only works for clothes. Shoes, bags, jewellery and accessories can't be tried on.",
+    "Try-on only works for clothes. Shoes, bags, jewelry and accessories can't be tried on.",
+  // Maillots et lingerie, essayage vidéo et direct (lib/tryon/replies.ts, migration 0063).
+  "Les maillots de bain et la lingerie ne peuvent pas être essayés.": "Swimwear and lingerie can't be tried on.",
+  "Essai introuvable.": "Try-on not found.",
+  "Cet essai n'est pas compris dans votre formule.": "This try-on isn't included in your plan.",
+  "Confirmez que cette vidéo est la vôtre.": "Please confirm that this video is of you.",
+  "Confirmez que c'est bien vous devant la caméra.": "Please confirm that you're the person in front of the camera.",
+  "Cette vidéo n'a pas pu être lue. Choisissez une vidéo MP4 ou MOV.": "This video couldn't be read. Please choose an MP4 or MOV video.",
+  "Choisissez une vidéo de 1 à 10 secondes.": "Please choose a video between 1 and 10 seconds long.",
+  "La vidéo est trop volumineuse (25 Mo maximum).": "The video is too large (25 MB maximum).",
+  "La vidéo n'a pas pu être créée. Cet essai n'est pas décompté.": "The video couldn't be created. This try-on doesn't count towards your limit.",
+  "Votre vidéo ou l'image de la pièce n'a pas pu être utilisée. Essayez une autre vidéo ou une autre pièce.":
+    "Your video or the piece's image couldn't be used. Please try another video or another piece.",
+  "L'image de cette pièce n'a pas pu être lue. Essayez une autre pièce.": "This piece's image couldn't be read. Please try another piece.",
+  "Cet essai en direct est terminé.": "This live try-on has ended.",
+  "L'essai en direct n'a pas pu démarrer plusieurs fois de suite. Réessayez demain.": "The live try-on failed to start several times in a row. Please try again tomorrow.",
   // Lot « messages, plus de confort » (migration 0044).
   "Cette action sur les messages n'est pas encore disponible.": "This action on messages isn't available yet.",
   "Message introuvable.": "Message not found.",
+  // « Avis » (0064) : envoyer un essai à un ami.
+  "L'envoi d'un essai à un ami n'est pas disponible.": "Sending a try-on to a friend isn't available.",
+  "Seule l'image d'un essai fait dans les dernières 24 heures peut être envoyée. Refaites un essai, puis envoyez-le.":
+    "Only the image of a try-on made in the last 24 hours can be sent. Try it on again, then send it.",
+  "Un essai s'envoie à un ami, ou dans une conversation déjà ouverte.": "You can send a try-on to a friend, or in a conversation that is already open.",
+  "Cette image n'est plus disponible.": "This image is no longer available.",
+  // « Avis dans le Fil » (0067) : répondre à un essai publié.
+  "Vous ne pouvez pas répondre à votre propre publication.": "You can't answer your own post.",
+  "Trop de réponses en peu de temps. Réessayez dans un moment.": "Too many answers in a short time. Please try again in a moment.",
   "Cette conversation n'est pas encore ouverte : vous pourrez aimer un message quand elle le sera.":
     "This conversation isn't open yet: you'll be able to like a message once it is.",
   "Vous avez aimé beaucoup de messages en peu de temps. Réessayez dans un moment.": "You've liked a lot of messages in a short time. Please try again in a moment.",
@@ -391,6 +425,10 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   "Cette publication est privée.": "This post is private.",
   "Cette publication n'existe plus, ou ce fichier n'est plus disponible.": "This post no longer exists, or this file is no longer available.",
   "Cette publication n'a pas pu être récupérée.": "This post couldn't be retrieved.",
+  // Abonnement Apple (migration 0063, routes/membership.ts).
+  "Cet achat n'a pas pu être vérifié.": "This purchase couldn't be verified.",
+  "Cet abonnement est déjà lié à un autre compte. Connectez-vous avec ce compte pour en profiter.":
+    "This subscription is already linked to another account. Sign in with that account to use it.",
   "Les publications sont très demandées en ce moment. Réessayez dans un instant.": "Posts are in high demand right now. Please try again in a moment.",
 };
 

@@ -92,8 +92,8 @@ describe("Réglages : les deux réglages des amis comme les autres", () => {
     expect(block).toContain("label={t.privateAccount.sectionTitle}");
     // Leur texte complet s'ouvre par « En savoir plus » de ce bloc (`detail`, rangé par `order`).
     expect(block).toContain("t.friendShelves.settingWishesTitle, t.friendShelves.settingVaultTitle");
-    expect(setting).toContain('{row("wishes", t.friendShelves.settingWishesTitle, t.friendShelves.settingWishesHelp)}');
-    expect(setting).toContain('{row("vault", t.friendShelves.settingVaultTitle, t.friendShelves.settingVaultHelp)}');
+    expect(setting).toContain('{row("wishes", t.friendShelves.settingWishesTitle, [t.friendShelves.settingWishesHelp])}');
+    expect(setting).toContain('{row("vault", t.friendShelves.settingVaultTitle, [t.friendShelves.settingVaultHelp, ...(purchasesCanBeReported() ? [t.friendShelves.vaultAddedAlone] : [])])}');
   });
 
   it("refusé : l'ancienne présentation (marge du bas de 24, titre en demi-gras, couleurs écrites dans le composant)", () => {

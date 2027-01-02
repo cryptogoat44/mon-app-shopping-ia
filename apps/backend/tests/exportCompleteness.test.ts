@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { LEGAL_DOCUMENT_VERSIONS } from "@monapp/shared-types";
@@ -134,10 +135,38 @@ const quotasProbe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_RO
 const QUOTAS_MIGRATED = !quotasProbe.error && quotasProbe.data === 1;
 const QUOTA_SECTIONS = QUOTAS_MIGRATED ? (["memberEntitlements"] as const) : [];
 
+// Les trois formules : une période payée, un bonus d'achat, la consommation d'une période et une
+// référence de lien, seulement une fois la migration 0063 appliquée sur la
+// base des tests (sans elle, ces clés n'existent pas). Avec elle, le compteur du
+// mois civil disparaît (la consommation de chaque période le remplace).
+const formulasProbe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }).rpc("member_formulas_version");
+const FORMULAS_MIGRATED = !formulasProbe.error && formulasProbe.data === 1;
+const FORMULA_SECTIONS = FORMULAS_MIGRATED ? (["applePeriods", "purchaseBonuses", "memberUsage", "rewardRefs"] as const) : [];
+
 // Pages look (lot « page look ») : une page partagée, seulement une fois la
 // migration 0057 appliquée sur la base des tests (sans elle, section vide).
 const sharedLooksProbe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }).from("shared_looks").select("id").limit(0);
 const SHARED_LOOK_SECTIONS = sharedLooksProbe.error ? [] : (["sharedLooks"] as const);
+
+// Statistiques sur les pièces : une ligne, écrite directement, seulement une fois
+// les migrations 0066 et 0076 appliquées sur la base des tests (sans elles, la clé n'existe pas).
+const usageProbe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }).rpc("usage_stats_version");
+const USAGE_SECTIONS = !usageProbe.error && usageProbe.data === 2 ? (["usageEvents"] as const) : [];
+
+// Achats signalés par une boutique : une ligne, écrite directement, seulement une fois
+// les migrations 0068 et 0071 appliquées sur la base des tests (sans elles, la clé n'existe pas).
+const purchasesProbe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }).rpc("reported_purchases_version");
+const PURCHASE_SECTIONS = !purchasesProbe.error && purchasesProbe.data === 2 ? (["reportedPurchases"] as const) : [];
+
+// Photos masquées ou retirées par la modération : une ligne, écrite directement, seulement une
+// fois la migration 0069 appliquée sur la base des tests (sans elle, la clé n'existe pas).
+const moderatedPhotosProbe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }).rpc("moderation_files_version");
+const MODERATED_PHOTO_SECTIONS = !moderatedPhotosProbe.error && moderatedPhotosProbe.data === 1 ? (["moderatedPhotos"] as const) : [];
+
+// Pays du compte et numéros d'essai : une ligne de chaque, écrite directement, seulement une fois la
+// migration 0073 appliquée sur la base des tests (sans elle, ces clés n'existent pas).
+const countryProbe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }).from("member_country").select("country").limit(0);
+const COUNTRY_SECTIONS = countryProbe.error ? [] : (["memberCountry", "tryonProviderJobs"] as const);
 
 // Sections qui sont un objet (ou null), pas une liste.
 const OBJECT_SECTIONS = [
@@ -146,7 +175,7 @@ const OBJECT_SECTIONS = [
   "adminRole",
   "suspension",
   ...(TRYON_MIGRATED ? (["tryonProfile"] as const) : []),
-  ...(QUOTAS_MIGRATED ? (["monthlyQuota"] as const) : []),
+  ...(QUOTAS_MIGRATED && !FORMULAS_MIGRATED ? (["monthlyQuota"] as const) : []),
 ] as const;
 
 // Clés du JSON, dans l'ordre : celles d'avant (anciennes versions de l'app
@@ -218,9 +247,30 @@ const JSON_KEYS = [
   // Quotas par membre (migration 0053), de même.
   "memberEntitlements",
   "monthlyQuota",
+  // Le pays du compte et les numéros d'essai (migration 0073) ; clés absentes sans elle.
+  ...COUNTRY_SECTIONS,
   // Pages look (migration 0057), de même.
   "sharedLooks",
+  // « Avis » (migration 0064), de même.
+  "tryonShares",
+  // « Avis dans le Fil » (migration 0067), de même.
+  "tryonPosts",
+  "tryonVotes",
+  // Les trois formules : seulement avec la migration 0063 (sans elle, le fichier d'avant).
+  ...FORMULA_SECTIONS,
+  // Statistiques sur les pièces (migration 0066), de même ; clé absente sans elle.
+  ...USAGE_SECTIONS,
+  // Achats signalés (migration 0068), de même.
+  ...PURCHASE_SECTIONS,
+  // Photos masquées ou retirées (migration 0069), de même.
+  ...MODERATED_PHOTO_SECTIONS,
 ];
+
+// Uniques sur toute la base des tests : une commande, un numéro d'abonnement et une référence de lien.
+const ORDER_REF = `export-${randomBytes(8).toString("hex")}`;
+const APPLE_TRANSACTION = `99${Date.now()}`;
+const REWARD_REF = randomBytes(16).toString("hex");
+const PROVIDER_JOB = `export-${randomBytes(8).toString("hex")}`;
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
 
@@ -279,6 +329,10 @@ describe("export RGPD complet", () => {
       });
       if (look.error) throw look.error;
     }
+    if (USAGE_SECTIONS.length > 0) {
+      const usage = await app.supabaseAdmin.from("usage_events").insert({ user_id: user.id, kind: "recherche", day: "2026-12-30", piece_name: "Sac", category: "Sacs", price: 89.9, currency: "EUR", country: "FR" });
+      if (usage.error) throw usage.error;
+    }
     // Compte privé : une demande reçue (de l'ami) et une demande envoyée (à
     // lui), écrites directement. Jamais l'administratrice de test : elle ne
     // doit être nommée nulle part dans l'export. Jamais l'inconnu non plus :
@@ -313,14 +367,15 @@ describe("export RGPD complet", () => {
     const { error: feedbackError } = await app.supabaseAdmin.from("match_feedback").insert({ user_id: user.id, match_id: match!.id, reason: "wrong_item" });
     if (feedbackError) throw feedbackError;
 
-    // Clic marchand avec contexte, puis un achat suivi rattaché à ce clic.
-    await app.inject({
-      method: "POST",
-      url: `/api/product-matches/${match!.id}/click`,
-      headers: { ...authHeaders(user.token), "user-agent": "test-agent" },
-      payload: { context: "result" },
-    });
-    const { data: click } = await app.supabaseAdmin.from("affiliate_clicks").select("id").eq("user_id", user.id).single();
+    // Un clic d'avant le 30 décembre 2026 (la route ne note plus ni l'écran ni l'appareil : tests/clicsBoutique.test.ts),
+    // que l'export doit toujours rendre, puis un achat suivi rattaché à ce clic.
+    const { data: opened } = await app.supabaseAdmin.from("affiliate_links").select("id").eq("product_match_id", match!.id).limit(1).single();
+    const { data: click, error: clickError } = await app.supabaseAdmin
+      .from("affiliate_clicks")
+      .insert({ affiliate_link_id: opened!.id, user_id: user.id, context: "result", user_agent: "test-agent" })
+      .select("id")
+      .single();
+    if (clickError) throw clickError;
     const { error: conversionError } = await app.supabaseAdmin.from("affiliate_conversions").insert({
       affiliate_click_id: click!.id,
       external_conversion_id: `test-${user.id}`,
@@ -465,6 +520,47 @@ describe("export RGPD complet", () => {
       if (entitlementError) throw entitlementError;
     }
 
+    // Les trois formules (0063) : écrites directement (aucun achat, aucun message d'Apple).
+    if (FORMULA_SECTIONS.length > 0) {
+      const paid = { entitlement: "miroir", product_id: "spotto.miroir.mensuel", environment: "Production", started_at: "2026-12-01T00:00:00+00:00", ends_at: "2027-01-01T00:00:00+00:00", signed_at: "2026-12-01T00:00:05+00:00" };
+      const rows: [string, Record<string, unknown>][] = [
+        ["apple_transactions", { ...paid, user_id: user.id, will_renew: true, renews_as: "video", transaction_id: APPLE_TRANSACTION, original_transaction_id: APPLE_TRANSACTION }],
+        ["purchase_bonuses", { user_id: user.id, network: "essai", order_ref: ORDER_REF, searches: 100, photos: 5 }],
+        ["member_usage", { user_id: user.id, period_start: "2026-12-01T00:00:00+00:00", period_end: "2027-01-01T00:00:00+00:00", formula: "miroir", searches: 12, search_calls: 30 }],
+        ["reward_refs", { ref: REWARD_REF, user_id: user.id, month: "2026-12" }],
+      ];
+      for (const [table, row] of rows) {
+        const { error } = await app.supabaseAdmin.from(table).insert(row);
+        if (error) throw error;
+      }
+    }
+
+    // Pays du compte et numéro d'un essai (0073) : écrits directement (aucun essai réel).
+    if (COUNTRY_SECTIONS.length > 0) {
+      const { error: countryError } = await app.supabaseAdmin.from("member_country").upsert({ user_id: user.id, country: "FR", seen_on: "2026-12-30" });
+      if (countryError) throw countryError;
+      const { error: jobError } = await app.supabaseAdmin.from("tryon_provider_jobs").insert({ job: PROVIDER_JOB, provider: "essai", user_id: user.id });
+      if (jobError) throw jobError;
+    }
+
+    // Achats signalés (0068) : une ligne, écrite directement (aucune vraie boutique).
+    if (PURCHASE_SECTIONS.length > 0) {
+      const { error } = await app.supabaseAdmin.from("reported_purchases").insert({ user_id: user.id, network: "essai", order_ref: randomBytes(32).toString("hex"), proves: true, state: "dismissed" });
+      if (error) throw error;
+    }
+
+    // Photo retirée par la modération (0069) : une ligne, sans fichier derrière (déjà « introuvable », jamais reprise).
+    if (MODERATED_PHOTO_SECTIONS.length > 0) {
+      const { error } = await app.supabaseAdmin.from("moderation_files").insert({
+        user_id: user.id,
+        url: `${env.SUPABASE_URL}/storage/v1/object/public/post-media/${user.id}/export-essai.jpg`,
+        reason: "removed",
+        state: "missing",
+        purge_after: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+      });
+      if (error) throw error;
+    }
+
     // Notifications (lot notifications) : un appareil, inséré directement
     // (l'interrupteur PUSH_ENABLED peut être coupé sur ce serveur de tests).
     if (PUSH_SECTIONS.length > 0) {
@@ -506,7 +602,7 @@ describe("export RGPD complet", () => {
       if (age.error) throw age.error;
       const consent = await app.supabaseAdmin
         .from("tryon_profiles")
-        .update({ consent_version: "2026-11-v1", consent_accepted_at: new Date().toISOString() })
+        .update({ consent_version: "2026-12-v4", consent_accepted_at: new Date().toISOString() })
         .eq("user_id", user.id);
       if (consent.error) throw consent.error;
       const finished = new Date().toISOString();
@@ -531,12 +627,13 @@ describe("export RGPD complet", () => {
 
     // Un premier export, pour que le second contienne cette demande.
     await exportOf(user);
-    // Beaucoup d'écritures réelles vers spotto-dev : plus que le délai par défaut.
-  }, 60_000);
+    // Beaucoup d'écritures réelles vers spotto-dev : plus que le délai par défaut (60 s dépassées le 1er janvier 2027).
+  }, 120_000);
 
   afterAll(async () => {
     // L'achat suivi survit à son clic (« on delete set null ») : retiré ici.
     await app.supabaseAdmin.from("affiliate_conversions").delete().eq("external_conversion_id", `test-${user.id}`);
+    if (COUNTRY_SECTIONS.length > 0) await app.supabaseAdmin.from("tryon_provider_jobs").delete().eq("job", PROVIDER_JOB);
     await deleteTestUser(app, user.id);
     await deleteTestUser(app, friend.id);
     await deleteTestUser(app, stranger.id);
@@ -566,6 +663,9 @@ describe("export RGPD complet", () => {
       ...SAVED_POST_SECTIONS,
       ...QUOTA_SECTIONS,
       ...SHARED_LOOK_SECTIONS,
+      ...FORMULA_SECTIONS,
+      ...USAGE_SECTIONS,
+      ...COUNTRY_SECTIONS,
     ]) {
       expect(Array.isArray(body[section]), section).toBe(true);
       expect(body[section].length, section).toBeGreaterThan(0);
@@ -601,6 +701,15 @@ describe("export RGPD complet", () => {
       expect(body.sharedLooks[0].url).toMatch(/\/look\?l=export[0-9a-f]{16}$/);
       expect(JSON.stringify(body.sharedLooks)).not.toMatch(/search_id|match_id|user_id/);
     }
+    // Statistiques sur les pièces : le jour, jamais l'heure ni l'empreinte interne de la pièce.
+    if (USAGE_SECTIONS.length > 0) {
+      expect(body.usageEvents).toEqual([{ kind: "recherche", day: "2026-12-30", piece_name: "Sac", brand: null, category: "Sacs", price: 89.9, currency: "EUR", country: "FR", source: null }]);
+    }
+    // Pays du compte et numéros d'essai : le pays et le jour où il a été vu ; le numéro donné par le prestataire, et sa date.
+    if (COUNTRY_SECTIONS.length > 0) {
+      expect(body.memberCountry).toEqual([{ country: "FR", seen_on: "2026-12-30" }]);
+      expect(body.tryonProviderJobs).toEqual([{ job: PROVIDER_JOB, provider: "essai", created_at: expect.any(String) }]);
+    }
     // Épingles et lien en bio (migration 0049) : le lien du profil et la date de l'épingle.
     if (PROFILE_EXTRAS_MIGRATED) {
       expect(body.profile.link_url).toBe("https://exemple.com/lookbook");
@@ -629,17 +738,51 @@ describe("export RGPD complet", () => {
     }
     // Essayage virtuel : le statut d'âge, jamais une date de naissance ni une image.
     if (TRYON_MIGRATED) {
-      expect(body.tryonProfile).toMatchObject({ age_status: "adult", consent_version: "2026-11-v1", consent_withdrawn_at: null });
-      expect(Object.keys(body.tryonProfile).sort()).toEqual(["age_checked_at", "age_status", "consent_accepted_at", "consent_version", "consent_withdrawn_at"]);
+      expect(body.tryonProfile).toMatchObject({ age_status: "adult", consent_version: "2026-12-v4", consent_withdrawn_at: null });
+      // Avec 0063 : aussi l'âge demandé, et l'accord propre à la vidéo et au direct.
+      const added = FORMULAS_MIGRATED ? ["age_minimum", "live_consent_accepted_at", "live_consent_version", "live_consent_withdrawn_at"] : [];
+      expect(Object.keys(body.tryonProfile).sort()).toEqual(["age_checked_at", "age_status", "consent_accepted_at", "consent_version", "consent_withdrawn_at", ...added].sort());
       expect(JSON.stringify([body.tryonProfile, body.tryonEvents, body.tryonReports])).not.toMatch(/base64|data:image|birth/i);
     }
     // Quotas par membre : le droit (type, fin, source, mise à jour ; jamais le compte), les compteurs du mois.
     if (QUOTAS_MIGRATED) {
       expect(body.memberEntitlements).toEqual([{ entitlement: "miroir", expires_at: "2027-01-01T00:00:00+00:00", source: "revenuecat", updated_at: expect.any(String) }]);
-      expect(body.monthlyQuota).toMatchObject({ month: expect.stringMatching(/^\d{4}-\d{2}$/), searches_counted: expect.any(Number) });
+      if (FORMULAS_MIGRATED) expect(body.monthlyQuota).toBeNull();
+      else expect(body.monthlyQuota).toMatchObject({ month: expect.stringMatching(/^\d{4}-\d{2}$/), searches_counted: expect.any(Number) });
     } else {
       expect(body.memberEntitlements).toEqual([]);
       expect(body.monthlyQuota).toBeNull();
+    }
+    // Les trois formules : le bonus, la consommation, le mois de la référence ; jamais la référence
+    // elle-même, ni un numéro de transaction d'Apple.
+    if (FORMULAS_MIGRATED) {
+      expect(body.applePeriods).toEqual([
+        {
+          entitlement: "miroir",
+          started_at: "2026-12-01T00:00:00+00:00",
+          ends_at: "2027-01-01T00:00:00+00:00",
+          revoked_at: null,
+          will_renew: true,
+          renews_as: "video",
+          renewal_signed_at: null,
+          used_searches: 0,
+          used_photos: 0,
+          used_videos: 0,
+          used_live_seconds: 0,
+          product_id: "spotto.miroir.mensuel",
+          environment: "Production",
+          signed_at: "2026-12-01T00:00:05+00:00",
+          updated_at: expect.any(String),
+        },
+      ]);
+      expect(body.purchaseBonuses).toEqual([{ id: expect.any(String), network: "essai", order_ref: ORDER_REF, searches: 100, photos: 5, granted_at: expect.any(String) }]);
+      expect(body.memberUsage).toHaveLength(1);
+      expect(body.memberUsage[0]).toMatchObject({ formula: "miroir", searches: 12, search_calls: 30, photos: 0, videos: 0, live_seconds: 0 });
+      expect(body.rewardRefs).toEqual([{ month: "2026-12", created_at: expect.any(String) }]);
+      expect(JSON.stringify(body)).not.toContain(REWARD_REF);
+      expect(JSON.stringify(body)).not.toContain(APPLE_TRANSACTION);
+    } else {
+      for (const key of ["applePeriods", "purchaseBonuses", "memberUsage", "rewardRefs"]) expect(body).not.toHaveProperty(key);
     }
     if (VIDEO_SECTIONS.length > 0) {
       expect(body.videoSpots).toEqual([{ canonical_url: `https://www.tiktok.com/@/video/${VIDEO_KEY}`, source: "tiktok_player", moment_seconds: 12, created_at: expect.any(String), search_id: expect.any(String) }]);
@@ -658,7 +801,7 @@ describe("export RGPD complet", () => {
     expect((await exportOf(user, "?format=pdf")).statusCode).toBe(400);
   }, 60_000);
 
-  it("inclut le contexte et le navigateur des clics marchands", async () => {
+  it("inclut le contexte et le navigateur des anciens clics marchands", async () => {
     const body = (await exportOf(user)).json();
     expect(body.affiliateClicks[0].context).toBe("result");
     expect(body.affiliateClicks[0].user_agent).toBe("test-agent");

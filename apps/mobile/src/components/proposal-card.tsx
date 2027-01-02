@@ -18,9 +18,10 @@ import { ForeignShopNote } from "@/components/foreign-shop-note";
 import { OfferMarkNote } from "@/components/offer-mark";
 import { StockNote } from "@/components/stock-note";
 import { ShopPriceNote } from "@/components/shop-price-note";
-import { offerWanted, shownPrice } from "@/lib/shop-offer";
+import { offerWanted, shownPrice, shownStock } from "@/lib/shop-offer";
 import { isAffiliateLink } from "@/lib/affiliate-link";
 import { AffiliateMention } from "@/components/affiliate-mention";
+import { useAffiliateNow } from "@/lib/use-rewards";
 import { ActionContextMenu } from "@/components/action-menu";
 import type { MenuAction } from "@/lib/native-menus";
 import { pressedStyle } from "@/theme/pressed";
@@ -39,7 +40,7 @@ import { ACCESSIBILITY_TEXT_SCALE_FROM, cardNameMaxScale, centeredSlack, oneLine
 
 /** Toucher l'image ou le nom montre la proposition en grand ; le lien, juste
  * dessous, ouvre la boutique. `placement` : sa place à l'écran, pour les
- * statistiques du clic (prix d'abord, lib/price-first.ts). `cheapest` : la
+ * statistiques du clic (lib/price-first.ts). `cheapest` : la
  * moins chère de la devise dominante (lib/result-sort.ts). Retours du build 5 :
  * la seule carte de proposition de l'app, aussi dans les tris par prix (la
  * ligne à petite vignette a disparu). Retours du build 2 (24 novembre 2026) :
@@ -111,6 +112,9 @@ export function ProposalCard({
   const price = cardPriceText(piece);
   const label = [piece.name, piece.merchantName, price, cheapest ? t.result.cheapestBadge : null].filter(Boolean).join(", ");
   const marksRow = hasMarks(piece) || rowHasMarks === true;
+  // Le stock lu sur la page de la boutique ne se montre pas sur ces petites cartes (components/stock-note.tsx).
+  const stock = shownStock(piece);
+  const stockShown = stock !== null && !stock.read;
   // Retours du build 5 : sans prix, la carte se signale à l'écran qui guette ; il demande son prix une fois à l'écran.
   const watch = useContext(OfferWatchContext);
   const menuFor = useContext(ProposalMenuContext);
@@ -181,14 +185,18 @@ export function ProposalCard({
           <OfferMarkNote piece={piece} maxWidth={cardWidth} />
           {/* Stock affiché : « En stock » ou « Épuisée » d'après Google (components/stock-note.tsx). Le « · » est posé dans
               l'écart, à gauche de la mention : passée à la ligne, il sort de la rangée, qui le coupe (jamais un point seul). */}
-          <View style={styles.stock}>
-            {piece.offerMark && typeof piece.inStock === "boolean" ? (
-              <Text style={styles.markDot} accessible={false}>
-                ·
-              </Text>
-            ) : null}
-            <StockNote piece={piece} withReadStock={false} maxWidth={cardWidth} />
-          </View>
+          {/* Essai du build 17 (1er janvier 2027) : sans stock à dire, pas de zone vide ; son écart décalait « Prix lu sur le site »
+              vers la droite. */}
+          {stockShown ? (
+            <View style={styles.stock}>
+              {piece.offerMark ? (
+                <Text style={styles.markDot} accessible={false}>
+                  ·
+                </Text>
+              ) : null}
+              <StockNote piece={piece} withReadStock={false} maxWidth={cardWidth} />
+            </View>
+          ) : null}
           {/* Retours du build 5 : « Prix lu sur le site » (components/shop-price-note.tsx). */}
           <ShopPriceNote piece={piece} maxWidth={cardWidth} />
         </View>
@@ -302,7 +310,7 @@ function ShopLink({ piece, placement, tight = false, width }: { piece: Piece; pl
   ]);
   // Le même « › » sous chaque carte, à des plafonds différents : la taille est écrite en clair (lib/capped-type.ts).
   const linkType = cappedType(font.caption, lineHeight.caption, fontScale, linkCap);
-  const isAffiliate = isAffiliateLink(piece);
+  const isAffiliate = useAffiliateNow(isAffiliateLink(piece), piece.merchantUrl);
 
   async function handlePress() {
     const url = piece.affiliateUrl ?? piece.merchantUrl;

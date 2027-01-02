@@ -328,20 +328,22 @@ describe("branchement dans routes/searches.ts (lecture du code)", () => {
 
   it("permis : une seule mise en file, dans saveComplementRows, après une insertion réussie, sans l'attendre, dans l'ordre affiché", () => {
     expect(source.match(/queueResultMerchantImages\(/g)).toHaveLength(1);
+    // 31 décembre 2026 : sans l'image d'un lien reconnu mauvais (ce serait celle d'une autre pièce).
     expect(
-      save.match(/queueResultMerchantImages\(fastify, fastify\.log, \(\) => resultImageOrder\(inserted\.data, matches, origin, brandShopNoted, others\)\);/g)
+      save.match(/queueResultMerchantImages\(fastify, fastify\.log, \(\) =>\s*resultImageOrder\(inserted\.data, matches, origin, brandShopNoted, others, tiersNoted\)\.filter\(\(row\) => linkIssue\(row\.merchant_url\) === null\)\s*\);/g)
     ).toHaveLength(1);
     expect(source).not.toMatch(/await queueResultMerchantImages/);
   });
 
   it("refusé : jamais l'ordre d'insertion seul ; permis : les trois rangements passent les autres propositions de la recherche, sans rien relire", () => {
     expect(save).not.toMatch(/queueResultMerchantImages\(fastify, fastify\.log, inserted\.data\)/);
-    expect(source).toContain('saveComplementRows(fastify, launch.id, complement.matches, "shopping", outcome.matches.length, outcome.matches)');
+    expect(source).toContain('saveComplementRows(fastify, launch.id, complement.matches, "shopping", outcome.matches.length, outcome.matches, searchLocaleFor(request).hl, 0)');
+    // 31 décembre 2026 : la langue de la recherche, pour vérifier les liens (lib/resultLinks.ts).
     // Lot 7A : les boutiques trouvées avec les mots du membre sont rangées avec l'origine « words » (mêmes autres propositions passées).
-    expect(source).toContain('saveComplementRows(fastify, row.id, offered.matches, offered.reply.fromWords ? "words" : "shopping", lastRank, matches.map(trustOfferOf))');
-    expect(source).toContain('saveComplementRows(fastify, id, text.matches, "words", lastRank, existing.map(trustOfferOf))');
-    // Le oui de la boutique de la marque ne compte que s'il a été noté.
-    expect(save).toMatch(/\(\{ data, error \} = await insertRows\(false, false\)\);\s*brandShopNoted = false;/);
+    expect(source).toContain('saveComplementRows(fastify, row.id, offered.matches, offered.reply.fromWords ? "words" : "shopping", lastRank, matches.map(trustOfferOf), searchLocaleFor(request).hl)');
+    expect(source).toContain('saveComplementRows(fastify, id, text.matches, "words", lastRank, existing.map(trustOfferOf), searchLocaleFor(request).hl)');
+    // Le oui de la boutique de la marque ne compte que s'il a été noté ; le palier du titre aussi (30 décembre 2026).
+    expect(save).toMatch(/\(\{ data, error \} = await insertRows\(false, false\)\);\s*brandShopNoted = false;\s*tiersNoted = false;/);
   });
 
   it("refusé : jamais sur un échec d'insertion (la mise en file vient après le « return null » de l'échec)", () => {

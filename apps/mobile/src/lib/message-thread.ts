@@ -18,6 +18,7 @@
 //   message reste à sa place (croquis 19 « le menu s'ouvre vers le haut »).
 // Imports relatifs : fichier testé par vitest.
 import { firstOfMonth } from "./format";
+import { localDateText } from "./intl-cache";
 import type { Locale } from "./preferences";
 import { recentDayLabel } from "./recent-searches";
 import { SMALLEST_TEXT_CAP } from "./text-fit";
@@ -80,9 +81,9 @@ export function messageMenuDate(iso: string, locale: Locale, now: Date = new Dat
   const time = clockTime(date, locale).replace(/ /g, "\u00a0");
   // Une date un peu en avance (horloge de l'appareil) reste « aujourd'hui ».
   if (days <= 1) return { day: recentDayLabel(iso, locale, now), time };
-  if (days < 7) return { day: date.toLocaleDateString(INTL[locale], { weekday: "long" }), time };
+  if (days < 7) return { day: localDateText(date, INTL[locale], { weekday: "long" }), time };
   const sameYear = date.getFullYear() === now.getFullYear();
-  return { day: firstOfMonth(date.toLocaleDateString(INTL[locale], { day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" }) }), locale), time };
+  return { day: firstOfMonth(localDateText(date, INTL[locale], { day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" }) }), locale), time };
 }
 
 /** L'heure du dernier message, dans la liste des conversations : « 14 h 32 »
@@ -96,9 +97,9 @@ export function conversationTime(iso: string, locale: Locale, now: Date = new Da
   // Une date un peu en avance (horloge de l'appareil) reste « aujourd'hui ».
   if (days <= 0) return clockTime(date, locale);
   if (days === 1) return recentDayLabel(iso, locale, now);
-  if (days < 7) return date.toLocaleDateString(INTL[locale], { weekday: "short" });
+  if (days < 7) return localDateText(date, INTL[locale], { weekday: "short" });
   const sameYear = date.getFullYear() === now.getFullYear();
-  return firstOfMonth(date.toLocaleDateString(INTL[locale], { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) }), locale);
+  return firstOfMonth(localDateText(date, INTL[locale], { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) }), locale);
 }
 
 /** La même heure, en mots entiers pour VoiceOver (analyse VoiceOver du 16 décembre 2026 : « lun. », « 2 nov. » se
@@ -110,9 +111,9 @@ export function conversationTimeSpoken(iso: string, locale: Locale, now: Date = 
   const days = daysBetween(date, now);
   if (days <= 0) return clockTime(date, locale);
   if (days === 1) return recentDayLabel(iso, locale, now);
-  if (days < 7) return date.toLocaleDateString(INTL[locale], { weekday: "long" });
+  if (days < 7) return localDateText(date, INTL[locale], { weekday: "long" });
   const sameYear = date.getFullYear() === now.getFullYear();
-  return firstOfMonth(date.toLocaleDateString(INTL[locale], { day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" }) }), locale);
+  return firstOfMonth(localDateText(date, INTL[locale], { day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" }) }), locale);
 }
 
 /** Pour chaque message (du plus ancien au plus récent) : sa place dans son
@@ -158,20 +159,17 @@ export function joinedAbove(position: BubblePosition): boolean {
 }
 
 export interface MenuPlacement {
-  /** Le menu sous le message (la mise en page d'avant) ou, faute de place dessous, au-dessus de lui. */
-  side: "below" | "above";
   /** Haut du message soulevé, dans la fenêtre. */
   previewTop: number;
   /** Hauteur de la place du message soulevé (un très long message y est réduit : previewFitFor). */
   previewHeight: number;
-  /** Haut du menu : juste sous le message ; au-dessus de lui, son bas posé sur la capsule des réactions (ou à `gap`
-   * du message sans elle). */
+  /** Haut du menu, sous le message. */
   menuTop: number;
 }
 
 /** La pastille des réactions (ou du cœur) pend de ce nombre de points sous la bulle qui en porte une ; la conversation
  * lui garde cette place sous la bulle, et le menu posé sous le message soulevé aussi (croquis 59 : la bulle soulevée et
- * le menu ne se touchent jamais, 10 points entre eux). */
+ * le menu ne se touchent jamais). */
 export const REACTION_BADGE_OVERHANG = 16;
 
 /** La largeur de la pastille des réactions, donnée et non mesurée (retour du build 15 : sur « ? », le smiley était
@@ -189,52 +187,23 @@ export function reactionPillWidth(count: number, kind: "emoji" | "heart" = "emoj
 /** Le bas de la zone où le menu peut se poser, dans la fenêtre : au-dessus du
  * bord sûr du bas ou, s'il est ouvert, du clavier, avec une marge. Sur
  * l'iPhone, le clavier reste au-dessus d'une fenêtre (Modal) : un menu posé
- * dessous était caché (appui long en écrivant). Retour du fondateur du 15
- * décembre 2026 : au-dessus aussi de la zone d'écriture de la conversation
- * (`composerHeight`, posée sur le clavier ou, fermé, sur le bas de l'écran,
- * bord sûr compris) ; le menu ne se pose plus sur elle. */
-export function menuBottom(input: { windowHeight: number; insetBottom: number; keyboardHeight: number; composerHeight?: number; margin: number }): number {
-  const { windowHeight, insetBottom, keyboardHeight, composerHeight = 0, margin } = input;
-  return windowHeight - Math.max(insetBottom, keyboardHeight + composerHeight) - margin;
+ * dessous était caché (appui long en écrivant). 1er janvier 2027 (le
+ * fondateur : « exactement comme Instagram ») : la zone d'écriture est
+ * floutée avec le reste, le menu passe dessus ; depuis le 15 décembre, il
+ * s'arrêtait au-dessus d'elle. */
+export function menuBottom(input: { windowHeight: number; insetBottom: number; keyboardHeight: number; margin: number }): number {
+  const { windowHeight, insetBottom, keyboardHeight, margin } = input;
+  return windowHeight - Math.max(insetBottom, keyboardHeight) - margin;
 }
 
-/** Où le message peut se poser entre `low` (son haut au plus haut) et `high` (son bas au plus bas) : à sa place s'il
- * y tient, sinon déplacé juste assez ; plus haut que la place, il y est réduit (previewFitFor). `fits` : faux quand,
- * même réduit à rien, il n'y a pas la place (le menu sortirait de l'écran de ce côté). */
-function fitPreview(anchorTop: number, anchorHeight: number, low: number, high: number): { previewTop: number; previewHeight: number; fits: boolean } {
-  const previewHeight = Math.max(0, Math.min(anchorHeight, high - low));
-  return { previewTop: Math.max(low, Math.min(anchorTop, high - previewHeight)), previewHeight, fits: high >= low };
-}
-
-/** Où poser le message touché, la capsule des réactions et le menu.
- * - Sous le message (la mise en page d'avant, gardée quand elle tient) : la
- *   capsule au-dessus du message, le menu dessous.
- * - Retour du fondateur du 15 décembre 2026 : sans la place dessous (le
- *   dernier message, juste au-dessus de la zone d'écriture), le menu s'ouvre
- *   au-dessus : de haut en bas, le menu, la capsule, le message, qui reste à
- *   sa place (croquis 19). La capsule reste toujours collée au haut du message.
- * - Sans place ni dessous ni dessus sans bouger le message, le côté qui le
- *   déplace le moins ; à égalité, dessous, comme avant. Jamais un côté où le
- *   menu sortirait de l'écran quand l'autre tient ; si aucun ne tient (texte
- *   très agrandi, clavier ouvert), au-dessus : le menu reste sous la zone de
- *   l'heure, le message est réduit à la place restante.
- * Le message ne passe jamais au-dessus de `messageTop` (le bas de l'en-tête
- * de l'écran) ni le reste au-dessus de `top` ; un message plus haut que la
- * place restante y est réduit pour tenir en entier (previewFitFor, recette du
- * lot 6 ; il était coupé avant). `top` et `bottom` : la zone
- * utilisable (marges, bords sûrs, clavier et zone d'écriture déjà ôtés) ;
- * `capsuleHeight` : 0 sans capsule ; `side` : un côté imposé (la confirmation
- * de « Supprimer » garde celui du menu : rien ne saute).
- * Croquis 59 : `overhang`, ce qui pend sous le message soulevé (la pastille
- * de ses réactions, REACTION_BADGE_OVERHANG ; 0 sans elle) : le menu posé
- * dessous commence `gap` points sous elle, jamais sur elle. Au-dessus, rien
- * ne change : la pastille pend vers le bas, loin du menu.
- * Lot 11 : `need`, la hauteur qu'il faut au message pour rester lisible (0 :
- * la règle d'avant). Un seul côté la lui laisse : celui-là, même s'il déplace
- * plus le message ; aucun : le côté qui lui en laisse le plus. Recette du lot
- * 10 (iPhone SE, très grand texte) : l'en-tête, très haut, ne laissait
- * qu'une ligne au message, menu dessous, quand il y en avait deux, menu
- * au-dessus. */
+/** Où poser le message touché, la capsule des réactions et le menu. 1er janvier 2027 (le fondateur : « les smileys doivent
+ * être au dessus ») : toujours dans cet ordre, comme Instagram, de haut en bas : les réactions, le message, le menu. Sans la
+ * place dessous (le dernier message, juste au-dessus de la zone d'écriture), le message remonte juste assez, avec elles ; avant,
+ * le menu s'ouvrait au-dessus d'elles et elles se retrouvaient au milieu.
+ * Un message trop haut pour sa place est réduit pour y tenir en entier (previewFitFor, recette du lot 6 ; il était coupé avant).
+ * `top` et `bottom` : la zone utilisable (marges, bords sûrs et clavier déjà ôtés) ; rien n'en sort.
+ * `capsuleHeight` : 0 sans capsule. Croquis 59 : `overhang`, ce qui pend sous le message soulevé (la pastille de ses réactions,
+ * REACTION_BADGE_OVERHANG ; 0 sans elle) : le menu commence `gap` points sous elle, jamais sur elle. */
 export function menuPlacement(input: {
   anchorTop: number;
   anchorHeight: number;
@@ -243,40 +212,15 @@ export function menuPlacement(input: {
   bottom: number;
   gap: number;
   capsuleHeight?: number;
-  messageTop?: number;
-  side?: MenuPlacement["side"];
   overhang?: number;
-  need?: number;
 }): MenuPlacement {
   const { anchorTop, anchorHeight, menuHeight, top, bottom, gap, capsuleHeight = 0 } = input;
   const overhang = Math.max(0, input.overhang ?? 0);
-  const messageTop = Math.max(top, input.messageTop ?? top);
-  // La place de la capsule au-dessus du message (elle et son écart) ; rien sans elle.
-  const capsule = capsuleHeight > 0 ? capsuleHeight + gap : 0;
-  const below = fitPreview(anchorTop, anchorHeight, Math.max(messageTop, top + capsule), bottom - gap - menuHeight - overhang);
-  const above = fitPreview(anchorTop, anchorHeight, Math.max(messageTop, top + menuHeight + gap + capsule), bottom);
-  const need = Math.min(anchorHeight, Math.max(0, input.need ?? 0)) - 0.01;
-  const roomiest = Math.max(below.previewHeight, above.previewHeight) - 0.01;
-  // Un côté convient s'il laisse au message la hauteur qu'il lui faut ou, si aucun ne la laisse, le plus de place.
-  const suits = (option: { previewHeight: number }) => need <= 0 || option.previewHeight >= Math.min(need, roomiest);
-  const chosen: MenuPlacement["side"] =
-    below.fits && above.fits
-      ? suits(below) !== suits(above)
-        ? suits(below)
-          ? "below"
-          : "above"
-        : Math.abs(below.previewTop - anchorTop) <= Math.abs(above.previewTop - anchorTop)
-          ? "below"
-          : "above"
-      : below.fits
-        ? "below"
-        : "above";
-  // Le côté imposé (« Supprimer ? ») seulement s'il tient encore : la confirmation, plus haute, ne sort pas de l'écran.
-  const side = input.side && (input.side === "below" ? below.fits : above.fits) ? input.side : chosen;
-  if (side === "below") {
-    return { side: "below", previewTop: below.previewTop, previewHeight: below.previewHeight, menuTop: below.previewTop + below.previewHeight + overhang + gap };
-  }
-  return { side: "above", previewTop: above.previewTop, previewHeight: above.previewHeight, menuTop: above.previewTop - capsule - gap - menuHeight };
+  const highest = top + (capsuleHeight > 0 ? capsuleHeight + gap : 0);
+  const lowest = bottom - menuHeight - gap - overhang;
+  const previewHeight = Math.max(0, Math.min(anchorHeight, lowest - highest));
+  const previewTop = Math.max(highest, Math.min(anchorTop, lowest - previewHeight));
+  return { previewTop, previewHeight, menuTop: Math.min(previewTop + previewHeight + overhang + gap, bottom - menuHeight) };
 }
 
 /** Recette du lot 6 (très grand texte, ×1,8 : le message soulevé tranché au milieu d'une ligne, sous le menu) : un
@@ -392,4 +336,20 @@ export function reactionIndexAt(
  * croyait déjà. null : pas encore mesurée. */
 export function threadEndOffset(content: number, view: number): number | null {
   return content > 0 && view > 0 ? Math.max(0, content - view) : null;
+}
+
+/** À moins de cette distance de la fin (points), la fin était en vue. */
+const END_SLACK = 24;
+
+/** La fin de la conversation est-elle à l'écran ? (`end` : threadEndOffset ; pas encore mesurée : oui) */
+export function endInView(offset: number, end: number | null): boolean {
+  return end === null || offset >= end - END_SLACK;
+}
+
+/** Où défiler quand la place de « Pas de connexion » s'ajoute ou se retire en haut de la conversation (`shift`). `end` : la fin
+ * avant ce changement (threadEndOffset). Plus haut, la ligne lue reste où elle est ; null : la fin était en vue, elle le reste
+ * (30 décembre 2026 : une conversation s'ouvrait parfois un peu au-dessus de sa fin). */
+export function offsetAfterShift(shift: number, offset: number, end: number | null): number | null {
+  if (shift === 0 || end === null || endInView(offset, end)) return null;
+  return offset > 0 ? Math.max(0, offset + shift) : 0;
 }

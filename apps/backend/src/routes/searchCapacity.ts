@@ -13,6 +13,8 @@ import { callsPerPhoto, capacityForOlderApp, capacityStatus } from "../lib/searc
 // compteurs du service ni rien sur les autres comptes.
 // Lot quotas (0053) : aussi sa part du mois (monthlyQuota ; null quand elle
 // n'en a pas : abonné sans garde-fou), jamais rien de son droit d'abonnement.
+// Avec 0063 (les trois formules), sa part revient à la fin de SA période
+// (resetsOn, resetsAt), et null veut dire qu'elle n'est pas montrée (abonné).
 // Une app plus ancienne (sans `v=2`) ignore monthlyQuota : sa part du mois
 // épuisée lui est annoncée comme la pause du mois (capacityForOlderApp).
 

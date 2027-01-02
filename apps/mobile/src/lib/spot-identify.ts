@@ -9,6 +9,7 @@ import type { ProductSearch } from "@monapp/shared-types";
 import type { SpotFailReason, SpotResult } from "../api/types";
 import { setLastSpotResult } from "../api/spotSession";
 import { ApiError, fetchSearch, runSearch } from "./api";
+import { isAccountSuspended } from "./api-error";
 import { abortForTimeout } from "./app-timeout";
 import { captureCategoryFor } from "./capture-category";
 import { reportUnexpectedError } from "./error-tracking";
@@ -94,6 +95,8 @@ function failReasonOf(error: unknown): SpotFailReason {
   if (error instanceof ApiError && error.status === 429) return "rate_limited";
   // Disjoncteur ouvert (lot garde-fous) : panne du fournisseur, rien n'a été compté.
   if (error instanceof ApiError && error.body.error === "search_paused") return "paused";
+  // Compte suspendu : le dire, jamais « Le service de recherche n'a pas répondu ».
+  if (isAccountSuspended(error)) return "suspended";
   // Build 11 (erreurs, point 16) : le téléphone hors ligne avant le lancement (la préparation n'a pas pu partir) n'est
   // ni une panne du service, ni une erreur à envoyer à Sentry : « Pas de connexion internet », la photo est gardée.
   if (isNetworkError(error)) return "offline";

@@ -29,6 +29,7 @@ import { reserveSearch } from "../src/lib/searchCapacity.js";
 import { RATE_LIMITS } from "../src/lib/rateLimits.js";
 import { resetLookPagesProbe } from "../src/lib/lookPages.js";
 import { recordVideoSpot } from "../src/lib/videoMemory.js";
+import { resetFormulasProbe } from "../src/lib/formulas/formula.js";
 import { ERASE_PENDING_GRACE_MS, ERASE_TEXT_RUNNING_MS, eraseSearches, isErasedRow, matchOfErasedSearch, parisMonthStart, purgeErasedSearches, resetSearchEraseProbe } from "../src/lib/searchErase.js";
 import { fakeSupabase, type FakeDbOptions, type Row } from "./fakeSupabase.js";
 
@@ -305,6 +306,26 @@ describe("limites de recherche : effacer ne rend jamais de recherches gratuites"
     expect(await purgeErasedSearches(target, ALICE, new Date(NOW + 40 * DAY))).toBe(1);
     expect(rowOf(fake, search.id)).toBeUndefined();
     expect(rowOf(fake, other.id)).toBeDefined();
+  });
+
+  it("avec les formules (0063), le mois du membre est glissant : effacer une recherche de 40 jours ne la rend pas ; elle part après 60 jours", async () => {
+    const withFormulas = { rpc: async (fn: string) => (fn === "member_formulas_version" ? { data: 1, error: null } : { data: null, error: { code: "PGRST202", message: "absente" } }) };
+    resetFormulasProbe();
+    try {
+      const fake = fakeSupabase(withFormulas);
+      // Encore comptée : début d'une période qu'un délai de grâce d'Apple a prolongée.
+      const counted = seed(fake, ALICE, { created_at: lastMonth(), run_started_at: lastMonth() });
+      const over = seed(fake, ALICE, { created_at: new Date(NOW - 61 * DAY).toISOString() });
+      const target = await buildApp(fake.db);
+      await eraseSearches(target, ALICE, { all: true });
+      expect(rowOf(fake, counted.id)).toMatchObject({ query: null, source_url: null, erased_at: expect.any(String) });
+      expect(rowOf(fake, over.id)).toBeUndefined();
+      expect(await purgeErasedSearches(target, ALICE, new Date())).toBe(0);
+      expect(await purgeErasedSearches(target, ALICE, new Date(NOW + 21 * DAY))).toBe(1);
+      expect(rowOf(fake, counted.id)).toBeUndefined();
+    } finally {
+      resetFormulasProbe();
+    }
   });
 
   it("permis : préparer une recherche supprime une recherche effacée d'un mois précédent ; refusé : pas si une de ses pièces est gardée", async () => {

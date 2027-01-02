@@ -3,9 +3,10 @@ import { MESSAGE_REACTION_KINDS, MODERATION_ACTION_TYPES, SEARCH_FAILURE_MESSAGE
 import type { ExportDataKey } from "../src/lib/exportData.js";
 import { formatPrice, localDay, resolveTimeZone, summarizeUserAgent } from "../src/lib/exportFormat.js";
 import { EXPORT_APPENDIX_ID, escapeHtml, renderExportHtml, type ExportHtmlOptions } from "../src/lib/exportHtml.js";
-import { EXPORT_COLUMNS, EXPORT_SECTIONS, EXPORT_TEXT, MESSAGE_REACTION_LABELS, MODERATION_ACTION_LABELS, REPORT_HANDLED_LABELS, type Bilingual } from "../src/lib/exportText.js";
+import { EXPORT_COLUMNS, EXPORT_SECTIONS, EXPORT_TEXT, MESSAGE_REACTION_LABELS, MODERATION_ACTION_LABELS, REPORT_HANDLED_LABELS, USAGE_CATEGORY_LABELS, type Bilingual } from "../src/lib/exportText.js";
 import { verdictTier } from "../src/lib/lightSort.js";
 import { chunks, readAll, type PagedQuery, type PageResult } from "../src/lib/pagedReads.js";
+import { USAGE_CATEGORIES } from "../src/lib/usageStats/pieceFacts.js";
 import { BLOCKED, BLOCKER, FRIEND, GOOGLE_THUMB, SELF, STORAGE, decodeHtml, fixture, lookups, own, sectionHtml, visibleText } from "./exportFixture.js";
 
 // Fichier lisible de l'export RGPD, sur des données en mémoire (aucune base,
@@ -311,6 +312,19 @@ describe("export lisible : autres comptes et modération", () => {
   });
 });
 
+describe("export lisible : statistiques sur les pièces (migration 0066)", () => {
+  it("le jour, l'action, la pièce, la catégorie traduite, qui a signalé l'achat ; sans aucune ligne, rien n'est dit", () => {
+    const fr = visibleText(render());
+    expect(fr).toContain("Statistiques sur les pièces (2) Notées parce que vous l'avez accepté");
+    expect(fr).toMatch(/Boutique ouverte Jour 30 décembre 2026 Pièce Robe portefeuille en lin Marque Sézane Catégorie Robes Prix 140\s€ Pays FR/);
+    expect(fr).toMatch(/Achetée Jour 29 décembre 2026 .*Achat signalé par La boutique/);
+    expect(visibleText(render({ locale: "en" }))).toMatch(/Shop opened Day .*Category Dresses/);
+    const { usageEvents: _absent, ...before } = fixture();
+    for (const data of [before, { ...before, usageEvents: [] }]) expect(visibleText(render({}, data))).not.toContain("Statistiques sur les pièces");
+    expect(Object.keys(USAGE_CATEGORY_LABELS)).toEqual(Object.keys(USAGE_CATEGORIES));
+  });
+});
+
 describe("export lisible : échappement et version technique", () => {
   it("échappe tout ce qui vient des personnes, et joint le JSON complet, échappé", () => {
     const data = fixture();
@@ -376,6 +390,7 @@ describe("export lisible : textes", () => {
     data.wishlistItems[0]!.title = "Wish";
     data.collectionItems[0]!.wishlist_item_title = "Wish";
     data.profile!.bio = "Fashion";
+    data.usageEvents![0]!.brand = "Sezane";
     const en = visibleText(renderExportHtml(data, lookups(), options({ locale: "en", timeZone: "UTC" })));
     expect(en).not.toMatch(/[àâäçéèêëîïôöùûüÿœæ«»]/i);
     expect(en).toContain("Your Spotto data");
@@ -940,9 +955,24 @@ describe("export lisible : essayage virtuel (migration 0042)", () => {
     const html = sectionHtml(page, "tryon");
     const section = spaces(visibleText(html));
     expect(section).toContain(EXPORT_SECTIONS.tryon.title.fr);
-    expect(section).toContain("Ni vos photos ni les images produites ne sont conservées");
+    expect(section).toContain("Vos photos ne sont pas conservées");
+    // « Avis » (0064, 30 décembre 2026) : l'image envoyée à un ami, 30 jours au plus.
+    expect(section).toContain("elle est alors gardée 30 jours au plus");
+    expect(section).toContain("Essais envoyés à un ami (1)");
+    expect(section).toContain("Pièces essayées Veste en daim camel");
+    expect(section).toContain("Image gardée jusqu'au");
+    // « Avis dans le Fil » (0067) : l'image publiée vit autant que la publication.
+    expect(section).toContain("elle est gardée tant que la publication existe");
+    expect(section).toContain("Essais publiés dans votre Fil (1)");
+    expect(section).toContain("Pièces essayées Trench en coton, Manteau en laine");
+    expect(section).toContain("Avis demandé Laquelle des pièces");
+    expect(section).toContain("Vos réponses aux essais publiés (2)");
+    expect(section).toContain("Votre réponse Pièce n° 2");
+    expect(section).toContain("Question posée « Oui » ou « Non » Votre réponse Non");
+    // Une seule réponse a changé : une seule date de changement.
+    expect(section.split("Réponse changée le")).toHaveLength(2);
     expect(section).toContain("Statut d'âge Majeur (18 ans ou plus)");
-    expect(section).toContain("Version du texte accepté 2026-11-v1");
+    expect(section).toContain("Version du texte accepté 2026-12-v4");
     expect(section).toContain("Essais (2)");
     expect(section).toContain("Résultat Réussi");
     expect(section).toContain("Décompté sur Essais gratuits du mois");
@@ -968,10 +998,11 @@ describe("export lisible : essayage virtuel (migration 0042)", () => {
     expect(section).toContain("Reason for the failure Figure not detected in the photo");
     expect(section).toContain("Free try-ons granted (1)");
     expect(section).toContain("Not the right piece");
+    expect(section).toContain("Question asked “Yes” or “No” Your answer No");
   });
 
   it("sans essayage : la section dit « Aucune donnée »", () => {
-    const data = { ...fixture(), tryonProfile: null, tryonEvents: [], tryonBonusGrants: [], tryonReports: [] };
+    const data = { ...fixture(), tryonProfile: null, tryonEvents: [], tryonBonusGrants: [], tryonShares: [], tryonPosts: [], tryonVotes: [], tryonReports: [], tryonProviderJobs: [] };
     expect(visibleText(sectionHtml(render({}, data), "tryon"))).toContain(EXPORT_TEXT.noData.fr);
   });
 });

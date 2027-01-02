@@ -1,6 +1,5 @@
-// Réglages → Vos données : lignes supplémentaires. Version iPhone : aucune —
-// ce composant ne rend rien et n'importe rien d'autre. La version du site
-// (même nom, suffixe .web) n'est prise que par la compilation du site.
+// Réglages → Vos données : la ligne de l'essayage sur le site (extra-data-settings.web.tsx). Sur l'iPhone, l'essayage a son
+// propre groupe (components/tryon-settings.tsx) : rien ici.
 /** Les titres de ces lignes, pour « En savoir plus » du bloc : aucun sur iPhone. */
 export const extraDataTitles = (): readonly string[] => [];
 

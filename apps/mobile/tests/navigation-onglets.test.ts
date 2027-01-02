@@ -592,8 +592,9 @@ describe("le profil défile en entier (son propre profil)", () => {
     // Point 18 (retours sur le build 11) : les deux barres de défilement cachées, juste avant l'en-tête.
     expect(profile).toMatch(/refreshControl=\{<AppRefreshControl[^\n]*\/>\}\s*showsVerticalScrollIndicator=\{false\}\s*showsHorizontalScrollIndicator=\{false\}\s*>\s*\{profileHeader\(false\)\}/);
     // Envies : tout en haut de la liste, avant l'entrée d'Enregistrements (croquis 40, à la place de « Mes envies | Reçues »).
-    const header = panel.slice(panel.indexOf("  const header = ("), panel.indexOf("  function wishCell("));
-    expect(panel.indexOf("  function wishCell(")).toBeGreaterThan(panel.indexOf("  const header = ("));
+    // Vitesse (31 décembre 2026) : la case n'est plus écrite dans l'écran ; l'en-tête s'arrête où commence ce qu'il rend.
+    const header = panel.slice(panel.indexOf("  const header = ("), panel.indexOf("  return (\n    <>"));
+    expect(panel.indexOf("  return (\n    <>")).toBeGreaterThan(panel.indexOf("  const header = ("));
     expect(header.indexOf("{profileHeader ?")).toBeGreaterThan(-1);
     expect(header.indexOf("{profileHeader ?")).toBeLessThan(header.indexOf('testID: "entree-enregistrements"'));
   });

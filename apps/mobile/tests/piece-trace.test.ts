@@ -649,7 +649,8 @@ describe("le geste au lever du doigt (lot « socle » du build 7) : toucher, bou
     const move = layer.slice(layer.indexOf("onPanResponderMove:"), layer.indexOf("onPanResponderRelease:"));
     expect(move).toContain("current.travel = Math.max(current.travel, Math.hypot(gesture.dx, gesture.dy));");
     expect(move.indexOf("current.travel = Math.max(")).toBeLessThan(move.indexOf("if (trace === current.trace) return;"));
-    expect(layer).toContain("trace: [toTracePoint(start.x, start.y, box)], travel: 0, shown: false };");
+    // `twoFingers` (essai du build 16, point 4) : un pincement bref n'est plus un toucher.
+    expect(layer).toContain("trace: [toTracePoint(start.x, start.y, box)], travel: 0, shown: false, twoFingers: false };");
   });
 
   it("un toucher n'est jamais une boucle : aucune zone sous les seuils du toucher", () => {
@@ -718,7 +719,7 @@ describe("le dessin du tracé : un trait de lumière, puis la lumière sur la pi
   const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 
   it("vibration au lâcher sur l'iPhone, « Réduire les animations », le trait commandé sans rendu de React", () => {
-    for (const needle of ["Haptics.selectionAsync().catch(() => {})", "useReduceMotion()", "<TraceTrail ref={trail} />", "<PieceLights light={light} reduceMotion={reduceMotion} />"]) expect(code).toContain(needle);
+    for (const needle of ["Haptics.selectionAsync().catch(() => {})", "useReduceMotion()", "<TraceTrail ref={trail} />", "<PieceLights light={light} reduceMotion={reduceMotion} badgeScale={badgeScale} />"]) expect(code).toContain(needle);
     expect(code).toMatch(/Platform\.OS !== "web"\) Haptics/);
     // Pendant le geste, un seul état change (le trait a commencé) ; le reste passe par la poignée.
     const move = code.slice(code.indexOf("onPanResponderMove:"), code.indexOf("onPanResponderRelease:"));

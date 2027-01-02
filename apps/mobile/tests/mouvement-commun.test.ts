@@ -45,7 +45,9 @@ describe("la grammaire du mouvement (theme/motion.ts)", () => {
     expect(spring.settle).toEqual({ stiffness: 260, damping: 26, mass: 1 });
     expect(read("components/zoom-trace.tsx")).toContain("export const ZOOM_RETURN_SPRING = { stiffness: 260, damping: 26, mass: 1 } as const;");
     expect(spring.pop).toEqual({ stiffness: 340, damping: 28, mass: 1 });
-    expect(code("components/message-actions-sheet.tsx")).toContain("const GROW_SPRING = spring.pop;");
+    // 1er janvier 2027 (le fondateur, Instagram filmé : « Fais exactement comme Instagram […] au niveau des animations et du placement ») : l'émoji sous le doigt
+    // garde ce « pop » ; l'ouverture du menu a ses propres ressorts, mesurés (messageMenu, tests/menu-message-mouvement.test.ts).
+    expect(code("components/message-actions-sheet.tsx")).toContain("Animated.spring(lift, { toValue, useNativeDriver, ...spring.pop }).start();");
   });
 
   it("une respiration des squelettes et une fenêtre de double toucher pour toute l'app", () => {
@@ -83,14 +85,13 @@ describe("« Réduire les animations » : une seule lecture, suivie en direct", 
     }
   });
 
-  it("le cœur du double toucher : le petit ressort commun ; sous « Réduire les animations », un fondu sans changement de taille", () => {
-    const card = code("components/post-card.tsx");
-    const press = card.slice(card.indexOf("function handleMediaPress()"), card.indexOf("lastTapRef.current = now;", card.indexOf("function handleMediaPress()")));
-    expect(press).toContain("? Animated.timing(heartPop, { toValue: 1, duration: duration.quick, easing: easing.standard, useNativeDriver })");
-    expect(press).toContain(": Animated.spring(heartPop, { toValue: 1, ...spring.pop, useNativeDriver }),");
-    expect(press).not.toMatch(/friction|tension/);
-    expect(card).toContain("transform: reduceMotion ? [] : [{ scale: heartPop.interpolate(");
-    expect(card).toContain("const reduceMotion = useReduceMotion();");
+  // 1er janvier 2027 (essai du build 16) : « un cœur plus sympa […] pas juste un cœur en 2D qui pope » : voir tests/coeur-en-volume.test.ts.
+  it("le cœur du double toucher, en volume ; sous « Réduire les animations », un fondu sans changement de taille", () => {
+    const heart = code("components/heart-burst.tsx");
+    expect(heart).toContain("const reduceMotion = useReduceMotion();");
+    expect(heart).toContain("? { opacity: clock }");
+    expect(heart).toContain("source={reduceMotion ? STILL : TURNING}");
+    expect(heart).not.toMatch(/friction|tension/);
   });
 
   it("les onglets passent en fondu ; les défilements faits par l'app sautent d'un coup", () => {
@@ -154,7 +155,7 @@ describe("le fil de l'affichage (pilote natif) là où le fil JavaScript est occ
   });
 
   it("refusé : `useNativeDriver: true` écrit en dur (avertissement du site), hors des lignes validées ou tenues par leurs tests", () => {
-    const allowed = new Set(["components/zoom-trace.tsx", "components/photo-strip.tsx", "components/official-spot.tsx", "components/message-actions-sheet.tsx"]);
+    const allowed = new Set(["components/zoom-trace.tsx", "components/photo-strip.tsx", "components/official-spot.tsx"]);
     for (const { name, text } of sources) {
       if (allowed.has(name)) continue;
       expect(text, name).not.toContain("useNativeDriver: true");
@@ -239,7 +240,9 @@ describe("le Fil garde la place du membre (lib/feed-focus-merge.ts)", () => {
     expect(feed).toContain("if (merged.resetCursor) setNextCursor(page.nextCursor);");
     // Version 6 : noté par la liste des abonnements elle-même (jamais par « Pour vous »), sans rien redessiner.
     expect(feed).toMatch(/const followingTitle = usePinnedTitle\(\s*\(\) => followingList\.current,\s*\(event\) => \{\s*followingAtTop\.current = event\.nativeEvent\.contentOffset\.y <= 0;\s*\}\s*\)/);
-    expect(feed.match(/followingAtTop\.current = /g)).toHaveLength(1);
+    // La seconde écriture : un essai qu'on vient de publier remonte la liste en haut (tests/avis-fil.test.ts).
+    expect(feed.match(/followingAtTop\.current = /g)).toHaveLength(2);
+    expect(feed).toContain("if (takeOwnPost()) {");
     expect(feed.match(/\{\.\.\.followingTitle\.scrollProps\}/g)).toHaveLength(1);
     expect(feed.slice(feed.indexOf("ref={followingList}"), feed.indexOf("<PinnedTitle pinned={followingTitle}"))).toContain("{...followingTitle.scrollProps}");
   });

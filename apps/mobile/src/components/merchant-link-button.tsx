@@ -8,6 +8,7 @@ import { t } from "@/i18n";
 import { openMerchantLink } from "@/lib/merchant-links";
 import { useShopWatch } from "@/lib/use-purchase-question";
 import { AffiliateMention } from "@/components/affiliate-mention";
+import { useAffiliateNow } from "@/lib/use-rewards";
 import { Button } from "@/components/button";
 import { ExternalLinkIcon } from "@/components/icons";
 import { PieceShopLink } from "@/components/piece-caption";
@@ -35,10 +36,11 @@ const SHOP_BUTTON_CARD_INSET = 2 * (space.md + 1);
 
 export function MerchantLinkButton({
   url,
+  pieceUrl,
   merchantName,
   matchId,
   context,
-  isAffiliate,
+  isAffiliate: known,
   compact = false,
   primary = false,
   externalIcon = false,
@@ -49,6 +51,9 @@ export function MerchantLinkButton({
   shopOnly = false,
 }: {
   url: string;
+  /** Quand `url` est affiliée : le lien de la pièce chez la boutique, jamais ouvert, pour savoir si l'annonce est toujours
+   * en ligne (lib/merchant-links.ts). */
+  pieceUrl?: string | null;
   merchantName: string | null;
   matchId: string | null;
   context: MerchantLinkContext;
@@ -57,7 +62,8 @@ export function MerchantLinkButton({
   /** Bouton principal de l'écran (plein, vert) : la fiche d'une envie, où
    * acheter est le geste attendu (lot « Retrouver ses pièces »). */
   primary?: boolean;
-  /** Variante pleine seulement : la flèche « s'ouvre hors de l'app » après le libellé (lot « fidélité aux maquettes »). */
+  /** Pas dans la forme compacte : la flèche « s'ouvre hors de l'app » (lot « fidélité aux maquettes »). Elle reste quand le
+   * bouton passe en gris, l'annonce retirée (components/gone-listing.tsx). */
   externalIcon?: boolean;
   /** false là où la place manque pour déplier l'explication (vignette de la
    * grille des envies) : la mention reste visible, seule. */
@@ -83,6 +89,7 @@ export function MerchantLinkButton({
   // (grille des Envies, Vault, publications…), aucun écran ne guette : rien
   // ne change.
   const shop = useShopWatch();
+  const isAffiliate = useAffiliateNow(known, url);
   const label = t.merchant.viewAt(merchantName);
   const written = shopOnly && merchantName ? merchantName : label;
   const compactCap =
@@ -95,11 +102,11 @@ export function MerchantLinkButton({
   // donnée par l'écran, sinon celle des écrans de pièce moins une carte posée dedans (16 points de marge et un filet de
   // chaque côté : dans le doute, la plus étroite). Aucun effet à la taille normale (jamais sous 1,4).
   const { width: windowWidth } = useWindowDimensions();
-  const fullCap = compact ? undefined : buttonLabelMaxScale(label, maxWidth ?? contentWidth(windowWidth) - SHOP_BUTTON_CARD_INSET, "regular", primary && externalIcon ? EXTERNAL_ICON_SIZE : 0);
+  const fullCap = compact ? undefined : buttonLabelMaxScale(label, maxWidth ?? contentWidth(windowWidth) - SHOP_BUTTON_CARD_INSET, "regular", externalIcon ? EXTERNAL_ICON_SIZE : 0);
 
   async function handlePress() {
     setBlockedUrl(null);
-    const outcome = await shop.open(context, () => openMerchantLink({ matchId, url, context }));
+    const outcome = await shop.open(context, () => openMerchantLink({ matchId, url, context, pieceUrl }));
     if (outcome.blocked) setBlockedUrl(outcome.url);
   }
 
@@ -119,7 +126,7 @@ export function MerchantLinkButton({
           variant={primary ? "primary" : "secondary"}
           label={label}
           onPress={handlePress}
-          icon={primary && externalIcon ? (tint) => <ExternalLinkIcon size={EXTERNAL_ICON_SIZE} tint={tint} /> : undefined}
+          icon={externalIcon ? (tint) => <ExternalLinkIcon size={EXTERNAL_ICON_SIZE} tint={tint} /> : undefined}
           maxFontSizeMultiplier={fullCap}
           accessibilityLabel={isAffiliate ? `${label}, ${t.result.affiliateDisclosure}` : label}
           fullWidth

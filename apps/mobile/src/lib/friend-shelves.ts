@@ -1,4 +1,4 @@
-import type { FriendShelvesOpen, FriendVaultPiece, FriendWish, Profile, UserProfile } from "@monapp/shared-types";
+import type { FriendShelvesOpen, FriendVaultPiece, FriendWish, Profile, UserProfile, VaultItem } from "@monapp/shared-types";
 import { getActiveLocale, t } from "../i18n";
 import { sharedItemPrice } from "./collections";
 import { formatLongDate, formatPrice } from "./format";
@@ -141,8 +141,9 @@ export function shelfToast(shelf: ShelfKind, next: boolean, informed: boolean, c
 
 // ---- Les phrases « privé », exactes dans chaque état (langue active à l'appel) ----
 
-/** Fiche d'une pièce du Vault. */
-export function vaultItemNote(profile: Pick<Profile, "showVaultToFriends" | "friendShelvesInformed"> | null | undefined): string {
+/** Fiche d'une pièce du Vault. `friendsSee` à false : ajoutée toute seule et pas encore montrée, quel que soit le réglage. */
+export function vaultItemNote(profile: Pick<Profile, "showVaultToFriends" | "friendShelvesInformed"> | null | undefined, item?: Pick<VaultItem, "friendsSee">): string {
+  if (item?.friendsSee === false) return t.friendShelves.vaultItemOnlyYou;
   return vaultShownNow(profile) ? t.friendShelves.vaultItemNote : t.vaultItem.privateNote;
 }
 
@@ -189,11 +190,11 @@ export function friendShelfDetails(entry: ShelfItem, locale: Locale): string[] {
   return lines;
 }
 
-/** Le libellé VoiceOver d'une case : nom, puis prix (envie) ou catégorie (pièce du Vault). */
+/** Le libellé VoiceOver d'une case : nom, puis prix (envie) ou catégorie (pièce du Vault), et « Achat vérifié » quand sa marque est sur la photo. */
 export function shelfCellLabel(entry: ShelfItem): string {
   const detail =
     entry.kind === "wishes" ? sharedItemPrice(entry.item, getActiveLocale()) : (t.vaultLabels.categories[entry.item.category] ?? t.vaultLabels.categories.other);
-  return detail ? `${entry.item.title}, ${detail}` : entry.item.title;
+  return [entry.item.title, detail, entry.kind === "vault" && entry.item.verified === true ? t.profile.verified : null].filter(Boolean).join(", ");
 }
 
 /** La taille d'image d'une case de la grille. Une pièce du Vault : « card »,

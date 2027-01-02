@@ -77,7 +77,8 @@ describe("le mouvement (lib/sheet-motion.ts)", () => {
 describe("la feuille partagée (components/sheet.tsx)", () => {
   it("la fenêtre s'ouvre sans animation : plus jamais un voile qui monte avec la feuille", () => {
     // 29 décembre 2026 : une fenêtre reste ouverte tant qu'une autre est par-dessus (lib/windows-above.ts).
-    expect(sheet).toMatch(/<Modal\s+visible=\{shown \|\| held\}\s+transparent\s+animationType="none"\s+onRequestClose=\{dismissByMember\}\s+onDismiss=\{\(\) => \{\s*windowGone\(\);\s*onDismiss\?\.\(\);\s*\}\}\s*>/);
+    // 30 décembre 2026 : `onShow`, pour savoir que la fenêtre est vraiment là (components/reward-question.tsx).
+    expect(sheet).toMatch(/<Modal\s+visible=\{shown \|\| held\}\s+transparent\s+animationType="none"\s+onRequestClose=\{dismissByMember\}\s+onShow=\{onShow\}\s+onDismiss=\{\(\) => \{\s*windowGone\(\);\s*onDismiss\?\.\(\);\s*\}\}\s*>/);
     expect(code(sheet)).not.toContain('animationType="slide"');
   });
 
@@ -219,9 +220,12 @@ describe("toutes les feuilles de l'app passent par elle", () => {
       // est devenue le menu d'iOS (components/wishlist-panel.tsx) : components/collection-options-sheet.tsx n'existe plus.
       // Charte d'homogénéité (croquis 27) : le titre de la feuille passé à la feuille commune.
       ["components/spot-corrections.tsx", "<Sheet visible={visible} onClose={onClose} onDismiss={onDismiss} style={styles.sheet} title={t.result.notRight}>"],
-      ["components/purchase-question-sheet.tsx", '<Sheet visible={question !== null} onClose={dismiss} dismissible={!busy} onDismiss={() => afterClose.flush()} testID="vous-l-avez-achetee" style={styles.sheet}>'],
+      // 30 décembre 2026 : `onShow`, pour un achat confirmé dont l'iPhone n'aurait pas montré la feuille.
+      ["components/purchase-question-sheet.tsx", '<Sheet visible={question !== null} onClose={dismiss} dismissible={!busy} onDismiss={() => afterClose.flush()} onShow={onShow} testID="vous-l-avez-achetee" style={styles.sheet}>'],
       // Charte d'homogénéité (croquis 27, 16 décembre 2026) : le titre de la feuille passé à la feuille commune.
-      ["components/friend-shelf-grid.tsx", '<Sheet visible={opened !== null} onClose={onClose} closeLabel={t.friendShelves.close} testID="feuille-etagere" style={styles.sheet} title={entry.item.title}>'],
+      // 30 décembre 2026 : « Retrouver cette pièce » (annonce retirée) ouvre la recherche une fois la feuille partie.
+      // Et la place de la question des récompenses, par-dessus elle (30 décembre 2026, components/reward-question.tsx).
+      ["components/friend-shelf-grid.tsx", '<Sheet visible={opened !== null} onClose={onClose} onDismiss={() => after.flush()} closeLabel={t.friendShelves.close} testID="feuille-etagere" style={styles.sheet} title={entry.item.title} nested={<RewardQuestionHost />}>'],
     ] as const) {
       expect(read(file), file).toContain(opening);
     }

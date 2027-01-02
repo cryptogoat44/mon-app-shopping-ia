@@ -121,7 +121,7 @@ describe("menu d'un message (iPhone SE, très grand texte) : deux lignes du mess
       const menuMax = menuMaxHeight({ top: zone.top, bottom: zone.bottom, capsuleRoom, gap, previewMin });
       const menuHeight = Math.min(naturalMenu, menuMax);
       expect(menuHeight).toBeLessThan(naturalMenu);
-      const place = menuPlacement({ anchorTop: 300, anchorHeight, menuHeight, top: zone.top, bottom: zone.bottom, gap, capsuleHeight: capsule, messageTop: zone.top });
+      const place = menuPlacement({ anchorTop: 300, anchorHeight, menuHeight, top: zone.top, bottom: zone.bottom, gap, capsuleHeight: capsule });
       expect(place.previewHeight + 0.001).toBeGreaterThanOrEqual(previewMin);
       const lines = previewLinesFor({ anchorHeight, room: place.previewHeight, textHeight: message.textHeight, line: message.line });
       // Le court tient entier (rien à raccourcir) ; le long garde au moins ses deux premières lignes.
@@ -154,8 +154,8 @@ describe("menu d'un message (iPhone SE, très grand texte) : deux lignes du mess
     expect(sheet).toContain("const previewMin = anchor?.text ? previewMinRoom({ anchorHeight: anchor.height, textHeight: anchor.text.height, line: anchor.text.line }) : 0;");
     expect(sheet).toContain("const menuMax = menuMaxHeight({ top: usableTop, bottom, capsuleRoom, gap: ANCHOR_GAP, previewMin: 0 });");
     expect(sheet).toContain("const height = Math.min(measured?.content === content ? measured.height : expected, menuMax);");
-    expect(sheet).toContain("<ScrollView style={{ maxHeight: menuMax }} alwaysBounceVertical={false} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>");
-    expect(sheet.indexOf("<ScrollView style={{ maxHeight: menuMax }}")).toBeLessThan(sheet.indexOf('testID="date-message"'));
+    expect(sheet).toMatch(/<ScrollView\s+style=\{\{ maxHeight: menuMax \}\}[^>]*alwaysBounceVertical=\{false\}\s+showsVerticalScrollIndicator=\{false\}\s+showsHorizontalScrollIndicator=\{false\}\s*>/);
+    expect(sheet.indexOf("style={{ maxHeight: menuMax }}")).toBeLessThan(sheet.indexOf('testID="date-message"'));
     expect(sheet.indexOf("</ScrollView>")).toBeGreaterThan(sheet.indexOf("<ActionIcon action={action} />"));
   });
 });
@@ -205,7 +205,8 @@ describe("« Voir chez Maroquinerie » : le libellé du bouton ne grandit que ta
   const button = read("components/merchant-link-button.tsx");
 
   it("le bouton plein ou encadré reçoit un plafond, calculé sur sa largeur (sinon celle de l'écran moins une carte)", () => {
-    expect(button).toContain('const fullCap = compact ? undefined : buttonLabelMaxScale(label, maxWidth ?? contentWidth(windowWidth) - SHOP_BUTTON_CARD_INSET, "regular", primary && externalIcon ? EXTERNAL_ICON_SIZE : 0);');
+    // 30 décembre 2026 : la flèche reste quand le bouton passe en gris (annonce retirée) ; toujours comptée.
+    expect(button).toContain('const fullCap = compact ? undefined : buttonLabelMaxScale(label, maxWidth ?? contentWidth(windowWidth) - SHOP_BUTTON_CARD_INSET, "regular", externalIcon ? EXTERNAL_ICON_SIZE : 0);');
     expect(button).toContain("maxFontSizeMultiplier={fullCap}");
     expect(button).toContain("const SHOP_BUTTON_CARD_INSET = 2 * (space.md + 1);");
   });

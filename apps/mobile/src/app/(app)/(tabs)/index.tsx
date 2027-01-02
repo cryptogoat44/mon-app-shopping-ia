@@ -9,6 +9,7 @@ import { clearLastSpotResult } from "@/api/spotSession";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/button";
 import { LoadFailure } from "@/components/load-failure";
+import { CapsuleRoom } from "@/components/capsule-room";
 import { Pinned, PinnedTitle, usePinnedTitle } from "@/components/pinned-title";
 import { AppRefreshControl, LoadingIndicator } from "@/components/refresh-control";
 import { FirstRunGuide } from "@/components/first-run-guide";
@@ -690,6 +691,8 @@ export default function SpotterScreen() {
           {t.spotter.title}
         </Text>
       </View>
+      {/* Hors ligne : la capsule ne couvre ni la phrase ni « Coller » (essai du build 17, 1er janvier 2027). */}
+      <CapsuleRoom atTop={pinned.pin.atTop} />
       <Text style={styles.lead}>{t.spotter.lead}</Text>
       </PinnedTitle>
       <SearchLimitsNotice notice={limits.notice} />
@@ -713,6 +716,9 @@ export default function SpotterScreen() {
         <Button variant="tertiary" label={t.push.openSettings} onPress={() => void Linking.openSettings().catch(() => {})} style={styles.openSettings} />
       ) : null}
       {Platform.OS === "web" ? <Text style={styles.dropHint}>{t.videoLink.dropHint}</Text> : null}
+      {/* Formules (croquis « spotter » validé par le fondateur le 30 décembre 2026) : le compteur du mois d'un compte gratuit,
+          toujours là, sous les outils ; rien sans formules, ni pour un abonné. */}
+      <SearchLimitsNotice notice={limits.counter} room={limits.counterRoom} style={styles.counter} />
       {/* Croquis 32 (validé par le fondateur le 16 décembre 2026) : les dernières captures, sous les outils. */}
       {/* Retours du build 11 (point 1) : appui long « Masquer cette capture », « ••• » de la rangée (« Ne plus afficher »). */}
       {screenshots.state.kind === "ready" ? (
@@ -869,6 +875,8 @@ const styles = themedStyles(() => ({
   // Le texte seul du bouton commun, aligné sur le bord du message au-dessus.
   openSettings: { alignSelf: "flex-start", marginLeft: -space.sm },
   sharedHelp: { marginTop: space.lg },
+  // La zone de 44 pt est plus haute que son texte : la suite garde l'écart des autres blocs.
+  counter: { marginTop: space.xs, marginBottom: -space.sm },
   dropHint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.sm, textAlign: "center" },
   recentSection: { marginTop: space.lg },
   recentTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },

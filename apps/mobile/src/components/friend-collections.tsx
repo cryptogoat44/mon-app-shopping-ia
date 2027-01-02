@@ -8,6 +8,8 @@ import { t } from "@/i18n";
 import { fetchUserCollections } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { canReportCollection, friendSectionVisible, withoutCollection } from "@/lib/collections";
+import { knownFriendCollections, startedFriendCollections } from "@/lib/known-content";
+import { keepUnchanged } from "@/lib/same-list";
 import { useCollectionsStatus } from "@/lib/use-collections-status";
 import type { MenuAction } from "@/lib/native-menus";
 import { MoreIcon } from "@/components/icons";
@@ -38,7 +40,13 @@ export function FriendCollections({ userId, displayName, refreshKey }: { userId:
   const status = useCollectionsStatus();
   const { width: windowWidth, fontScale } = useWindowDimensions();
   const { session } = useAuth();
-  const [collections, setCollections] = useState<SharedCollectionSummary[] | null>(null);
+  // Essai du build 17 (1er janvier 2027) : lues en même temps que le profil, ou déjà vues pendant cette session, elles sont là dès
+  // la première image ; la grille n'est plus poussée une demi-seconde après. Seulement si l'abonnement n'a pas changé depuis.
+  const viewerId = session?.user.id;
+  const [collections, setCollections] = useState<SharedCollectionSummary[] | null>(() => {
+    const known = knownFriendCollections.get(viewerId, userId);
+    return known?.followed === refreshKey ? known.list : null;
+  });
   const reportable = canReportCollection(status, userId, session?.user.id);
   // Signaler et Bloquer : les actions communes (components/report-block-menu.tsx), Bloquer confirmé au centre.
   const { actionsFor: reportBlockActions } = useReportBlock();
@@ -48,19 +56,30 @@ export function FriendCollections({ userId, displayName, refreshKey }: { userId:
       setCollections(null);
       return;
     }
+    const known = knownFriendCollections.get(viewerId, userId);
+    // Lues à l'instant avec le profil : pas une deuxième demande.
+    if (known?.fresh && known.followed === refreshKey) {
+      knownFriendCollections.keep(viewerId, userId, { ...known, fresh: false });
+      setCollections(known.list);
+      return;
+    }
     let cancelled = false;
-    fetchUserCollections(userId)
+    // Parties avec le profil et pas encore arrivées : la même lecture, pas une deuxième.
+    (startedFriendCollections.take(viewerId, userId) ?? fetchUserCollections(userId))
       .then((list) => {
-        if (!cancelled) setCollections(list);
+        knownFriendCollections.keep(viewerId, userId, { list, followed: refreshKey, fresh: false });
+        if (!cancelled) setCollections((current) => keepUnchanged(current, list));
       })
       // En échec : la section reste cachée (le reste du profil s'affiche).
       .catch(() => {
-        if (!cancelled) setCollections(null);
+        if (cancelled) return;
+        knownFriendCollections.forget(userId);
+        setCollections(null);
       });
     return () => {
       cancelled = true;
     };
-  }, [status.enabled, userId, refreshKey]);
+  }, [status.enabled, userId, refreshKey, viewerId]);
 
   if (!friendSectionVisible(status, collections) || !collections) return null;
 
@@ -72,7 +91,10 @@ export function FriendCollections({ userId, displayName, refreshKey }: { userId:
       {
         name: displayName,
         // Signalée : elle disparaît aussitôt de la section.
-        onReported: () => setCollections((current) => withoutCollection(current, collection.id)),
+        onReported: () => {
+          knownFriendCollections.forget(userId);
+          setCollections((current) => withoutCollection(current, collection.id));
+        },
         // Compte bloqué : plus aucune de ses collections.
         onBlocked: () => setCollections([]),
       }

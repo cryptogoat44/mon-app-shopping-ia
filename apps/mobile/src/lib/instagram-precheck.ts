@@ -14,6 +14,7 @@
 import { Platform } from "react-native";
 import { INSTAGRAM_EMBED_TIMEOUT_MS, INSTAGRAM_EMBED_USER_AGENT, boundedText, instagramEmbedUrl, sameHost } from "./instagram-fetch";
 import { IG_UNREACHABLE, parseInstagramPlayability, type IgPlayability } from "./instagram-playability";
+import { isInstagramPost } from "./player-state";
 
 /** Les oui/non d'une publication Instagram, lus par le téléphone ; jamais une exception. */
 export async function precheckInstagram(url: string, opts: { signal?: AbortSignal } = {}): Promise<IgPlayability> {
@@ -39,7 +40,7 @@ export async function precheckInstagram(url: string, opts: { signal?: AbortSigna
     if (!sameHost(response.url)) return IG_UNREACHABLE;
     const finalUrl = response.url || null;
     const html = response.status === 200 ? await boundedText(response) : null;
-    return parseInstagramPlayability({ status: response.status, finalUrl, html });
+    return parseInstagramPlayability({ status: response.status, finalUrl, html, video: !isInstagramPost(url) });
   } catch {
     // Aucun détail remonté (ni adresse, ni message) : seulement la raison.
     if (timedOut) return { playable: "unknown", reason: "timeout" };

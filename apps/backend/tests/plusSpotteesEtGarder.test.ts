@@ -13,7 +13,7 @@ vi.mock("../src/env.js", async (importOriginal) => {
 });
 
 import type { KeepSharedItemResponse, MostSpottedResponse } from "@monapp/shared-types";
-import { WISHLIST_ITEMS_MAX } from "@monapp/shared-types";
+import { CONSENT_VERSIONS, WISHLIST_ITEMS_MAX } from "@monapp/shared-types";
 import { env } from "../src/env.js";
 import {
   MOST_SPOTTED_CACHE_MS,
@@ -27,6 +27,7 @@ import {
   type RankItem,
   type RankSpot,
 } from "../src/lib/mostSpotted.js";
+import { resetUsageStats, waitForUsageStats } from "../src/lib/usageStats/record.js";
 import { productKeyOf, resetVideoMemoryProbe } from "../src/lib/videoMemory.js";
 import rateLimitPlugin from "../src/plugins/rateLimit.js";
 import videoLinksRoutes from "../src/routes/videoLinks.js";
@@ -362,6 +363,31 @@ describe("POST /api/video-links/keep", () => {
     expect(fake.table("wishlist_items")[0]).toMatchObject({ user_id: VIEWER, merchant_url: shopUrl("sac"), product_match_id: null });
     // La mémoire est lue pour la personne qui garde (video_products, règle des deux membres).
     expect(rpcCalls.filter((call) => call.fn === "video_products").map((call) => [call.args.p_viewer_id, call.args.p_min_members])).toEqual([[VIEWER, 2]]);
+  });
+
+  it("statistiques sur les pièces allumées (0066 et 0076), avec l'accord du membre : l'ajout est noté, sans la vidéo ; déjà gardée : rien de plus", async () => {
+    Object.assign(env, { USAGE_STATS_ENABLED: true });
+    try {
+      const target = await buildApp();
+      const known = fake.db.rpc;
+      fake.db.rpc = ((fn: string, args: Record<string, unknown>) => {
+        if (!fn.startsWith("usage_")) return known(fn, args);
+        rpcCalls.push({ fn, args });
+        return Promise.resolve({ data: 2, error: null });
+      }) as typeof known;
+      fake.table("consents").push({ user_id: VIEWER, type: "piece_trends", granted_at: ago(5), revoked_at: null, document_version: CONSENT_VERSIONS.piece_trends, created_at: ago(5) });
+      products = [productRow("sac")];
+      expect((await keep(target, productKeyOf(shopUrl("sac")))).statusCode).toBe(201);
+      expect((await keep(target, productKeyOf(shopUrl("sac")))).statusCode).toBe(200);
+      await waitForUsageStats();
+      const noted = rpcCalls.filter((call) => call.fn === "usage_event_record").map((call) => call.args);
+      expect(noted).toHaveLength(1);
+      expect(noted[0]).toMatchObject({ p_user_id: VIEWER, p_kind: "envie_ajoutee", p_piece_key: productKeyOf(shopUrl("sac")), p_piece_name: "Pièce sac", p_price: 120, p_currency: "EUR", p_source: null });
+      expect(JSON.stringify(noted)).not.toContain(REEL_KEY);
+    } finally {
+      Object.assign(env, { USAGE_STATS_ENABLED: false });
+      resetUsageStats();
+    }
   });
 
   it("déjà gardée (même lien de boutique) : rien n'est ajouté, « alreadyKept »", async () => {

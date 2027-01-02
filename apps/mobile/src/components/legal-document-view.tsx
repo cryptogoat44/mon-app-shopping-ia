@@ -6,16 +6,16 @@ import { useRouter } from "expo-router";
 import { LEGAL_DOCUMENT_VERSIONS, isProfileComplete, type ConsentStatus, type VersionedConsentType } from "@monapp/shared-types";
 import { acceptConsents, fetchConsentStatus } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { useCountryRules } from "@/lib/use-app-country";
 import { useToast } from "@/lib/toast-context";
 import { formatLongDate, keepDocumentTogether } from "@/lib/format";
-import { consentFor, parseLegalVersion, pendingConsents, splitPlaceholders } from "@/lib/legal";
+import { consentFor, memberSections, parseLegalVersion, pendingConsents } from "@/lib/legal";
 import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import type { LegalDocument } from "@/legal/types";
 import { APP_NAME_DISPLAY } from "@/constants/brand";
 import { getActiveLocale, t } from "@/i18n";
 import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { ErrorMessage } from "@/components/error-message";
-import { CheckboxRow } from "@/components/checkbox-row";
 import { Button } from "@/components/button";
 import { LoadFailure } from "@/components/load-failure";
 import { SectionTitle } from "@/components/section-title";
@@ -31,21 +31,13 @@ import { themedStyles } from "@/theme/themed-styles";
 // que tu rates aucun endroit ») : la barre commune des écrans poussés, le titre du document dedans (version 6), un filet
 // quand la page passe dessous (R11, R32), 16 pt de marge (R19), le titre de partie commun (SectionTitle). L'état de l'acceptation : une ligne grisée
 // pendant la lecture (R25), l'état d'erreur commun et « Réessayer » (R16), puis LE bouton plein commun (R9), occupé
-// pendant l'envoi, grisé tant que la case de l'âge n'est pas cochée (la case, juste au-dessus, dit pourquoi).
+// pendant l'envoi ; l'âge à certifier est une phrase au-dessus de lui, plus une case (1er janvier 2027).
 
 function Paragraph({ text, style, maxScale }: { text: string; style: StyleProp<TextStyle>; maxScale: number }) {
   const { fontScale } = useWindowDimensions();
   return (
     <Text style={style} maxFontSizeMultiplier={maxScale}>
-      {splitPlaceholders(text).map((part, index) =>
-        part.placeholder ? (
-          <Text key={index} style={styles.placeholder}>
-            {part.text}
-          </Text>
-        ) : (
-          keepDocumentTogether(part.text, fontScale)
-        )
-      )}
+      {keepDocumentTogether(text, fontScale)}
     </Text>
   );
 }
@@ -60,7 +52,7 @@ function Acceptance({ document }: { document: LegalDocument }) {
   const [state, setState] = useState<AcceptanceState>({ kind: "loading" });
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
-  const [ageChecked, setAgeChecked] = useState(false);
+  const rules = useCountryRules();
 
   const load = useCallback(() => {
     setState({ kind: "loading" });
@@ -108,20 +100,16 @@ function Acceptance({ document }: { document: LegalDocument }) {
   }
   const pending = state.pending;
   const needsAge = pending.includes("age_declaration");
-  const disabled = needsAge && !ageChecked;
   return (
     <View style={styles.acceptance}>
       {saveError ? <ErrorMessage style={styles.body}>{t.legal.acceptFailed}</ErrorMessage> : null}
-      {needsAge ? (
-        <CheckboxRow style={styles.ageRow} label={t.legal.ageDeclaration} checked={ageChecked} onToggle={() => setAgeChecked((c) => !c)} />
-      ) : null}
+      {needsAge ? <Text style={styles.age}>{t.legal.acceptCertifies(rules.minimumAge)}</Text> : null}
       {/* Occupé : la roue à la place du libellé ; VoiceOver lit « Enregistrement… ». */}
       <Button
         fullWidth
         label={t.legal.accept}
         accessibilityLabel={saving ? t.legal.accepting : undefined}
         loading={saving}
-        disabled={disabled}
         onPress={() => accept(pending)}
       />
     </View>
@@ -135,7 +123,9 @@ export function LegalDocumentView({ document }: { document: LegalDocument }) {
   const { width } = useWindowDimensions();
   // Texte très grand : une seule taille pour tout le document, celle qui garde entier son mot le plus long, même dans une
   // liste (16 : la puce et son écart).
-  const words = document.sections.flatMap((section) => section.blocks.flat()).join(" ");
+  // Jamais un crochet ni un « à compléter » devant un membre (30 décembre 2026, lib/legal.ts).
+  const sections = memberSections(document.sections);
+  const words = sections.flatMap((section) => section.blocks.flat()).join(" ");
   const maxScale = wordSafeMaxScale(words, font.secondary, contentWidth(width) - space.md);
   const version = parseLegalVersion(LEGAL_DOCUMENT_VERSIONS[document.type]);
   const versionLabel = version.day
@@ -152,7 +142,7 @@ export function LegalDocumentView({ document }: { document: LegalDocument }) {
         <Text style={styles.meta}>{t.legal.version(versionLabel)}</Text>
         {version.isDraft ? <Text style={styles.draft}>{t.legal.draftBanner}</Text> : null}
 
-        {document.sections.map((section) => (
+        {sections.map((section) => (
           <View key={section.title}>
             <SectionTitle title={section.title} style={styles.sectionTitle} />
             {section.blocks.map((block, index) =>
@@ -194,14 +184,11 @@ const styles = themedStyles(() => ({
   // Le dernier paragraphe garde 8 dessous : 28 en tout entre deux parties.
   sectionTitle: { marginTop: space.page, marginBottom: space.sm },
   body: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary, marginBottom: space.sm },
-  // Un blanc à remplir d'un document (« [À compléter : …] ») : en demi-gras, sans trait (recette du build 12 ; décision du
-  // fondateur du 16 décembre 2026 : plus aucun texte souligné, nulle part).
-  placeholder: { fontWeight: weight.semibold },
   list: { marginBottom: space.sm },
   listItem: { flexDirection: "row", gap: space.sm },
   listText: { flex: 1, minWidth: 0 },
   acceptance: { marginTop: space.section },
   // La ligne grisée de « J'accepte… » / « Acceptée le… » pendant la lecture (R25).
   skeletonLine: { width: "70%", height: 15, borderRadius: radius.sm },
-  ageRow: { marginBottom: space.cell },
+  age: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.cell },
 }));

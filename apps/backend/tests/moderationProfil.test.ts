@@ -381,9 +381,11 @@ describe("compte suspendu : sa bio et sa photo ne sont plus montrées aux autres
 
   it("ailleurs aussi : liste des conversations et comptes bloqués, sans sa photo", async () => {
     const { fake, app } = await world({ with0037: false });
-    const conversationId = randomUUID();
+    const [conversationId, messageId] = [randomUUID(), randomUUID()];
     const [low, high] = [ALICE, BOB].sort() as [string, string];
-    fake.table("conversations").push({ id: conversationId, user_low: low, user_high: high, last_message_id: null, last_sender_id: null, last_message_at: stamp(), created_at: stamp() });
+    fake.table("conversations").push({ id: conversationId, user_low: low, user_high: high, last_message_id: messageId, last_sender_id: ALICE, last_message_at: stamp(), created_at: stamp() });
+    // Une conversation sans un seul message n'est plus dans la liste (1er janvier 2027, « Retirer »).
+    fake.table("messages").push({ id: messageId, conversation_id: conversationId, sender_id: ALICE, body: "Bonjour", hidden_at: null, deleted_at: null, created_at: stamp() });
     for (const [user, other] of [[ALICE, BOB], [BOB, ALICE]] as const) {
       fake.table("conversation_participants").push({ conversation_id: conversationId, user_id: user, other_user_id: other, invitation: "none", invitation_at: null, unread: false, last_read_at: null, cleared_at: null, last_message_at: stamp(), created_at: stamp() });
     }

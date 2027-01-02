@@ -18,6 +18,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { RecognitionMethod } from "@monapp/shared-types";
 import { raiseAlert } from "./alerts.js";
+import { readAhead } from "./readAhead.js";
 
 export const BREAKER_RULES = {
   /** Les recherches des 30 dernières minutes… */
@@ -159,17 +160,25 @@ export const SEARCH_PAUSED = {
   message: "La recherche est en pause : notre fournisseur de recherche rencontre une panne. Nous sommes prévenus. Réessayez dans quelques minutes.",
 } as const;
 
+/** La lecture de breakerPause, lancée d'avance : au lancement, elle part en
+ * même temps que celle de la recherche (31 décembre 2026, lot « vitesse du
+ * serveur »). Rien n'est jugé ni noté ici. */
+export function breakerReading(fastify: FastifyInstance, kind: BreakerKind): Promise<JudgedSearch[]> | undefined {
+  return process.env.NODE_ENV === "test" ? undefined : readAhead(readJudgedSearches(fastify, kind, Date.now()));
+}
+
 /** Au lancement : la pause en cours (minutes restantes), ou null si la
  * recherche peut partir. Chaque lancement bloqué est noté. Disjoncteur
  * illisible : null (rien n'est bloqué), et une ligne d'avertissement.
  * Sous Vitest (NODE_ENV « test »), il ne bloque pas, comme les limites
  * (plugins/rateLimit.ts) : les tests simulent beaucoup de pannes du
- * fournisseur, dans la même base, et se bloqueraient les uns les autres. */
-export async function breakerPause(fastify: FastifyInstance, kind: BreakerKind, provider: string): Promise<{ minutesLeft: number } | null> {
+ * fournisseur, dans la même base, et se bloqueraient les uns les autres.
+ * `reading` : la lecture déjà partie (breakerReading). */
+export async function breakerPause(fastify: FastifyInstance, kind: BreakerKind, provider: string, reading?: Promise<JudgedSearch[]>): Promise<{ minutesLeft: number } | null> {
   if (process.env.NODE_ENV === "test") return null;
   const now = Date.now();
   try {
-    const state = breakerState(await readJudgedSearches(fastify, kind, now), now);
+    const state = breakerState(await (reading ?? readJudgedSearches(fastify, kind, now)), now);
     if (!state.open) return null;
     logBreaker(fastify, kind, provider, "blocked", state);
     return { minutesLeft: state.minutesLeft ?? 1 };

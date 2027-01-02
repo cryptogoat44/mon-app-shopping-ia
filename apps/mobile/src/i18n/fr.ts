@@ -2,8 +2,13 @@
 // Vouvoiement, phrases courtes, verbes d'action. Voir la section 6 du brief
 // pour les règles complètes.
 
-import { MINIMUM_AGE } from "@monapp/shared-types";
 import { APP_FILE_SLUG, APP_NAME_DISPLAY as BRAND } from "../constants/brand";
+
+// Les deux cases facultatives sur les statistiques (point 13 de l'avocat, 30 décembre 2026) : MOT POUR MOT son texte, le
+// même partout où l'accord se donne (inscription, message discret, Réglages). Changer un mot ici demande une nouvelle
+// version dans CONSENT_VERSIONS (paquet partagé).
+const USAGE_STATS_CONSENT = `Facultatif : partager des statistiques d'usage pour améliorer ${BRAND}. Notre prestataire PostHog les reçoit. Vous pouvez retirer votre accord à tout moment dans Réglages.`;
+const PIECE_TRENDS_CONSENT = `Facultatif : nous aider à savoir quelles pièces plaisent. Quand vous cherchez une pièce, ouvrez une boutique, ajoutez ou retirez une Envie, ou signalez un achat, ${BRAND} note le jour, l'action, la pièce, sa marque, sa catégorie, son prix et le pays réglé sur votre téléphone. Pour une recherche, c'est la première pièce proposée. Ces informations sont rattachées à votre compte. Jamais vos photos, vos mots, la boutique ni l'heure. Le détail est effacé après 3 mois, ou dès que vous retirez votre accord dans Réglages. Les tendances par mois, sans lien avec un compte, sont conservées.`;
 
 export const fr = {
   common: {
@@ -129,6 +134,9 @@ export const fr = {
     recentRemoveAction: "Retirer des récents",
   },
   completeProfile: {
+    /** La même phrase qu'à l'inscription, pour un compte créé ailleurs ou un pays qui demande un autre âge. */
+    agreement: (age: number) =>
+      `En continuant, vous certifiez avoir au moins ${age} ans et vous acceptez les conditions d'utilisation, la politique de confidentialité et l'envoi à Google des images de vos recherches.`,
     title: "Dernière étape",
     subtitle: "Choisissez comment on vous reconnaît sur l'app.",
     // Croquis 31 (validé par le fondateur le 16 décembre 2026) : le nom d'utilisateur est proposé à partir de l'e-mail.
@@ -391,8 +399,6 @@ export const fr = {
       missingItem: {
         email: "indiquer votre e-mail",
         password: "choisir un mot de passe",
-        age: "certifier votre âge",
-        consent: "accepter les conditions",
         // « Dernière étape » (complete-profile) : ce qui manque se dit aussi sous « Continuer » (R28).
         username: "choisir un nom d'utilisateur",
         displayName: "indiquer un nom affiché",
@@ -565,7 +571,6 @@ export const fr = {
       photoPosition: (i: number, n: number) => `Photo ${i} sur ${n}`,
       photoPositionUnknown: (i: number) => `Photo ${i}`,
       gone: "Cette publication TikTok n'est plus disponible ici.",
-      busy: "TikTok ne répond pas pour le moment.",
       tapPlay: "Touchez Lecture pour lancer la vidéo.",
       screenshotInstead: "Faire une capture à la place",
     },
@@ -648,6 +653,14 @@ export const fr = {
     leadNotPlayablePost: "Instagram ne permet pas d'afficher cette publication en dehors de son app. Trois gestes suffisent :",
     leadRefused: "Instagram ne permet pas d'afficher cette vidéo ici (compte privé, vidéo retirée ou partage désactivé). Trois gestes suffisent :",
     leadRefusedPost: "Instagram ne permet pas d'afficher cette publication ici (compte privé, publication retirée ou partage désactivé). Trois gestes suffisent :",
+    // Demande du fondateur du 30 décembre 2026 (« on réessaye tout seul, sans que l'utilisateur le voit ») : la capture est
+    // proposée pendant que les essais continuent ; la vidéo s'ouvre d'elle-même (components/official-gate.tsx).
+    leadWaiting: "Cette vidéo met plus de temps que d'habitude à arriver. Elle s'ouvrira ici toute seule. En attendant, trois gestes suffisent :",
+    leadWaitingPost: "Cette publication met plus de temps que d'habitude à arriver. Elle s'ouvrira ici toute seule. En attendant, trois gestes suffisent :",
+    leadWaitingLimited: (minutes: number | null) =>
+      minutes ? `Beaucoup de vidéos d'un coup. Celle-ci s'ouvrira ici toute seule dans ${minutes} min. En attendant, trois gestes suffisent :` : "Beaucoup de vidéos d'un coup. Celle-ci s'ouvrira ici toute seule dans quelques minutes. En attendant, trois gestes suffisent :",
+    leadWaitingLimitedPost: (minutes: number | null) =>
+      minutes ? `Beaucoup de publications d'un coup. Celle-ci s'ouvrira ici toute seule dans ${minutes} min. En attendant, trois gestes suffisent :` : "Beaucoup de publications d'un coup. Celle-ci s'ouvrira ici toute seule dans quelques minutes. En attendant, trois gestes suffisent :",
     leadBusy: (platform: string) => `${platform} ne répond pas pour le moment. Vous pouvez réessayer, ou suivre ces trois gestes :`,
     // Build 11 (essai du fondateur du 15 décembre 2026) : nos limites par membre (429), avec le délai lu sur le serveur.
     leadLimited: (minutes: number | null) =>
@@ -846,13 +859,7 @@ export const fr = {
     count: (n: number, query: string | null | undefined) =>
       `${n} proposition${n > 1 ? "s" : ""}${query ? ` pour « ${query} »` : ""}`,
     sortedByWords: "Triées selon vos mots",
-    // Prix d'abord : la première proposition remontée par vos mots n'a pas de
-    // prix, elle est repliée plus bas (relecture F4, à valider).
-    sortedByWordsPriceFirst: "Avec prix d'abord, puis selon vos mots",
     bestProposal: "Meilleure proposition",
-    // Prix d'abord : la grande carte proposée d'office quand ce n'est pas la
-    // première de la recherche (relecture E4, à valider).
-    bestWithPrice: "Meilleure proposition avec prix",
     otherProposal: "Autre proposition",
     otherProposals: "Autres propositions",
     showMore: (n: number) => `Voir plus (${n})`,
@@ -871,11 +878,12 @@ export const fr = {
     viewAt: (merchant: string) => (merchant ? `Voir chez ${merchant}` : "Voir la pièce"),
     // La pastille du haut des résultats, quand le nom de la boutique n'y tient pas.
     viewShort: "Voir",
-    affiliateDisclosure: "Lien affilié",
+    // Sur chaque lien affilié, aussi après l'accord (texte de l'avocat, 30 décembre 2026).
+    affiliateDisclosure: `Lien affilié : ${BRAND} peut toucher une commission`,
     // Aligné sur les conditions d'utilisation (projet, bloc 5 du Lot Q) —
-    // à revoir le jour où un programme d'affiliation sera actif.
+    // vrai que l'affiliation soit allumée ou non (30 décembre 2026).
     affiliateExplanation:
-      `Si vous achetez en passant par ce lien, ${BRAND} pourra à l'avenir percevoir une commission de la boutique, sans surcoût pour vous. Aucun programme d'affiliation n'est actif à ce jour.`,
+      `Si vous achetez en passant par ce lien, la boutique peut verser une commission à ${BRAND}, sans surcoût pour vous. Cela ne change ni les pièces proposées, ni leur ordre.`,
     affiliateHint: "Affiche ce que signifie « lien affilié ».",
     keep: "Garder",
     kept: "Gardée",
@@ -886,7 +894,6 @@ export const fr = {
     bought: "Ajoutée à Mes achats",
     boughtToast: "Ajoutée à Mes achats",
     boughtError: "La pièce n'a pas pu être ajoutée à Mes achats. Réessayez.",
-    categoryTitle: "Dans quelle catégorie ?",
     share: "Partager",
     // La mention seulement pour un vrai lien affilié (lot garde-fous, lib/affiliate-link.ts).
     shareMessage: (name: string, url: string, affiliate: boolean) => `${name}\n${url}${affiliate ? " (lien affilié)" : ""}\n\nRepérée avec ${BRAND}.`,
@@ -904,10 +911,7 @@ export const fr = {
     backToSpotter: "Retour à Spotter",
     notRight: "Ce n'est pas la bonne pièce ?",
     // Croquis 42 « Mauvais résultat : un seul endroit » (validé par le fondateur le 16 décembre 2026) : les solutions de
-    // la feuille, de la moins chère à la plus chère, chacune avec ce qu'elle coûte. Prix d'abord (relecture ORD-5) :
-    // voir gratuitement les propositions repliées sans prix avant toute nouvelle recherche.
-    notRightWithoutPrice: "Voir les pièces sans prix",
-    notRightWithoutPriceDetail: (n: number) => (n > 1 ? `${n} autres propositions` : "1 autre proposition"),
+    // la feuille, de la moins chère à la plus chère, chacune avec ce qu'elle coûte.
     notRightDescribe: "Décrire avec des mots",
     notRightDescribeDetail: "ex. « talons noirs vernis »",
     notRightCircleAgainDetail: "Votre cercle est gardé, ajustez-le",
@@ -924,15 +928,8 @@ export const fr = {
     noPriceTitle: "Aucune de ces propositions n'affiche de prix.",
     noPriceText:
       "Ce sont des pièces qui ressemblent à la vôtre, trouvées par notre recherche visuelle. Elles ne sont pas forcément en vente : ouvrez-les pour vérifier, ou entourez la pièce autrement.",
-    // Prix d'abord (décision du fondateur du 2026-11-03) : les propositions
-    // sans prix rangées en dernier, derrière un bouton. Textes à valider.
-    // Titre de la section, au-dessus du bouton (relecture E5, à valider).
+    // Tri par prix : titre des propositions sans prix, en fin de liste (components/price-sorted-list.tsx).
     withoutPriceTitle: "Sans prix affiché",
-    showWithoutPrice: (n: number) => (n > 1 ? `Voir les ${n} propositions sans prix` : "Voir la proposition sans prix"),
-    hideWithoutPrice: (n: number) => (n > 1 ? "Masquer les propositions sans prix" : "Masquer la proposition sans prix"),
-    // VoiceOver, après le bouton : la liste apparaît ou disparaît dessous (à valider).
-    withoutPriceShown: (n: number) => (n > 1 ? `${n} propositions sans prix, affichées ci-dessous.` : "La proposition sans prix est affichée ci-dessous."),
-    withoutPriceHidden: (n: number) => (n > 1 ? "Propositions sans prix masquées." : "Proposition sans prix masquée."),
     technicalTitle: "La recherche n'a pas abouti",
     // Panne du service, pas de la connexion de la personne (lot recherche coupée).
     technicalTip: "Le service de recherche n'a pas répondu. Réessayez dans un instant.",
@@ -956,6 +953,9 @@ export const fr = {
     // Lot garde-fous : recherche en pause, notre fournisseur est en panne (disjoncteur). À relire.
     pausedTitle: "La recherche est momentanément en pause",
     pausedTip: "Notre fournisseur de recherche rencontre une panne et nous sommes prévenus. Cette tentative n'a pas été comptée. Réessayez dans quelques minutes.",
+    // Compte suspendu par la modération (403 du serveur) : rien n'est parti. À relire.
+    suspendedTitle: "Votre compte est suspendu",
+    suspendedTip: "Vous ne pouvez plus lancer de recherche. Vos recherches passées et vos pièces restent là, et vous pouvez toujours exporter vos données ou supprimer votre compte.",
     // Bouton « Résultat incohérent » (fiabilité des résultats, motifs validés
     // par le fondateur le 2026-10-15).
     reportMenuLabel: "Signaler un résultat incohérent",
@@ -1009,7 +1009,7 @@ export const fr = {
       known_shop: "Boutique connue",
       unusual_price: "Prix inhabituellement bas",
       hint: "Explique cette mention.",
-      explanation: `${BRAND} signale les boutiques officielles des marques, les boutiques connues et les prix inhabituellement bas. Dans « Cette pièce dans d'autres boutiques », la boutique officielle de la marque de la pièce passe en premier seulement quand ${BRAND} a pu vérifier qu'elle est bien celle de la marque de cette pièce, ce qui n'est pas toujours le cas, même quand elle porte la mention ; les autres boutiques officielles et les boutiques connues remontent un peu, et les prix inhabituellement bas passent en dernier. Vérifiez toujours la boutique avant de payer.`,
+      explanation: `${BRAND} signale les boutiques officielles des marques, les boutiques connues et les prix inhabituellement bas. Dans « Cette pièce dans d'autres boutiques », les offres dont le titre nomme la même marque et le même modèle passent d'abord ; à ressemblance égale, la boutique officielle de la marque de la pièce passe en premier seulement quand ${BRAND} a pu vérifier qu'elle est bien celle de la marque de cette pièce, ce qui n'est pas toujours le cas, même quand elle porte la mention ; les autres boutiques officielles et les boutiques connues remontent un peu, et les prix inhabituellement bas passent en dernier. Vérifiez toujours la boutique avant de payer.`,
       close: "OK",
     },
     // « Avec prix seulement » et aucune proposition avec prix : retirer le filtre.
@@ -1039,7 +1039,8 @@ export const fr = {
       no: "Non, pas encore",
       later: "Plus tard",
       shareTitle: "La partager dans votre fil ?",
-      share: "Partager…",
+      // Le fondateur, 30 décembre 2026 : « que la personne puisse le publier si elle le souhaite ».
+      publish: "Publier",
       keepAndFollow: "Garder la pièce et suivre son prix ?",
       // Sans alerte possible : sans parler de prix.
       keepOnly: "Garder la pièce ?",
@@ -1107,30 +1108,53 @@ export const fr = {
     // des anciennes feuilles ⓘ (verdict, mentions des boutiques, stock, prix lu sur le site, lien affilié, seconde main de
     // luxe) ; les mentions courtes restent écrites à côté de chaque lien (« Lien affilié », « Prix à vérifier… »).
     // Le détail complet reste dans les conditions d'utilisation (lien en bas de la feuille). TEXTES À RELIRE PAR L'AVOCAT.
+    // 30 décembre 2026 (relecture juridique) : comment la liste affichée est rangée. `notes` : un simple texte à droite du
+    // surtitre de la grande carte (lib/ranking-note.ts), vrai pour la liste affichée. Le reste : les premières sections de
+    // « À propos ⓘ », la seule explication de l'écran (croquis 47 ; components/about-results.tsx). TEXTES À RELIRE PAR
+    // L'AVOCAT, comme les conditions (« Ce que fait … »), qui disent la même règle.
+    ranking: {
+      notes: {
+        likeness: "Classés par ressemblance",
+        words: "Vos mots, puis la ressemblance",
+        brand: "La marque, puis la ressemblance",
+        price_asc: "Classés par prix croissant",
+        price_desc: "Classés par prix décroissant",
+      },
+      title: "Comment nous classons les résultats",
+      // Seulement quand le membre a choisi un tri par prix ; sinon `otherSorts`, à la suite du critère.
+      chosenPrice: "Vous avez choisi un tri par prix : d'abord les prix dans une même devise, puis les autres devises, puis les pièces sans prix affiché.",
+      criterion: "Dans « Pertinence », les pièces vont de la plus proche à la moins proche de votre recherche, dans l'ordre de la recherche visuelle de Google. Leur prix et leur stock n'y changent rien.",
+      otherSorts: "Les autres tris rangent par prix.",
+      words: "Si vous avez écrit des mots, les pièces qui y correspondent passent d'abord. Une page reconnue comme une liste ou un mauvais lien passe en dernier.",
+      // Seulement avec une pièce chez sa marque dans le résultat (lib/price-first.ts).
+      brandFirst: `Quand ${BRAND} a pu vérifier qu'une offre vient de la boutique officielle de la marque de la pièce et que son titre nomme la même marque et le même modèle, elle passe en premier (après les pièces qui correspondent à vos mots) : la même règle pour toutes les marques.`,
+      // Seulement quand cette section est dans le résultat.
+      shops: `Dans « Cette pièce dans d'autres boutiques », les offres dont le titre nomme la même marque et le même modèle passent d'abord. À ressemblance égale, la boutique officielle de la marque passe en premier si ${BRAND} a pu la vérifier, et les autres boutiques officielles ou connues remontent un peu. Les prix inhabituellement bas passent en dernier.`,
+      removedTitle: "Les boutiques écartées",
+      removed: "Quand nous les reconnaissons, nous retirons les pages où l'on ne peut pas acheter, les sites de vente en gros ou réservés aux professionnels, et les offres trop douteuses.",
+      commissionTitle: "Aucune commission ne change l'ordre",
+      noPaidPlace: "Aucune marque ni boutique ne paie pour être mieux placée.",
+    },
     about: {
       link: "À propos",
       linkLabel: "À propos de ces résultats",
       hint: "Explique comment les propositions sont rangées, d'où viennent les prix et ce que disent les mentions.",
       title: "À propos de ces résultats",
-      likenessTitle: "Ressemblance",
-      likeness: `Dans « Pertinence », les propositions vont de la plus proche à la moins proche de votre image, celles avec un prix d'abord ; les autres tris rangent par prix.`,
       verdict: `« Pièce identifiée » : au moins deux boutiques connues ou sites officiels de marques, différents (ni places de marché, ni sites de revente), nomment dans leurs titres la même marque et le même modèle ; « probablement trouvée » : un seul. Cette phrase ne change pas l'ordre, et ${BRAND} ne vérifie ni qu'une pièce est d'origine, ni son état.`,
       marksTitle: "Mentions des boutiques",
-      marks: `${BRAND} signale les boutiques officielles des marques, les boutiques connues et les prix inhabituellement bas. Dans « Cette pièce dans d'autres boutiques », les boutiques officielles et connues remontent un peu ; les prix inhabituellement bas passent en dernier.`,
-      // Sans boutique de la marque de la pièce dans le résultat : la règle d'avant, toujours exacte.
-      marksOfficial: `La boutique officielle de la marque de la pièce n'y passe en premier que si ${BRAND} a pu vérifier qu'elle est bien la sienne : ce n'est pas toujours le cas, même quand elle porte la mention.`,
-      // Une pièce chez sa marque dans le résultat (lib/price-first.ts) : la règle nouvelle.
-      marksBrandFirst: `Quand ${BRAND} a pu vérifier qu'une offre vient de la boutique officielle de la marque de la pièce et que son titre nomme la même marque et le même modèle, elle passe en premier dans « Pertinence » : la même règle pour toutes les marques, et aucune ne paie pour cela. Ce n'est pas toujours possible, même quand une boutique porte la mention.`,
+      marks: `${BRAND} signale les boutiques officielles des marques, les boutiques connues et les prix inhabituellement bas.`,
+      // Leur effet sur l'ordre est dit une seule fois, dans « Comment nous classons les résultats » (ranking.shops).
+      marksOfficial: `${BRAND} ne peut pas toujours vérifier qu'une boutique officielle est bien celle de la marque de la pièce, même quand elle porte la mention.`,
       marksCheck: "Vérifiez toujours la boutique avant de payer.",
       pricesTitle: "Prix et stock",
       prices: `Relevés au moment de la recherche ; ils ont pu changer depuis. Vérifiez-les chez la boutique avant d'acheter.`,
-      stock: `« En stock » et « Épuisée » : d'après Google au moment de la recherche, ou d'après la page de la boutique lue par ${BRAND}. Toutes les tailles ne sont pas forcément disponibles.`,
+      stock: `« En stock » et « Épuisée » : d'après Google au moment de la recherche, ou d'après la page de la boutique lue par ${BRAND}. Toutes les tailles ne sont pas forcément disponibles. Quand ${BRAND} a pu les lire sur la page de la boutique, elles sont écrites sous le prix ; elles ont pu changer depuis.`,
       // `when` : la plus ancienne lecture d'un prix sur le site parmi les propositions (« aujourd'hui à 14 h 32 »).
       readPrice: (when: string) =>
         `« Prix lu sur le site » : le prix que ${BRAND} a lu sur la page de la boutique, au plus tôt ${when}. Il peut dépendre de la taille, de la couleur ou du pays de livraison.`,
-      affiliateTitle: "Liens affiliés",
-      // Aligné sur affiliateExplanation et les conditions d'utilisation (à revoir le jour où un programme sera actif).
-      affiliate: `Si vous achetez par un lien marqué « Lien affilié », ${BRAND} pourra à l'avenir percevoir une commission de la boutique, sans surcoût pour vous. Aucun programme d'affiliation n'est actif à ce jour.`,
+      // Dans « Aucune commission ne change l'ordre », avec ranking.noPaidPlace.
+      // Aligné sur affiliateExplanation et les conditions d'utilisation (vrai que l'affiliation soit allumée ou non).
+      affiliate: `Si vous achetez par un lien marqué « Lien affilié », la boutique peut verser une commission à ${BRAND}, sans surcoût pour vous. Cela ne change ni les pièces proposées, ni leur ordre.`,
       resaleTitle: "Seconde main",
       resale: `« Seconde main de luxe » ouvre des sites de revente choisis par ${BRAND}, rangés par ordre alphabétique ; aucun ne rémunère ${BRAND}. ${BRAND} ne voit ni leurs pièces, ni leur prix, ni leur état : c'est le site de revente qui en répond.`,
     },
@@ -1161,9 +1185,31 @@ export const fr = {
       stockSource: "d'après la page de la boutique",
     },
     brandStore: "Chez la marque",
+    // Tailles lues sur la page de la boutique (components/shop-sizes.tsx ; présentation « B » validée le 30 décembre 2026).
+    sizes: {
+      title: "Tailles",
+      titleOne: "Taille",
+      more: (count: number) => `+ ${count} ${count > 1 ? "autres" : "autre"}`,
+      // Lue d'un seul tenant par VoiceOver ; chaque liste est déjà écrite (« 36, 37 »), vide sans taille de cette sorte.
+      spoken: (available: string, soldOut: string, unknown: string) =>
+        [
+          available ? `Tailles disponibles : ${available}.` : unknown ? null : "Aucune taille disponible.",
+          soldOut ? `Épuisées : ${soldOut}.` : null,
+          unknown ? `Sans précision : ${unknown}.` : null,
+        ]
+          .filter(Boolean)
+          .join(" "),
+    },
     // Relecture du lot : titre des cartes « sans prix » quand un prix lu sur le site s'y est écrit pendant la visite.
     morePiecesTitle: "Plus de propositions",
-    // Build 7 : « Votre pièce » touchable (components/your-piece.tsx) : ouvre l'écran où l'on entoure, sur la même image.
+    // « Comparer » (demande du fondateur, 1er janvier 2027) : toucher « Votre pièce » la montre à côté des propositions.
+    compare: {
+      title: "Comparer",
+      see: "Voir cette pièce",
+      openLabel: "Votre pièce, comparer avec les propositions",
+      proposal: (name: string) => `Proposition : ${name}`,
+    },
+    // Build 7, puis 1er janvier 2027 : sous « Votre pièce », dans « Comparer » : l'écran où l'on entoure, sur la même image.
     circleAgain: "Entourer à nouveau",
     circleAgainLabel: "Votre pièce, entourer à nouveau sur cette image",
     // Build 9 (lot 7a) : appui long sur « Votre pièce » venue de la recherche d'image d'iOS : une ligne locale, rien
@@ -1176,6 +1222,13 @@ export const fr = {
     captureWords: (words: string) => `Mots d'iOS : ${words}`,
     captureWordsNone: "Mots d'iOS : aucun",
   },
+  // Une annonce gardée que la boutique a retirée (retour du fondateur, 30 décembre 2026) : components/gone-listing.tsx.
+  goneListing: {
+    note: "Cette annonce n'est plus en ligne.",
+    findAgain: "Retrouver cette pièce",
+    photoFailed: "La photo n'a pas pu être récupérée. Vérifiez votre connexion, puis réessayez.",
+  },
+
   wishlistItem: {
     // Version 6 : à la suite du prix ; le prix du jour où elle a été gardée (barré), lu par VoiceOver.
     atShop: (shop: string) => `chez ${shop}`,
@@ -1405,6 +1458,14 @@ export const fr = {
     // Lus par VoiceOver à la place de « Vu » et « Envoyé ».
     receiptSeenLabel: (name: string) => `Votre dernier message a été vu par ${name}`,
     receiptSentLabel: "Votre dernier message est envoyé",
+    /** Sous un message qui part (lib/outbox.ts) ; non envoyé, il reste à sa place, à renvoyer ou à supprimer. */
+    leaving: "Envoi…",
+    leavingLabel: "Votre message est en cours d'envoi",
+    notSent: "Non envoyé",
+    sendAgain: "Réessayer",
+    sendAgainLabel: (text: string) => `Réessayer d'envoyer : ${text}`,
+    dropUnsent: "Supprimer",
+    dropUnsentLabel: (text: string) => `Supprimer ce message non envoyé : ${text}`,
     messageOptions: "Options pour ce message",
     // Lu par VoiceOver après le nom du bouton « ••• » d'un message reçu.
     messageOptionsHint: "Répondre à ce message, le copier, le transférer ou le signaler",
@@ -1491,6 +1552,14 @@ export const fr = {
     restockShort: "Me prévenir",
     restockOn: "On vous prévient de son retour",
     rulerLabel: "Votre prix",
+    // Retour du fondateur sur le build 16 (1er janvier 2027) : la carte qui paraît après « Garder », et « Retour en stock » à
+    // côté de la baisse de prix, même pour une pièce en stock (components/keep-alert-pop.tsx, alert-switches.tsx).
+    popTitle: "Gardée dans vos Envies",
+    anyDrop: "Dès qu'il baisse",
+    under: (price: string) => `Sous ${price}`,
+    restockHint: "Quand elle revient dans cette boutique",
+    priceAndRestockOn: (price: string) => `On vous prévient sous ${price}, et de son retour`,
+    dropAndRestockOn: "On vous prévient s'il baisse, et de son retour",
   },
   // Lot 2 : alertes prix et stock (cloche des envies, Réglages, « Plus
   // disponible »). « Épuisé » est construit mais caché (SOLD_OUT_ALERTS_VISIBLE).
@@ -1515,7 +1584,7 @@ export const fr = {
     cellCut: "Alerte coupée",
     sheetTitle: "Alerte pour cette pièce",
     sheetIntro:
-      `${BRAND} vous prévient tout de suite quand une recherche faite dans ${BRAND} montre cette pièce dans la même boutique, sous votre prix ou de nouveau en stock. Personne ne sait qui l'a cherchée, ni qui la suit.`,
+      `${BRAND} vous prévient quand cette pièce est vue dans la même boutique, sous votre prix ou de nouveau en stock. Personne ne sait qui l'a cherchée, ni qui la suit.`,
     // Version 6 : la phrase qui protège, seule à l'écran ; le texte entier derrière « En savoir plus ».
     sheetPrivacy: "Personne ne sait qui l'a cherchée, ni qui la suit.",
     // Nouvelle version (0041) : « Prévenez-moi si le prix passe sous [ ] € ».
@@ -1591,7 +1660,7 @@ export const fr = {
     // ligne dit le prix vu, son jour et sa boutique ; l'écart est celui avec
     // votre seuil (jamais « promotion » ni prix barré).
     newsTitle: (count: number) => (count === 1 ? "1 nouveauté" : `${count} nouveautés`),
-    newsSource: `Repérées dans les recherches faites dans ${BRAND}.`,
+    newsSource: `Repérées par ${BRAND}.`,
     newsPriceDrop: (title: string, price: string, gap: string, day: string, shop: string | null) =>
       shop ? `${title} : ${price}, ${gap} sous votre seuil, prix vu le ${day} chez ${shop}` : `${title} : ${price}, ${gap} sous votre seuil, prix vu le ${day}`,
     newsRestock: (title: string, day: string, shop: string | null) =>
@@ -1872,6 +1941,10 @@ export const fr = {
     purchasesCount: (n: number) => `${n.toLocaleString("fr-FR")} achat${n > 1 ? "s" : ""}`,
     postsCount: (n: number) => `${n.toLocaleString("fr-FR")} publication${n > 1 ? "s" : ""}`,
     verified: "Achat vérifié",
+    // Tant que la boutique peut encore refuser la vente (consigne du fondateur, 30 décembre 2026) : jamais « vérifié » ni
+    // « confirmé », et jamais de coche. La phrase entière sur la fiche, les deux mots là où la place manque.
+    reported: "Achat signalé par la boutique",
+    reportedShort: "Achat signalé",
     followers: "Abonnés",
     followingCount: "Abonnements",
     // Charte (R16, croquis 26) : l'écran vide commun, un titre court, une phrase et UNE action (« Ajouter une pièce »).
@@ -2007,6 +2080,8 @@ export const fr = {
     analyticsLoading: "Chargement de votre choix…",
     analyticsFailed: "Votre choix n'a pas pu être enregistré. Réessayez.",
     analyticsSwitchLabel: "Partager des statistiques d'usage",
+    pieceTrendsTitle: "Pièces qui plaisent",
+    pieceTrendsSwitchLabel: "Aider à savoir quelles pièces plaisent",
     // L'échec d'enregistrement d'un accord de l'IA : gardé pour la ligne « préciser la pièce avec l'IA » (named-piece-setting).
     videoAiFailed: "Votre choix n'a pas pu être enregistré. Réessayez.",
     latestVideoTitle: "Proposer ma dernière vidéo",
@@ -2045,7 +2120,7 @@ export const fr = {
     // Dans « En savoir plus », après la phrase de l'état en cours : ce que fait l'autre.
     analyticsWhenOn: "Activé : vous partagez des statistiques d'usage (jamais vos contenus, votre nom ni votre e-mail). Merci !",
     analyticsWhenOff: "Désactivé : aucune statistique d'usage n'est partagée.",
-    dataNote: "Les statistiques ne contiennent jamais vos contenus, votre nom ni votre e-mail.",
+    dataNote: "Les statistiques d'usage ne contiennent jamais vos contenus, votre nom ni votre e-mail.",
     galleryTitle: "Votre galerie",
     galleryNoAccess: `Ces deux réglages sont activés, mais ${BRAND} n'a pas l'accès complet à vos photos.`,
     galleryNote: `Sans ces deux réglages, ${BRAND} ne lit pas votre galerie.`,
@@ -2106,6 +2181,13 @@ export const fr = {
     linkHint: "Ouvre votre messagerie pour nous écrire.",
     openFailed: "Votre messagerie n'a pas pu s'ouvrir. Réessayez plus tard.",
     openFailedCopied: "Votre messagerie n'a pas pu s'ouvrir. Notre adresse est copiée, collez-la dans l'app de messagerie de votre choix.",
+    // En bas de l'e-mail, sous les lignes vides où écrire (lib/contact-details.ts).
+    detailsIntro: "Pour nous aider à comprendre (vous pouvez effacer ces lignes) :",
+    detailsVersion: "Version de l'app :",
+    detailsSite: "site web",
+    detailsDevice: "Appareil :",
+    detailsScreens: "Derniers écrans :",
+    detailsError: "Dernière erreur :",
   },
   // Chantier 3 (comptes et modération) : page « Aide et contact » (/aide),
   // publique, connecté ou non. Elle sert aussi d'adresse d'assistance
@@ -2165,7 +2247,8 @@ export const fr = {
     version: (label: string) => `Version : ${label}`,
     draftVersion: (date: string) => `projet du ${date}`,
     accept: "J'accepte cette version",
-    ageDeclaration: `Je certifie avoir au moins ${MINIMUM_AGE} ans.`,
+    /** Au-dessus du bouton « J'accepte cette version » : le toucher vaut déclaration (1er janvier 2027, plus de case). */
+    acceptCertifies: (age: number) => `En acceptant, vous certifiez avoir au moins ${age} ans.`,
     accepting: "Enregistrement…",
     accepted: (date: string) => `Vous avez accepté cette version le ${date}.`,
     acceptedEarlier: (date: string) =>
@@ -2173,10 +2256,15 @@ export const fr = {
     acceptedToast: "Votre acceptation est enregistrée.",
     acceptFailed: "Votre acceptation n'a pas pu être enregistrée. Réessayez.",
     statusFailed: "Impossible de vérifier votre acceptation de ce document.",
-    analyticsPrompt:
-      `Aidez-nous à améliorer ${BRAND} : acceptez-vous de partager des statistiques d'usage ? Jamais vos contenus, votre nom ni votre e-mail. Modifiable à tout moment dans Réglages.`,
+    analyticsPrompt: USAGE_STATS_CONSENT,
+    pieceTrendsConsent: PIECE_TRENDS_CONSENT,
     analyticsPromptYes: "Oui, volontiers",
     analyticsPromptNo: "Non merci",
+    // Point 8 de l'avocat : les textes à jour, acceptés une fois à la première ouverture de la version publique (éteint d'ici là).
+    acceptNotice: "Nos conditions d'utilisation et notre politique de confidentialité ont été mises à jour. Merci de les lire et de les accepter.",
+    acceptNoticeTerms: "Conditions",
+    acceptNoticePrivacy: "Confidentialité",
+    acceptNoticeYes: "J'accepte",
     // Information de la version « projet-2026-11-05 » (POLICY_UPDATE_NOTICE, shared-types).
     updateNotice:
       "Notre politique de confidentialité a été mise à jour : elle décrit les nouvelles recherches dans d'autres boutiques et avec vos mots. Une IA lit les titres des résultats, jamais votre photo.",
@@ -2263,7 +2351,7 @@ export const fr = {
     moderationHiddenMessage: "Un message que vous avez envoyé a été masqué par la modération.",
     moderationRestoredMessage: "Un message que vous avez envoyé a été rétabli.",
     moderationSuspended:
-      "Votre compte a été suspendu : vous ne pouvez plus publier, commenter, suivre, réagir ni modifier votre profil. Votre bio et votre photo de profil ne sont plus montrées aux autres membres.",
+      "Votre compte a été suspendu : vous ne pouvez plus chercher, publier, commenter, suivre, réagir ni modifier votre profil. Votre bio et votre photo de profil ne sont plus montrées aux autres membres.",
     moderationRestoredPost: "Votre publication a été rétablie.",
     moderationRestoredComment: "Votre commentaire a été rétabli.",
     moderationRestoredPiece: "Une pièce que vous avez envoyée a été rétablie.",
@@ -2276,7 +2364,11 @@ export const fr = {
     moderationImageRemovedCollection: "L'image d'une envie de votre collection a été retirée par la modération. Vos amis voient l'envie sans son image.",
     // Lot « conformité Apple » (migration 0037) : la bio ou la photo du profil.
     moderationBioRemoved: "Votre bio a été retirée par la modération, avec le lien de votre profil s'il y en avait un.",
-    moderationAvatarRemoved: "Votre photo de profil a été retirée par la modération : son fichier est effacé.",
+    moderationAvatarRemoved: "Votre photo de profil a été retirée par la modération : elle n'est plus visible.",
+    // Point 4 de l'avocat (30 décembre 2026) : la page web d'un look, une décision automatique, et où contester.
+    moderationStoppedLook: "La page web d'un de vos looks a été arrêtée par la modération : son lien ne s'ouvre plus.",
+    moderationAutomatic: "Décision automatique après plusieurs signalements, avant notre vérification.",
+    moderationContest: "Pour contester cette décision : Réglages, puis « Nous contacter ».",
     moderationOther: "Une décision de la modération vous concerne.",
     moderationReason: (reason: string) => `Motif : ${reason}`,
     moderationNote: (note: string) => `Précision : ${note}`,
@@ -2304,6 +2396,88 @@ export const fr = {
       date: (date: string) => `à partir du ${date}`,
       dateTime: (date: string, time: string) => `à partir du ${date}, ${time}`,
     },
+    // Formules (croquis « spotter » et « limite » validés par le fondateur le 30 décembre 2026) : le compteur du mois d'un
+    // compte gratuit, et la feuille quand il est à zéro. Tous les nombres viennent du serveur.
+    month: {
+      // Un nombre ne se sépare pas de son mot en fin de ligne.
+      counter: (n: number) => (n < 2 ? `${n} recherche restante` : `${n} recherches restantes`),
+      counterHint: "Ouvre Ma formule",
+      usedUp: (limit: number) => (limit < 2 ? "Votre recherche est utilisée" : `Vos ${limit} recherches sont utilisées`),
+      usedUpUnknown: "Vos recherches sont utilisées",
+      also: "Vous pouvez aussi :",
+      buy: "Acheter une pièce gardée",
+      // « en boutique partenaire » : un achat ailleurs n'ajoute rien.
+      buyDetail: (searches: number, photos: number) =>
+        photos > 0 ? `+ ${searches} recherches et + ${photos} essais photo, en boutique partenaire` : `+ ${searches} recherches, en boutique partenaire`,
+      formula: "Prendre une formule",
+      formulaDetail: (searches: number) => `${searches} recherches par mois`,
+      formulaFrom: (searches: number, price: string) => `${searches} recherches, à partir de ${price} par mois`,
+      waitUntil: (day: string) => `Attendre le ${day}`,
+      wait: "Attendre",
+      // Un abonné qui a utilisé les recherches de sa formule : rien à payer, rien à faire.
+      cappedUntil: (day: string) => `Vos recherches reviennent le ${day}`,
+      capped: "Vos recherches font une pause",
+      pause: "Une pause s'applique après un grand nombre de recherches. Vous n'avez rien à faire.",
+      pauseBeyond: (limit: number) => `Vos ${limit} recherches du mois sont utilisées. Vous n'avez rien à faire.`,
+      // Un abonné arrêté pour la journée (son nombre est celui du mois) : une pause, sans nombre. La suite est `pause`.
+      pausedToday: (until: string) => `Vos recherches font une pause ${until}.`,
+      understood: "OK",
+    },
+  },
+  // « Ouvrir avec un lien affilié » (texte de l'avocat, 30 décembre 2026 ; il remplace « Vos achats vous rapportent »). Le nom du
+  // réseau vient du serveur. La récompense a son interrupteur à part, éteint : `reward`, `gain` et `perPurchase` ne se
+  // montrent que si le serveur en annonce une, avec ses nombres à lui.
+  rewards: {
+    title: "Ouvrir avec un lien affilié",
+    link: (network: string) =>
+      `Avec votre accord, le lien passe par ${network}. Il reçoit votre adresse IP, des informations sur votre navigateur, la page ouverte et une référence propre à votre compte, renouvelée chaque mois. Il dépose un cookie.`,
+    commission: `${BRAND} peut toucher une commission. Vous payez le même prix.`,
+    purchase: "Si la boutique nous signale votre achat, la pièce s'ajoute à « Mes achats ». Vous seul la voyez, sauf si vous choisissez de la montrer. Ces informations sont gardées 13 mois.",
+    reward: (gain: string) => `Quand une boutique partenaire nous signale votre achat : ${gain}.`,
+    gain: {
+      both: (searches: number, photos: number) => `${searches} recherches et ${photos} essais photo de plus`,
+      searches: (n: number) => (n === 1 ? "1 recherche de plus" : `${n} recherches de plus`),
+      photos: (n: number) => (n === 1 ? "1 essai photo de plus" : `${n} essais photo de plus`),
+    },
+    without: "Refuser et ouvrir",
+    activate: "Accepter et ouvrir",
+    reversible: "Vous pouvez retirer votre accord à tout moment dans Réglages. La référence est alors effacée et les achats signalés ensuite sont ignorés.",
+    settingsGroup: "Vos achats",
+    settingTitle: "Liens affiliés",
+    eitherNetwork: (before: string, last: string) => `${before} ou ${last}`,
+    perPurchase: {
+      both: (searches: number, photos: number) => `+ ${searches} recherches et + ${photos} essais par achat signalé`,
+      searches: (n: number) => `+ ${n} ${n === 1 ? "recherche" : "recherches"} par achat signalé`,
+      photos: (n: number) => `+ ${n} ${n === 1 ? "essai photo" : "essais photo"} par achat signalé`,
+    },
+    withdrawing: "Retirer votre accord efface la référence. Les achats signalés ensuite sont ignorés.",
+    whenOff: "Vos liens ouvrent la boutique directement.",
+  },
+  // L'achat confirmé (croquis B « la soie se retire », choisi par le fondateur le 30 décembre 2026) : la fête d'une pièce entrée
+  // dans Mes achats, et la question quand la boutique signale un achat sans dire lequel. Jamais « Achat vérifié » ni une
+  // récompense que le serveur n'a pas dites.
+  purchaseParty: {
+    title: "Elle est à vous.",
+    verified: "Achat vérifié, ajoutée à Mes achats",
+    reported: "Achat signalé, ajoutée à Mes achats",
+    gain: {
+      both: (searches: number, photos: number) => `+ ${searches} recherches et + ${photos} essais photo`,
+      searches: (n: number) => `+ ${n} ${n === 1 ? "recherche" : "recherches"}`,
+      photos: (n: number) => `+ ${n} ${n === 1 ? "essai photo" : "essais photo"}`,
+    },
+    // Une pièce que le membre a dite lui-même : elle suit son réglage, comme avant.
+    friends: "Vos amis la verront dans vos achats (Réglages).",
+    // Une pièce ajoutée toute seule : lui seul la voit, tant qu'il ne l'a pas montrée.
+    onlyYou: "Vous seul la voyez.",
+    showFriends: "Montrer à mes amis",
+    friendsSee: "Vos amis la voient.",
+    keepToMyself: "Garder pour moi",
+    undone: "Retirée de Mes achats",
+    doubtTitle: "C'est bien cette pièce ?",
+    doubtAnnouncement: (name: string) => `C'est bien cette pièce ? ${name}`,
+    doubtBody: "La boutique nous signale un achat, sans dire lequel.",
+    doubtYes: "Oui, c'est elle",
+    doubtNo: "Non, autre chose",
   },
   moderation: {
     reportUser: "Signaler ce profil",
@@ -2364,7 +2538,7 @@ export const fr = {
     collectionEmpty: "Aucune envie dans cette collection.",
     removeItemImageLabel: (title: string) => `Retirer l'image de ${title}`,
     removeItemImageWarning:
-      "Retirer l'image de cette envie ? Son fichier sera effacé définitivement : cette décision ne s'annule pas. Les amis verront l'envie avec « Image indisponible », son titre et le lien de la boutique. La personne sera prévenue, avec le motif « droits sur l'image ».",
+      "Retirer l'image de cette envie ? Son fichier quitte l'app et sera effacé définitivement, au plus tard dans 30 jours : cette décision ne s'annule pas. Les amis verront l'envie avec « Image indisponible », son titre et le lien de la boutique. La personne sera prévenue, avec le motif « droits sur l'image ».",
     // Lot messages : seulement le message signalé et quelques messages autour.
     messageContext: "Extrait de la conversation",
     messageReported: "Message signalé",
@@ -2376,15 +2550,18 @@ export const fr = {
     noteHint: "Elle lui sera montrée avec le motif. Ne mentionnez jamais l'auteur d'un signalement.",
     confirmHide: "Confirmer le masquage",
     suspendWarning:
-      "Suspendre ce compte ? Il ne pourra plus publier, commenter, suivre, réagir ni modifier son profil, et n'apparaîtra plus en recherche. Sa bio et sa photo de profil ne seront plus montrées aux autres membres. Vous pourrez lever la suspension.",
+      "Suspendre ce compte ? Il ne pourra plus chercher, publier, commenter, suivre, réagir ni modifier son profil, et n'apparaîtra plus en recherche. Sa bio et sa photo de profil ne seront plus montrées aux autres membres. Vous pourrez lever la suspension.",
     confirmSuspend: "Confirmer la suspension",
     saved: "Décision enregistrée.",
     undone: "Décision annulée.",
+    // La décision est prise, mais le stockage n'a pas encore déplacé la photo (il recommence seul).
+    photoStillPublic: "C'est fait. La photo quittera son adresse publique dans quelques minutes.",
+    photoComingBack: "C'est fait. La photo reviendra dans quelques minutes.",
     saveError: "La décision n'a pas pu être enregistrée.",
     // Retirer l'image copiée d'une envie partagée (lot 5, partie B).
     removeImage: "Retirer l'image",
     removeImageWarning:
-      "Retirer l'image ? Son fichier sera effacé définitivement : cette décision ne s'annule pas. Le contenu restera visible avec « Image indisponible », son titre et le lien de la boutique. La personne sera prévenue, avec le motif « droits sur l'image ».",
+      "Retirer l'image ? Son fichier quitte l'app et sera effacé définitivement, au plus tard dans 30 jours : cette décision ne s'annule pas. Le contenu restera visible avec « Image indisponible », son titre et le lien de la boutique. La personne sera prévenue, avec le motif « droits sur l'image ».",
     confirmRemoveImage: "Confirmer le retrait",
     question: (action: string) => `${action} ?`,
     suspendLine: "Vous pourrez lever la suspension.",
@@ -2392,16 +2569,16 @@ export const fr = {
     removeLine: "Cette décision ne s'annule pas.",
     removeCta: "Retirer",
     imageRemoved: "Image retirée",
-    imageRemovedSaved: "Image retirée : son fichier est effacé.",
+    imageRemovedSaved: "Image retirée.",
     // Lot « conformité Apple » (migration 0037) : retirer la bio ou la photo d'un profil signalé.
     removeBio: "Retirer la bio",
     removeAvatar: "Retirer la photo de profil",
     removeBioWarning:
       "Retirer la bio de ce profil ? Elle sera effacée : cette décision ne s'annule pas. La personne sera prévenue, avec le motif choisi. Elle pourra en écrire une autre, sauf si son compte est suspendu.",
     removeAvatarWarning:
-      "Retirer la photo de ce profil ? Son fichier sera effacé définitivement : cette décision ne s'annule pas. La personne sera prévenue, avec le motif choisi. Elle pourra en choisir une autre, sauf si son compte est suspendu.",
+      "Retirer la photo de ce profil ? Son fichier quitte l'app et sera effacé définitivement, au plus tard dans 30 jours : cette décision ne s'annule pas. La personne sera prévenue, avec le motif choisi. Elle pourra en choisir une autre, sauf si son compte est suspendu.",
     bioRemovedSaved: "Bio retirée.",
-    avatarRemovedSaved: "Photo de profil retirée : son fichier est effacé.",
+    avatarRemovedSaved: "Photo de profil retirée.",
     history: "Décisions",
     actions: {
       dismiss: "Classé sans suite",
@@ -2436,7 +2613,7 @@ export const fr = {
     autoHidden: "Masqué automatiquement",
     autoHiddenHint:
       "En attente de votre décision : confirmez le masquage, ou classez sans suite pour le rétablir.",
-    automatic: "automatique (plusieurs signalements)",
+    automatic: "automatique (après signalement)",
     confirmAutoHide: "Confirmer le masquage",
     dismissAndRestore: "Classer sans suite et rétablir",
   },
@@ -2532,11 +2709,10 @@ export const fr = {
       title: "Créer un compte",
       // La promesse plutôt qu'un « vault » encore inconnu (lot « premier essai »).
       subtitle: "Retrouvez où acheter ce que vous repérez.",
-      consent: "J'accepte les conditions d'utilisation et la politique de confidentialité.",
-      ageDeclaration: `Je certifie avoir au moins ${MINIMUM_AGE} ans.`,
-      consentRequired: "Merci d'accepter les conditions d'utilisation et la politique de confidentialité pour continuer.",
-      analyticsConsent: `Facultatif : aider à améliorer ${BRAND} en partageant des statistiques d'usage (jamais vos contenus, votre nom ni votre e-mail).`,
-      ageRequired: `${BRAND} est réservé aux personnes âgées d'au moins ${MINIMUM_AGE} ans : merci de le certifier pour continuer.`,
+      // Demande du fondateur du 1er janvier 2027 : une seule phrase au-dessus du bouton, plus aucune case ; le reste est dans
+      // les conditions (« Ce que vous autorisez »). L'envoi à Google est nommé : Apple l'exige (règle 5.1.2 (i)).
+      agreement: (age: number) =>
+        `En créant votre compte, vous certifiez avoir au moins ${age} ans et vous acceptez les conditions d'utilisation, la politique de confidentialité et l'envoi à Google des images de vos recherches.`,
       cta: "Créer mon compte",
       ctaLoading: "Création…",
       // Build 11 : la question, puis le bouton encadré « Se connecter », en bas de l'écran (comme à la connexion).
@@ -2570,6 +2746,12 @@ export const fr = {
     openStore: "Ouvrir l'App Store",
     searchStore: `Ouvrez l'App Store, cherchez « ${BRAND} », puis touchez « Mettre à jour ».`,
   },
+  underAge: {
+    title: (age: string) => `Aux États-Unis, ${BRAND} est réservé aux ${age} ans et plus`,
+    body: "L'âge indiqué par votre compte Apple est en dessous. Cette information reste sur votre iPhone : nous ne la gardons pas et nous ne l'envoyons à personne.",
+    wrongAge: "Si cet âge est faux, corrigez-le dans les Réglages de l'iPhone, puis rouvrez l'app.",
+    account: "Si vous avez déjà un compte, écrivez-nous : nous le supprimerons.",
+  },
   cameraCapture: {
     takePhoto: "Prendre une photo",
     denied: `${BRAND} n'a pas accès à l'appareil photo. Pour prendre une photo, autorisez-le dans les Réglages de l'iPhone, puis ${BRAND}.`,
@@ -2598,6 +2780,13 @@ export const fr = {
     delete: "Supprimer",
     report: "Signaler",
     deleteConfirm: "Supprimer ce message pour vous deux ?",
+    // 1er janvier 2027 : tant que l'autre membre ne l'a pas ouvert, un message se retire sans laisser de trace.
+    unsend: "Retirer",
+    unsendConfirm: "Retirer ce message ?",
+    unsendLine: (name: string) => `${name} ne l'a pas encore ouvert : il disparaît pour vous deux, sans laisser de trace.`,
+    unsendError: "Ce message n'a pas pu être retiré. Réessayez.",
+    deleteOwnConfirm: "Supprimer ce message ?",
+    deleteOwnLine: (name: string) => `Il disparaît de votre côté. Si ${name} l'a déjà ouvert, « Message supprimé » le remplace dans sa conversation.`,
     deleted: "Message supprimé",
     replyingTo: (name: string) => `Réponse à ${name}`,
     replyingToSelf: "Réponse à votre message",
@@ -2661,9 +2850,15 @@ export const fr = {
       const ofMonth = `${/^[aeiouâéè]/i.test(month) ? "d'" : "de "}${month}`;
       return limit === 1 ? `Vous avez utilisé votre recherche ${ofMonth}.` : `Vous avez utilisé vos ${limit} recherches ${ofMonth}.`;
     },
+    // La part repart à la date de chaque membre (30 décembre 2026) : le nom du mois, « ce mois-ci » et « le mois prochain »
+    // ne se disent que si cette date est un 1er (lib/spot-capacity.ts, startsMonth).
+    remainingUntil: (n: number, day: string) => (n === 1 ? `Il vous reste 1 recherche jusqu'au ${day}.` : `Il vous reste ${n} recherches jusqu'au ${day}.`),
+    usedUpPlain: (limit: number) => (limit === 1 ? "Vous avez utilisé votre recherche." : `Vous avez utilisé vos ${limit} recherches.`),
     usedUpUnknown: "Vous avez utilisé toutes vos recherches de ce mois-ci.",
+    usedUpAll: "Vous avez utilisé toutes vos recherches.",
     backOn: (day: string) => `Elles reviennent le ${day}.`,
     backSoon: "Elles reviennent au début du mois prochain.",
+    backMonthly: "Elles reviennent chaque mois.",
   },
   // Compte privé et demandes d'abonnement (lot « vie sociale », migration 0045).
   privateAccount: {
@@ -2966,6 +3161,13 @@ export const fr = {
     open: "Ouvrir",
     // Notes « privé » quand le réglage est allumé (fiche d'une pièce du Vault, ajout d'une pièce, fiche d'une envie).
     vaultItemNote: "Vos amis voient vos achats, avec la date d'ajout et la mention « Achat vérifié » (Réglages) ; personne d'autre ne les voit. Pour montrer cette pièce à d'autres, publiez-la sur votre profil.",
+    // Une pièce ajoutée toute seule (achat signalé par la boutique), pas encore montrée.
+    vaultItemOnlyYou: "Vous seul voyez cette pièce dans vos achats. Pour la montrer à d'autres, publiez-la sur votre profil.",
+    // Dans Réglages, seulement quand des boutiques peuvent signaler les achats.
+    vaultAddedAlone: "Une pièce ajoutée toute seule reste pour vous, tant que vous ne la montrez pas.",
+    whoSees: "Qui la voit",
+    onlyYou: "Vous seul",
+    yourFriends: "Vos amis",
     vaultFormNote: "Vos amis verront cette pièce dans vos achats (Réglages, puis « Montrer mes achats à mes amis »).",
     wishShareHint: "Vos amis voient vos Envies, sauf celles rangées seulement dans des collections « Privée ». Vous pouvez désactiver ce partage dans Réglages.",
     // Refonte (réglages allumés par défaut) : l'information montrée avant que rien ne soit vu, sur votre profil et dans Réglages.

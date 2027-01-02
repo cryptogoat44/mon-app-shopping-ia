@@ -253,7 +253,7 @@ describe("5 · le prix n'est jamais coupé ; 4 · le rythme d'« Autres proposit
     expect(rowHasMarksAt([none, none, none], 2)).toBe(false);
     expect(rowHasMarksAt([none, none, { inStock: false }], 2)).toBe(true);
     expect(style("marks")).toContain("minHeight: 32");
-    for (const path of ["src/app/(app)/spot/result.tsx", "src/components/result-complement.tsx", "src/components/no-price-section.tsx"]) {
+    for (const path of ["src/app/(app)/spot/result.tsx", "src/components/result-complement.tsx"]) {
       expect(read(path), path).toContain("rowHasMarks={rowHasMarksAt(list.map((entry) => entry.piece), i)}");
     }
   });
@@ -290,7 +290,7 @@ describe("6 · petites largeurs et grand texte (lib/text-fit.ts)", () => {
         for (const scale of [1, 1.118, 1.235, 1.353, 1.786, 2.143, 2.643, 3.143, 3.571]) {
           const two = actionsInTwoRows(width, scale, labels);
           const cell = (width - 32) / (two ? 2 : 4) - 2 * ACTION_CELL_PADDING;
-          const shown = Math.min(scale, actionLabelsMaxScale(width, labels, 4, two));
+          const shown = Math.min(scale, actionLabelsMaxScale(width, labels, two ? 2 : 4));
           for (const word of labels.flatMap((label) => textWords(label))) {
             expect(textWidthEm(word) * SYSTEM_FONT_MARGIN * ACTION_LABEL_SIZE * shown, `${word} · ${width} × ${scale}`).toBeLessThanOrEqual(cell);
           }
@@ -298,15 +298,17 @@ describe("6 · petites largeurs et grand texte (lib/text-fit.ts)", () => {
       }
     }
     const row = read("src/components/action-row.tsx");
-    expect(row).toContain("const twoPerRow = cells > 1 && actionsInTwoRows(width, fontScale, labels, cells);");
-    expect(row).toContain("const labelCap = actionLabelsMaxScale(width, labels, cells, twoPerRow);");
+    // 30 décembre 2026 : trois cases par rangée quand il y en a cinq (« Essayer », lib/text-fit.ts, actionsPerRow).
+    expect(row).toContain("const perRow = actionsPerRow(width, fontScale, labels, cells);");
+    expect(row).toContain("const labelCap = actionLabelsMaxScale(width, labels, perRow);");
     // Le site large (480 au plus) : une rangée.
     expect(actionsInTwoRows(1280, 1, actions)).toBe(false);
   });
 
   it("croquis 39 « Garder · Envoyer · Plus » : trois libellés courts, une rangée à 390 pt au texte doublé et à 320 pt jusqu'à × 1,6 ; « Partager le look » et « Je l'ai achetée » sont dans « Plus »", () => {
     const screen = read("src/app/(app)/spot/result.tsx");
-    expect(screen).toContain("const actionLabels = [t.result.keep, t.sendSheet.title, t.result.moreShort];");
+    // 30 décembre 2026 : « Essayer » s'y ajoute quand l'essayage est ouvert et la pièce se porte (tests/tryon-cabin.test.ts).
+    expect(screen).toContain("const actionLabels = [t.result.keep, ...(tryonItem ? [tryonText.entry.button] : []), t.sendSheet.title, t.result.moreShort];");
     expect(screen).not.toMatch(/const actionLabels = [^\n]*(t\.look\.share|t\.result\.markAsBought)/);
     const three = [fr.result.keep, fr.sendSheet.title, fr.result.moreShort];
     const threeEn = [en.result.keep, en.sendSheet.title, en.result.moreShort];
@@ -350,7 +352,7 @@ describe("6 · petites largeurs et grand texte (lib/text-fit.ts)", () => {
     // Charte d'homogénéité (R7, 16 décembre 2026) : la fiche d'une envie a la rangée d'actions du Résultat
     // (components/action-row.tsx), qui passe à deux cases par rangée avec la même mesure.
     expect(envie).toContain("<ActionRow");
-    expect(read("src/components/action-row.tsx")).toContain("const twoPerRow = cells > 1 && actionsInTwoRows(width, fontScale, labels, cells);");
+    expect(read("src/components/action-row.tsx")).toContain("const perRow = actionsPerRow(width, fontScale, labels, cells);");
     const link = read("src/components/link-entry.tsx");
     expect(link).toContain("accessibilityLabel={label}");
     expect(link).toContain("onLayout={(event) => setInputWidth(event.nativeEvent.layout.width)}");

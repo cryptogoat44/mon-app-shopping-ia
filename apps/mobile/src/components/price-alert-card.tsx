@@ -5,6 +5,7 @@ import type { AlertLineChoice, AlertLineState } from "@/lib/keep-alert";
 import { firstPrice, rulerPrices } from "@/lib/price-ruler";
 import { ACCESSIBILITY_TEXT_SCALE_FROM } from "@/lib/text-fit";
 import { getActiveLocale, t } from "@/i18n";
+import { AlertSwitchRow } from "@/components/alert-switches";
 import { BellIcon, ChevronIcon } from "@/components/icons";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
@@ -19,6 +20,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // le 28 décembre 2026) : le prix se choisit là, sans feuille ni clavier ; épuisée, c'est son retour qu'elle propose.
 // Sa règle, donnée avec la validation : « je veux pas que ce soit une contrainte non plus pour l'utilisateur, il doit
 // pouvoir l'ignorer ».
+// Retour du fondateur sur le build 16 (1er janvier 2027 : « on ne peut mettre « retour en stock » ») : ouverte, elle porte aussi
+// « Retour en stock », sous le prix, pour une pièce en stock comme ailleurs.
 // - UNE ligne, partout, qui ne s'ouvre JAMAIS d'elle-même (ni après « Garder », ni sur la fiche d'une envie) ;
 // - ouverte, sa première ligne la referme d'un toucher, sans rien enregistrer ;
 // - une alerte allumée se refuse d'ici (« Ne plus me prévenir », « Arrêter »).
@@ -50,6 +53,8 @@ export function PriceAlertCard({
   const [target, setTarget] = useState(() => firstPrice(prices, price, below));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** L'interrupteur touché, le temps de l'enregistrer. */
+  const [restock, setRestock] = useState<boolean | null>(null);
   const folding = useRef(false);
 
   function toggle() {
@@ -71,6 +76,18 @@ export function PriceAlertCard({
     if (failed === null) setOpen(false);
   }
 
+  /** « Retour en stock », dans la ligne ouverte : enregistré tout de suite, et la ligne reste ouverte (le prix s'y choisit encore). */
+  async function switchRestock(wanted: boolean) {
+    if (busy) return;
+    setBusy(true);
+    setRestock(wanted);
+    setError(null);
+    const failed = await onChoose(wanted ? "restock" : "noRestock");
+    setBusy(false);
+    setRestock(null);
+    setError(failed);
+  }
+
   const folded = !open || soldOut;
   // Posé aussi sur la ligne ouverte, où il ne dit rien : le site ne suit que ce qui l'avait dès le départ.
   function onLineLayout(event: LayoutChangeEvent) {
@@ -82,8 +99,8 @@ export function PriceAlertCard({
   // Ouverte aussi, la première ligne dit l'alerte déjà réglée (rapport du simulateur du 29 décembre 2026 : « Modifier »
   // redisait « Fixez votre prix », comme sans alerte).
   const on = state.kind !== "off";
-  const text =
-    state.kind === "restock" ? t.alertCard.restockOn : soldOut ? t.alertCard.soldOut : state.kind === "price" ? (state.below !== null ? t.alertCard.priceOn(formatPrice(state.below, currency, locale)) : t.alertCard.dropOn) : t.alertCard.title;
+  const restockOn = state.kind === "restock" || (state.kind === "price" && state.restock === true);
+  const text = state.kind === "restock" ? t.alertCard.restockOn : soldOut ? t.alertCard.soldOut : state.kind === "price" ? priceText(state.below === null ? null : formatPrice(state.below, currency, locale), restockOn) : t.alertCard.title;
   const bell = <BellIcon size={20} tint={on ? color.signeMot : color.encre} filled={on} strokeWidth={1.5} />;
 
   if (folded) {
@@ -98,11 +115,11 @@ export function PriceAlertCard({
       );
     }
     const action =
-      state.kind === "restock"
+      state.kind === "restock" && soldOut
         ? { label: t.alertCard.stopShort, spoken: t.alertCard.stop, run: () => void choose("none"), testID: "carte-alerte-arreter" }
         : soldOut
           ? { label: t.alertCard.restockShort, spoken: t.alertCard.restock, run: () => void choose("restock"), testID: "carte-alerte-prevenir" }
-          : { label: below === null ? t.alertCard.choose : t.alertCard.edit, spoken: below === null ? t.alertCard.choose : t.alertCard.editLabel, run: toggle, testID: "carte-alerte-modifier" };
+          : { label: below === null && !restockOn ? t.alertCard.choose : t.alertCard.edit, spoken: below === null && !restockOn ? t.alertCard.choose : t.alertCard.editLabel, run: toggle, testID: "carte-alerte-modifier" };
     return (
       <View style={[styles.card, style]} onLayout={onLineLayout} testID={on ? "carte-alerte-allumee" : "carte-alerte-retour"}>
         <View style={[styles.line, largeText ? styles.lineLarge : null]}>
@@ -129,11 +146,18 @@ export function PriceAlertCard({
       <Rise style={styles.body}>
         <PriceChoice shopPrice={price} currency={currency} prices={prices} value={target} onChange={setTarget} disabled={busy} />
         <Button variant="secondary" label={target >= price ? t.alertCard.dropCta : t.alertCard.priceCta(formatPrice(target, currency, locale))} onPress={() => choose({ below: target })} fullWidth testID="carte-alerte-prevenir" />
+        <AlertSwitchRow label={t.wishAlerts.kinds.restock} hint={t.alertCard.restockHint} value={restock ?? restockOn} busy={busy} onChange={(wanted) => void switchRestock(wanted)} testID="carte-alerte-retour-en-stock" />
         {state.kind === "price" ? <Button variant="tertiary" quiet label={t.alertCard.stop} onPress={() => choose("none")} disabled={busy} testID="carte-alerte-arreter" /> : null}
         {error ? <ErrorMessage>{error}</ErrorMessage> : null}
       </Rise>
     </View>
   );
+}
+
+/** La baisse de prix (sous un prix choisi, ou dès qu'il baisse), et le retour en stock s'il est demandé aussi. */
+function priceText(below: string | null, restock: boolean): string {
+  if (restock) return below === null ? t.alertCard.dropAndRestockOn : t.alertCard.priceAndRestockOn(below);
+  return below === null ? t.alertCard.dropOn : t.alertCard.priceOn(below);
 }
 
 const styles = themedStyles(() => ({

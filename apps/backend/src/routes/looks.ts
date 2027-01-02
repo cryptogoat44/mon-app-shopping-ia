@@ -9,7 +9,8 @@
 //   partagée : le même lien (200), sans nouvelle copie.
 // - GET /api/looks : ses pages actives.
 // - DELETE /api/looks/:id : arrête SA page (ligne supprimée, copie effacée).
-// - POST /api/admin/looks/stop { link } : un administrateur arrête une page.
+// - POST /api/admin/looks/stop { link, reason } : un administrateur arrête une
+//   page ; son auteur est prévenu, avec le motif (0077).
 //
 // Route publique (sans compte), la seule porte vers une page :
 // - GET /api/looks/public/:token : lecture seule, jeton exact exigé, une
@@ -30,6 +31,7 @@ import {
   LOOK_NOT_FOUND_ERROR,
   LOOK_NOT_READY_ERROR,
   LOOK_PAGES_UNAVAILABLE_ERROR,
+  REPORT_REASONS,
   type CreateLookResponse,
   type LookPagesStatus,
   type SharedLooksList,
@@ -54,8 +56,10 @@ import {
   removeLookImages,
   type LookNotReady,
 } from "../lib/lookPages.js";
+import { tellLookAuthor } from "../lib/lookStopNotice.js";
 import { isSuspended } from "../lib/moderation.js";
 import { PRODUCT_MATCH_NOT_FOUND, findOwnMatchRow } from "../lib/ownMatches.js";
+import { shownAddress } from "../lib/photoAddresses.js";
 import { parseMatchRows, parseSearchRow, toProductSearch } from "../lib/searchRows.js";
 import { INVALID_ID, idParamsSchema, parseDbRows, parseInput } from "../lib/validation.js";
 import { verdictColumnReady } from "../lib/verdictColumn.js";
@@ -69,7 +73,7 @@ const INVALID_LINK = { error: "invalid_request", message: "Lien de page look inv
 const RETRY_LATER = { error: "look_retry_later", message: "Le lien n'a pas pu être créé pour l'instant. Réessayez plus tard." } as const;
 
 const createSchema = z.object({ matchId: z.guid() });
-const stopSchema = z.object({ link: z.string().min(1).max(2048) });
+const stopSchema = z.object({ link: z.string().min(1).max(2048), reason: z.enum(REPORT_REASONS).default("other") });
 
 const ID = z.guid();
 const LOOK_ROWS = z.array(
@@ -318,6 +322,7 @@ export default async function looksRoutes(fastify: FastifyInstance) {
     if (!stopped) return reply.code(404).send(NOT_FOUND);
     await stopLookRow(fastify, stopped);
     request.log.info({ lookId: stopped.id }, "Page look arrêtée par la modération");
+    await tellLookAuthor(fastify, request.log, stopped, { adminId: request.user!.id, reason: body.reason });
     return reply.code(204).send();
   });
 
@@ -354,7 +359,10 @@ export default async function looksRoutes(fastify: FastifyInstance) {
         request.log.error("Page look : compte illisible");
         return reply.code(503).send(READ_FAILED);
       }
-      const look = publicLookOf(stored, (path) => fastify.supabaseAdmin.storage.from(LOOK_IMAGE_BUCKET).getPublicUrl(path).data.publicUrl);
+      // Signée (migration 0074) : l'image suit la page, et s'éteint avec elle.
+      const imagePath = lookImagePath(stored.image_path);
+      const image = imagePath === null ? "" : await shownAddress(fastify, LOOK_IMAGE_BUCKET, imagePath);
+      const look = publicLookOf(stored, () => image);
       if (!look) return reply.code(404).send(NOT_FOUND);
       return reply.send(look);
     }

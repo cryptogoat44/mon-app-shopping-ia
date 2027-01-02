@@ -632,7 +632,7 @@ describe("lecture d'arrivée : le voile se lève sur la vidéo qui joue", () => 
     expect(gate).toContain('if (decision.kind === "consent") return setStage({ kind: "consent" });');
     expect(gate).toContain("decide(lookup ?? null, true, true);");
     expect(gate).toContain("playWhenReady={stage.playNow}");
-    expect(gate).toContain("playWhenReady={stage.playNow && stage.mount === 0}");
+    expect(gate).toContain("playWhenReady={stage.playNow && (resume === null || resume.play)}");
     // Une vidéo rouverte avec la copie de son moment : l'écran la lance une fois prête (jamais sous une pièce entourée).
     expect(screen).toContain('const autoplay = useRef(rest.playWhenReady === true && (kind === "photos" || !rest.momentImage)).current;');
     expect(driver).toContain("autoplay: input.autoplay === true });");

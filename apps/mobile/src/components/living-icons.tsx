@@ -1,14 +1,16 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Animated, Platform, StyleSheet, View } from "react-native";
-import { BellIcon, BookmarkIcon, PersonIcon } from "@/components/icons";
+import { BellIcon, BookmarkIcon, HeartIcon, PersonIcon } from "@/components/icons";
 import { bellAngle, clapperShift, curve, echoBounce, echoGlow, waterTilt } from "@/lib/gesture-curves";
 import { useKeepEcho } from "@/lib/keep-echo";
+import { usePaint } from "@/lib/on-night";
 import { reduceMotionNow } from "@/lib/use-reduce-motion";
 import { bellSwing, easing, keepEcho, keepFill } from "@/theme/motion";
 import { color } from "@/theme/tokens";
 
-// Trois signes qui prennent vie (animations validées par le fondateur, 26 décembre 2026), UNE fois, quand la personne agit :
+// Les signes qui prennent vie (animations validées par le fondateur, 26 décembre 2026), UNE fois, quand la personne agit :
 // - `KeepIcon` : gardée, le signet se remplit de bronze par le bas, comme de l'eau ;
+// - `LikeIcon` : aimée, le cœur d'une publication se remplit de la même eau (essai du build 16, 1er janvier 2027) ;
 // - `AlertBell` : l'alerte allumée, la cloche prend sa couleur et balance, son battant un peu en retard ;
 // - `EchoIcon` : la pièce gardée, l'icône Profil de la barre du bas prend le bronze un instant.
 // Sur le fil de l'affichage (transform et opacité seulement). Avant et après, l'icône simple, celle de toujours. Déjà gardée
@@ -24,9 +26,13 @@ const GLOW = curve(ECHO_MS, echoGlow);
 const BOUNCE = curve(ECHO_MS, echoBounce);
 /** La cloche tourne autour de son anneau (3,2 sur 24), pas de son milieu. */
 const RING_FROM_CENTER = (3.2 - 12) / 24;
-/** Le niveau de l'eau dans le signet : juste sous sa pointe, puis juste au-dessus de son bord haut (sur 24). */
-const LEVEL_FROM = 21 / 24;
-const LEVEL_TO = 1.5 / 24;
+/** Le niveau de l'eau : juste sous la pointe du signe, puis juste au-dessus de son bord haut (part de sa boîte). */
+interface Water {
+  from: number;
+  to: number;
+}
+const IN_BOOKMARK: Water = { from: 21 / 24, to: 1.5 / 24 };
+const IN_HEART: Water = { from: 16 / 18, to: 2.4 / 18 };
 
 const degrees = (values: readonly number[]) => values.map((value) => `${value}deg`);
 const opposite = (values: readonly number[]) => values.map((value) => -value);
@@ -48,21 +54,32 @@ const linear = (value: number) => value;
 
 /** Le signet de « Garder ». `tint` : sa couleur tant que la pièce n'est pas gardée. */
 export function KeepIcon({ kept, size, tint, strokeWidth }: { kept: boolean; size: number; tint: string; strokeWidth: number }) {
-  const [now, setNow] = useState({ kept, run: 0 });
-  if (now.kept !== kept) setNow({ kept, run: kept && !reduceMotionNow() ? now.run + 1 : 0 });
+  return <FillingIcon icon={BookmarkIcon} water={IN_BOOKMARK} on={kept} size={size} tint={tint} strokeWidth={strokeWidth} />;
+}
+
+/** Le cœur d'une publication. `tint` : sa couleur tant qu'elle n'est pas aimée. */
+export function LikeIcon({ liked, size, tint, strokeWidth }: { liked: boolean; size: number; tint: string; strokeWidth: number }) {
+  return <FillingIcon icon={HeartIcon} water={IN_HEART} on={liked} size={size} tint={tint} strokeWidth={strokeWidth} />;
+}
+
+/** Un signe qui se remplit de bronze par le bas quand `on` passe à vrai ; il se vide d'un coup. */
+function FillingIcon({ icon: Icon, water, on, size, tint, strokeWidth }: { icon: ComponentType<{ size?: number; tint?: string; strokeWidth?: number; filled?: boolean }>; water: Water; on: boolean; size: number; tint: string; strokeWidth: number }) {
+  const paint = usePaint();
+  const [now, setNow] = useState({ on, run: 0 });
+  if (now.on !== on) setNow({ on, run: on && !reduceMotionNow() ? now.run + 1 : 0 });
   const clock = useClock(now.run, keepFill.fill, () => setNow((current) => ({ ...current, run: 0 })));
-  if (now.run === 0) return <BookmarkIcon size={size} tint={kept ? color.signeMot : tint} strokeWidth={strokeWidth} filled={kept} />;
+  if (now.run === 0) return <Icon size={size} tint={on ? paint.signeMot : tint} strokeWidth={strokeWidth} filled={on} />;
 
   // L'eau : un grand carré qui coupe ce qui le dépasse, son bord haut à la surface ; il monte et penche, et ce qu'il contient
-  // fait l'inverse : le signet plein ne bouge pas, on le découvre.
+  // fait l'inverse : le signe plein ne bouge pas, on le découvre.
   const pool = 3 * size;
-  const rise = (sign: 1 | -1) => LEVEL.map((level) => sign * size * (LEVEL_FROM + (LEVEL_TO - LEVEL_FROM) * level));
+  const rise = (sign: 1 | -1) => LEVEL.map((level) => sign * size * (water.from + (water.to - water.from) * level));
   const tilt = (values: readonly number[]) => clock.interpolate({ inputRange: FILL_AT, outputRange: degrees(values) });
   const outline = clock.interpolate({ inputRange: [0, keepFill.outline, 1], outputRange: [0, 0, 1] });
   return (
     <View style={{ width: size, height: size }}>
       <Layer>
-        <BookmarkIcon size={size} tint={tint} strokeWidth={strokeWidth} />
+        <Icon size={size} tint={tint} strokeWidth={strokeWidth} />
       </Layer>
       <Animated.View
         style={[
@@ -79,11 +96,11 @@ export function KeepIcon({ kept, size, tint, strokeWidth }: { kept: boolean; siz
             transform: [{ translateY: -pool / 2 }, { rotate: tilt(opposite(TILT)) }, { translateY: pool / 2 }, { translateY: clock.interpolate({ inputRange: FILL_AT, outputRange: rise(-1) }) }],
           }}
         >
-          <BookmarkIcon size={size} tint={color.signeMot} strokeWidth={0} filled />
+          <Icon size={size} tint={paint.signeMot} strokeWidth={0} filled />
         </Animated.View>
       </Animated.View>
       <Layer opacity={outline}>
-        <BookmarkIcon size={size} tint={color.signeMot} strokeWidth={strokeWidth} />
+        <Icon size={size} tint={paint.signeMot} strokeWidth={strokeWidth} />
       </Layer>
     </View>
   );

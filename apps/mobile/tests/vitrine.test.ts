@@ -71,6 +71,8 @@ describe("une seule vitrine", () => {
   const FILLED = [
     "components/saved-posts-grid.tsx#cell",
     "components/received-pieces.tsx#photo",
+    // La vignette de la carte de l'alerte, qui la remplit (1er janvier 2027).
+    "components/keep-alert-pop.tsx#thumb",
     "app/(app)/pieces-echangees.tsx#photo",
     "app/(app)/collection-ami.tsx#photo",
     "app/(app)/profil.tsx#cell",
@@ -144,7 +146,8 @@ describe("une seule vitrine", () => {
       expect(frame, path).toContain("fullResolution");
       expect(source, path).not.toContain("maxWidth: 360");
     }
-    expect(read("src/components/product-frame.tsx")).toContain('<HeroPhoto hdUri={hdUri} fallbackUri={fallbackUri} edgeColor={edgeColor} frame={frame} place="single" onSize={measured} />');
+    // 30 décembre 2026 : la photo porte aussi la marque d'un achat vérifié (components/verified-mark.tsx) ; le reste ne change pas.
+    expect(read("src/components/product-frame.tsx")).toContain('<HeroPhoto hdUri={hdUri} fallbackUri={fallbackUri} edgeColor={edgeColor} frame={frame} place="single" onSize={measured} verified={verified} />');
   });
 });
 
@@ -171,7 +174,9 @@ describe("la tuile de pièce (components/piece-tile.tsx)", () => {
     expect(tile).toContain('vignette: tile(radius.vignette, "transparent")');
     // En grille, la plinthe du chargement est posée par l'image elle-même, et s'en va avec l'arrivée de la photo.
     expect(tile).toContain('ground={variant === "grid"}');
-    expect(read("src/components/spot-image.tsx")).toContain("ground && (uri === null || loaded.uri !== uri) ? { backgroundColor: color.plinthe } : null");
+    // « Photos vraiment privées » (30 décembre 2026) : la photo, pas son adresse du moment (lib/photo-source.ts), pour ne pas
+    // remettre le fond quand l'adresse signée se renouvelle.
+    expect(read("src/components/spot-image.tsx")).toContain("ground && (shown === null || loaded.photo !== shown) ? { backgroundColor: color.plinthe } : null");
     expect(tile).not.toContain("maxWidth: 360");
   });
 
@@ -206,7 +211,8 @@ describe("la tuile de pièce (components/piece-tile.tsx)", () => {
   it("refusé : la taille mesurée oubliée quand la grande image arrive ; permis : une autre vignette repart de zéro", () => {
     const key = tile.match(/const imageKey = ([^;]+);/)![1];
     expect(key).not.toContain("hdUri");
-    expect(key).toBe("fallbackUri");
+    // La vignette, quelle que soit son adresse signée du moment (lib/photo-source.ts).
+    expect(key).toBe("photoKey(fallbackUri)");
     expect(tile).toContain("const naturalSize = natural?.uri === imageKey ? natural.size : null;");
   });
 
@@ -237,7 +243,7 @@ describe("la tuile de pièce (components/piece-tile.tsx)", () => {
     expect(image).toContain("useReportSize(hdOnTop ? current.hdSize : showThumb ? current.thumbSize : null, hdOnTop ? hd : showThumb ? thumb : null, onImageSize);");
     // Les cases qui ne demandent rien ne se redessinent pas au chargement.
     expect(image).toContain("onImageSize || onImageLoadedWithoutSize");
-    expect(image).toContain("setLoaded({ uri, size: naturalSize(event.source) });");
+    expect(image).toContain("setLoaded({ photo: shown, size: naturalSize(event.source) });");
     expect(image).not.toContain("onLoad={(event) => setLoaded(");
   });
 });
@@ -461,7 +467,8 @@ describe("coins doux partout où une pièce s'affiche", () => {
     expect(read("src/components/wish-picker.tsx")).toContain('<PieceTile variant="grid" corner="tile" size="card"');
     // Une envie, une publication dans un message : la même photo, plus un cadre chacune.
     expect(read("src/components/message-wish-card.tsx")).toContain("<MessagePhoto hdUri={card.imageUrl} uri={card.imageThumbUrl}");
-    expect(read("src/components/message-post-card.tsx")).toContain("<MessagePhoto uri={card.thumbUrl} />");
+    // 30 décembre 2026 : un essai publié y garde le cadre du Fil et « Image générée par IA » (tests/avis-fil.test.ts).
+    expect(read("src/components/message-post-card.tsx")).toContain("<MessagePhoto uri={card.thumbUrl} tryon={card.tryon} />");
   });
 
   it("l'image coupée à l'arrondi là où il manquait (publication du fil, vignettes)", () => {
@@ -478,8 +485,9 @@ describe("couleur des bords transmise à chaque tuile", () => {
   const cases: [string, string][] = [
     ["src/app/(app)/spot/result.tsx", "edgeColor={piece.edgeColor}"],
     ["src/components/proposal-card.tsx", "edgeColor={piece.edgeColor}"],
-    ["src/app/(app)/envie.tsx", "edgeColor={item.edgeColor}"],
-    ["src/app/(app)/vault-item/[id].tsx", "edgeColor={item.edgeColor}"],
+    // Fluidité (30 décembre 2026) : `shown`, la fiche lue ou, en attendant, ce que la grille en montrait (sa couleur comprise).
+    ["src/app/(app)/envie.tsx", "edgeColor={shown.edgeColor}"],
+    ["src/app/(app)/vault-item/[id].tsx", "edgeColor={shown.edgeColor}"],
     ["src/components/wishlist-panel.tsx", "edgeColor={item.edgeColor}"],
     ["src/app/(app)/(tabs)/profile/index.tsx", "edgeColor={item.edgeColor}"],
     // Assemblage : la tuile de l'historique de l'accueil (lot « accueil »).
@@ -502,7 +510,7 @@ describe("couleur des bords transmise à chaque tuile", () => {
 
   it("« Changer la photo » : refusé, garder la couleur de l'ancienne vignette ; permis, la réponse du serveur (copie floue de la nouvelle photo sinon)", () => {
     const source = read("src/app/(app)/vault-item/[id].tsx");
-    const change = source.slice(source.indexOf("async function handleChangePhoto"), source.indexOf("function safeBack"));
+    const change = source.slice(source.indexOf("async function handleChangePhoto"), source.indexOf("function startEdit()"));
     expect(change).toContain("const { edgeColor: _oldEdgeColor, ...rest } = current;");
     expect(change).toContain("return { ...rest, ...updated };");
     expect(change).not.toContain("{ ...current, ...updated }");

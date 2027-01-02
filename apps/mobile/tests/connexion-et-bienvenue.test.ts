@@ -114,6 +114,17 @@ describe("connexion : le contenu en haut dès la première image, rien ne bouge 
     expect(signIn).toMatch(/returnKeyType="go"\s+onSubmitEditing=\{\(\) => \{\s+if \(!ctaDisabled\) void handleSignIn\(\);/);
   });
 
+  // Relecture du 31 décembre 2026 : connexion acceptée pendant que Supabase garde ses annonces (tests/session-au-demarrage.test.ts).
+  it("la roue de « Se connecter » ne s'arrête que sur une erreur ; acceptée, elle tourne jusqu'à l'ouverture de l'app", () => {
+    const submit = signIn.slice(signIn.indexOf("async function handleSignIn()"), signIn.indexOf("  return (\n    <AuthScreen"));
+    expect(submit.match(/setSubmitting\(/g)).toHaveLength(2);
+    expect(submit).toMatch(/setSubmitting\(true\);\s+const \{ error: signInError \} = await supabase\.auth\.signInWithPassword\(/);
+    expect(submit).toMatch(/if \(signInError\) \{\s+setSubmitting\(false\);/);
+    // Pas de roue sans fin : une session retire l'écran (il n'est là que sans personne de connecté).
+    const welcome = read("app/_layout.tsx").split('<Stack.Protected guard={route === "welcome"}>')[1]!.split("</Stack.Protected>")[0]!;
+    expect(welcome).toContain('<Stack.Screen name="sign-in" />');
+  });
+
   it("« Mot de passe oublié ? » à droite, sous le mot de passe ; « Se connecter » sur toute la largeur, sous lui", () => {
     const password = signIn.indexOf("label={t.auth.password}");
     const forgotLink = signIn.indexOf('<Link href="/mot-de-passe-oublie" asChild>');

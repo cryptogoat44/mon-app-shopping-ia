@@ -55,9 +55,10 @@ const NOTICE_ROWS = z.array(
   z.object({
     id: ID,
     action: z.enum(MODERATION_ACTION_TYPES),
-    target_type: z.enum(REPORT_TARGET_TYPES),
+    target_type: z.enum([...REPORT_TARGET_TYPES, "look"]),
     reason: z.enum(MODERATION_REASONS).nullable(),
     note: z.string().nullable(),
+    automatic: z.boolean(),
   })
 );
 
@@ -84,9 +85,9 @@ async function fetchActors(fastify: FastifyInstance, rows: NotificationRow[], vi
 async function fetchNotices(fastify: FastifyInstance, rows: NotificationRow[]): Promise<Map<string, ModerationNotice>> {
   const ids = rows.map((row) => row.moderation_action_id).filter((id): id is string => id !== null);
   if (ids.length === 0) return new Map();
-  const result = await fastify.supabaseAdmin.from("moderation_actions").select("id, action, target_type, reason, note").in("id", ids);
+  const result = await fastify.supabaseAdmin.from("moderation_actions").select("id, action, target_type, reason, note, automatic").in("id", ids);
   const actions = parseDbRows(NOTICE_ROWS, result, "Décisions de modération");
-  return new Map(actions.map((a) => [a.id, { action: a.action, targetType: a.target_type, reason: a.reason, note: a.note }]));
+  return new Map(actions.map((a) => [a.id, { action: a.action, targetType: a.target_type, reason: a.reason, note: a.note, automatic: a.automatic }]));
 }
 
 /** La personne concernée lit la décision et son motif ; l'auteur d'un
@@ -102,7 +103,7 @@ function toNotification(row: NotificationRow, actors: Map<string, PostAuthor>, n
     read: row.read_at !== null,
     postId: row.post_id,
     moderation: row.type === "moderation" ? notice : null,
-    reportedType: row.type === "report_handled" ? (notice?.targetType ?? null) : null,
+    reportedType: row.type === "report_handled" && notice && notice.targetType !== "look" ? notice.targetType : null,
   };
 }
 

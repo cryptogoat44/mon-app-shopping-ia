@@ -24,6 +24,7 @@ import { useTikTokOfficial, type PlayerHolder } from "@/lib/use-tiktok-official"
 import { freezeAvailable } from "@/lib/player-capture";
 import { useInstagramPlayer } from "@/lib/use-instagram-player";
 import { igArriving, igCanGoForward, igForwardEndAfter, igLayersShown, igRevealed, type IgCardReason } from "@/lib/instagram-official";
+import type { IgFrameFlags } from "@/lib/instagram-frame-script";
 
 /** L'état que l'écran lit (mêmes noms que la machine de TikTok, que l'écran lisait déjà). */
 export interface OfficialDriverState {
@@ -54,7 +55,7 @@ export interface OfficialDriverState {
 /** Le message de la plateforme, à la place de notre barre, et son action. */
 export interface OfficialNotice {
   text: string;
-  action: "open" | "retry" | null;
+  action: "open" | null;
   /** Le lecteur ne reviendra pas seul : « Faire une capture à la place » est proposé. */
   terminal: boolean;
 }
@@ -93,6 +94,10 @@ export interface OfficialDriver {
   card: boolean;
   /** Instagram seulement : la raison de la carte, pour savoir si Instagram ne laisse pas lire la vidéo ici. */
   cardReason: IgCardReason | null;
+  /** Instagram seulement : le membre a coupé le son (un lecteur rouvert le garde coupé). */
+  silenced: boolean;
+  /** Instagram seulement : les oui/non lus par le script dans la page du lecteur (null : il n'a pas encore parlé). */
+  flags: IgFrameFlags | null;
   /** « Image en chargement… » (Instagram : un saut pas encore suivi). */
   loadingFrame: boolean;
   notice: OfficialNotice | null;
@@ -112,7 +117,6 @@ export interface OfficialDriver {
   /** Photos TikTok, musique en route : la photo montrée est gardée, la musique continue. Sans effet pour Instagram. */
   keepPhoto: () => void;
   goToPhoto: (index: number) => void;
-  retry: () => void;
   /** Build 10, TikTok seulement : la vidéo est arrêtée par la vue figée (lib/tiktok-official.ts, « pause tenue »). */
   holds: boolean;
   /** Build 10, TikTok seulement : une image se fige ou un pas est en cours ; un toucher sur le lecteur ne relance pas la
@@ -140,7 +144,8 @@ export interface TikTokDriverInput {
   photoIndex?: number;
   title: string;
   baseUrl: string;
-  onFallback: () => void;
+  /** `no_answer` : le lecteur est resté muet, ou la page n'est pas arrivée (passager) ; absent : il ne marche pas. */
+  onFallback: (reason?: "no_answer") => void;
   /** Build 10 : lecture d'arrivée (le voile se lève sur la vidéo qui joue). */
   autoplay?: boolean;
 }
@@ -160,9 +165,8 @@ export function useTikTokDriver(input: TikTokDriverInput): OfficialDriver {
       ? { text: t.player.official.tapPlay, action: null, terminal: false }
       : tk.phase === "gone"
         ? { text: t.player.official.gone, action: "open", terminal: true }
-        : tk.phase === "busy"
-          ? { text: t.player.official.busy, action: "retry", terminal: true }
-          : null;
+        : // 2001 (« ne répond pas ») : plus de message ni de bouton, la machine recharge toute seule sous le voile.
+          null;
   return {
     platform: "tiktok",
     state: {
@@ -197,6 +201,8 @@ export function useTikTokDriver(input: TikTokDriverInput): OfficialDriver {
     arriving: false,
     card: false,
     cardReason: null,
+    silenced: false,
+    flags: null,
     loadingFrame: false,
     notice,
     pageAuthor: null,
@@ -212,7 +218,6 @@ export function useTikTokDriver(input: TikTokDriverInput): OfficialDriver {
     toggleMusic: hook.toggleMusic,
     keepPhoto: hook.keepPhoto,
     goToPhoto: hook.goToPhoto,
-    retry: hook.retry,
     holds: hook.holds,
     busy: hook.busy,
     setHolder: hook.setHolder,
@@ -237,6 +242,10 @@ export interface InstagramDriverInput {
   startItem?: number;
   /** Faux : coupé par le serveur (`instagramControls: false`) : la carte telle quelle, sans script. */
   allowed: boolean;
+  /** Un lien « /reel/ » ou « /tv/ » (useInstagramPlayer). */
+  reel?: boolean;
+  /** Le membre avait coupé le son du lecteur que celui-ci remplace. */
+  silenced?: boolean;
   /** L'écran sans les encarts du système : le cadre MONTRÉ en découle, avec la sorte du pilote (« Toute l'image » :
    * l'image de la vidéo, en proportions de ce cadre-là). */
   safe: { width: number; height: number };
@@ -257,7 +266,7 @@ export const IG_ITEM_VEIL_AFTER_MS = 600;
 export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver {
   const webRef = useRef<WebView>(null);
   const frameRef = useRef<View>(null);
-  const ig = useInstagramPlayer({ webRef, baseUrl: input.baseUrl, startAt: input.startAt, allowed: input.allowed });
+  const ig = useInstagramPlayer({ webRef, baseUrl: input.baseUrl, startAt: input.startAt, allowed: input.allowed, reel: input.reel, silenced: input.silenced });
   const canvas = useCanvas(webRef, input.baseUrl);
 
   // Build 11 (croquis 20 validé par le fondateur le 15 décembre 2026 ; la première photo d'une publication mêlée restait
@@ -399,6 +408,8 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
     arriving,
     card,
     cardReason: ig.cardReason,
+    silenced: ig.silenced,
+    flags: ig.flags,
     loadingFrame: ig.loadingFrame,
     notice,
     pageAuthor: ig.author,
@@ -421,7 +432,6 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
       },
       [ig.goToItem]
     ),
-    retry: noop,
     // La pause tenue est celle du lecteur de TikTok ; Instagram garde sa pause (aucune vidéo suggérée).
     holds: false,
     busy: false,

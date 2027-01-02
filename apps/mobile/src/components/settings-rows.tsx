@@ -418,7 +418,14 @@ export function SettingsRow(props: SettingsRowProps) {
         testID={props.testID}
         style={({ pressed }) => [styles.row, pressed || props.busy ? pressedStyle : null]}
       >
-        {next ? <TitleAndValue title={props.title} value={props.value} chevron /> : <TitleAndValue title={props.title} chevron={false} action destructive={props.destructive} />}
+        {next ? (
+          <TitleAndValue title={props.title} value={props.value} chevron />
+        ) : props.value ? (
+          // Une chose et ce qu'on peut en faire tout de suite (« Ma photo d'essayage », « Supprimer »).
+          <TitleAndValue title={props.title} value={props.value} chevron={false} />
+        ) : (
+          <TitleAndValue title={props.title} chevron={false} action destructive={props.destructive} />
+        )}
         {next ? <RowSign direction="right" /> : null}
       </Pressable>
       {footnote}

@@ -4,6 +4,7 @@
 // rien ne bouge ou que le réseau échoue.
 import {
   DEFAULT_MESSAGE_REACTION,
+  MESSAGE_QUOTE_MAX_LENGTH,
   MESSAGE_REACTION_GLYPHS,
   MESSAGE_REACTION_KINDS,
   isMessageReaction,
@@ -21,6 +22,7 @@ import {
   type SendMessageRequest,
 } from "@monapp/shared-types";
 import { t } from "../i18n";
+import { tryonText } from "../i18n/tryon";
 import { formatPrice } from "./format";
 import { clockTime } from "./message-thread";
 import type { Locale } from "./preferences";
@@ -110,6 +112,12 @@ export function withoutContent(messages: readonly ChatMessage[], messageId: stri
       if (message.replyTo?.id !== messageId) return message;
       return { ...message, replyTo: { id: messageId, mine: false, kind: "unavailable" as const, excerpt: null } };
     });
+}
+
+/** Les messages à l'écran : sans ceux que vous avez supprimés ou retirés (1er janvier 2027, comparaison avec Instagram : une
+ * suite de « Message supprimé » chez leur auteur n'apprend rien). Ceux de l'autre membre gardent leur ligne. */
+export function withoutOwnDeleted(messages: readonly ChatMessage[]): readonly ChatMessage[] {
+  return messages.some((message) => message.mine && message.deleted) ? messages.filter((message) => !(message.mine && message.deleted)) : messages;
 }
 
 /** Un message avec votre « j'aime » posé ou retiré, en attendant la réponse du serveur.
@@ -264,10 +272,11 @@ export function messageSpokenLabel(message: ChatMessage, otherName: string, loca
       else parts.push(quote.mine ? t.messageActions.spokenReplyToYou(quoteText(quote)) : t.messageActions.spokenReplyTo(otherName, quoteText(quote)));
     }
     if (message.post) {
-      if (message.post.available) parts.push([t.messageActions.attachedPostBy(message.post.author.displayName), message.post.caption].filter(Boolean).join(", "));
+      if (message.post.available) parts.push([t.messageActions.attachedPostBy(message.post.author.displayName), message.post.tryon ? tryonText.post.aiImage : null, message.post.caption].filter(Boolean).join(", "));
       else parts.push(t.messageActions.postUnavailable);
     }
-    if (message.wish) parts.push([t.messages.wishLabel(message.wish.title), message.wish.merchantName, wishCardPrice(message.wish, locale)].filter(Boolean).join(", "));
+    if (message.tryon) parts.push(tryonText.message.label(message.tryon.pieces.map((piece) => [piece.title, piece.merchantName, wishCardPrice(piece, locale)].filter(Boolean).join(", ")).join(". ")));
+    else if (message.wish) parts.push([t.messages.wishLabel(message.wish.title), message.wish.merchantName, wishCardPrice(message.wish, locale)].filter(Boolean).join(", "));
     if (message.text) parts.push(message.text);
   }
   const date = new Date(message.createdAt);
@@ -288,6 +297,15 @@ export function replyTargetOf(message: ChatMessage, otherName: string): ReplyTar
   return { id: message.id, title: message.mine ? t.messageActions.replyingToSelf : t.messageActions.replyingTo(otherName), excerpt };
 }
 
+/** Le message cité tel que la réponse le montre avant le retour du serveur (qui le cite de la même façon : lib/messageActions.ts
+ * du serveur). */
+export function quoteOf(message: ChatMessage): MessageQuote {
+  const start = (text: string) => text.slice(0, MESSAGE_QUOTE_MAX_LENGTH);
+  if (message.text) return { id: message.id, mine: message.mine, kind: "text", excerpt: start(message.text) };
+  if (message.wish) return { id: message.id, mine: message.mine, kind: "wish", excerpt: start(message.wish.title) };
+  return { id: message.id, mine: message.mine, kind: message.post ? "post" : "unavailable", excerpt: null };
+}
+
 /** Ce que la personne peut faire d'un message, dans l'ordre du menu.
  * Croquis 59 « Réactions comme Instagram » (validé par le fondateur le 18 décembre 2026 : « Croquis 59 validé ») :
  * sous la date, Répondre, Copier, Transférer, puis Signaler en couleur d'alerte ; « Bloquer » quitte le menu d'un
@@ -300,13 +318,14 @@ export function replyTargetOf(message: ChatMessage, otherName: string): ReplyTar
  * - transférer : ce que montre le message, tel quel (canForward) ;
  * - voir la publication envoyée, si elle est disponible : pour VoiceOver, qui lit la bulle comme un seul élément (la
  *   carte ne peut pas y être touchée) ;
- * - supprimer : ses propres messages ;
+ * - supprimer : ses propres messages ; « Retirer » à la place (`unsend`) tant que l'autre membre ne l'a pas ouvert, quand
+ *   on le sait (1er janvier 2027, demande du fondateur) : il disparaît alors sans laisser de trace ;
  * - signaler : les messages reçus, toujours (règle 1.2 d'Apple), même supprimés, même sur un serveur plus ancien. */
-export type MessageAction = "openPost" | "like" | "unlike" | "reply" | "copy" | "forward" | "delete" | "report";
+export type MessageAction = "openPost" | "like" | "unlike" | "reply" | "copy" | "forward" | "unsend" | "delete" | "report";
 
 export function messageActionsFor(
   message: Pick<ChatMessage, "mine" | "deleted" | "liked" | "post"> & Partial<Pick<ChatMessage, "text" | "wish">>,
-  context: { actions: boolean; open: boolean; canWrite: boolean; reactions?: boolean }
+  context: { actions: boolean; open: boolean; canWrite: boolean; reactions?: boolean; unsend?: boolean }
 ): MessageAction[] {
   const list: MessageAction[] = [];
   const live = context.actions && message.deleted !== true;
@@ -315,7 +334,7 @@ export function messageActionsFor(
   if (copyableText(message) !== null) list.push("copy");
   if (canForward(message, context)) list.push("forward");
   if (message.deleted !== true && message.post?.available === true) list.push("openPost");
-  if (live && message.mine) list.push("delete");
+  if (live && message.mine) list.push(context.unsend === true && context.open ? "unsend" : "delete");
   if (!message.mine) list.push("report");
   return list;
 }
@@ -356,9 +375,34 @@ export function hasReactionBadge(message: Pick<ChatMessage, "liked" | "reactions
   return mine !== null || theirs !== null;
 }
 
-/** Date du dernier message reçu (curseur `after` de la relecture), ou null. */
+/** Date du plus récent de ces messages, ou null. */
 export function newestCreatedAt(messages: readonly ChatMessage[]): string | null {
   return messages.reduce<string | null>((newest, message) => (newest === null || message.createdAt > newest ? message.createdAt : newest), null);
+}
+
+// Essai du Mac du 2 janvier 2027 (build 17) : quand deux envois se croisaient, le message de l'autre membre pouvait ne jamais
+// s'afficher (5 fois sur 12). La relecture demandait ce qui suit le dernier message À L'ÉCRAN, le vôtre compris ; or le vôtre,
+// créé juste après le sien, passait devant un message jamais lu. Ce qui a été LU se retient donc à part (`readUpTo`), et seule
+// une lecture de la conversation le fait avancer, jamais un envoi.
+/** Jusqu'où la conversation est lue, après une lecture de plus ; jamais en arrière. */
+export function readUpTo(current: string | null, read: readonly ChatMessage[]): string | null {
+  const newest = newestCreatedAt(read);
+  return newest === null || (current !== null && current > newest) ? current : newest;
+}
+
+/** Ce que la relecture demande : les messages venus après cette date (`after`). La fin de ce qui est lu, ou, tant que le dernier
+ * message est tout récent, la date de la dernière réponse du serveur (`syncedAt`, prise 10 s en arrière) : un message enregistré
+ * un peu avant lui, mais visible un peu après, n'est pas sauté. Rien de lu : null, la relecture rend toute la fin. */
+export function pollAfter(readTo: string | null, syncedAt: string | null): string | null {
+  if (readTo === null || syncedAt === null) return readTo;
+  return Date.parse(syncedAt) < Date.parse(readTo) ? syncedAt : readTo;
+}
+
+/** Les messages d'une relecture qui ne sont pas encore à l'écran (elle peut en rendre de déjà connus : ceux qui ont changé
+ * viennent à part, `changed`). */
+export function notShownYet(shown: readonly ChatMessage[], read: readonly ChatMessage[]): ChatMessage[] {
+  const known = new Set(shown.map((message) => message.id));
+  return read.filter((message) => !known.has(message.id));
 }
 
 /** Un message de l'autre membre est arrivé : à marquer comme lu. */
@@ -374,7 +418,7 @@ export function hasNewFromOther(before: readonly ChatMessage[], after: readonly 
  * ne sont jamais proposées. */
 export function readMessagesStatus(body: unknown): MessagesStatus {
   if (typeof body !== "object" || body === null) return { enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, reactionEmojis: false, activityPush: false };
-  const { enabled, unreadCount, push, actions, reactions, reactionEmojis, activityPush } = body as Record<string, unknown>;
+  const { enabled, unreadCount, push, actions, reactions, reactionEmojis, unsend, activityPush } = body as Record<string, unknown>;
   const count = typeof unreadCount === "number" && Number.isInteger(unreadCount) && unreadCount > 0 ? unreadCount : 0;
   // `activityPush` (lot « découverte ») : vrai seulement si le serveur le dit exactement, avec ou sans la messagerie.
   const activity = activityPush === true;
@@ -383,7 +427,7 @@ export function readMessagesStatus(body: unknown): MessagesStatus {
   // absent ou faux, seul le cœur est proposé, comme avant. `reactionEmojis` (le « + », 0061) : de même, avec les six.
   const six = actions === true && reactions === true;
   return enabled === true
-    ? { enabled: true, unreadCount: count, push: push === true, actions: actions === true, reactions: six, reactionEmojis: six && reactionEmojis === true, activityPush: activity }
+    ? { enabled: true, unreadCount: count, push: push === true, actions: actions === true, reactions: six, reactionEmojis: six && reactionEmojis === true, unsend: actions === true && unsend === true, activityPush: activity }
     : { enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, reactionEmojis: false, activityPush: activity };
 }
 
@@ -455,23 +499,154 @@ export function canSend(text: string, wishId: string | null, maxLength: number):
   return (trimmed.length > 0 || wishId !== null) && trimmed.length <= maxLength;
 }
 
+/** Deux mots proches, accents et majuscules mis à part : au plus une faute (une lettre changée, ajoutée, retirée, ou deux
+ * voisines inversées) pour deux lettres. « mercu » et « merci », « coeur » et « cœur », « koi » et « quoi » : oui ; « Oui »
+ * et « Non » : non. */
+function closeWords(a: string, b: string): boolean {
+  const [from, to] = [a, b].map((word) => word.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase());
+  const faults: number[][] = [];
+  for (let i = 0; i <= from.length; i += 1) {
+    faults[i] = [i];
+    for (let j = 1; j <= to.length; j += 1) {
+      if (i === 0) faults[i][j] = j;
+      else faults[i][j] = Math.min(faults[i - 1][j] + 1, faults[i][j - 1] + 1, faults[i - 1][j - 1] + (from[i - 1] === to[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && from[i - 1] === to[j - 2] && from[i - 2] === to[j - 1]) faults[i][j] = Math.min(faults[i][j], faults[i - 2][j - 2] + 1);
+    }
+  }
+  return faults[from.length][to.length] <= Math.floor(Math.max(a.length, b.length) / 2);
+}
+
+/** Les mots de deux textes, si seul le dernier peut différer ; sinon null. */
+function lastWords(before: string, after: string): [string, string] | null {
+  const [was, now] = [before.trim().split(/\s+/), after.trim().split(/\s+/)];
+  const same = was.length === now.length && was.slice(0, -1).every((word, i) => word === now[i]);
+  return same ? [was[was.length - 1], now[now.length - 1]] : null;
+}
+
+/** Curseur seul à la fin, le champ passe d'un coup de `before` à `after` : est-ce la correction d'iOS ? Seul le dernier mot
+ * change, pour un mot proche. `key` : ce qu'iOS a annoncé juste avant (onKeyPress), le mot qu'il pose, ou la touche. Une
+ * lettre tapée, ou effacée (« Backspace »), n'est jamais une correction. Un mot seulement prolongé est une suite, sauf si
+ * iOS a annoncé plus de lettres qu'il n'en ajoute : il en a donc réécrit. */
+export function isAutoCorrection(before: string, after: string, key: string | null = null): boolean {
+  const words = lastWords(before, after);
+  if (words === null || words[0] === "" || key === "Backspace") return false;
+  const [was, now] = words;
+  const announced = key?.trim() ?? "";
+  if (announced.length === 1 && announced !== now) return false;
+  if (now.startsWith(was) && !(now.endsWith(announced) && announced.length > now.length - was.length)) return false;
+  return closeWords(was, now);
+}
+
 /** Ce qui reste du champ (`current`) quand le message `sent` est parti : rien s'il n'a pas changé ; la suite seule s'il
- * commence par ce message ; tel quel s'il dit autre chose. Ce qui a été écrit pendant l'envoi n'est jamais perdu.
- * La suite collée au dernier mot (« tu viens » parti, « tu viensheu » dans le champ) en est une aussi : « heu » reste
- * (essai du build 16 : elle passait pour une correction). Un seul mot change, le dernier, sans le prolonger : c'est la
- * correction automatique qu'iOS pose en fermant le clavier, le message est parti (sinon son texte restait dans le champ,
- * prêt à partir deux fois). Un message d'un seul mot n'en profite pas : « Non » écrit à la place d'« Oui » reste. Une
- * correction qui ajoute seulement une lettre à la fin ne se distingue pas d'une suite : elle reste, plutôt que de perdre
- * un texte. */
-export function draftAfterSend(current: string, sent: string): string {
-  const text = sent.trim();
-  if (current.trim() === text) return "";
+ * commence par ce message, même collée à son dernier mot (« tu viens » parti, « tu viensheu » dans le champ : « heu ») ;
+ * tel quel s'il dit autre chose. Ce qui a été écrit pendant l'envoi n'est jamais perdu.
+ * `shown` : ce que ce message montre dans le champ quand iOS l'a corrigé au toucher du bouton (composerField) ; essayé
+ * d'abord. Une correction qui n'a pas été vue ne se devine plus ici : « À demainok » passait pour « À demainn » corrigé, et
+ * « ok » se perdait. Dans le doute, tout reste. */
+export function draftAfterSend(current: string, sent: string, shown: string = sent): string {
   const written = current.trimStart();
-  if (text !== "" && written.startsWith(text)) return written.slice(text.length).trimStart();
-  const [before, now] = [text.split(/\s+/), current.trim().split(/\s+/)];
-  if (before.length < 2 || now.length !== before.length || !now.slice(0, -1).every((word, i) => word === before[i])) return current;
-  const [last, lastNow] = [before[before.length - 1], now[now.length - 1]];
-  return lastNow.startsWith(last) ? lastNow.slice(last.length) : "";
+  for (const text of [shown.trim(), sent.trim()]) {
+    if (current.trim() === text) return "";
+    if (text !== "" && written.startsWith(text)) return written.slice(text.length).trimStart();
+  }
+  // Le même message aux espaces près.
+  const words = lastWords(sent, current);
+  return words !== null && words[0] !== "" && words[1].startsWith(words[0]) ? words[1].slice(words[0].length) : current;
+}
+
+/** Une sélection du champ ; le curseur seul : `start` et `end` égaux. */
+type FieldSelection = { start: number; end: number };
+
+/** La même sélection comptée depuis l'autre bout du texte, sans en sortir. */
+function fromOtherEnd(length: number, { start, end }: FieldSelection): FieldSelection {
+  const flip = (at: number) => Math.min(length, Math.max(0, length - at));
+  return { start: flip(start), end: flip(end) };
+}
+
+/** Après qu'un message a quitté le champ dès le toucher : le temps pendant lequel iOS peut encore l'annoncer (le même message
+ * retapé en entier demande plus longtemps). */
+const ECHO_MS = 600;
+
+/** Le champ d'une conversation, suivi à chaque événement d'iOS sans attendre l'affichage : son texte, son curseur et, le
+ * temps d'un envoi, ce que le message en train de partir y montre. iOS pose sa correction automatique au toucher du bouton
+ * d'envoi, avant la première lettre de la suite : le champ passe d'un coup du texte parti au texte corrigé, le curseur
+ * restant seul à la fin. Là, une frappe ne peut qu'ajouter ou effacer à la fin ; un mot réécrit d'un coup vient donc d'iOS.
+ * Seul ce changement-là, fait sur le texte parti lui-même, est retenu ; dans le doute, le texte reste.
+ * Le curseur est compté depuis la fin : ni une lettre tapée, ni le message retiré du début ne l'y déplacent. iOS n'annonce
+ * pas ceux que l'app provoque ; tant qu'il n'a rien annoncé, le curseur est à la fin.
+ * Limites acceptées : sans l'annonce du mot entier, une correction qui ne fait que le prolonger (« Oui bonjou », « Oui
+ * bonjour ») ne se distingue pas d'une suite, « r » reste ; une proposition du clavier touchée pendant l'envoi, proche du
+ * dernier mot, part avec le message ; une correction qui coupe le mot en deux, ou très éloignée, laisse le texte entier. */
+export function composerField(initial: string, now: () => number = Date.now) {
+  let text = initial;
+  let caret: FieldSelection = { start: 0, end: 0 };
+  let key: string | null = null;
+  // Le texte d'avant, quand le dernier changement est une correction d'iOS.
+  let corrected: string | null = null;
+  // Le dernier message envoyé, et ce qu'il montre dans le champ ; remplacé à l'envoi suivant.
+  let leaving: { sent: string; shown: string } | null = null;
+  // Un message qui vient de quitter le champ dès le toucher (lib/outbox.ts) : jusqu'à cette heure, iOS peut encore l'annoncer.
+  let echoUntil = -Infinity;
+  /** Le champ vient d'être vidé, et iOS annonce encore le message parti : sa correction automatique, posée au toucher du bouton,
+   * ou la lettre tapée avant que le champ se vide. Ce qui en reste ; null : autre chose, du nouveau. */
+  const echo = (next: string): string | null => {
+    if (leaving === null || now() > echoUntil) return null;
+    // Une seule lettre tapée dans le champ vide : la suite commence (« ok » parti, « o » tapé).
+    const typed = key !== null && next === key && [...next].length === 1 && next.toLowerCase() !== leaving.sent.toLowerCase();
+    if (typed) return null;
+    const left = draftAfterSend(next, leaving.sent, leaving.shown);
+    if (left !== next) return left;
+    if (!isAutoCorrection(leaving.sent, next, key)) return null;
+    leaving = { sent: leaving.sent, shown: next };
+    return "";
+  };
+  return {
+    /** Une touche (onKeyPress : iOS l'envoie avant onChangeText, sauf pour un texte collé). */
+    pressed(name: string): void {
+      key = name;
+    },
+    /** Le texte a changé (onChangeText) ; ce que le champ doit montrer. */
+    changed(next: string): string {
+      const left = echo(next);
+      if (left !== null) {
+        [text, caret, key, corrected] = [left, { start: 0, end: 0 }, null, null];
+        return text;
+      }
+      echoUntil = -Infinity;
+      corrected = caret.start === 0 && caret.end === 0 && isAutoCorrection(text, next, key) ? text : null;
+      if (leaving !== null && corrected === leaving.sent) leaving = { sent: leaving.sent, shown: next };
+      // Un mot corrigé après le curseur : c'est depuis le début que sa place n'a pas changé.
+      const at = fromOtherEnd(text.length, caret);
+      if (!next.endsWith(text.slice(at.end)) && next.startsWith(text.slice(0, at.end))) caret = fromOtherEnd(next.length, at);
+      text = next;
+      key = null;
+      return text;
+    },
+    /** Le curseur a bougé (onSelectionChange : iOS l'envoie après onChangeText). */
+    selected(selection: FieldSelection): void {
+      caret = fromOtherEnd(text.length, selection);
+    },
+    /** Ce message part ; la correction a pu arriver juste avant, l'écran pas encore redessiné. */
+    sending(sent: string): void {
+      leaving = { sent, shown: corrected === sent ? text : sent };
+    },
+    /** Ce message part et quitte le champ aussitôt (lib/outbox.ts) : ce qui y reste. */
+    leave(sent: string): string {
+      this.sending(sent);
+      echoUntil = now() + ECHO_MS;
+      return this.removeSent(sent);
+    },
+    /** Ce que ce message montre dans le champ. */
+    shown: (sent: string): string => leaving?.shown ?? sent,
+    /** Ce message quitte le champ : ce qui y reste. */
+    removeSent(sent: string): string {
+      text = draftAfterSend(text, sent, leaving?.shown);
+      caret = { start: Math.min(caret.start, text.length), end: Math.min(caret.end, text.length) };
+      return text;
+    },
+    /** La place du curseur dans le texte du champ. */
+    caret: (): FieldSelection => fromOtherEnd(text.length, caret),
+  };
 }
 
 /** Nature de la carte jointe au message en cours : une de vos Envies (par
@@ -490,8 +665,8 @@ export function attachmentFor(card: { id: string; kind?: AttachedKind } | null):
 }
 
 /** Ce qui s'affiche au-dessus du champ pour la carte jointe, et son bouton « retirer ». */
-export function attachedLabels(card: { title: string; kind?: AttachedKind }): { title: string; remove: string } {
-  if (card.kind === "post") return { title: card.title, remove: t.messageActions.removePost };
+export function attachedLabels(card: { title: string; kind?: AttachedKind; tryon?: boolean }): { title: string; remove: string } {
+  if (card.kind === "post") return { title: card.tryon ? `${card.title}, ${tryonText.post.aiImage}` : card.title, remove: t.messageActions.removePost };
   return card.kind === "match"
     ? { title: t.messages.attachedPiece(card.title), remove: t.messages.removePiece }
     : { title: t.messages.attachedWish(card.title), remove: t.messages.removeWish };
@@ -520,6 +695,7 @@ export function setMessagesStatus(next: MessagesStatus): void {
     (next.actions === true) === (current.actions === true) &&
     (next.reactions === true) === (current.reactions === true) &&
     (next.reactionEmojis === true) === (current.reactionEmojis === true) &&
+    (next.unsend === true) === (current.unsend === true) &&
     (next.activityPush === true) === (current.activityPush === true)
   )
     return;

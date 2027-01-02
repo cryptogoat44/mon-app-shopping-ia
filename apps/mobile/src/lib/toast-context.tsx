@@ -220,7 +220,7 @@ export function useToast(): ToastContextValue {
  * premier plan (build 11, point 15) : la zone d'écriture d'une conversation, le
  * bouton principal d'une fiche (« Voir chez … »). À poser en `ref` ; le message
  * passe au-dessus d'elle. Écran quitté ou recouvert : plus comptée. */
-export function useToastKeepClear(): (view: View | null) => void {
+export function useToastKeepClear(place = 0): (view: View | null) => void {
   const registry = useContext(KeepClearContext);
   const focused = useIsFocused();
   const [view, setView] = useState<View | null>(null);
@@ -228,6 +228,8 @@ export function useToastKeepClear(): (view: View | null) => void {
     if (!registry || !focused || !view) return;
     return registry.add(view);
   }, [registry, focused, view]);
+  // La vue vient d'être posée ailleurs (la zone d'écriture, une fois le clavier arrivé ou parti) : le message la remesure.
+  useEffect(() => registry?.moved(), [registry, place]);
   return useCallback((node: View | null) => setView(node), []);
 }
 

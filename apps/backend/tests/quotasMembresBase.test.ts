@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { env } from "../src/env.js";
+import { formulasReady, resetFormulasProbe } from "../src/lib/formulas/formula.js";
 import { resetMemberQuotasProbe } from "../src/lib/memberQuotas.js";
 import { QUOTA_ROWS } from "../src/lib/searchCapacity.js";
 import { authHeaders, buildTestApp, createTestUser, deleteTestUser, type TestUser } from "./helpers.js";
@@ -160,10 +161,17 @@ describe.skipIf(!MIGRATED)("quotas par membre : serpapi_quota_v2 et member_entit
     expect(z.array(z.object({ entitlement: z.string() })).parse(data)).toEqual([{ entitlement: "video" }]);
   });
 
-  it("GET /api/searches/capacity : la part du mois d'un compte gratuit (100), lue sans rien réserver", async () => {
+  it("GET /api/searches/capacity : la part du mois d'un compte gratuit (100 ; avec 0063, celle de sa période), lue sans rien réserver", async () => {
     resetMemberQuotasProbe();
+    resetFormulasProbe();
     const response = await app.inject({ method: "GET", url: "/api/searches/capacity", headers: authHeaders(free.token) });
     expect(response.statusCode).toBe(200);
+    // Avec 0063 : la part de formula_settings, jusqu'à la fin de la période du membre (son jour d'inscription, pas le 1er).
+    if (await formulasReady(app)) {
+      const { data } = await app.supabaseAdmin.from("formula_settings").select("searches").eq("formula", "gratuit").single();
+      expect(response.json().monthlyQuota).toMatchObject({ limit: z.object({ searches: z.number() }).parse(data).searches, used: expect.any(Number), resetsOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
+      return;
+    }
     expect(response.json().monthlyQuota).toMatchObject({ limit: 100, used: expect.any(Number), resetsOn: expect.stringMatching(/^\d{4}-\d{2}-01$/) });
   });
 

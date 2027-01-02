@@ -1,8 +1,9 @@
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import type { MessagePostCard as PostCard } from "@monapp/shared-types";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
-import { withPressed } from "@/theme/pressed";
+import { MESSAGE_HOLD_MS } from "@/theme/motion";
 import { t } from "@/i18n";
+import { tryonText } from "@/i18n/tryon";
 import { TEXT_SIGN, wordSafeMaxScale } from "@/lib/text-fit";
 import { Avatar } from "@/components/avatar";
 import { MessagePhoto, messageCardWidth } from "@/components/message-photo";
@@ -38,12 +39,16 @@ export function MessagePostCard({ card, onOpen, onLongPress }: { card: PostCard;
     <Pressable
       onPress={() => onOpen(card.id)}
       onLongPress={onLongPress}
-      style={withPressed([styles.card, { width }])}
+      delayLongPress={MESSAGE_HOLD_MS}
+      // Elle ne pâlit pas sous le doigt (essai dans le simulateur, 1er janvier 2027) : un appui long la pâlissait, puis sa couleur
+      // revenait d'un coup à l'ouverture du menu. Ce qui répond au doigt, c'est le message entier, qui se resserre, comme pour
+      // une envie ou un texte.
+      style={[styles.card, { width }]}
       testID="carte-publication"
       accessibilityRole="link"
-      accessibilityLabel={t.messageActions.openPost(card.author.displayName)}
+      accessibilityLabel={card.tryon ? `${t.messageActions.openPost(card.author.displayName)}, ${tryonText.post.aiImage}` : t.messageActions.openPost(card.author.displayName)}
     >
-      <MessagePhoto uri={card.thumbUrl} />
+      <MessagePhoto uri={card.thumbUrl} tryon={card.tryon} />
       <View style={styles.words}>
         <View style={styles.by}>
           <Avatar uri={card.author.avatarUrl} userId={card.author.id} displayName={card.author.displayName} username={card.author.username} size={AUTHOR_FACE} />

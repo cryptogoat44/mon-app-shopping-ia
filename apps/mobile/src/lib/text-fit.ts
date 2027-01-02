@@ -45,6 +45,13 @@ export function actionsInTwoRows(windowWidth: number, fontScale: number, labels:
   return labels.some((label) => textWords(label).some((word) => textWidthEm(word) * scale > cell));
 }
 
+/** Combien de cases par rangée. « Essayer » (30 décembre 2026) porte la fiche d'une envie à cinq actions : trop pour une
+ * rangée d'iPhone, elles passent en trois et deux, centrées. Jusqu'à quatre, la règle d'avant (toutes, ou deux). */
+export function actionsPerRow(windowWidth: number, fontScale: number, labels: readonly string[], cells: number): number {
+  if (cells <= 1 || !actionsInTwoRows(windowWidth, fontScale, labels, cells)) return cells;
+  return cells >= 5 && !actionsInTwoRows(windowWidth, fontScale, labels, 3) ? 3 : 2;
+}
+
 /** La marge intérieure d'une case de la rangée d'actions, de chaque côté (components/action-row.tsx). */
 export const ACTION_CELL_PADDING = space.xs;
 /** Recette du lot 9 (plus grande taille du texte : sur la fiche d'une envie, « Collections » débordait de sa case, sur
@@ -52,9 +59,9 @@ export const ACTION_CELL_PADDING = space.xs;
  * taille), pour que chaque mot de chacun tienne sur une ligne de sa case : la moitié de la rangée en deux cases par
  * rangée, sinon sa part, moins la marge intérieure de la case. Largeur de la rangée : celle des écrans de pièce (16 pt
  * de marge, 480 au plus), la même que pour décider de deux cases par rangée. Défini plus bas (wordSafeMaxScale) ;
- * jamais sous 1,4 : rien ne change à la taille normale (R20). */
-export function actionLabelsMaxScale(windowWidth: number, labels: readonly string[], cells: number, twoPerRow: boolean): number {
-  const cell = contentWidth(windowWidth) / (twoPerRow ? 2 : Math.max(1, cells)) - 2 * ACTION_CELL_PADDING;
+ * jamais sous 1,4 : rien ne change à la taille normale (R20). `perRow` : les cases d'une rangée. */
+export function actionLabelsMaxScale(windowWidth: number, labels: readonly string[], perRow: number): number {
+  const cell = contentWidth(windowWidth) / Math.max(1, perRow) - 2 * ACTION_CELL_PADDING;
   return smallestCap(...labels.map((label) => wordSafeMaxScale(label, ACTION_LABEL_SIZE, cell)));
 }
 

@@ -67,7 +67,8 @@ describe("catalogue fermé : l'entrée et la plateforme du lien, rien d'autre", 
     expect(ANALYTICS_EVENTS.player_opened.source).toEqual({ kind: "enum", values: ["paste", "share"] });
     const videoSources = JOURNEY_ENTRIES.filter((entry) => entry.startsWith("video_")).map((entry) => entry.slice(6));
     expect(ANALYTICS_EVENTS.video_imported.source).toEqual({ kind: "enum", values: videoSources });
-    expect(JOURNEY_ENTRIES.filter((entry) => entry.startsWith("photo_"))).toEqual(["photo_library", "photo_file", "photo_drop", "photo_camera", "photo_share", "photo_visual_search"]);
+    // 30 décembre 2026 : « Retrouver cette pièce » (photo_kept), la photo d'une pièce gardée (tests/annonce-retiree.test.ts).
+    expect(JOURNEY_ENTRIES.filter((entry) => entry.startsWith("photo_"))).toEqual(["photo_library", "photo_file", "photo_drop", "photo_camera", "photo_share", "photo_visual_search", "photo_kept"]);
     expect([photoPickerEntry("ios"), photoPickerEntry("web")]).toEqual(["photo_library", "photo_file"]);
   });
 });

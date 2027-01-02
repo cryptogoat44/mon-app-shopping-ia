@@ -189,7 +189,6 @@ describe("toucher l'heure remonte la page : la rangée horizontale refuse ce ges
       "src/components/result-sort-bar.tsx",
       "src/components/price-sorted-list.tsx",
       "src/components/result-complement.tsx",
-      "src/components/no-price-section.tsx",
       "src/components/proposal-card.tsx",
       "src/components/piece-tile.tsx",
       "src/components/your-piece.tsx",

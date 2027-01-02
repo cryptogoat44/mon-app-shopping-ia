@@ -1,8 +1,8 @@
 // Essayage virtuel photo (site) : les étapes d'accès du parcours — attente du
 // statut, essayage indisponible, porte d'âge, message neutre pour une
 // personne mineure, consentement, texte mis à jour (page à recharger). Les
-// textes viennent du catalogue réservé au site (src/i18n/tryon-*.web.ts).
-// Fichier .web : jamais dans l'app iPhone.
+// textes viennent du catalogue de l'essayage (src/i18n/tryon-*.ts).
+// Version iPhone : components/tryon-access-sheet.tsx.
 // Charte d'homogénéité (16 décembre 2026 ; croquis 27 « La feuille type », validé par le fondateur le même jour : « Pas
 // de bouton « Fermer » : on tire vers le bas ou on touche le fond ») : le parcours est une feuille commune ; ses étapes
 // n'ont plus de « Fermer » (la feuille se ferme par le fond, la poignée ou Échap). L'échec de lecture est l'état
@@ -13,9 +13,9 @@ import { useState, type CSSProperties } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
-import { tryonText } from "@/i18n/tryon.web";
-import { birthDateIssueMessage, parisDay } from "@/lib/tryon-flow.web";
-import { OLDEST_BIRTH_DATE, checkBirthDate, type BirthDateIssue } from "@/lib/tryon-read.web";
+import { tryonText } from "@/i18n/tryon";
+import { birthDateIssueMessage, parisDay } from "@/lib/tryon-flow";
+import { OLDEST_BIRTH_DATE, checkBirthDate, type BirthDateIssue } from "@/lib/tryon-read";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
 import { BulletList, ButtonRow, Paragraph, PrimaryButton, StepTitle, SubTitle, TextButton } from "./tryon-ui.web";
@@ -153,6 +153,9 @@ export function ConsentStep({
       <StepTitle>{renewed ? tryonText.consent.renewedTitle : tryonText.consent.title}</StepTitle>
       {renewed ? <Paragraph>{tryonText.consent.renewedIntro}</Paragraph> : null}
       <Paragraph strong>{tryonText.consent.body}</Paragraph>
+      <Paragraph>{tryonText.consent.promise}</Paragraph>
+      <Paragraph>{tryonText.consent.times}</Paragraph>
+      <Paragraph>{tryonText.consent.choice}</Paragraph>
       <TextButton label={details ? tryonText.consent.learnLess : tryonText.consent.learnMore} onPress={() => setDetails(!details)} expanded={details} />
       {details ? (
         <View style={styles.details}>
@@ -160,7 +163,6 @@ export function ConsentStep({
           <Paragraph>{tryonText.consent.sent}</Paragraph>
           <SubTitle>{tryonText.consent.keptTitle}</SubTitle>
           <Paragraph>{tryonText.consent.kept}</Paragraph>
-          <Paragraph>{tryonText.consent.training}</Paragraph>
           <Paragraph>{tryonText.consent.usage}</Paragraph>
           <Paragraph>{tryonText.consent.withdraw}</Paragraph>
         </View>

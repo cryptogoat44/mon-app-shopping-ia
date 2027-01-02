@@ -668,6 +668,31 @@ describe("arrêter et lister : seulement ses propres pages", () => {
     expect(lines.join("\n")).toContain("Page look arrêtée par la modération");
     expect((await as(target, ADMIN).post("/api/admin/looks/stop", { link: "https://exemple.com/autre" })).statusCode).toBe(400);
   });
+
+  // Point 4 de l'avocat (30 décembre 2026, migration 0077) : un motif à chaque retrait.
+  it("l'auteur est prévenu, avec le motif choisi ; sans 0077 ou base muette, la page s'arrête quand même", async () => {
+    for (const [answer, reason, trace] of [
+      [{ data: "ok", error: null }, "inappropriate", null],
+      [{ data: "ok", error: null }, undefined, null],
+      [{ data: null, error: { code: "PGRST202" } }, "spam", "migration 0077 absente"],
+      [{ data: null, error: { code: "57014" } }, "spam", "n'a pas pu être prévenu"],
+    ] as const) {
+      const fake = seeded();
+      const asked: unknown[] = [];
+      const rpc = fake.db.rpc.bind(fake.db);
+      const db = Object.assign(fake.db, { rpc: (fn: string, args: Record<string, unknown>) => (fn === "look_stop_notice" ? (asked.push(args), Promise.resolve(answer)) : rpc(fn as never, args as never)) });
+      const lines: string[] = [];
+      const target = await looksApp(db, lines);
+      const { body } = await share(target);
+      const lookId = fake.table("shared_looks")[0]!.id;
+      expect((await as(target, ADMIN).post("/api/admin/looks/stop", { link: body.url, ...(reason ? { reason } : {}) })).statusCode).toBe(204);
+      expect(fake.table("shared_looks")).toEqual([]);
+      // Une ancienne app n'envoie pas de motif : « autre ».
+      expect(asked).toEqual([{ p_admin_id: ADMIN, p_look_id: lookId, p_user_id: ALICE, p_reason: reason ?? "other", p_note: null }]);
+      if (trace) expect(lines.join("\n")).toContain(trace);
+      else expect(lines.join("\n")).not.toMatch(/prévenu/);
+    }
+  });
 });
 
 describe("la copie publique ne survit pas à sa page", () => {

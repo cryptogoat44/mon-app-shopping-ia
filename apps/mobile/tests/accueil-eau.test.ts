@@ -168,6 +168,47 @@ describe("le film, gardé quand l'écran est remonté (lib/welcome-film.ts)", ()
     takeFilm(2, false);
     expect(video.players).toHaveLength(3);
   });
+
+  // Rapport du Mac sur le build 17 (31 décembre 2026, 6 fois sur 6) : accueil, autre langue, une seconde, « J'ai déjà un
+  // compte » : l'app se fermait. L'écran remonté arrive AVANT que l'ancien parte.
+  it("langue changée, le nouvel écran arrive avant que l'ancien parte : le film n'est pas rendu sous lui", async () => {
+    const { takeFilm, joinFilm, leaveFilm, filmAlive } = await load();
+    const film = takeFilm(1, false);
+    joinFilm(film);
+    expect(takeFilm(1, false)).toBe(film);
+    joinFilm(film);
+    leaveFilm(film);
+    vi.advanceTimersByTime(10_000);
+    expect(video.players[0]!.released).toBe(false);
+    expect(filmAlive(film)).toBe(true);
+    // Le même film quitté puis remontré sans avoir été repris (effets rejoués) : il reste aussi.
+    leaveFilm(film);
+    joinFilm(film);
+    vi.advanceTimersByTime(10_000);
+    expect(filmAlive(film)).toBe(true);
+    // Quitté pour de bon : rendu une seule fois, et plus rien ne lui est demandé.
+    leaveFilm(film);
+    vi.advanceTimersByTime(10_000);
+    expect(video.players[0]!.released).toBe(true);
+    expect(filmAlive(film)).toBe(false);
+    leaveFilm(film);
+    vi.advanceTimersByTime(10_000);
+    expect(takeFilm(1, false).player).not.toBe(film.player);
+    expect(video.players).toHaveLength(2);
+  });
+
+  it("autre thème pendant que l'ancien écran montre encore son film : il n'est rendu qu'après cet écran", async () => {
+    const { takeFilm, joinFilm, leaveFilm, filmAlive } = await load();
+    const day = takeFilm(1, false);
+    joinFilm(day);
+    const night = takeFilm(2, false);
+    joinFilm(night);
+    vi.advanceTimersByTime(10_000);
+    expect([filmAlive(day), filmAlive(night)]).toEqual([true, true]);
+    leaveFilm(day);
+    vi.advanceTimersByTime(10_000);
+    expect([filmAlive(day), filmAlive(night)]).toEqual([false, true]);
+  });
 });
 
 describe("l'ouverture et l'accueil, un seul mouvement (app/bienvenue.tsx, app/_layout.tsx)", () => {
@@ -203,8 +244,12 @@ describe("l'ouverture et l'accueil, un seul mouvement (app/bienvenue.tsx, app/_l
   it("le film part quand on le voit, s'arrête écran recouvert, reprend au retour dans l'app", () => {
     expect(film).toContain("if (!ready || !focused) return;");
     expect(film).toContain("onFirstFrameRender={() => setReady(true)}");
-    expect(film).toContain('AppState.addEventListener("change", (state) => state === "active" && player.play())');
-    expect(film).toMatch(/foreground\.remove\(\);\s+player\.pause\(\);/);
+    // Build 17 (31 décembre 2026) : un lecteur déjà rendu à l'iPhone ne reçoit plus aucun ordre, il fermerait l'app.
+    expect(film).toContain('AppState.addEventListener("change", (state) => state === "active" && filmAlive(film) && player.play())');
+    expect(film).toMatch(/foreground\.remove\(\);\s+if \(filmAlive\(film\)\) player\.pause\(\);/);
+    expect(film).toContain("requestAnimationFrame(() => void (filmAlive(film) && player.play()))");
+    expect(film).toContain("if (filmAlive(film)) player.timeUpdateEventInterval = 0;");
+    expect(film).toMatch(/useEffect\(\(\) => \{\s+joinFilm\(film\);\s+return \(\) => leaveFilm\(film\);\s+\}, \[film\]\);/);
   });
 
   it("aucune commande de lecteur, décoratif : le doigt passe au travers, VoiceOver le saute", () => {

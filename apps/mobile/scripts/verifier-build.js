@@ -20,7 +20,7 @@
 // - avec la clé SECRÈTE du widget anti-robots à la place de sa clé publique ;
 // - pour le profil « production » (App Store) seulement, avec un texte
 //   provisoire visible dans l'app (règle 2.1 (a) d'Apple : « placeholder
-//   text […] should be scrubbed before submission ») : un des cinq réglages
+//   text […] should be scrubbed before submission ») : un des quatre réglages
 //   de l'identité de l'éditeur absent (les pages légales afficheraient
 //   « [À compléter : …] »), ou un passage entre crochets resté dans les
 //   textes légaux (apps/mobile/src/legal, lus directement dans les fichiers
@@ -52,12 +52,12 @@ const PROFILS_VERIFIES = ["preview", "production"];
 
 /** L'identité de l'éditeur, affichée dans les pages légales et la page d'aide
  * (src/legal/publisher.ts). Le dépôt est public : ces coordonnées ne sont
- * saisies que chez Expo (et chez Render pour le site). */
+ * saisies que chez Expo (et chez Render pour le site). L'adresse e-mail n'en fait plus partie (31 décembre 2026) :
+ * c'est celle du domaine de Spotto (constants/brand.ts). */
 const REGLAGES_EDITEUR = [
   "EXPO_PUBLIC_PUBLISHER_NAME",
   "EXPO_PUBLIC_PUBLISHER_STATUS",
   "EXPO_PUBLIC_PUBLISHER_ADDRESS",
-  "EXPO_PUBLIC_PUBLISHER_EMAIL",
   "EXPO_PUBLIC_PUBLISHER_PHONE",
 ];
 /** Les textes légaux de l'app (fichiers sources). */
@@ -70,7 +70,7 @@ const CROCHETS = ["[À compléter", "[À décider", "[À vérifier", "[To be com
  * leur numéro (à partir de 1), leur texte et le nombre de passages. Ne
  * comptent pas : les commentaires (lignes « // » et blocs « /* … *\/ » : ils
  * ne sont jamais affichés), ni, dans publisher.ts, les textes de repli des
- * cinq réglages de l'éditeur (le bloc « const PLACEHOLDERS ») : ils ne
+ * quatre réglages de l'éditeur (le bloc « const PLACEHOLDERS ») : ils ne
  * s'affichent que si un réglage manque, ce que ce contrôle arrête déjà.
  * (Revue « site web » du 16 décembre 2026 : séparé du compte pour que
  * scripts/lister-textes-provisoires.js liste chaque passage, sans rien
@@ -260,7 +260,7 @@ function problemesBuild(env, dossierLegal) {
   const incomplets = REGLAGES_EDITEUR.filter((nom) => vide(env[nom]) || CROCHETS.some((crochet) => env[nom].includes(crochet)));
   if (incomplets.length > 0) {
     provisoire(
-      `Identité de l'éditeur incomplète : ${incomplets.join(", ")} ${incomplets.length > 1 ? "manquent" : "manque"} ${chezExpo}. Sans ${incomplets.length > 1 ? "eux" : "lui"}, les pages légales et la page d'aide affichent « [À compléter : …] » à la place de vos coordonnées. ${refusApple}.`
+      `Identité de l'éditeur incomplète : ${incomplets.join(", ")} ${incomplets.length > 1 ? "manquent" : "manque"} ${chezExpo}. Sans ${incomplets.length > 1 ? "eux" : "lui"}, les pages légales et la page d'aide ne disent pas qui édite l'app ni comment vous joindre. ${refusApple}.`
     );
   }
   if (dossierLegal !== undefined) {

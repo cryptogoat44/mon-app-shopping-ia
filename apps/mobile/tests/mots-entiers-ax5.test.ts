@@ -283,6 +283,8 @@ describe("C · « Confidentialité » et les autres titres de groupe des Réglag
     catalog.settings.preferences,
     catalog.settings.galleryTitle,
     catalog.settings.dataSection,
+    // « Vos achats » (30 décembre 2026) : les liens affiliés et la formule.
+    catalog.rewards.settingsGroup,
     catalog.settings.documents,
     catalog.contact.settingsSection,
   ];
@@ -320,6 +322,7 @@ describe("C · « Confidentialité » et les autres titres de groupe des Réglag
       "t.settings.preferences",
       "t.settings.galleryTitle",
       "t.settings.dataSection",
+      "t.rewards.settingsGroup",
       "t.settings.documents",
       "t.contact.settingsSection",
     ]);
@@ -422,7 +425,8 @@ describe("point 69 · les autres mots coupés ou sortis de l'écran à la recett
         if (cap > SMALLEST_TEXT_CAP) for (const word of textWords(label)) expect(wordFits(word, BUTTON_LABEL.regular.size, cap, half - 2 * BUTTON_LABEL.regular.padding - 2)).toBe(true);
       }
     }
-    expect(read("app/(app)/conversation.tsx")).toContain('const answerCap = buttonPairMaxScale([t.messages.accept, t.messages.decline], frameInnerWidth(screenWidth, { maxWidth: 640 + 2 * space.page }), "regular");');
+    expect(read("app/(app)/conversation.tsx")).toContain('const answerCap = buttonPairMaxScale([t.messages.accept, t.messages.decline], frameInnerWidth(screenWidth, { maxWidth: 640 + 2 * space.page }) - 2 * WRITING_SIDE, "regular");');
+    expect(read("app/(app)/conversation.tsx")).toMatch(/\n {2}answerRow: \{[^}]*paddingHorizontal: WRITING_SIDE[,\s]/);
     expect(read("app/(app)/conversation.tsx")).toMatch(/\n {2}footer: \{[^}]*paddingHorizontal: space\.page[,\s]/);
     expect(read("app/(app)/profil.tsx")).toContain('const buttonsCap = messages.enabled ? buttonPairMaxScale([follow.label, t.messages.messageButton], headerWidth, "compact") : buttonLabelMaxScale(follow.label, headerWidth, "compact");');
   });
@@ -446,7 +450,8 @@ describe("point 69 · les autres mots coupés ou sortis de l'écran à la recett
       ["components/wishlist-collections-row.tsx", "<SectionTitle\n        title={t.collections.rowTitle}"],
       // Noms de pièce et titres en police éditoriale.
       ["app/(app)/spot/result.tsx", 'maxFontSizeMultiplier={wordSafeMaxScale(piece.name, font.title, pageWidth, "serif")}'],
-      ["app/(app)/envie.tsx", 'maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.part, contentWidth(windowWidth), "serif")}'],
+      // Fluidité (30 décembre 2026) : `shown`, la fiche lue ou, en attendant, ce que la grille en montrait.
+      ["app/(app)/envie.tsx", 'maxFontSizeMultiplier={wordSafeMaxScale(shown.title, font.part, contentWidth(windowWidth), "serif")}'],
       ["app/(app)/spot/piece-video.tsx", 'maxFontSizeMultiplier={wordSafeMaxScale(piece.productName, font.title, contentWidth(width), "serif")}'],
       ["app/(app)/exemple.tsx", 'maxFontSizeMultiplier={wordSafeMaxScale(t.exampleGuide.pieceName, font.title, contentWidth(width), "serif")}'],
       ["app/(app)/collection-ami.tsx", "maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.secondary, textWidth)}"],

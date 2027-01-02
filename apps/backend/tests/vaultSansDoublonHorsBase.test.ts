@@ -252,6 +252,47 @@ describe("POST /api/vault : une même proposition, une seule pièce (sans base)"
   });
 });
 
+// 30 décembre 2026 (demande du fondateur : « je ne comprends pas pourquoi on doit sélectionner des catégories après ») :
+// l'app n'envoie plus de catégorie pour une pièce trouvée ; le serveur la range (lib/vaultCategory.ts).
+describe("POST /api/vault : la pièce se range toute seule (sans base)", () => {
+  const { category: _none, ...WITHOUT_CATEGORY } = FROM_MATCH;
+  /** Le titre de la proposition, puis ceux de la même recherche ; `unreadable` : la base ne les rend pas. */
+  function titlesAnswer(own: string, others: string[] = [], unreadable = false): Answer {
+    const standard = standardAnswer();
+    return (query) => {
+      if (query.table !== "product_matches") return standard(query);
+      if (query.filters.some(([, column]) => column === "search_id")) return { data: others.map((product_name) => ({ product_name })), error: null };
+      const read = standard(query);
+      if (!query.filters.some(([op, column]) => op === "eq" && column === "id")) return read;
+      return { data: { ...(read.data as object), ...(unreadable ? {} : { search_id: "66666666-6666-4666-8666-666666666666", product_name: own }) }, error: null };
+    };
+  }
+  async function stored(answer: Answer, fields: Record<string, string> = WITHOUT_CATEGORY) {
+    const { db, queries } = fakeDb(answer);
+    const res = await post(await vaultApp(db), fields);
+    return { status: res.statusCode, category: queries.find((query) => query.action === "insert")?.values?.category };
+  }
+
+  it("permis : le titre nomme la pièce ; sinon, les autres titres de la recherche ; sinon « Autre »", async () => {
+    expect(await stored(titlesAnswer("Escarpins en cuir noir"))).toEqual({ status: 200, category: "shoes" });
+    expect(await stored(titlesAnswer("Nike Dunk Low", ["Nike Dunk Low", "Baskets Nike Dunk", "Nike Dunk sneakers"]))).toEqual({ status: 200, category: "shoes" });
+    expect(await stored(titlesAnswer("Objet sans nom"))).toEqual({ status: 200, category: "other" });
+  });
+
+  it("titre illisible : l'achat est rangé quand même, dans « Autre »", async () => {
+    expect(await stored(titlesAnswer("", [], true))).toEqual({ status: 200, category: "other" });
+  });
+
+  it("une app plus ancienne envoie encore la catégorie : elle est suivie", async () => {
+    expect(await stored(titlesAnswer("Escarpins en cuir noir"), { ...FROM_MATCH, category: "bags" })).toEqual({ status: 200, category: "bags" });
+  });
+
+  it("refusé : une catégorie inconnue, ou aucune pour une pièce ajoutée à la main (rien n'est créé)", async () => {
+    expect(await stored(titlesAnswer("Escarpins"), { ...FROM_MATCH, category: "voitures" })).toEqual({ status: 400, category: undefined });
+    expect(await stored(titlesAnswer("Escarpins"), { title: "Veste" })).toEqual({ status: 400, category: undefined });
+  });
+});
+
 describe("keptMatchIds : propositions déjà gardées par la personne (sans base)", () => {
   function fakeFastify(answer: Answer) {
     const { db, queries } = fakeDb(answer);

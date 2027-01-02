@@ -1,15 +1,13 @@
 // « Nous contacter » : Apple demande aux apps où les personnes publient des
-// contenus un moyen simple de joindre l'éditeur. L'adresse est celle de
-// l'éditeur, déjà donnée dans les documents juridiques :
-// EXPO_PUBLIC_PUBLISHER_EMAIL, lue une seule fois, dans legal/publisher.ts.
-// Le dépôt est PUBLIC : aucune adresse n'est écrite ici (règle du fondateur).
-// Sans adresse réelle (variable absente ou vide, « [À compléter : …] »,
-// adresse mal formée), l'entrée est masquée : jamais de champ à compléter
-// ni de lien cassé à l'écran.
+// contenus un moyen simple de joindre l'éditeur. Depuis le 31 décembre 2026,
+// une adresse par sujet, sur le domaine de Spotto (BRAND_EMAILS,
+// constants/brand.ts) : support@ pour « Nous contacter », report@ pour
+// signaler. Aucune adresse n'est écrite ici, et jamais une adresse personnelle.
+// Sans adresse réelle (domaine absent ou mal formé), l'entrée est masquée :
+// jamais de champ à compléter ni de lien cassé à l'écran.
 // Imports relatifs : ce fichier est testé par vitest, qui ne connaît pas
 // l'alias « @/ ».
-import { APP_NAME_DISPLAY } from "../constants/brand";
-import { PUBLISHER } from "../legal/publisher";
+import { APP_NAME_DISPLAY, BRAND_EMAILS } from "../constants/brand";
 
 // Adresse plausible : une partie locale, « @ », un domaine avec au moins un
 // point. Seulement des caractères qu'un lien « mailto: » garde tels quels :
@@ -27,11 +25,13 @@ export function contactEmail(value: string | null | undefined): string | null {
  * messages d'un coup d'œil. */
 export const CONTACT_SUBJECT = `${APP_NAME_DISPLAY} — contact`;
 
-/** Lien qui ouvre la messagerie vers l'adresse, objet encodé. */
-export function contactMailto(email: string, subject: string = CONTACT_SUBJECT): string {
-  return `mailto:${email}?subject=${encodeURIComponent(subject)}`;
+/** Lien qui ouvre la messagerie vers l'adresse, objet et texte de départ encodés. */
+export function contactMailto(email: string, subject: string = CONTACT_SUBJECT, body: string = ""): string {
+  return `mailto:${email}?subject=${encodeURIComponent(subject)}${body ? `&body=${encodeURIComponent(body)}` : ""}`;
 }
 
-/** Adresse de contact de cette version de l'app ou du site (fixée à la
- * construction), ou null : l'entrée « Nous contacter » est alors masquée. */
-export const CONTACT_EMAIL = contactEmail(PUBLISHER.email);
+/** L'adresse de « Nous contacter » (support@), ou null : l'entrée est alors masquée. */
+export const CONTACT_EMAIL = contactEmail(BRAND_EMAILS.support);
+
+/** L'adresse des signalements envoyés par e-mail (report@) : « Signaler cette page » d'une page look. */
+export const REPORT_EMAIL = contactEmail(BRAND_EMAILS.report);

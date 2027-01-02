@@ -24,6 +24,9 @@ import { randomUUID } from "node:crypto";
 // (valeurs par défaut de la base ; celles de 0036 ne sont pas imitées : un
 // appareil enregistré sans elles les laisse absentes, comme avant).
 // Migration 0057 : une page look par membre et par pièce, un jeton unique.
+// Migration 0064 : un essai envoyé par message, effacé avec lui, 30 jours.
+// Migration 0067 : un essai publié par publication, une réponse par membre,
+// effacés avec elle (ses fonctions : tests/fakeTryonPosts.ts).
 
 export type Row = Record<string, unknown>;
 type Filter = (row: Row) => boolean;
@@ -46,15 +49,40 @@ export interface FakeDbOptions {
   missingColumns?: Record<string, string[]>;
   /** Le stockage refuse d'effacer (chaque essai compte). */
   failStorageRemove?: () => boolean;
+  /** Le stockage refuse cette action sur ce fichier (« bucket/chemin » ; un dossier pour « list »). */
+  failStorage?: (action: "upload" | "download" | "remove" | "list" | "sign" | "copy", key: string) => boolean;
+  /** Le jeton d'une adresse signée (« bucket/chemin », durée) ; absent : « essai-<durée> », toujours le même. */
+  signToken?: (key: string, seconds: number) => string;
   /** Les fonctions de la base (moderation_apply…), imitées par le test. */
   rpc?: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: DbError | null }>;
   /** « Max rows » de Supabase (lot « corrections en ligne ») : une lecture
    * rend au plus ce nombre de lignes, sans erreur ; le compte exact, lui,
    * reste le vrai total. */
   maxRows?: number;
+  /** Une adresse trop longue est refusée (lot « vitesse du serveur », 31
+   * décembre 2026) : les listes d'identifiants des filtres (in, not in, or)
+   * voyagent dans l'adresse de la requête. En caractères ; au-delà, l'erreur
+   * du client Supabase, sans code (mesuré : 15 500 environ, 410 identifiants). */
+  maxAddress?: number;
+  /** Compare et trie les dates comme Postgres, à la microseconde et quelle que
+   * soit leur écriture (« .5+00:00 » égale « .500Z »), au lieu de comparer deux
+   * textes (même lot : pagination du fil). */
+  exactDates?: boolean;
 }
 
 const DEFAULTS: Record<string, () => Row> = {
+  // Migration 0073 : 48 heures pour répondre.
+  removal_requests: () => ({
+    id: randomUUID(),
+    created_at: new Date().toISOString(),
+    due_at: new Date(Date.now() + 48 * 60 * 60_000).toISOString(),
+    state: "open",
+    handled_at: null,
+    handled_by: null,
+    answer: null,
+    taken_down: 0,
+    erased_at: null,
+  }),
   conversations: () => ({ id: randomUUID(), last_message_id: null, last_sender_id: null, last_message_at: nextTimestamp(), created_at: nextTimestamp() }),
   conversation_participants: () => ({
     invitation: "none",
@@ -121,6 +149,11 @@ const DEFAULTS: Record<string, () => Row> = {
   push_tokens: () => ({ notify_likes: false, notify_comments: false, notify_follows: false, notify_mentions: false }),
   // Migration 0057 : la page look reçoit son identifiant de la base.
   shared_looks: () => ({ id: randomUUID(), image_path: null, created_at: nextTimestamp() }),
+  // Migration 0064 : la base écrit elle-même l'expiration.
+  tryon_shares: () => ({ created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 30 * 24 * 3_600_000).toISOString() }),
+  post_tagged_pieces: () => ({ id: randomUUID(), vault_item_id: null, product_match_id: null, position: 0, created_at: nextTimestamp() }),
+  // Migration 0067.
+  post_tryons: () => ({ vote: null, created_at: nextTimestamp() }),
 };
 
 /** Clés uniques imitées (doublon : erreur 23505, comme Postgres). */
@@ -144,6 +177,11 @@ const UNIQUE: Record<string, string[][]> = {
   saved_posts: [["user_id", "post_id"]],
   // Migration 0057 : un seul jeton, une page par membre et par pièce.
   shared_looks: [["token"], ["user_id", "match_id"]],
+  // Migration 0064 : un essai par message.
+  tryon_shares: [["message_id"]],
+  // Migration 0067 : un essai par publication, une réponse par membre.
+  post_tryons: [["post_id"]],
+  post_tryon_votes: [["post_id", "voter_id"]],
 };
 
 /** Suppressions en cascade imitées : en supprimant une ligne de la table,
@@ -154,7 +192,11 @@ const CASCADES: Record<string, { table: string; column: string }[]> = {
     { table: "messages", column: "conversation_id" },
   ],
   // Migration 0044 : les « j'aime » partent avec le message.
-  messages: [{ table: "message_reactions", column: "message_id" }],
+  // Migration 0064 : l'essai envoyé aussi.
+  messages: [
+    { table: "message_reactions", column: "message_id" },
+    { table: "tryon_shares", column: "message_id" },
+  ],
   collections: [{ table: "collection_items", column: "collection_id" }],
   wishlist_items: [
     { table: "collection_items", column: "wishlist_item_id" },
@@ -177,6 +219,10 @@ const CASCADES: Record<string, { table: string; column: string }[]> = {
     { table: "post_people_tags", column: "post_id" },
     // Migration 0048 : et les lignes qui l'enregistrent, chez tous les membres.
     { table: "saved_posts", column: "post_id" },
+    { table: "post_tagged_pieces", column: "post_id" },
+    // Migration 0067 : l'essai publié et les réponses.
+    { table: "post_tryons", column: "post_id" },
+    { table: "post_tryon_votes", column: "post_id" },
   ],
 };
 
@@ -198,6 +244,11 @@ function nextTimestamp(): string {
 }
 
 function pick(row: Row, columns: string): Row {
+  // Une table jointe (« product_matches(id, …) ») : rendue comme le test l'a rangée dans la ligne.
+  for (let before = ""; before !== columns; ) {
+    before = columns;
+    columns = columns.replace(/(\w+)(?:!inner)?\([^()]*\)/g, "$1");
+  }
   if (columns.trim() === "*") return { ...row };
   const out: Row = {};
   for (const column of columns.split(",").map((c) => c.trim()).filter(Boolean)) out[column] = row[column] ?? null;
@@ -209,6 +260,13 @@ function compare(a: unknown, b: unknown): number {
   if (a === null || a === undefined) return -1;
   if (b === null || b === undefined) return 1;
   return String(a) < String(b) ? -1 : 1;
+}
+
+const TIMESTAMP = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d+))?(Z|[+-]\d\d:\d\d)$/;
+/** Une date en microsecondes ; tout le reste, inchangé. */
+function exact(value: unknown): unknown {
+  const parts = typeof value === "string" ? TIMESTAMP.exec(value) : null;
+  return parts ? Date.parse(`${parts[1]}${parts[3]}`) * 1000 + Number((parts[2] ?? "").slice(0, 6).padEnd(6, "0")) : value;
 }
 
 function listOf(value: string): string[] {
@@ -232,7 +290,7 @@ function topLevelParts(text: string): string[] {
   return parts;
 }
 
-/** Un terme d'un filtre `or` de PostgREST : « col.eq.v », « col.is.null »,
+/** Un terme d'un filtre `or` de PostgREST : « col.eq.v », « col.neq.v », « col.is.null »,
  * « col.in.(a,b) », « col.not.in.(a,b) » ou « and(terme,terme) ». Tout autre
  * terme relève une erreur : jamais un filtre ignoré en silence. */
 function orTerm(term: string): Filter {
@@ -244,6 +302,7 @@ function orTerm(term: string): Filter {
   const expression = rest.join(".");
   if (!column) throw new Error(`fakeSupabase : filtre « or » illisible (${term})`);
   if (expression.startsWith("eq.")) return (row) => String(row[column]) === expression.slice(3);
+  if (expression.startsWith("neq.")) return (row) => (row[column] ?? null) !== null && String(row[column]) !== expression.slice(4);
   if (expression === "is.null") return (row) => (row[column] ?? null) === null;
   if (expression.startsWith("not.in.")) {
     const excluded = listOf(expression.slice(7));
@@ -310,6 +369,7 @@ export function fakeSupabase(options: FakeDbOptions = {}) {
     let returning = false;
 
     const named: string[] = [];
+    let address = 0;
 
     function run(mode: "many" | "single" | "maybe"): { data: unknown; error: DbError | null; count?: number | null } {
       if (options.missing?.includes(name)) return { data: null, error: { code: "42P01", message: `relation "${name}" does not exist` } };
@@ -354,6 +414,7 @@ export function fakeSupabase(options: FakeDbOptions = {}) {
         const data = list.map((row) => pick(row, columns));
         return mode === "many" ? { data: returning ? data : null, error: null } : { data: data[0] ?? null, error: null };
       }
+      if (options.maxAddress !== undefined && address > options.maxAddress) return { data: null, error: { code: "", message: "TypeError: fetch failed" } };
       const readFailure = action === "select" ? options.failRead?.(name, columns) : null;
       if (readFailure) return { data: null, error: readFailure };
       const matching = rows.filter((row) => filters.every((filter) => filter(row)));
@@ -383,7 +444,10 @@ export function fakeSupabase(options: FakeDbOptions = {}) {
       }
       let result = [...matching];
       for (const order of [...orders].reverse()) {
-        result.sort((a, b) => (order.ascending ? 1 : -1) * compare(a[order.column], b[order.column]));
+        result.sort((a, b) => {
+          const [left, right] = options.exactDates ? [exact(a[order.column]), exact(b[order.column])] : [a[order.column], b[order.column]];
+          return (order.ascending ? 1 : -1) * (typeof left === "number" && typeof right === "number" && options.exactDates ? left - right : compare(left, right));
+        });
       }
       const count = result.length;
       if (range) result = result.slice(range[0], range[1] + 1);
@@ -434,6 +498,7 @@ export function fakeSupabase(options: FakeDbOptions = {}) {
         return chain;
       },
       in(column: string, list: unknown[]) {
+        address += list.join(",").length;
         filters.push((row) => list.includes(row[column]));
         return chain;
       },
@@ -444,15 +509,18 @@ export function fakeSupabase(options: FakeDbOptions = {}) {
       },
       not(column: string, operator: "in" | "is", value: unknown) {
         if (operator === "in") {
+          address += String(value).length;
           const excluded = listOf(String(value));
           filters.push((row) => !excluded.includes(String(row[column])));
         } else {
+          named.push(column);
           filters.push((row) => (row[column] ?? null) !== value);
         }
         return chain;
       },
       // Au moins un des termes (syntaxe de PostgREST, voir orTerm).
       or(expression: string) {
+        address += expression.length;
         const terms = topLevelParts(expression).map(orTerm);
         filters.push((row) => terms.some((filter) => filter(row)));
         return chain;
@@ -476,7 +544,11 @@ export function fakeSupabase(options: FakeDbOptions = {}) {
         return chain;
       },
       lt(column: string, value: string) {
-        filters.push((row) => row[column] != null && String(row[column]) < value);
+        filters.push((row) => row[column] != null && (options.exactDates ? Number(exact(row[column])) < Number(exact(value)) : String(row[column]) < value));
+        return chain;
+      },
+      lte(column: string, value: string) {
+        filters.push((row) => row[column] != null && String(row[column]) <= value);
         return chain;
       },
       order(column: string, opts?: { ascending?: boolean }) {
@@ -506,15 +578,26 @@ export function fakeSupabase(options: FakeDbOptions = {}) {
   // Fichiers du stockage (« bucket/chemin » → contenu) : un envoi sans
   // « upsert » sur un chemin déjà pris est refusé, comme chez Supabase ;
   // list() rend les fichiers d'un dossier (lot « profil et icône des réglages »).
+  // Le contenu est copié : l'envoi est terminé quand upload() répond, ce que
+  // l'appelant fait ensuite de ses octets ne change plus le fichier.
   const files = new Map<string, Buffer>();
+  /** Date d'un fichier (« bucket/chemin ») ; maintenant, sauf si un test l'a reculée. */
+  const fileDates = new Map<string, string>();
   const storage = {
     from: (bucket: string) => ({
       upload: async (path: string, body?: unknown, uploadOptions?: { upsert?: boolean }) => {
         const key = `${bucket}/${path}`;
+        if (options.failStorage?.("upload", key)) return { error: { message: "panne simulée du stockage" } };
         if (files.has(key) && !uploadOptions?.upsert) return { error: { message: "The resource already exists", statusCode: "409" } };
         uploads.push(key);
-        files.set(key, Buffer.isBuffer(body) ? body : Buffer.alloc(0));
+        files.set(key, Buffer.isBuffer(body) ? Buffer.from(body) : Buffer.alloc(0));
+        fileDates.set(key, new Date().toISOString());
         return { error: null };
+      },
+      download: async (path: string) => {
+        if (options.failStorage?.("download", `${bucket}/${path}`)) return { data: null, error: { message: "panne simulée du stockage" } };
+        const file = files.get(`${bucket}/${path}`);
+        return file ? { data: new Blob([new Uint8Array(file)]), error: null } : { data: null, error: { message: "Object not found" } };
       },
       // Déplace un fichier (nouveau nom) ; refusé si la source manque ou si la cible existe.
       move: async (fromPath: string, toPath: string) => {
@@ -524,20 +607,41 @@ export function fakeSupabase(options: FakeDbOptions = {}) {
         files.set(`${bucket}/${toPath}`, source);
         return { data: { message: "Successfully moved" }, error: null };
       },
+      // Copie un fichier sous un autre nom ; refusé si la source manque ou si la cible existe.
+      copy: async (fromPath: string, toPath: string) => {
+        const source = files.get(`${bucket}/${fromPath}`);
+        if (options.failStorage?.("copy", `${bucket}/${fromPath}`) || source === undefined || files.has(`${bucket}/${toPath}`)) return { data: null, error: { message: "copie refusée" } };
+        files.set(`${bucket}/${toPath}`, Buffer.from(source));
+        return { data: { path: toPath }, error: null };
+      },
       remove: async (paths: string[]) => {
-        if (options.failStorageRemove?.()) return { data: null, error: { message: "panne simulée du stockage" } };
+        if (options.failStorageRemove?.() || paths.some((path) => options.failStorage?.("remove", `${bucket}/${path}`))) return { data: null, error: { message: "panne simulée du stockage" } };
         removed.push(...paths.map((path) => `${bucket}/${path}`));
         for (const path of paths) files.delete(`${bucket}/${path}`);
         return { error: null };
       },
-      list: async (folder = "", listOptions?: { limit?: number; offset?: number }) => {
+      // Adresses signées (espace privé) : une par fichier, une erreur pour un fichier absent.
+      createSignedUrls: async (paths: string[], seconds: number) => {
+        if (paths.some((path) => options.failStorage?.("sign", `${bucket}/${path}`))) return { data: null, error: { message: "panne simulée du stockage" } };
+        return {
+          data: paths.map((path) =>
+            files.has(`${bucket}/${path}`)
+              ? { path, error: null, signedUrl: `${STORAGE_ORIGIN}/storage/v1/object/sign/${bucket}/${path}?token=${options.signToken?.(`${bucket}/${path}`, seconds) ?? `essai-${seconds}`}` }
+              : { path, error: "Either the object does not exist or you do not have access to it", signedUrl: null }
+          ),
+          error: null,
+        };
+      },
+      list: async (folder = "", listOptions?: { limit?: number; offset?: number; search?: string }) => {
         const prefix = `${bucket}/${folder}/`;
+        if (options.failStorage?.("list", `${bucket}/${folder}`)) return { data: null, error: { message: "panne simulée du stockage" } };
         const names = [...files.keys()]
           .filter((key) => key.startsWith(prefix) && !key.slice(prefix.length).includes("/"))
           .map((key) => key.slice(prefix.length))
+          .filter((name) => name.toLowerCase().includes((listOptions?.search ?? "").toLowerCase()))
           .sort();
         const offset = listOptions?.offset ?? 0;
-        return { data: names.slice(offset, offset + (listOptions?.limit ?? 100)).map((name) => ({ name, id: name })), error: null };
+        return { data: names.slice(offset, offset + (listOptions?.limit ?? 100)).map((name) => ({ name, id: name, created_at: fileDates.get(`${prefix}${name}`) ?? null })), error: null };
       },
       getPublicUrl: (path: string) => ({ data: { publicUrl: `${STORAGE_ORIGIN}/storage/v1/object/public/${bucket}/${path}` } }),
     }),
@@ -554,7 +658,7 @@ export function fakeSupabase(options: FakeDbOptions = {}) {
 
   const rpc = async (fn: string, args: Record<string, unknown> = {}) =>
     options.rpc ? options.rpc(fn, args) : { data: null, error: { code: "PGRST202", message: "absente" } };
-  return { db: { from, storage, auth, rpc }, tables, table, uploads, removed, files, deletedUsers };
+  return { db: { from, storage, auth, rpc }, tables, table, uploads, removed, files, fileDates, deletedUsers };
 }
 
 /** Origine du stockage des tests (celle de SUPABASE_URL dans tests:hors-base). */

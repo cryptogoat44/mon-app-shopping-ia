@@ -27,6 +27,7 @@
 // lecture, les parcours sont bornés en nombre de nœuds.
 import { isIP } from "node:net";
 import { checkImageUrl } from "./publicImage.js";
+import { type SizeRead, type SizedVariant, isSizeName, sizeLabel, sizesOfVariants } from "./shopSizes.js";
 
 /** Adresses d'images gardées au plus par page (avant le garde-fou d'hôte). */
 export const SHOP_PAGE_PHOTOS_MAX = 12;
@@ -41,7 +42,7 @@ const MAX_NODES = 2_000;
 
 export type ShopPagePriceOutcome = "ok" | "none" | "ambiguous";
 export type ShopPageStock = "in" | "out" | "unknown";
-export type ShopPageSource = "jsonld" | "meta" | "microdata" | "none";
+export type ShopPageSource = "jsonld" | "meta" | "microdata" | "shopify" | "none";
 
 /** Le prix lu sur la page (toujours avec sa devise). */
 export interface ShopPageOffer {
@@ -59,6 +60,9 @@ export interface ShopPage {
   products: 0 | 1 | 2;
   /** Vrai si un produit a été retenu (un seul, ou celui de l'adresse de la page). */
   chosen: boolean;
+  /** Le nom du produit retenu, tel que la page l'écrit pour les moteurs de
+   * recherche ; null : aucun produit retenu, ou sans nom. */
+  name: string | null;
   /** Les photos de la pièce : celles du produit retenu, puis les og:image ;
    * https, sans doublon (même photo en une autre taille comprise),
    * SHOP_PAGE_PHOTOS_MAX au plus ; jamais le logo déclaré par la page ni un
@@ -78,6 +82,9 @@ export interface ShopPage {
   platform: "shopify" | null;
   /** Boutique Shopify et adresse en /products/<nom> : ce nom ; sinon null. */
   shopifyHandle: string | null;
+  /** Les tailles de la pièce et leur disponibilité, lues dans les variantes
+   * du produit retenu (lib/shopSizes.ts) ; null : rien de sûr. */
+  sizes: SizeRead[] | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -575,6 +582,32 @@ function productEntries(product: Node, pageUrl: string, resolve: (value: unknown
   return entries;
 }
 
+/** La taille d'une variante : `size` (texte, nombre, SizeSpecification), sinon
+ * une propriété en plus nommée « taille ». */
+function variantSize(variant: Node, resolve: (value: unknown) => unknown): string | null {
+  const sizes = listOf(variant.size, resolve, 5).map((value) => sizeLabel(isNode(value) ? value.name : value));
+  // Plusieurs tailles sur une même variante : on ne sait pas laquelle est en vente.
+  if (sizes.length > 0) return sizes.length === 1 ? sizes[0]! : null;
+  const extra = listOf(variant.additionalProperty, resolve, 50).filter(isNode).find((property) => isSizeName(property.name));
+  return extra ? sizeLabel(extra.value) : null;
+}
+
+/** Les tailles du produit retenu : un groupe dont les variantes disent leur
+ * taille et leur disponibilité. Un produit simple n'en donne pas. */
+function productSizes(product: Node, pageUrl: string, resolve: (value: unknown) => unknown): SizeRead[] | null {
+  if (!isGroup(product)) return null;
+  const designated = designatedVariant(product, pageUrl, resolve);
+  const variants: SizedVariant[] = [];
+  for (const variant of variantsOf(product, resolve)) {
+    const label = variantSize(variant, resolve);
+    if (!label) continue;
+    const stock = stockOf(offersOf(variant, resolve).map((offer) => ({ stock: availabilityOf(offer.availability) })));
+    const other = [variant.color, variant.material, variant.pattern].map((value) => stringsOf(value).join("/").toLowerCase()).join("\n");
+    variants.push({ label, inStock: stock === "in" ? true : stock === "out" ? false : null, other, designated: variant === designated });
+  }
+  return sizesOfVariants(variants);
+}
+
 function stockOf(entries: readonly { stock: ShopPageStock | null }[]): ShopPageStock {
   const said = entries.map((entry) => entry.stock).filter((stock): stock is ShopPageStock => stock !== null);
   if (said.includes("in")) return "in";
@@ -630,10 +663,20 @@ function metaPrice(html: string): { entry: PriceEntry | null; stock: ShopPageSto
   return { entry: null, stock: stockValue };
 }
 
+/** Vrai si la page ne porte qu'une offre en microdonnées, sans dire le type du
+ * produit (certaines boutiques n'écrivent que celle de la pièce) ; jamais une
+ * offre groupée ni une liste. */
+function microdataLoneOffer(html: string): boolean {
+  const types = html.match(/itemtype\s*=\s*["']?[^"'\s<>]*schema\.org\/(?:Offer|AggregateOffer|OfferCatalog|ItemList)(?![A-Za-z])/gi) ?? [];
+  return types.length === 1 && /\/Offer$/i.test(types[0]!);
+}
+
 /** Microdonnées : seulement s'il y a exactement un itemtype Product dans la
- * page, une seule valeur de price et une de priceCurrency. */
+ * page (ou aucun, et une seule offre), une seule valeur de price et une de
+ * priceCurrency. */
 function microdataPrice(html: string): { entry: PriceEntry | null; stock: ShopPageStock | null } {
-  if (microdataProducts(html) !== 1) return { entry: null, stock: null };
+  const products = microdataProducts(html);
+  if (products > 1 || (products === 0 && !microdataLoneOffer(html))) return { entry: null, stock: null };
   const prices: string[] = [];
   const currencies: string[] = [];
   const stocks: string[] = [];
@@ -666,6 +709,67 @@ function shopifyHandleOf(pageUrl: string): string | null {
   try {
     const match = /\/products\/([A-Za-z0-9][A-Za-z0-9\-_.%]{0,199})\/?$/.exec(new URL(pageUrl).pathname);
     return match ? match[1]! : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Ce que Shopify écrit lui-même dans chaque page de produit, quel que soit l'habillage de la boutique : ses variantes,
+ * chacune avec son prix ET sa devise (`"productVariants":[{"price":{"amount":169.0,"currencyCode":"EUR"},…}]`). */
+const SHOPIFY_VARIANTS = '"productVariants":[';
+/** Au-delà, la liste n'est pas lue (250 variantes en font environ 150 000). */
+const SHOPIFY_VARIANTS_MAX = 400_000;
+
+/** La liste qui commence à `start` (un crochet ouvert), jusqu'à son crochet fermé ; null : jamais refermée. */
+function arrayFrom(text: string, start: number): unknown[] | null {
+  const end = Math.min(text.length, start + SHOPIFY_VARIANTS_MAX);
+  let depth = 0;
+  let quoted = false;
+  for (let at = start; at < end; at++) {
+    const ch = text[at];
+    if (quoted) {
+      if (ch === "\\") at++;
+      else if (ch === '"') quoted = false;
+    } else if (ch === '"') quoted = true;
+    else if (ch === "[") depth++;
+    else if (ch === "]" && --depth === 0) {
+      try {
+        const list: unknown = JSON.parse(text.slice(start, at + 1));
+        return Array.isArray(list) ? list : null;
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+/** Les prix des variantes de CETTE pièce (celle de l'adresse, `?variant=`, si elle y est). Essai du build 17 (31 décembre
+ * 2026) : une boutique sans JSON-LD ni balise de prix l'écrit pourtant là. Une autre pièce, ou une variante sans devise :
+ * rien. */
+function shopifyVariantEntries(html: string, pageUrl: string, handle: string): PriceEntry[] {
+  const at = html.indexOf(SHOPIFY_VARIANTS);
+  const variants = at < 0 ? null : arrayFrom(html, at + SHOPIFY_VARIANTS.length - 1);
+  if (!variants) return [];
+  const own = variants.filter(isNode).filter((variant) => {
+    const address = isNode(variant.product) ? checkedAddress(variant.product.url, pageUrl) : null;
+    return address !== null && shopifyHandleOf(address)?.toLowerCase() === handle.toLowerCase();
+  });
+  const wanted = new URL(pageUrl).searchParams.get("variant");
+  const designated = wanted ? own.filter((variant) => String(variant.id) === wanted) : [];
+  return (designated.length === 1 ? designated : own).map(({ price }) => ({
+    low: isNode(price) ? parseShopPrice(price.amount) : null,
+    high: null,
+    currency: isNode(price) ? currencyOf(price.currencyCode) : null,
+    several: false,
+    stock: null,
+  }));
+}
+
+function checkedAddress(value: unknown, pageUrl: string): string | null {
+  if (typeof value !== "string" || value.length > MAX_URL_LENGTH) return null;
+  try {
+    return new URL(value, pageUrl).toString();
   } catch {
     return null;
   }
@@ -986,6 +1090,7 @@ export function extractShopPage(html: string, pageUrl: string): ShopPage {
       const { entry, stock: said } = microdataPrice(html);
       return { entries: entry ? [entry] : [], stock: said };
     }],
+    ["shopify", () => ({ entries: shopifyHandle ? shopifyVariantEntries(html, pageUrl, shopifyHandle) : [], stock: null })],
   ];
   for (const [name, read] of sources) {
     const { entries, stock: said } = read();
@@ -993,7 +1098,8 @@ export function extractShopPage(html: string, pageUrl: string): ShopPage {
     if (typeof price === "object") {
       source = name;
       outcome = "ok";
-      stock = said ?? "unknown";
+      // Shopify ne dit pas ici si la pièce est disponible : ce que les balises en ont dit reste.
+      stock = said ?? (name === "shopify" ? stock : "unknown");
       offer = { ...price, inStock: stock === "in" ? true : stock === "out" ? false : null };
       break;
     }
@@ -1012,6 +1118,7 @@ export function extractShopPage(html: string, pageUrl: string): ShopPage {
   return {
     products: count,
     chosen: product !== null,
+    name: product ? (stringsOf(product.name)[0] ?? null) : null,
     photos,
     mainCandidates,
     offer,
@@ -1020,5 +1127,6 @@ export function extractShopPage(html: string, pageUrl: string): ShopPage {
     source,
     platform,
     shopifyHandle,
+    sizes: product ? productSizes(product, pageUrl, resolve) : null,
   };
 }

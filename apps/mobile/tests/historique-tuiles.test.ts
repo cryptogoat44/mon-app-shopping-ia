@@ -187,7 +187,7 @@ describe("la case (source)", () => {
   it("« Envoyer » de la case : la feuille commune du croquis 39 pour cette proposition (Messages, publier, copier, partager)", () => {
     const actions = read("components/recent-search-actions.tsx");
     expect(actions).toContain('card={shown?.real ? { kind: "match", id: shown.id } : null}');
-    expect(actions).toContain("const message = t.result.shareMessage(piece.name, url, isAffiliateLink(piece));");
+    expect(actions).toContain('const link = linkToShare(piece);\n    const message = t.result.shareMessage(piece.name, link.url ?? "", link.affiliate);');
     expect(actions).toContain("await republishWish(wishId, privacy);");
     // Relecture finale (16 décembre 2026) : publier une pièce déjà gardée ne rallume jamais son alerte en douce.
     // Retours du fondateur sur le build 11 (point 7) : une case retirée des Envies pendant la visite ne compte plus.

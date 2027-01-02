@@ -103,10 +103,11 @@ export function PersonIcon({ size = 24, tint = color.encre, strokeWidth = iconSt
   );
 }
 
-export function VerifiedIcon({ size = 16, tint = color.vert, strokeWidth = iconStroke(size, 16) }: IconProps) {
+/** `disc` : sur un rond plein de cette couleur, sans trait autour (components/verified-mark.tsx). */
+export function VerifiedIcon({ size = 16, tint = color.vert, strokeWidth = iconStroke(size, 16), disc }: IconProps & { disc?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 16 16" fill="none">
-      <Circle cx={8} cy={8} r={7} stroke={tint} strokeWidth={strokeWidth} />
+      {disc ? <Circle cx={8} cy={8} r={8} fill={disc} /> : <Circle cx={8} cy={8} r={7} stroke={tint} strokeWidth={strokeWidth} />}
       <Path d="M5 8.2l2 2 4-4.4" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
@@ -409,6 +410,30 @@ export function SendIcon({ size = 19, tint = color.acier, strokeWidth = iconStro
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path d="M20.5 3.5L3.5 10.5l6.5 3 3 6.5 7.5-16.5z" stroke={tint} strokeWidth={strokeWidth} strokeLinejoin="round" />
       <Path d="M10 13.5l10.5-10" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+/** « Essayer » (croquis de l'essayage, validé par le fondateur le 30 décembre 2026) : un cintre. */
+export function HangerIcon({ size = 24, tint = color.encre, strokeWidth = iconStroke(size) }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M9.6 7.1A2.4 2.4 0 1 1 12 9.5v1.7M12 11.2l8.3 5.5a1.05 1.05 0 0 1-.6 1.9H4.3a1.05 1.05 0 0 1-.6-1.9z"
+        stroke={tint}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+/** « Enregistrer » une image (mêmes croquis) : une flèche qui descend sur son trait. */
+export function DownloadIcon({ size = 24, tint = color.encre, strokeWidth = iconStroke(size) }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d="M12 4v10.5M8 10.8l4 4 4-4M5 19.5h14" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
 }

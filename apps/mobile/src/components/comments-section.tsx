@@ -94,7 +94,6 @@ export function CommentsSection({
   // plus, ses marges de 16 pt, moins la photo, les écarts et le « ••• », compté entier : jamais plus large que la case,
   // que SwiftUI élargit ensuite à sa place). Sans elle, un long commentaire pouvait sortir de l'écran.
   const { width: windowWidth, fontScale } = useWindowDimensions();
-  const wideComposer = fontScale > 1.6;
   const largeText = fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM;
   const commentWidth = (isReply: boolean) => rowWidth(windowWidth, { beside: (isReply ? REPLIES_INDENT + 24 : 32) + 2 * COMMENT_GAP + size.touchTarget });
   const { profile } = useAuth();
@@ -108,22 +107,8 @@ export function CommentsSection({
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [replies, setReplies] = useState<Record<string, RepliesState>>({});
   const [loadError, setLoadError] = useState(false);
-  const draftKey = viewerId ? `${viewerId}:${postId}` : null;
-  const [draft, setDraftText] = useState(() => (draftKey ? (commentDrafts.get(draftKey) ?? "") : ""));
-  function setDraft(text: string) {
-    setDraftText(text);
-    if (!draftKey) return;
-    if (text) commentDrafts.set(draftKey, text);
-    else commentDrafts.delete(draftKey);
-  }
-  const [cursor, setCursor] = useState(0);
   const [replyTo, setReplyTo] = useState<{ targetId: string; rootId: string; name: string } | null>(null);
-  const [suggestions, setSuggestions] = useState<PublicProfile[]>([]);
-  const [sending, setSending] = useState(false);
-  const [sendError, setSendError] = useState<string | null>(null);
   const reportBlock = useReportBlock();
-  // R10 : un message flottant (lien copié, commentaire supprimé, erreur) ne se pose jamais sur le champ ni « Publier ».
-  const keepClear = useToastKeepClear();
 
   const load = useCallback(async () => {
     setLoadError(false);
@@ -140,39 +125,6 @@ export function CommentsSection({
   useEffect(() => {
     load();
   }, [load]);
-
-  // Suggestions : seulement quand le mot en cours commence par « @ », après
-  // une courte pause, et jamais la réponse d'une recherche déjà dépassée.
-  const token = mentionsOn ? mentionTokenAt(draft, cursor) : null;
-  const query = token?.query ?? null;
-  useEffect(() => {
-    if (query === null) {
-      setSuggestions([]);
-      return;
-    }
-    let current = true;
-    const timer = setTimeout(() => {
-      searchUsers(query)
-        .then((results) => {
-          if (current) setSuggestions(mentionSuggestions(results));
-        })
-        .catch(() => {
-          if (current) setSuggestions([]);
-        });
-    }, MENTION_SEARCH_DELAY_MS);
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [query]);
-
-  function chooseSuggestion(username: string) {
-    if (!token) return;
-    const next = applyMention(draft, token, username);
-    setDraft(next.text.slice(0, COMMENT_MAX_LENGTH));
-    setCursor(Math.min(next.cursor, COMMENT_MAX_LENGTH));
-    setSuggestions([]);
-  }
 
   async function loadMore() {
     if (!nextCursor) return;
@@ -208,37 +160,21 @@ export function CommentsSection({
     setReplies((prev) => ({ ...prev, [rootId]: { ...(prev[rootId] ?? NO_REPLIES), open: false } }));
   }
 
-  async function handleSend() {
-    const body = draft.trim();
-    if (!body || sending) return;
-    setSending(true);
-    setSendError(null);
-    // Lot 7 (fluidité, audit du 18 décembre 2026) : l'envoi lui-même, à part, et plus de `finally` (deux formes que le
-    // compilateur React refuse dans un `try`) ; l'erreur ne relance rien, le bouton se libère aux mêmes moments.
-    const send = async () => {
-      const created = await createComment(postId, body, replyTo?.targetId);
-      const rootId = created.parentId ?? null;
-      if (rootId !== null && repliesNeedLoading(replies, rootId)) {
-        // Réponses pas encore affichées : on les charge, la nouvelle en fait partie.
-        setComments((prev) => withReplyCount(prev ?? [], rootId, 1));
-        void loadReplies(rootId);
-      } else {
-        const next = withCreatedComment(comments ?? [], replies, created);
-        setComments(next.comments);
-        setReplies(next.replies);
-      }
-      setDraft("");
-      setCursor(0);
-      setReplyTo(null);
-      onChanged?.();
-    };
-    try {
-      await send();
-    } catch (e) {
-      // La phrase du serveur (commentaire introuvable, trop de commentaires…), sinon la nôtre.
-      setSendError(e instanceof ApiError ? e.message : t.comments.error);
+  /** Le commentaire écrit (CommentComposer) : publié, puis posé à sa place dans le fil. En échec, l'erreur est rendue au champ. */
+  async function publish(body: string) {
+    const created = await createComment(postId, body, replyTo?.targetId);
+    const rootId = created.parentId ?? null;
+    if (rootId !== null && repliesNeedLoading(replies, rootId)) {
+      // Réponses pas encore affichées : on les charge, la nouvelle en fait partie.
+      setComments((prev) => withReplyCount(prev ?? [], rootId, 1));
+      void loadReplies(rootId);
+    } else {
+      const next = withCreatedComment(comments ?? [], replies, created);
+      setComments(next.comments);
+      setReplies(next.replies);
     }
-    setSending(false);
+    setReplyTo(null);
+    onChanged?.();
   }
 
   function remove(comment: PostComment) {
@@ -443,8 +379,6 @@ export function CommentsSection({
     );
   }
 
-  const showCounter = draft.length >= COMMENT_COUNTER_FROM;
-
   return (
     <View style={styles.section}>
       <SectionTitle title={t.comments.title} style={styles.title} />
@@ -458,13 +392,108 @@ export function CommentsSection({
 
       {nextCursor ? <Button variant="tertiary" label={t.comments.showMore} onPress={loadMore} style={styles.loadMore} /> : null}
 
+      <CommentComposer postId={postId} viewerId={viewerId} mentionsOn={mentionsOn} replyTo={replyTo} onCancelReply={() => setReplyTo(null)} onPublish={publish} />
+    </View>
+  );
+}
+
+/** Le champ, ses suggestions de membres, « Publier », le compteur et l'erreur d'envoi.
+ * Fluidité (30 décembre 2026) : à part, avec son texte. Avant, chaque lettre tapée redessinait tout le fil (photos, cœurs,
+ * menus de chaque commentaire : 400 composants pour 12 lettres avec trois commentaires). */
+function CommentComposer({
+  postId,
+  viewerId,
+  mentionsOn,
+  replyTo,
+  onCancelReply,
+  onPublish,
+}: {
+  postId: string;
+  viewerId: string | undefined;
+  mentionsOn: boolean;
+  replyTo: { name: string } | null;
+  onCancelReply: () => void;
+  onPublish: (body: string) => Promise<void>;
+}) {
+  const { fontScale } = useWindowDimensions();
+  const wideComposer = fontScale > 1.6;
+  const draftKey = viewerId ? `${viewerId}:${postId}` : null;
+  const [draft, setDraftText] = useState(() => (draftKey ? (commentDrafts.get(draftKey) ?? "") : ""));
+  function setDraft(text: string) {
+    setDraftText(text);
+    if (!draftKey) return;
+    if (text) commentDrafts.set(draftKey, text);
+    else commentDrafts.delete(draftKey);
+  }
+  const [cursor, setCursor] = useState(0);
+  const [suggestions, setSuggestions] = useState<PublicProfile[]>([]);
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
+  // R10 : un message flottant (lien copié, commentaire supprimé, erreur) ne se pose jamais sur le champ ni « Publier ».
+  const keepClear = useToastKeepClear();
+
+  // Suggestions : seulement quand le mot en cours commence par « @ », après
+  // une courte pause, et jamais la réponse d'une recherche déjà dépassée.
+  const token = mentionsOn ? mentionTokenAt(draft, cursor) : null;
+  const query = token?.query ?? null;
+  useEffect(() => {
+    if (query === null) {
+      setSuggestions([]);
+      return;
+    }
+    let current = true;
+    const timer = setTimeout(() => {
+      searchUsers(query)
+        .then((results) => {
+          if (current) setSuggestions(mentionSuggestions(results));
+        })
+        .catch(() => {
+          if (current) setSuggestions([]);
+        });
+    }, MENTION_SEARCH_DELAY_MS);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [query]);
+
+  function chooseSuggestion(username: string) {
+    if (!token) return;
+    const next = applyMention(draft, token, username);
+    setDraft(next.text.slice(0, COMMENT_MAX_LENGTH));
+    setCursor(Math.min(next.cursor, COMMENT_MAX_LENGTH));
+    setSuggestions([]);
+  }
+
+  async function handleSend() {
+    const body = draft.trim();
+    if (!body || sending) return;
+    setSending(true);
+    setSendError(null);
+    // Lot 7 (fluidité, audit du 18 décembre 2026) : plus de `finally` (une forme que le compilateur React refuse) ; l'erreur
+    // ne relance rien, le bouton se libère aux mêmes moments.
+    try {
+      await onPublish(body);
+      setDraft("");
+      setCursor(0);
+    } catch (e) {
+      // La phrase du serveur (commentaire introuvable, trop de commentaires…), sinon la nôtre.
+      setSendError(e instanceof ApiError ? e.message : t.comments.error);
+    }
+    setSending(false);
+  }
+
+  const showCounter = draft.length >= COMMENT_COUNTER_FROM;
+
+  return (
+    <>
       <View style={styles.composerBlock} ref={keepClear}>
         {replyTo ? (
           <View style={styles.replyingTo}>
             <Text style={styles.replyingToText} numberOfLines={1} accessibilityLiveRegion="polite">
               {t.commentThreads.replyingTo(replyTo.name)}
             </Text>
-            <Pressable onPress={() => setReplyTo(null)} style={withPressed(styles.cancelReply)} accessibilityRole="button" accessibilityLabel={t.commentThreads.cancelReply} testID="annuler-reponse">
+            <Pressable onPress={onCancelReply} style={withPressed(styles.cancelReply)} accessibilityRole="button" accessibilityLabel={t.commentThreads.cancelReply} testID="annuler-reponse">
               <CloseIcon size={14} tint={color.acier} />
             </Pressable>
           </View>
@@ -520,7 +549,7 @@ export function CommentsSection({
         </Text>
       ) : null}
       {sendError ? <ErrorMessage style={styles.message}>{sendError}</ErrorMessage> : null}
-    </View>
+    </>
   );
 }
 

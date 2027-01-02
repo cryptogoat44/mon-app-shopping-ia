@@ -1,6 +1,6 @@
-import { bellSwing, keepEcho, keepFill } from "../theme/motion";
+import { bellSwing, keepEcho, keepFill, likeHeart } from "../theme/motion";
 
-// Les courbes des petits gestes (theme/motion.ts, `keepFill`, `bellSwing`, `keepEcho`) : une seule horloge, de 0 à 1, sur le fil de
+// Les courbes des petits gestes (theme/motion.ts, `keepFill`, `bellSwing`, `keepEcho`, `likeHeart`) : une seule horloge, de 0 à 1, sur le fil de
 // l'affichage ; chaque mouvement en est une suite de points. Logique pure, testée (tests/petits-gestes.test.ts).
 
 /** Une image toutes les 30 ms environ : entre deux points, l'iPhone relie. */
@@ -51,6 +51,24 @@ export function echoGlow(ms: number): number {
 export function echoBounce(ms: number): number {
   const { turns, fade } = keepEcho.bounce;
   return Math.exp(-ms / fade) * Math.sin((ms / 1000) * Math.PI * 2 * turns);
+}
+
+/** Le cœur des deux appuis : il paraît, reste, s'efface (0 à 1). */
+export function heartGlow(ms: number): number {
+  return smooth(0, likeHeart.appear, ms) * (1 - smooth(likeHeart.leave, likeHeart.lasts, ms));
+}
+
+/** Sa taille : un ressort, deux battements, puis il s'éloigne. */
+export function heartScale(ms: number): number {
+  const { from, settle, swing, beats, beat, leave, lasts } = likeHeart;
+  const grown = 1 - (1 - from) * Math.exp(-ms / settle) * Math.cos(ms / swing);
+  const pulse = beats.reduce((sum, { at, by }) => sum + (ms > at && ms < at + beat ? by * Math.sin(((ms - at) / beat) * Math.PI) ** 2 : 0), 0);
+  return (grown + pulse) * (1 - 0.2 * smooth(leave, lasts, ms));
+}
+
+/** Et il s'envole (points). */
+export function heartLift(ms: number): number {
+  return -likeHeart.rise * smooth(likeHeart.leave - 60, likeHeart.lasts, ms);
 }
 
 /** Les deux cents dernières millisecondes ramènent tout à zéro. */

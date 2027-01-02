@@ -29,3 +29,10 @@ export function oneAtATime(): (run: () => Promise<void>) => Promise<void> {
     }
   };
 }
+
+/** Compte les changements faits par le membre : une lecture partie avant l'un d'eux ne remet pas l'ancien état à l'écran.
+ * Comme `oneAtATime`, créé une fois (useState) plutôt qu'une référence lue par des menus construits au rendu. */
+export function changeCounter(): { note: () => void; count: () => number } {
+  let changes = 0;
+  return { note: () => void (changes += 1), count: () => changes };
+}

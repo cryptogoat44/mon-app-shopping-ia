@@ -11,12 +11,21 @@ import { sessionUserChanged } from "./pending-video-link";
 import { pendingVideoLinks } from "./pending-video-link-store";
 import { keepOnlyOwner } from "./media-library";
 import { recentProfiles } from "./recent-profiles-store";
+import { knownMembership } from "./known-membership-store";
 import { knownProfile } from "./known-profile-store";
-import { supabase } from "./supabase";
+import { knownVaultTotal } from "./known-vault-total-store";
+import { ensureMembership, recallMembership } from "./membership";
+import { keepOwnPhotoOf } from "./tryon-own-photo";
+import { keepOpenMirror } from "./tryon-open-mirror-store";
+import { waitingVideos } from "./tryon-waiting-store";
+import { forgetRenewalFailure, storedSession, supabase } from "./supabase";
+import { revivesClosedSession, SIGN_OUT_RENEWAL_MS, sessionAfter } from "./session-start";
+import { connectivity } from "./connectivity";
 import { isNetworkError } from "./network-error";
 
 interface AuthContextValue {
-  /** undefined tant que le premier appel à getSession() n'a pas répondu. */
+  /** undefined tant que ni l'appareil ni Supabase n'ont répondu ; son jeton peut être périmé (lib/session-start.ts) :
+   * un appel au serveur passe toujours par authorizedFetch, qui attend le nouveau. */
   session: Session | null | undefined;
   profile: Profile | null;
   profileStatus: ProfileStatus;
@@ -77,12 +86,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      emailRef.current = data.session?.user.email ?? null;
-      setSession(data.session);
+    // Vitesse (31 décembre 2026, lib/session-start.ts) : la session enregistrée sur l'appareil ouvre l'app tout de suite. Un
+    // jeton périmé (app rouverte plus d'une heure après) se renouvelle derrière, au lieu de retenir l'écran de démarrage ;
+    // sans réseau, l'app s'ouvre avec le profil gardé, au lieu de « Créer un compte ».
+    void storedSession().then((stored) => {
+      if (stored && emailRef.current === null) emailRef.current = stored.user.email ?? null;
+      setSession((current) => sessionAfter(current, { from: "device", session: stored }));
     });
+    const answered = (found: Session | null, error: unknown) => {
+      emailRef.current = found?.user.email ?? emailRef.current;
+      setSession((current) => sessionAfter(current, { from: "supabase", session: found, error }));
+    };
+    supabase.auth.getSession().then(
+      ({ data, error }) => answered(data.session, error),
+      (error: unknown) => answered(null, error)
+    );
 
+    let closed = false;
     const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (revivesClosedSession(closed, event)) {
+        void removeLocalSession();
+        return;
+      }
+      // Toute session annoncée ensuite rouvre, pas seulement « SIGNED_IN » : le lien « Mot de passe oublié » annonce
+      // « PASSWORD_RECOVERY », et le nouveau mot de passe, une fois enregistré, déconnectait le membre.
+      if (event === "SIGNED_OUT") closed = true;
+      else if (nextSession) closed = false;
       // Session terminée, quelle qu'en soit la raison (fermée sur un autre
       // appareil, mot de passe changé, jeton refusé) : cet appareil ne doit
       // plus recevoir les notifications du compte.
@@ -91,11 +120,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (event === "SIGNED_OUT" && !signOutChosenRef.current) noteSessionEnded(emailRef.current);
       if (event === "SIGNED_IN") signOutChosenRef.current = false;
       emailRef.current = nextSession?.user.email ?? (event === "SIGNED_OUT" ? null : emailRef.current);
-      setSession(nextSession);
+      setSession((current) => sessionAfter(current, { from: "event", event, session: nextSession }));
     });
 
     return () => listener.subscription.unsubscribe();
   }, []);
+
+  // Le réseau revient : le renouvellement du jeton est retenté tout de suite, avec les écrans qui se relisent.
+  useEffect(() => connectivity.onRecovered(forgetRenewalFailure), []);
 
   // `initialStatus` : "loading" au démarrage ou à la connexion (l'écran de
   // démarrage couvre le premier essai) ; "retrying" quand la personne
@@ -112,8 +144,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // réellement chargé de CE compte, complet, ouvre l'app tout de suite (avant, l'écran de démarrage restait figé
     // jusqu'à la réponse du serveur, 15 s quand il dort) ; le serveur est relu derrière et remplace ce profil. Rien de
     // gardé (première connexion, autre compte, site) : l'attente d'avant, inchangée.
-    const known = initialStatus === "loading" && owner ? await knownProfile.read(owner) : null;
+    // La dernière formule de ce compte avec lui (lib/known-membership.ts) : lue en même temps, elle n'ajoute aucune attente, et
+    // le compteur de Spotter a sa place dès le premier écran.
+    const [known, formula] = initialStatus === "loading" && owner ? await Promise.all([knownProfile.read(owner), knownMembership.read(owner)]) : [null, null];
     if (isStale()) return;
+    if (owner) recallMembership(owner, formula);
     if (known) {
       setProfile(known);
       setProfileStatus("ready");
@@ -129,7 +164,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setProfileStatus("retrying");
           // Build 11 (erreurs, point 12) : pas de réseau (immédiat en mode avion) : dit tout de suite ; les essais
           // continuent, et l'écran réessaie dès que la connexion revient (app/connexion.tsx).
-          setProfileOffline(isNetworkError(error));
+          // Un essai peut aussi finir par son délai, en attendant un jeton que le réseau coupé empêche de renouveler.
+          setProfileOffline(isNetworkError(error) || connectivity.state() === "offline");
         },
         isCancelled: isStale,
       });
@@ -202,6 +238,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void recentProfiles.keepOnly(current).catch(() => {});
     // Le profil gardé pour ouvrir l'app tout de suite (lib/known-profile.ts) : celui du compte connecté seulement.
     void knownProfile.keepOnly(current).catch(() => {});
+    // Sa dernière formule aussi ; personne de connecté : une réponse encore en route ne sera ni montrée, ni gardée.
+    void knownMembership.keepOnly(current).catch(() => {});
+    if (current === null) void ensureMembership(null);
+    // Et son dernier nombre d'achats lu (lib/known-vault-total.ts).
+    void knownVaultTotal.keepOnly(current).catch(() => {});
+    // La photo d'essayage (iPhone, lib/tryon-own-photo.ts) : celle du compte connecté seulement ; effacée si personne.
+    keepOwnPhotoOf(current);
+    // Les vidéos d'essayage qui se préparent (lib/tryon-waiting.ts, leur numéro seulement) : même règle.
+    void waitingVideos.keepOnly(current).catch(() => {});
+    // Le miroir resté ouvert (lib/tryon-open-mirror.ts, son numéro seulement) : gardé pour le retour du même compte, sa fin est
+    // encore à dire ; un AUTRE compte l'efface.
+    if (current) void keepOpenMirror(current).catch(() => {});
     previousUserRef.current = current;
   }, [userId, sessionResolved]);
 
@@ -249,6 +297,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Build 11 (décision B du fondateur du 15 décembre 2026) : se déconnecter GARDE « Mes vidéos et photos » sur ce
   // téléphone ; seule la suppression du compte les efface (erasePhone).
   const closeSession = useCallback(async (erasePhone: boolean) => {
+    // Build 11 (erreurs) : un départ choisi ; la connexion ne dira pas « Votre session a pris fin ».
+    signOutChosenRef.current = true;
+    // Vitesse (31 décembre 2026) : l'app peut être ouverte pendant que son jeton se renouvelle, et signOut l'attendrait
+    // (près de 26 s sans réseau). Attendu un court moment seulement, pendant que le reste quitte le téléphone.
+    const renewal = withTimeout(SIGN_OUT_RENEWAL_MS, () => supabase.auth.getSession()).then(
+      (answer) => !answer.error,
+      () => false
+    );
     // Lot notifications : cet appareil ne reçoit plus rien pour ce compte
     // (4 s au plus ; un échec n'empêche jamais la déconnexion : l'appareil
     // reste alors « à oublier », et l'est à la prochaine ouverture).
@@ -261,11 +317,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await recentProfiles.clear().catch(() => {});
     // Le profil gardé pour ouvrir l'app tout de suite (lib/known-profile.ts) quitte aussi le téléphone.
     await knownProfile.clear().catch(() => {});
+    await knownMembership.clear().catch(() => {});
+    await knownVaultTotal.clear().catch(() => {});
+    // La photo d'essayage aussi, à chaque déconnexion comme à la suppression du compte.
+    keepOwnPhotoOf(null);
+    // Et les vidéos d'essayage en route : leur suivi s'arrête, leurs fichiers s'effacent (lib/tryon-video-jobs.ts).
+    await waitingVideos.clear().catch(() => {});
+    // Et la note d'un miroir resté ouvert (lib/tryon-open-mirror.ts).
+    await keepOpenMirror(null).catch(() => {});
     // Lot « durcissement des alertes » : CET appareil seulement (« local »).
     // Avant, la portée par défaut de la bibliothèque (« global ») fermait
     // aussi les sessions des autres appareils, qui restaient enregistrés.
-    // Build 11 (erreurs) : un départ choisi ; la connexion ne dira pas « Votre session a pris fin ».
-    signOutChosenRef.current = true;
+    // Pas de jeton à temps : la session quitte CET appareil tout de suite ; un jeton qui arriverait après est jeté par
+    // Supabase (sa session n'est plus là).
+    if (!(await renewal)) {
+      await removeLocalSession();
+      // Pendant le démarrage, Supabase garde ses annonces pour la fin du renouvellement : dit ici.
+      emailRef.current = null;
+      setSession(null);
+      return;
+    }
     const { error } = await supabase.auth.signOut({ scope: "local" });
     // Build 11 (erreurs, point 22) : hors ligne avec un jeton expiré, Supabase ne peut pas relire la session et la
     // garde (« Se déconnecter » semblait ne rien faire) : elle est retirée de CET appareil quand même.

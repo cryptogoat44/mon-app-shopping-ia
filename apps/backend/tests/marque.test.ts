@@ -28,7 +28,10 @@ const NOM = new RegExp(marque.nom.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
 // serveur n'en contient aucun aujourd'hui (l'en-tête « x-spotto-build » est
 // dans packages/shared-types, les projets Supabase et les services Render dans
 // scripts/, hors de ce contrôle). Tout ajout ici se justifie.
-const INTERNES: RegExp[] = [];
+// Une exception (30 décembre 2026) : les numéros des deux abonnements de l'App
+// Store (listes/abonnements.ts). Choisis une fois pour toutes chez Apple, ils
+// ne peuvent plus changer, même si le nom du produit change ; personne ne les voit.
+const INTERNES: RegExp[] = [/^"spotto\.(?:video|miroir)\.mensuel"$/];
 
 const sansInternes = (texte: string) => INTERNES.reduce((reste, interne) => reste.replace(interne, ""), texte);
 

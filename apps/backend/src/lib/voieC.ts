@@ -180,12 +180,16 @@ export interface ComplementPorts extends CachePorts {
  * v3 (lot alertes prix et stock) : le stock annoncé par Lens (inStock) et la
  * présence d'un identifiant produit de Google Shopping sont gardés. */
 const CACHE_KEY_VERSION = "v3";
+/** La clé de la recherche visuelle seule : « v4 » depuis le 30 décembre 2026 (du plus proche au moins proche, sites de
+ * gros écartés). Une réponse gardée est déjà rangée et filtrée : sans cela, l'ancien ordre serait encore servi pendant
+ * 24 h après la mise en ligne. Celle des boutiques ne change pas. */
+const LENS_CACHE_KEY_VERSION = "v4";
 
 /** Parties de la clé Lens : moteur, type, pays, langue et empreinte de l'image préparée. Build 9 (recherche
  * précise) : la partie « cat:<identifiant> » s'ajoute SEULEMENT quand une catégorie part avec l'image ; sans
  * catégorie, la clé reste exactement celle d'avant (le cache de 24 h reste valable). */
 export function lensCacheParts(locale: SearchLocale, imageHash: string, category?: LensCategory | null): string[] {
-  const parts = [CACHE_KEY_VERSION, "google_lens", CURRENT_LENS_SETTINGS.type, locale.country, locale.hl, imageHash];
+  const parts = [LENS_CACHE_KEY_VERSION, "google_lens", CURRENT_LENS_SETTINGS.type, locale.country, locale.hl, imageHash];
   return category ? [...parts, `cat:${category}`] : parts;
 }
 
@@ -715,7 +719,7 @@ async function callShoppingOnce(ports: ComplementPorts, input: ComplementInput, 
   try {
     const response = await ports.searchText(query, input.locale, signalAfter(ports, timeout));
     state.measure.shoppingMs = ports.now() - started;
-    return { kind: "answered", filtered: filterShoppingItems(response, input.locale.country) };
+    return { kind: "answered", filtered: filterShoppingItems(response, input.locale.country, input.locale.hl) };
   } catch (error) {
     state.measure.shoppingMs = ports.now() - started;
     if (!(error instanceof ProviderFailure)) throw error;
@@ -950,7 +954,7 @@ export async function runTextComplement(ports: TextComplementPorts, input: TextC
       return done("shopping_failed", []);
     }
     measure.shoppingMs = ports.now() - started;
-    const filtered = filterShoppingItems(response, input.locale.country);
+    const filtered = filterShoppingItems(response, input.locale.country, input.locale.hl);
     const fresh = withoutDubiousOffers(withoutKnownPages(filtered.matches, input.existing).matches, (match) => match, input.existing).kept;
     const shown = keepShown(sortByPiece(fresh, input.words).matches, filtered);
     Object.assign(measure, {

@@ -35,12 +35,14 @@ describe("interrupteurs : couleurs communes (theme/accent.ts)", () => {
   it("chaque interrupteur de l'app prend couleursInterrupteur(sa valeur), jamais une piste écrite à la main", () => {
     const tous = sources.flatMap(({ fichier, code }) => interrupteurs(code).map((bloc) => ({ fichier, bloc })));
     // Version 6 : chaque réglage prend LA ligne commune (components/settings-rows.tsx), qui dessine le seul interrupteur des
-    // Réglages ; l'autre est celui des alertes d'une envie. Un troisième fichier qui en dessine un est à relire ici.
-    expect(tous.map(({ fichier }) => fichier).sort()).toEqual(["components/settings-rows.tsx", "components/wish-alert-sheet.tsx"]);
+    // Réglages ; les autres sont celui des alertes d'une envie et celui de l'avis demandé dans le Fil (30 décembre 2026,
+    // relu), et ceux des deux alertes d'une pièce (1er janvier 2027 (essai du build 16), relus). Un cinquième fichier qui en dessine un est à relire ici.
+    expect(tous.map(({ fichier }) => fichier).sort()).toEqual(["components/alert-switches.tsx", "components/settings-rows.tsx", "components/tryon-publish-sheet.tsx", "components/wish-alert-sheet.tsx"]);
     for (const { fichier, bloc } of tous) {
       expect(interrupteurConforme(bloc), `${fichier} : ${bloc}`).toBe(true);
     }
-    // Aucun réglage n'a perdu le sien : les douze lignes à interrupteur (les alertes en ont deux).
+    // Aucun réglage n'a perdu le sien : les seize lignes à interrupteur (les alertes en ont deux ; les deux accords de l'essayage, photo puis
+    // vidéo et miroir, les récompenses d'achat, et « Pièces qui plaisent », 30 décembre 2026).
     const lignes = sources.flatMap(({ fichier, code }) => [...code.matchAll(/\bonSwitchChange=\{/g)].map(() => fichier)).sort();
     expect(lignes).toEqual([
       "app/(app)/settings.tsx",
@@ -51,8 +53,12 @@ describe("interrupteurs : couleurs communes (theme/accent.ts)", () => {
       "components/latest-video-setting.tsx",
       "components/message-push-setting.tsx",
       "components/named-piece-setting.tsx",
+      "components/piece-trends-setting.tsx",
       "components/private-account-setting.tsx",
       "components/read-receipts-setting.tsx",
+      "components/rewards-setting.tsx",
+      "components/tryon-live-settings.tsx",
+      "components/tryon-settings.tsx",
       "components/wish-alerts-setting.tsx",
       "components/wish-alerts-setting.tsx",
     ]);

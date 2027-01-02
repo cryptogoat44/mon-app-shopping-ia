@@ -63,6 +63,8 @@ import { INVALID_ID, idParamsSchema, parseDbRows, parseInput, userIdParamsSchema
 import { findOwnWish } from "../lib/wishShare.js";
 import { trackNewWish } from "../lib/wishAlerts.js";
 import { searchLocaleFor } from "../lib/locale.js";
+import { statsCountry } from "../lib/memberCountry.js";
+import { recordWishUsage } from "../lib/usageStats/record.js";
 import { consumeRateLimit } from "../plugins/rateLimit.js";
 import { toWishlistItem, WISHLIST_FULL, wishlistFull, type WishlistItemRow } from "./wishlist.js";
 
@@ -338,19 +340,23 @@ export default async function collectionsRoutes(fastify: FastifyInstance) {
     const params = parseInput(userIdParamsSchema, request.params, reply, INVALID_ID);
     if (!params) return;
     reply.header("Cache-Control", "no-store");
-    if (!(await canSeeFriendCollections(fastify, request.user!.id, params.userId))) return reply.send({ collections: [] } satisfies SharedCollectionsList);
-    const all = parseDbRows(
-      COLLECTION_ROWS,
-      await fastify.supabaseAdmin
+    // Essai du build 17 (1er janvier 2027) : lues en même temps que le droit de les voir, et non l'une après l'autre ; sans ce
+    // droit, rien de ce qui a été lu ne sort.
+    const viewerId = request.user!.id;
+    const [allowed, read, reportedIds] = await Promise.all([
+      canSeeFriendCollections(fastify, viewerId, params.userId),
+      fastify.supabaseAdmin
         .from("collections")
         .select(COLLECTION_COLUMNS)
         .eq("user_id", params.userId)
         .eq("visibility", "friends")
         .order("created_at", { ascending: true })
         .order("id", { ascending: true }),
-      "Collections montrées aux amis"
-    );
-    const reported = params.userId === request.user!.id ? new Set<string>() : new Set(await reportedIdsFor(fastify, request.log, request.user!.id, "collection"));
+      params.userId === viewerId ? [] : reportedIdsFor(fastify, request.log, viewerId, "collection"),
+    ]);
+    if (!allowed) return reply.send({ collections: [] } satisfies SharedCollectionsList);
+    const all = parseDbRows(COLLECTION_ROWS, read, "Collections montrées aux amis");
+    const reported = new Set(reportedIds);
     const rows = all.filter((row) => row.hidden_at === null && !reported.has(row.id));
     const stats = await collectionStats(fastify, params.userId, rows.map((row) => row.id), true);
     const list: SharedCollectionsList = {
@@ -504,6 +510,8 @@ export default async function collectionsRoutes(fastify: FastifyInstance) {
         { id: kept.id, userId, merchantUrl: kept.merchant_url, merchantName: kept.merchant_name, productMatchId: kept.product_match_id },
         searchLocaleFor(request).country
       );
+      // Statistiques d'usage (lib/usageStats/, éteintes par défaut).
+      recordWishUsage(fastify, userId, "envie_ajoutee", statsCountry(request), kept);
       return reply.code(201).send({ item: toWishlistItem(kept), alreadyKept: false } satisfies KeepSharedItemResponse);
     }
   );

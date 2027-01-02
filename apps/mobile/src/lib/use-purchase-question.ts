@@ -12,6 +12,9 @@ import type { Piece } from "../api/types";
 import { track } from "./analytics";
 import { afterSheetClose } from "./after-sheet-close";
 import type { OpenMerchantLinkResult } from "./merchant-links";
+import { windowsOpen } from "./open-windows";
+import { lookForPurchases } from "./purchase-arrivals";
+import type { PurchaseParty } from "./purchase-party";
 import {
   claimPurchaseQuestion,
   createShopWatcher,
@@ -24,6 +27,8 @@ import {
   type ShopReturn,
   type ShopWatcher,
 } from "./purchase-question";
+import { purchasesCanBeReported } from "./rewards";
+import { claimPieceQuestion, noteShopVisit } from "./shop-visits";
 
 export interface ShopWatch {
   /** Ouvre la boutique par `open` (l'appel openMerchantLink, tel quel) et
@@ -44,7 +49,12 @@ export function useShopWatch(): ShopWatch {
 /** La question à l'écran : la pièce ouverte, et d'où. */
 export interface PendingQuestion {
   target: QuestionTarget;
-  context: PurchaseContext;
+  /** null : un achat signalé par la boutique, qui ne compte pas dans les statistiques de la question. */
+  context: PurchaseContext | null;
+  /** La boutique signale un achat sans dire lequel : « C'est bien cette pièce ? ». */
+  doubt?: true;
+  /** Déjà ajoutée : la feuille s'ouvre sur la fête. */
+  party?: PurchaseParty;
 }
 
 export interface PurchaseQuestionOptions {
@@ -76,11 +86,17 @@ export function usePurchaseQuestion(options: PurchaseQuestionOptions): { watch: 
     const afterBrowser = afterSheetClose(Platform.OS !== "ios");
     const facts = (back: ShopReturn) => {
       const current = latest.current;
-      return { awayMs: back.awayMs, userId: current.userId, owned: current.owned(back.target), sheetOpen: current.sheetOpen || shown.current !== null };
+      return { awayMs: back.awayMs, userId: current.userId, owned: current.owned(back.target), sheetOpen: current.sheetOpen || shown.current !== null || windowsOpen() };
     };
+    const remember = ({ target: { matchId, title, imageUrl, imageHdUrl }, context }: ShopReturn) =>
+      noteShopVisit(AsyncStorage, latest.current.userId!, { matchId, title, imageUrl, imageHdUrl, context, at: Date.now() });
     async function show(back: ShopReturn) {
       if (!active || !questionDue(facts(back))) return;
-      const claimed = await claimPurchaseQuestion(AsyncStorage, latest.current.userId!, back.target.matchId, new Date());
+      const { matchId } = back.target;
+      const claimed =
+        (await claimPurchaseQuestion(AsyncStorage, latest.current.userId!, matchId, new Date())) &&
+        // Quand les achats peuvent être signalés, l'app demande une fois par pièce, pour toujours (lib/shop-visits.ts).
+        (!purchasesCanBeReported() || (await claimPieceQuestion(AsyncStorage, latest.current.userId!, matchId, Date.now()).catch(() => false)));
       if (!claimed || !active || !questionDue(facts(back))) return;
       shown.current = { target: back.target, context: back.context };
       setQuestion(shown.current);
@@ -89,7 +105,12 @@ export function usePurchaseQuestion(options: PurchaseQuestionOptions): { watch: 
     const current = createShopWatcher(watchPlatformOf(Platform.OS), () => Date.now(), (back) => {
       // Chaque retour repéré, question posée ou non (sous 30 s compris).
       track("shop_returned", { context: back.context, away_ms: back.awayMs });
-      if (questionDue(facts(back))) afterBrowser.schedule(() => void show(back));
+      if (!questionDue(facts(back))) return;
+      // Une boutique partenaire signale elle-même l'achat : rien n'est demandé, sauf si elle reste muette un jour entier.
+      // Refermée dans l'app (Safari par-dessus), elle ne fait pas « revenir » l'app : ce qu'elle a signalé est demandé ici.
+      // `true` : le serveur demande aussi au réseau s'il y a du nouveau, sans rien faire attendre.
+      if (back.target.partner && purchasesCanBeReported()) void remember(back).catch(() => {}).then(() => lookForPurchases(true));
+      else afterBrowser.schedule(() => void show(back));
     });
     watcher.current = current;
     // Site : la page cachée par la boutique, puis revenue (visibilitychange).

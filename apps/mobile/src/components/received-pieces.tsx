@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -12,7 +12,9 @@ import { formatPrice, timeAgoSpoken } from "@/lib/format";
 import type { Locale } from "@/lib/preferences";
 import { recentDayCompact } from "@/lib/recent-searches";
 import type { RefreshOutcome } from "@/lib/refresh-band";
+import { oneAtATime } from "@/lib/attempt";
 import { useNow } from "@/lib/use-clock";
+import { useGoneListing } from "@/lib/use-gone-listing";
 import { useToast } from "@/lib/toast-context";
 import { confirmDestructive } from "@/lib/confirm";
 import { copyWishLink, shareWishOutside } from "@/lib/share-wish";
@@ -26,6 +28,7 @@ import { EMPTY_ICON_SIZE, EMPTY_ICON_STROKE, EmptyState } from "@/components/emp
 import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
+import { GoneListing } from "@/components/gone-listing";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { PhotoEdge } from "@/components/photo-edge";
 import { PieceCaption, PieceCaptionAction } from "@/components/piece-caption";
@@ -57,9 +60,11 @@ function ReceivedCell({ piece, neighbour, width, onRemoved, actionsFor }: CellPr
   const router = useRouter();
   const { showToast } = useToast();
   // Une seule suppression à la fois, vue tout de suite (l'alerte peut être confirmée deux fois très vite).
-  const removing = useRef(false);
+  const [removing] = useState(oneAtATime);
   // Points 70 et 74 : l'heure de l'horloge commune (lib/use-clock.ts, useNow) : « il y a 5 min » suit le temps.
   const now = useNow();
+  // Retour du fondateur (30 décembre 2026) : l'annonce a été retirée par la boutique. Dit sur cet écran seulement.
+  const gone = useGoneListing(piece.directUrl ?? piece.merchantUrl);
   const { fontScale } = useWindowDimensions();
   const locale = getActiveLocale();
   const captionOf = (one: ReceivedPiece): PieceCaptionText => ({
@@ -73,9 +78,7 @@ function ReceivedCell({ piece, neighbour, width, onRemoved, actionsFor }: CellPr
   const lineWidth = text.price ? width : width - PIECE_CAPTION.action;
   const sent = `${t.received.from(piece.sender.displayName)}, ${sentDay(piece.createdAt, locale, new Date(now))}`;
 
-  async function handleRemove() {
-    if (removing.current) return;
-    removing.current = true;
+  async function removePiece() {
     try {
       await removeReceivedPiece(piece.id);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -83,14 +86,12 @@ function ReceivedCell({ piece, neighbour, width, onRemoved, actionsFor }: CellPr
       onRemoved(piece.id);
     } catch (e) {
       showToast(e instanceof ApiError ? e.message : t.received.removeError);
-    } finally {
-      removing.current = false;
     }
   }
 
   // Rien n'est supprimé avant le bouton rouge de l'alerte (R3).
   const askRemove = () =>
-    confirmDestructive({ title: t.received.removeConfirm, confirmLabel: t.received.removeConfirmCta, onConfirm: () => void handleRemove() });
+    confirmDestructive({ title: t.received.removeConfirm, confirmLabel: t.received.removeConfirmCta, onConfirm: () => void removing(removePiece) });
   const actions = actionsFor(piece, askRemove);
 
   return (
@@ -124,8 +125,9 @@ function ReceivedCell({ piece, neighbour, width, onRemoved, actionsFor }: CellPr
       {/* La mention « Lien affilié » est affichée par le lien lui-même. */}
       {text.price ? null : <View style={styles.noPrice} />}
       {piece.merchantUrl ? (
-        <MerchantLinkButton url={piece.merchantUrl} merchantName={piece.merchantName} matchId={piece.productMatchId} context="received" isAffiliate={piece.isAffiliate} compact cell explain={false} maxWidth={lineWidth} />
+        <MerchantLinkButton url={piece.merchantUrl} pieceUrl={piece.directUrl} merchantName={piece.merchantName} matchId={piece.productMatchId} context="received" isAffiliate={piece.isAffiliate} compact cell explain={false} maxWidth={lineWidth} />
       ) : null}
+      {gone ? <GoneListing photos={[piece.imageUrl, piece.imageThumbUrl]} small width={width} /> : null}
       {/* Qui l'a envoyée, et quand, sur une ligne ; posée sur le bas de la zone du lien, dont elle garde l'écart. */}
       <Pressable
         onPress={() => router.push({ pathname: "/profil", params: { id: piece.sender.id } })}
@@ -194,9 +196,8 @@ export function useReceivedPieces() {
       setNextCursor(page.nextCursor);
     } catch (e) {
       setMoreError(loadErrorMessage(e, t.received.loadMoreError));
-    } finally {
-      setLoadingMore(false);
     }
+    setLoadingMore(false);
   }
 
   return { pieces, setPieces, nextCursor, error, loadingMore, moreError, load, loadMore };
@@ -298,14 +299,14 @@ export function ReceivedPieces({ list }: { list: ReceivedPiecesList }) {
   );
 }
 
-/** Le lien d'une pièce reçue tel que le partage d'une envie l'attend : le serveur donne déjà le bon lien (affilié s'il
- * existe) et dit s'il l'est ; la mention « lien affilié » le suit alors (lib/affiliate-link.ts). */
+/** Le lien d'une pièce reçue tel que le partage d'une envie l'attend : quand le lien à ouvrir est affilié, le serveur
+ * donne à côté celui de la boutique (`directUrl`), et c'est lui qui part hors de l'app (lib/affiliate-link.ts). */
 function receivedShareLink(piece: ReceivedPiece) {
   return {
     title: piece.title,
     merchantName: piece.merchantName,
     affiliateUrl: piece.isAffiliate ? piece.merchantUrl : null,
-    merchantUrl: piece.isAffiliate ? null : piece.merchantUrl,
+    merchantUrl: piece.isAffiliate ? (piece.directUrl ?? null) : piece.merchantUrl,
   };
 }
 

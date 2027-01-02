@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import sharp from "sharp";
-import { authHeaders, buildMultipart, buildTestApp, createTestUser, deleteTestUser, type TestUser } from "./helpers.js";
+import { authHeaders, buildMultipart, buildTestApp, createTestUser, deleteTestUser, originalPhoto, type TestUser } from "./helpers.js";
 
 // « Voir chez le marchand » depuis le Vault et les Envies (Lot S2) : le
 // serveur fournit le lien marchand (et affilié) de la pièce identifiée
@@ -168,7 +168,7 @@ describe("pièce du Vault liée à un résultat : seulement d'une de ses propres
     expect(accepted.json()).toMatchObject({ productMatchId: matchId });
     expect(accepted.json().imageUrl).toContain(`/vault-media/${searcher.id}/`);
     expect(await storedItems(searcher, fields.title)).toEqual([
-      { id: accepted.json().id, image_url: accepted.json().imageUrl, product_match_id: matchId },
+      { id: accepted.json().id, image_url: originalPhoto(accepted.json().imageUrl), product_match_id: matchId },
     ]);
   });
 

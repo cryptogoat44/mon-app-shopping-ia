@@ -51,6 +51,8 @@ import {
 import { resetGalleryReads } from "../src/lib/merchantGallery.js";
 import { HOST_READS_PER_MINUTE, SEARCH_PAGES_MAX, cardPageFacts, resetShopFacts, shopOfferFor, verifyMainImage } from "../src/lib/shopFacts.js";
 import { RATE_LIMITS } from "../src/lib/rateLimits.js";
+import { rememberLink, resetResultLinks } from "../src/lib/resultLinks.js";
+import { readPriceShown } from "@monapp/shared-types";
 import { toProductSearch, type MatchRow, type SearchRow } from "../src/lib/searchRows.js";
 import { fakeSupabase } from "./fakeSupabase.js";
 import rateLimitPlugin from "../src/plugins/rateLimit.js";
@@ -108,6 +110,7 @@ beforeEach(() => {
   resetMerchantImageMemory();
   resetGalleryReads();
   resetShopFacts();
+  resetResultLinks();
   switches.gallery = true;
   switches.facts = false;
   switches.results = false;
@@ -191,10 +194,30 @@ describe("GET /api/product-matches/:id/offer (cartes affichées sans prix)", () 
     await server.close();
   });
 
-  it("refusé : devise d'un autre pays (recherche au Royaume-Uni, prix en euros) → { offer: null }", async () => {
+  it("refusé : prix en euros, recherche au Royaume-Uni (la boutique adapte peut-être ses prix à notre serveur, en Allemagne) → { offer: null }", async () => {
     switches.facts = true;
     const server = await app(seeded());
     expect((await ask(server, "offer", ALICE, "en-GB")).json()).toEqual({ offer: null });
+    await server.close();
+  });
+
+  // Fondateur, 31 décembre 2026 : « si la pièce a un prix, il faut l'afficher ».
+  it("permis : prix en livres, recherche en France → le prix tel que la page l'écrit, jamais converti", async () => {
+    switches.facts = true;
+    const page = `<html><head><title>Veste</title><script type="application/ld+json">${JSON.stringify({ "@type": "Product", name: "Veste", offers: { "@type": "Offer", price: "245", priceCurrency: "GBP" } })}</script></head><body></body></html>`;
+    answer = (url) => (url.startsWith(PAGE) ? { status: 200, headers: HTML, body: Buffer.from(page) } : { status: 404 });
+    const server = await app(seeded());
+    expect((await ask(server, "offer")).json().offer).toMatchObject({ price: 245, currency: "GBP" });
+    await server.close();
+  });
+
+  it("refusé : lien reconnu mauvais → ni prix, ni photos, aucune page lue (ce seraient ceux d'une autre pièce)", async () => {
+    switches.facts = true;
+    rememberLink(PAGE, "other_piece");
+    const server = await app(seeded());
+    expect((await ask(server, "offer")).json()).toEqual({ offer: null });
+    expect((await ask(server, "photos")).json()).toEqual({ photos: [] });
+    expect(httpsRequest).not.toHaveBeenCalled();
     await server.close();
   });
 
@@ -314,6 +337,33 @@ describe("GET /api/product-matches/:id/photos avec les faits", () => {
     await server.close();
   });
 
+  it("tailles disponibles : prises dans le fichier Shopify déjà lu, aucune requête de plus ; interrupteur éteint ou rien de sûr : absentes", async () => {
+    switches.facts = true;
+    const plain = await app(seeded({ merchant_url: SHOP }));
+    expect((await ask(plain, "photos")).json()).not.toHaveProperty("sizes");
+    const before = requested().length;
+    await plain.close();
+    resetMerchantImageMemory();
+    httpsRequest.mockClear();
+    const sized = { options: [{ name: "Taille" }], variants: [{ id: 1, option1: "S", available: true }, { id: 2, option1: "M", available: false }, { id: 3, option1: "L" }], images: [] };
+    answer = (url) => (url.endsWith(".js") ? { status: 200, headers: { "content-type": "application/json" }, body: Buffer.from(JSON.stringify(sized)) } : shopAnswers(url));
+    const server = await app(seeded({ merchant_url: SHOP }));
+    const body = (await ask(server, "photos")).json();
+    expect(body.sizes.list).toEqual([{ label: "S", inStock: true }, { label: "M", inStock: false }, { label: "L" }]);
+    expect(Date.parse(body.sizes.readAt)).not.toBeNaN();
+    expect(requested().length).toBeLessThanOrEqual(before);
+    // Une seconde demande : la même réponse, servie par la mémoire.
+    const again = requested().length;
+    expect((await ask(server, "photos")).json().sizes).toEqual(body.sizes);
+    expect(requested().length).toBe(again);
+    await server.close();
+    resetMerchantImageMemory();
+    switches.facts = false;
+    const off = await app(seeded({ merchant_url: SHOP }));
+    expect((await ask(off, "photos")).json()).not.toHaveProperty("sizes");
+    await off.close();
+  });
+
   it("refusé : page qui n'est pas Shopify → aucune requête au fichier .js ; redirection du .js vers un autre hôte → refusée", async () => {
     switches.facts = true;
     const plain = await app(seeded());
@@ -423,6 +473,13 @@ describe("relecture d'une recherche : le prix déjà en mémoire, aucune lecture
     expect(httpsRequest).not.toHaveBeenCalled();
   });
 
+  it("refusé : lien reconnu mauvais → le prix lu là-bas n'est pas montré", () => {
+    switches.facts = true;
+    rememberGallery(PAGE, { photos: [], pageHosts: [], facts });
+    rememberLink(PAGE, "other_piece");
+    expect(toProductSearch(search, [match({})], new Map(), new Map(), false, { shopOffers: "fr" }).matches[0]).not.toHaveProperty("shopOffer");
+  });
+
   it("refusé : interrupteur éteint, proposition qui a un prix, autre pays, page jamais lue → aucun champ", () => {
     rememberGallery(PAGE, { photos: [], pageHosts: [], facts });
     expect(toProductSearch(search, [match({})], new Map(), new Map(), false, { shopOffers: "fr" })).not.toHaveProperty("shopOffers");
@@ -434,7 +491,14 @@ describe("relecture d'une recherche : le prix déjà en mémoire, aucune lecture
     expect(toProductSearch(search, [match({})], new Map(), new Map())).not.toHaveProperty("shopOffers");
   });
 
-  it("shopOfferFor : jamais un prix de Google remplacé, devise du pays seulement", () => {
+  it("readPriceShown : la devise du pays et toute autre, sauf l'euro hors de la zone euro ; devise illisible, pays inconnu : rien", () => {
+    expect(["EUR", "GBP", "USD", "CHF", "JPY"].map((currency) => readPriceShown(currency, "fr"))).toEqual([true, true, true, true, true]);
+    expect(["USD", "GBP", "EUR", "€"].map((currency) => readPriceShown(currency, "us"))).toEqual([true, true, false, false]);
+    expect([readPriceShown("GBP", "gb"), readPriceShown("EUR", "gb"), readPriceShown("CHF", "ch"), readPriceShown("EUR", "ch")]).toEqual([true, false, true, false]);
+    expect([readPriceShown("$", "fr"), readPriceShown(null, "fr"), readPriceShown("", "fr"), readPriceShown("EUR", "nz")]).toEqual([false, false, false, false]);
+  });
+
+  it("shopOfferFor : jamais un prix de Google remplacé, jamais l'euro hors de la zone euro", () => {
     const page = { photos: [], pageHosts: [], facts };
     expect(shopOfferFor(page, "fr", { priceMin: null })).toMatchObject({ price: 289, from: true });
     expect(shopOfferFor(page, "fr", { priceMin: 12 })).toBeNull();

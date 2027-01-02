@@ -1,14 +1,14 @@
 // Contrôle à lancer à la main (jamais par la CI) : l'essayage virtuel photo
-// n'existe que sur le site. Ce script compile, comme pour un vrai build, le
-// paquet JavaScript de l'app iPhone et celui du site, puis cherche dans
-// chacun les traces de l'essayage :
-// - paquet iPhone : AUCUNE trace attendue (règle 2.5.19 d'Apple : pas de
-//   fonction cachée ou dormante dans l'app soumise) ;
-// - paquet du site : toutes les traces attendues (contrôle positif : chaque
-//   mot cherché existe bien, la recherche fonctionne) ; aucune dans les pages
-//   HTML rendues à l'avance (rien ne s'affiche avant la réponse du serveur) ;
-// - dans les deux : aucune adresse de FASHN (le site n'appelle que notre
-//   serveur, la clé reste sur le serveur).
+// est dans l'app iPhone et sur le site (30 décembre 2026), déclaré à Apple
+// (app-store/NOTES-VALIDATION.md) et ouvert par un interrupteur du serveur.
+// Ce script compile, comme pour un vrai build, le paquet JavaScript de l'app
+// iPhone et celui du site, puis cherche dans chacun :
+// - les traces de l'essayage : toutes attendues, dans les deux (une seule
+//   absente : le paquet n'est pas celui qu'on croit, ou la recherche ne
+//   fonctionne plus) ; aucune dans les pages HTML rendues à l'avance (rien ne
+//   s'affiche avant la réponse du serveur) ;
+// - dans les deux, AUCUNE adresse de FASHN, ni nom ni valeur de sa clé :
+//   l'app et le site n'appellent que notre serveur, la clé reste chez lui.
 // Rien n'est contacté : compilation hors ligne, avec les adresses publiques
 // factices de la CI (.github/workflows/verifications.yml). Les paquets sont
 // écrits dans un dossier temporaire hors du dépôt, effacé à la fin.
@@ -18,8 +18,6 @@
 //   node scripts/verifier-essayage-paquets.js --garder   (garde les paquets, affiche leur dossier)
 // Code de sortie : 0 si tout est conforme, 1 sinon.
 //
-// Fait pour la branche principale. Sur une branche de l'app iPhone qui
-// contiendrait l'essayage, le contrôle du paquet iPhone n'a pas de sens.
 // Sans dépendance : seulement les modules de Node (et Expo, lancé par npx).
 const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
@@ -36,14 +34,10 @@ const ENV_FACTICE = {
 };
 
 /** Traces de l'essayage, cherchées telles quelles (casse comprise : « tryOn »
- * se cache dans des noms de bibliothèques, comme « RegistryOnAndroid »).
- * « tryon » et « Tryon » seuls : une valeur glissée dans un objet partagé
- * (« tryon: "2026-11-v1" » dans CONSENT_VERSIONS…) ou un nom de fonction ;
- * aucune bibliothèque du paquet iPhone ne les contient (vérifié le
- * 14 novembre 2026 sur l'export iPhone : 0 et 0). */
+ * se cache dans des noms de bibliothèques, comme « RegistryOnAndroid »). */
 const MARQUEURS = ["/api/tryon", "essayage", "Essayage", "FASHN", "tryon_", "attestSelf", "try-on", "tryon", "Tryon"];
-/** Interdits partout : une adresse de FASHN. */
-const INTERDITS = [/fashn\.ai/gi];
+/** Interdits partout : une adresse de FASHN, le nom de sa clé, une valeur de clé (« fa-… »). */
+const INTERDITS = [/fashn\.ai/gi, /FASHN_API/g, /["'`]fa-[A-Za-z0-9]{8,}/g];
 
 /** Tous les fichiers d'un dossier dont le nom finit par `extension`. */
 function fichiers(dossier, extension) {
@@ -93,7 +87,7 @@ function afficher(titre, resultat) {
   console.log(`\n${titre} : ${resultat.fichiersJs} fichier(s) JavaScript${resultat.pagesHtml ? `, ${resultat.pagesHtml} page(s) HTML` : ""}`);
   for (const [marqueur, nombre] of Object.entries(resultat.marqueurs)) console.log(`  « ${marqueur} » : ${nombre}`);
   if (resultat.pagesHtml) console.log(`  traces dans les pages HTML : ${resultat.marqueursHtml}`);
-  console.log(`  adresse de FASHN : ${resultat.interdits}`);
+  console.log(`  adresse ou clé de FASHN : ${resultat.interdits}`);
 }
 
 /** Les écarts à la règle ; vide si tout est conforme. */
@@ -101,11 +95,11 @@ function ecarts(ios, site) {
   const liste = [];
   if (ios.fichiersJs === 0) liste.push("paquet iPhone : aucun fichier JavaScript produit");
   if (site.fichiersJs === 0) liste.push("site : aucun fichier JavaScript produit");
-  for (const [marqueur, nombre] of Object.entries(ios.marqueurs)) if (nombre > 0) liste.push(`paquet iPhone : « ${marqueur} » trouvé ${nombre} fois`);
-  for (const [marqueur, nombre] of Object.entries(site.marqueurs)) if (nombre === 0) liste.push(`site : « ${marqueur} » absent (contrôle positif en échec)`);
+  for (const [marqueur, nombre] of Object.entries(ios.marqueurs)) if (nombre === 0) liste.push(`paquet iPhone : « ${marqueur} » absent`);
+  for (const [marqueur, nombre] of Object.entries(site.marqueurs)) if (nombre === 0) liste.push(`site : « ${marqueur} » absent`);
   if (site.marqueursHtml > 0) liste.push(`site : ${site.marqueursHtml} trace(s) dans les pages HTML rendues à l'avance`);
-  if (ios.interdits > 0) liste.push("paquet iPhone : adresse de FASHN trouvée");
-  if (site.interdits > 0) liste.push("site : adresse de FASHN trouvée");
+  if (ios.interdits > 0) liste.push("paquet iPhone : adresse ou clé de FASHN trouvée");
+  if (site.interdits > 0) liste.push("site : adresse ou clé de FASHN trouvée");
   return liste;
 }
 
@@ -117,7 +111,7 @@ function main() {
     exporter("web", path.join(dossier, "web"));
     const ios = analyser(path.join(dossier, "ios"));
     const site = analyser(path.join(dossier, "web"));
-    afficher("Paquet iPhone (aucune trace attendue)", ios);
+    afficher("Paquet iPhone (traces attendues)", ios);
     afficher("Site (traces attendues dans le JavaScript)", site);
     const liste = ecarts(ios, site);
     if (liste.length > 0) {
@@ -125,7 +119,7 @@ function main() {
       for (const ecart of liste) console.error(`  - ${ecart}`);
       process.exitCode = 1;
     } else {
-      console.log("\nConforme : rien de l'essayage dans le paquet iPhone ; tout est dans le site.");
+      console.log("\nConforme : l'essayage est dans l'app iPhone et dans le site, sans adresse ni clé de FASHN.");
     }
   } finally {
     if (garder) console.log(`\nPaquets gardés dans : ${dossier}`);

@@ -14,6 +14,7 @@ import {
   type ReportReason,
 } from "@monapp/shared-types";
 import { t } from "../i18n";
+import { CONTACT_EMAIL } from "./contact";
 
 /** Le motif le plus signalé d'un contenu (le premier de la liste en cas d'égalité) : choix proposé par défaut. */
 export function mostReportedReason(reasons: ModerationItem["reasons"]): ReportReason {
@@ -111,6 +112,7 @@ export function profileRemovalActions(item: Pick<ModerationItem, "preview"> & Pa
 function noticeSentence({ action, targetType }: ModerationNotice): string {
   const comment = targetType === "comment";
   // Lot « conformité Apple » (migration 0037) : la bio ou la photo du profil.
+  if (targetType === "look") return t.notifications.moderationStoppedLook;
   if (action === "remove_bio") return t.notifications.moderationBioRemoved;
   if (action === "remove_avatar") return t.notifications.moderationAvatarRemoved;
   // Lot 5, partie B : l'image copiée d'une envie partagée ; lot modération
@@ -150,16 +152,24 @@ function noticeSentence({ action, targetType }: ModerationNotice): string {
 export function moderationNoticeLines(notice: ModerationNotice | null): string[] {
   if (!notice) return [t.notifications.moderationOther];
   const lines = [noticeSentence(notice)];
+  if (notice.automatic) lines.push(t.notifications.moderationAutomatic);
   if (notice.reason) lines.push(t.notifications.moderationReason(moderationReasonLabel(notice.reason)));
   if (notice.note) lines.push(t.notifications.moderationNote(t.common.quoted(notice.note)));
   return lines;
 }
 
-/** Notification sans auteur (modération, signalement traité) : ses lignes de texte ; null pour les autres. */
-export function systemNotificationLines(notification: AppNotification): string[] | null {
+/** Les décisions qui retirent quelque chose : celles qu'on peut contester. */
+const CONTESTABLE = new Set<ModerationNotice["action"]>(["hide", "suspend", "remove_image", "remove_bio", "remove_avatar"]);
+
+/** Notification sans auteur (modération, signalement traité) : ses lignes de texte ; null pour les autres. `contact` :
+ * « Nous contacter » est dans Réglages (une adresse réelle) ; sans elle, la ligne ne promet rien. */
+export function systemNotificationLines(notification: AppNotification, contact: boolean = CONTACT_EMAIL !== null): string[] | null {
   if (notification.type === "report_handled") {
     return [notification.reportedType ? t.notifications.reportHandledAbout[notification.reportedType] : t.notifications.reportHandled];
   }
-  if (notification.type === "moderation") return moderationNoticeLines(notification.moderation);
+  if (notification.type === "moderation") {
+    const lines = moderationNoticeLines(notification.moderation);
+    return contact && notification.moderation && CONTESTABLE.has(notification.moderation.action) ? [...lines, t.notifications.moderationContest] : lines;
+  }
   return null;
 }

@@ -14,7 +14,7 @@ const TOKEN = /^font\.(display|part|title|body|button|secondary|caption|label)$/
 /** Les tailles hors des jetons (« fichier » → valeur écrite → raison). */
 const SIZE_ALLOWED: Record<string, Record<string, string>> = {
   "components/message-actions-sheet.tsx": {
-    "26": "les émojis des réactions (❤️ 😂 …) dans la capsule du menu en verre : une image à la taille des icônes de rangée (26, R31), pas du texte",
+    GLYPH_TOUCHED: "les émojis des réactions (❤️ 😂 …) : des images, pas du texte, dessinées à leur grande taille (54, sous le doigt ; essai du build 16, 1er janvier 2027) et réduites à 26 dans la capsule",
     "font.body * labelScale": "les libellés du menu : le jeton, à l'agrandissement du téléphone écrit ici (lot 11 : un plafond qui change laissait à iOS une largeur périmée, « Répondr »)",
     "OVERLINE.size * dateScale": "la date en tête du menu : la taille du surtitre commun, même raison",
   },
@@ -34,13 +34,15 @@ const SIZE_ALLOWED: Record<string, Record<string, string>> = {
   "components/spot-launch-views.tsx": {
     BOXED_FONT_SIZE: "16 sur le site (Safari agrandit la page au toucher d'un champ de moins de 16 px), `font.secondary` ailleurs",
   },
+  // Essayage vidéo (croquis « vcompte », validé le 30 décembre 2026) : l'iPhone est posé, la personne recule.
+  "components/tryon-video-countdown.tsx": { NUMERAL: "le chiffre du minuteur, 148 points : lu à deux mètres, il n'a pas de taille de texte (texte du téléphone non appliqué)" },
 };
 
 /** Les hauteurs de ligne hors des jetons (`lineHeight.*`, `serifLineHeight.*`) : « fichier » → valeur écrite → raison. */
 const LINE_ALLOWED: Record<string, Record<string, string>> = {
   "app/(app)/conversation.tsx": { "18": "l'émoji d'une réaction dans sa pastille (14 sur 18) : une image, pas du texte" },
   "components/message-actions-sheet.tsx": {
-    "32": "les émojis des réactions dans la capsule (26 sur 32) : des images, pas du texte",
+    GLYPH_BOX: "les émojis des réactions (54 sur 66, réduits dans la capsule) : des images, pas du texte",
     "lineHeight.body * labelScale": "les libellés du menu : le jeton, à l'agrandissement écrit ici (lot 11)",
     "SURTITRE_LINE * dateScale": "la date en tête du menu : la ligne du surtitre commun, même raison",
   },
@@ -52,6 +54,7 @@ const LINE_ALLOWED: Record<string, Record<string, string>> = {
   },
   "app/(app)/spot/result.tsx": { "28": "le prix en grand (taille du titre, police du téléphone, retours du build 5) : 23 sur 28" },
   "app/(app)/spot/piece-video.tsx": { "28": "le prix en grand, comme sur les résultats : 23 sur 28" },
+  "components/tryon-video-countdown.tsx": { NUMERAL_LINE: "la ligne du chiffre du minuteur : 1,46 fois ses 148 points, comme toute la police éditoriale" },
 };
 
 /** Les plafonds sous 1,4 (« fichier » → raison). */

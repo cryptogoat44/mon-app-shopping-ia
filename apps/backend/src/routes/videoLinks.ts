@@ -53,6 +53,8 @@ import { confirmVideoProduct, recordVideoSpot, removeVideoProduct, videoMemoryRe
 import { readShownProducts, readShownRow } from "../lib/videoFirstMember.js";
 import { MOST_SPOTTED_DAYS, mostSpottedEnabled, readMostSpotted } from "../lib/mostSpotted.js";
 import { searchLocaleFor } from "../lib/locale.js";
+import { statsCountry } from "../lib/memberCountry.js";
+import { recordWishUsage } from "../lib/usageStats/record.js";
 import { trackNewWish } from "../lib/wishAlerts.js";
 import { toWishlistItem, WISHLIST_FULL, wishlistFull, type WishlistItemRow } from "./wishlist.js";
 import { videoPlayers } from "../lib/videoPlayers.js";
@@ -376,6 +378,8 @@ export default async function videoLinksRoutes(fastify: FastifyInstance) {
           { id: kept.id, userId, merchantUrl: kept.merchant_url, merchantName: kept.merchant_name, productMatchId: kept.product_match_id },
           searchLocaleFor(request).country
         );
+        // Statistiques d'usage (lib/usageStats/, éteintes par défaut) : jamais la vidéo.
+        recordWishUsage(fastify, userId, "envie_ajoutee", statsCountry(request), kept);
         request.log.info({ platform: link.platform }, "Liens vidéo : pièce déjà repérée gardée");
         return reply.code(201).send({ item: toWishlistItem(kept), alreadyKept: false } satisfies KeepSharedItemResponse);
       } catch (error) {

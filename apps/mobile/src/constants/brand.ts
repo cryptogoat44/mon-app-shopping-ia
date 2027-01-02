@@ -20,6 +20,22 @@ export const APP_SCHEME: string = marque.schemaLiens;
 /** Groupe d'apps partagé entre l'app et son extension de partage (iOS). */
 export const APP_GROUP: string = marque.groupeApple;
 
+/** Les cinq adresses e-mail de Spotto (décision du fondateur, 31 décembre 2026), sur le domaine de marque.json. Ce ne sont
+ * pas des coordonnées personnelles : elles sont faites pour être montrées. Aucune adresse personnelle n'est écrite ici. */
+const mailbox = (name: string): string => `${name}@${marque.domaineCourriel}`;
+export const BRAND_EMAILS = {
+  /** Une question, la presse, les créateurs ; l'adresse de l'éditeur dans les documents. */
+  contact: mailbox("contact"),
+  /** Un problème dans l'app, un compte, un abonnement : « Nous contacter ». */
+  support: mailbox("support"),
+  /** Les données personnelles : les voir, les corriger, les effacer. */
+  privacy: mailbox("privacy"),
+  /** Signaler un contenu, demander un retrait, contester une décision de modération. */
+  report: mailbox("report"),
+  /** Droits d'auteur, autorités, courriers officiels. */
+  legal: mailbox("legal"),
+} as const;
+
 // Adresse publique du site : sert aux liens partagés vers une publication
 // (Lot F). Sur le web, l'adresse du site en cours est utilisée à la place.
 export const PUBLIC_WEB_URL = process.env.EXPO_PUBLIC_WEB_URL ?? marque.adresseSite;

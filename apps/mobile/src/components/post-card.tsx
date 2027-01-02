@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from "react";
-import { Animated, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import type { CollectionSummary, Post } from "@monapp/shared-types";
@@ -8,7 +8,7 @@ import { RollingNumber } from "@/components/rolling-number";
 import { likeCountOpensList, likesListRoute } from "@/lib/member-lists";
 import { openMerchantLink } from "@/lib/merchant-links";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
-import { CommentIcon, HeartIcon, MoreIcon, SendIcon, TaggedPeopleIcon, VerifiedIcon, iconEdge, iconStroke } from "@/components/icons";
+import { CommentIcon, MoreIcon, SendIcon, TaggedPeopleIcon, iconEdge, iconStroke } from "@/components/icons";
 import { copyPostLink, sharePost } from "@/lib/share-post";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { FadeInImage } from "@/components/fade-in-image";
@@ -21,37 +21,41 @@ import { useToast } from "@/lib/toast-context";
 import { removals } from "@/lib/undo-removal";
 import { useUndoableRemoval } from "@/lib/use-undo-removal";
 import { getActiveLocale, t } from "@/i18n";
+import { tryonText } from "@/i18n/tryon";
 import { formatPrice, timeAgo, timeAgoSpoken } from "@/lib/format";
 import { useNow } from "@/lib/use-clock";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { LeaveSign } from "@/components/text-signs";
 import { AffiliateMention } from "@/components/affiliate-mention";
+import { affiliateNow } from "@/lib/rewards";
+import { useRewardedShops } from "@/lib/use-rewards";
 import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
 import { PostCarousel } from "@/components/post-carousel";
+import { PostTryonDetails } from "@/components/post-tryon";
+import { AiLine, TryonPictures } from "@/components/tryon-photo";
 import { TaggedPeopleSheet } from "@/components/tagged-people-sheet";
 import { peopleShown, photosOf } from "@/lib/post-extras";
+import { imagesSideBySide } from "@/lib/tryon-publish";
 import { likeReducer, likeStateOf } from "@/lib/post-like";
 import { useAuth } from "@/lib/auth-context";
 import { SavePostSheet } from "@/components/save-post-sheet";
 import { SendSheet } from "@/components/send-sheet";
 import { bookmarkA11y, bookmarkShown, bookmarkTapAction, filedMessage, saveReducer, saveRequestCollection, saveStateOf, type SaveState } from "@/lib/saved-posts";
 import type { MenuAction } from "@/lib/native-menus";
-import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
 import { rowWidth } from "@/lib/cell-width";
 import { cappedType } from "@/lib/capped-type";
 import { asOneWord, contentWidth, sideBySideMaxScale, widestWord, wordSafeMaxScale } from "@/lib/text-fit";
 import { pressedStyle, withPressed } from "@/theme/pressed";
-import { DOUBLE_TAP_MS, duration, easing, keepFill, spring } from "@/theme/motion";
-import { KeepIcon } from "@/components/living-icons";
+import { DOUBLE_TAP_MS, keepFill } from "@/theme/motion";
+import { KeepIcon, LikeIcon } from "@/components/living-icons";
+import { useHeartBurst } from "@/components/heart-burst";
 import { Pop } from "@/components/pop";
+import { VerifiedMark } from "@/components/verified-mark";
 
 /** Deux touchers dans cette fenêtre font un double toucher (la même partout : publications, messages ; theme/motion.ts). */
 const DOUBLE_TAP_DELAY_MS = DOUBLE_TAP_MS;
-/** Le cœur du double toucher reste ce temps à l'écran avant de s'effacer. */
-const HEART_HOLD_MS = 300;
-const useNativeDriver = Platform.OS !== "web";
 
 // Charte d'homogénéité (16 décembre 2026, règles R2, R4, R7, R13, R17, R31 ; croquis 24 « Publication », validé par le
 // fondateur le même jour : « Comme Instagram : icônes seules avec leur nombre, cibles de 44 pt, Enregistrer à droite.
@@ -77,24 +81,35 @@ const HEART_STROKE = iconStroke(HEART_ICON, 18);
 
 function mediaLabel(post: Post): string {
   const label = post.type === "wish" ? t.post.wishBy(post.author.displayName) : t.post.photoBy(post.author.displayName);
-  return post.mediaUrl === null ? `${label}. ${t.common.imageUnavailable}` : label;
+  if (post.mediaUrl === null) return `${label}. ${t.common.imageUnavailable}`;
+  if (!post.tryon) return label;
+  // Un essai : une image faite par une IA, et de quelles pièces, dans l'ordre des images.
+  if (photosOf(post).length <= 1) return `${label}. ${tryonText.post.aiImage}`;
+  const pieces = post.tryon.pieces.map((piece) => piece.title).join(", ");
+  return `${label}. ${pieces ? tryonText.post.sideBySide(pieces) : tryonText.post.aiImages}`;
 }
 
 /** Image d'une pièce (envie republiée : notre copie ; « achat » venu du
  * Spotter : image HD du marchand, repli sur la miniature) : entière, dans le
  * cadre 4:5 de l'écran d'une envie. Photo de la personne : version
  * d'affichage (1 600 px), en 4:5 aussi (version 6). Image retirée par la
- * modération (lot 5, partie B) : « Image indisponible », même cadre. */
+ * modération (lot 5, partie B) : « Image indisponible », même cadre. Un
+ * essai publié : components/tryon-photo.tsx. */
 function PostMedia({ post }: { post: Post }) {
   if (post.mediaUrl === null) return <ImageUnavailable variant="frame" accessible={false} />;
-  if (showsProductPicture(post)) return <ProductFrame hdUri={post.mediaHdUrl} fallbackUri={post.mediaUrl} recyclingKey={post.id} />;
+  if (post.tryon) return <TryonPictures photos={photosOf(post)} recyclingKey={post.id} />;
+  if (showsProductPicture(post)) return <ProductFrame hdUri={post.mediaHdUrl} fallbackUri={post.mediaUrl} recyclingKey={post.id} verified={isVerified(post)} />;
   return (
     <View style={styles.media}>
       <SpotImage hdUri={post.mediaHdUrl} fallbackUri={post.mediaUrl} style={StyleSheet.absoluteFill} fit="cover" recyclingKey={post.id} ground />
       <PhotoEdge corner={radius.photo} />
+      {isVerified(post) ? <VerifiedMark /> : null}
     </View>
   );
 }
+
+/** Un achat accepté par la boutique ; jamais une envie (lot 5). */
+const isVerified = (post: Post): boolean => post.type !== "wish" && post.vaultItem?.verified === true;
 
 // Une publication (fil, détail, profil d'un utilisateur). Le nom et la
 // photo de l'auteur ouvrent son profil quand `onPressAuthor` est fourni.
@@ -110,8 +125,8 @@ export function PostCard({
    * Enregistrer et Partager. */
   menuActions?: readonly MenuAction[];
   onPressAuthor?: () => void;
-  /** Ouvre la publication et ses commentaires (absent : déjà dessus). */
-  onOpenComments?: () => void;
+  /** Ouvre la publication et ses commentaires (absent : déjà dessus) ; reçoit la publication telle que la carte la montre. */
+  onOpenComments?: (shown: Post) => void;
   /** Nombre à afficher quand l'écran le tient à jour lui-même. */
   commentCount?: number;
 }) {
@@ -119,10 +134,10 @@ export function PostCard({
   // Croquis 41 « Annuler plutôt que confirmer » : « Retirer des enregistrées » avec « Annuler » (lib/use-undo-removal.ts).
   const removeWithUndo = useUndoableRemoval();
   const router = useRouter();
-  const reduceMotion = useReduceMotion();
   // Point 41 (retours du build 12 dans le simulateur, 17 décembre 2026) : la largeur de la photo dans le menu d'appui
   // long d'iOS, calculée (la fenêtre, 480 pt au plus, les marges de 16 pt de la carte : lib/cell-width.ts).
   const { width: windowWidth, fontScale } = useWindowDimensions();
+  const rewardedShops = useRewardedShops();
   // Lot « messages, plus de confort » : « Envoyer dans un message », seulement
   // si le serveur sait envoyer une publication (migration 0044).
   const canSendInMessage = useMessagesStatus().actions === true;
@@ -136,9 +151,8 @@ export function PostCard({
   const { reacted, count: reactionCount } = likes;
   const [busy, setBusy] = useState(false);
   const lastTapRef = useRef(0);
-  // Lot 7 (fluidité, audit du 18 décembre 2026) : gardée par useState (la même valeur pour toute la vie de la carte), plus
-  // lue dans une référence pendant le rendu, que le compilateur React refuse.
-  const [heartPop] = useState(() => new Animated.Value(0));
+  // Essai du build 16 (1er janvier 2027) : deux appuis, un cœur en volume naît sous le doigt (components/heart-burst.tsx).
+  const heartBurst = useHeartBurst();
   // Plusieurs photos, personnes identifiées (migration 0047) : absents d'un serveur sans elles.
   const { session } = useAuth();
   // Relecture finale du lot 7, puis point 74 des retours du build 12 : l'heure de l'horloge commune (lib/use-clock.ts,
@@ -146,6 +160,7 @@ export function PostCard({
   // affichage) : à la minute tant que l'écran est au premier plan, au retour sur l'écran et sur l'app.
   const now = useNow();
   const photos = photosOf(post);
+  const tryon = post.tryon ?? null;
   // Les personnes se relisent dans la publication à chaque affichage (fil
   // relu, visibilité changée : le serveur a pu en retirer) ; seuls les
   // retraits faits ici restent en mémoire. Une identification retirée ne
@@ -272,23 +287,19 @@ export function PostCard({
     if (outcome === "copied") showToast(t.comments.linkCopied);
   }
 
-  function handleMediaPress() {
+  function handleMediaPress(event?: GestureResponderEvent) {
     const now = Date.now();
     if (now - lastTapRef.current < DOUBLE_TAP_DELAY_MS) {
       like();
-      heartPop.setValue(0);
-      // « Réduire les animations » (suivi en direct) : le cœur paraît et s'efface en fondu, sans rebond ni changement
-      // de taille. Sinon le petit ressort commun (`spring.pop`, celui du menu des messages : vif, à peine un rebond ;
-      // avant, un ressort très souple qui rebondissait près d'une seconde), puis le fondu court commun.
-      Animated.sequence([
-        reduceMotion
-          ? Animated.timing(heartPop, { toValue: 1, duration: duration.quick, easing: easing.standard, useNativeDriver })
-          : Animated.spring(heartPop, { toValue: 1, ...spring.pop, useNativeDriver }),
-        Animated.timing(heartPop, { toValue: 0, duration: duration.quick, delay: HEART_HOLD_MS, easing: easing.standard, useNativeDriver }),
-      ]).start();
+      heartBurst.play(event);
     }
     lastTapRef.current = now;
   }
+
+  // Fluidité (30 décembre 2026) : le cœur et le signet touchés ici compris, pour que son écran s'ouvre sur la même chose.
+  const openComments = onOpenComments
+    ? () => onOpenComments({ ...post, viewerHasReacted: reacted, reactionCount, ...(withBookmark ? { viewerHasSaved: saveState.saved, viewerSavedCollectionId: saveState.collectionId } : null) })
+    : undefined;
 
   // Le menu de la publication (croquis 24) : le même pour « ••• », l'appui long et VoiceOver.
   const actions: MenuAction[] = [];
@@ -309,7 +320,7 @@ export function PostCard({
   // à la ligne entre ses mots ; aucun effet à la taille normale). Ce plafond change avec la date : la taille est écrite en
   // clair (lib/capped-type.ts), sinon le même nom, deux fois dans le Fil, était coupé.
   const ago = timeAgo(post.createdAt, getActiveLocale(), now);
-  const verified = post.type !== "wish" && post.vaultItem?.verified === true;
+  const verified = isVerified(post);
   const authorCap = sideBySideMaxScale(rowWidth(windowWidth, { beside: 32 + 44 + 3 * space.sm }), [
     { text: widestWord(post.author.displayName), size: font.secondary },
     { text: asOneWord(ago), size: font.caption },
@@ -348,8 +359,8 @@ export function PostCard({
       </View>
 
       <View>
-      {photos.length > 1 ? (
-        <PostCarousel photos={photos} label={mediaLabel(post)} recyclingKey={post.id} onPress={handleMediaPress} menuActions={actions} />
+      {photos.length > 1 && !(tryon && imagesSideBySide(photos.length)) ? (
+        <PostCarousel photos={photos} label={mediaLabel(post)} recyclingKey={post.id} onPress={handleMediaPress} menuActions={actions} tryon={tryon !== null} />
       ) : (
       // L'appui long sur la photo : le même menu que « ••• » (R4) ; deux touchers aiment toujours.
       <ActionContextMenu actions={actions} width={rowWidth(windowWidth)}>
@@ -365,18 +376,9 @@ export function PostCard({
         )}
       </ActionContextMenu>
       )}
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.heartOverlay,
-            {
-              opacity: heartPop,
-              transform: reduceMotion ? [] : [{ scale: heartPop.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1.15] }) }],
-            },
-          ]}
-        >
-          <HeartIcon size={64} tint={color.surImage} filled />
-        </Animated.View>
+        {heartBurst.layer}
+        {/* Plusieurs photos : la marque reste sur le cadre, quelle que soit la photo. */}
+        {verified && photos.length > 1 && !tryon ? <VerifiedMark /> : null}
         {/* Personnes identifiées : une icône posée sur la photo, qui ouvre la liste (la rangée des actions ne change pas). */}
         {people.length > 0 ? (
           <Pressable
@@ -392,6 +394,7 @@ export function PostCard({
           </Pressable>
         ) : null}
       </View>
+      {tryon && photos.length > 1 ? <AiLine /> : null}
 
       {/* Croquis 24 : la rangée d'actions juste sous la photo, puis la légende. */}
       <View style={styles.actions}>
@@ -408,10 +411,11 @@ export function PostCard({
             accessibilityState={{ selected: reacted }}
             testID="bouton-jaime"
           >
-            {/* Analyse « expérience » (n° 23) : le cœur du bouton prend un petit ressort quand on aime (rien sous « Réduire
-                les animations », aucune vibration de plus) ; une autre publication dans la même case repart sans ressort. */}
-            <Pop key={post.id} active={reacted}>
-              <HeartIcon size={HEART_ICON} tint={reacted ? color.signeMot : color.encre} filled={reacted} strokeWidth={HEART_STROKE} />
+            {/* Analyse « expérience » (n° 23) : le cœur du bouton prend vie quand on aime (rien sous « Réduire les animations »,
+                aucune vibration de plus) : il se remplit de bronze comme le signet à côté, puis bat ; une autre publication dans
+                la même case repart sans rien jouer. */}
+            <Pop key={post.id} active={reacted} delay={keepFill.fill}>
+              <LikeIcon liked={reacted} size={HEART_ICON} tint={color.encre} strokeWidth={HEART_STROKE} />
             </Pop>
             {likeCountOpensList(reactionCount) ? null : <RollingNumber value={reactionCount} text={reactionCount.toLocaleString(getActiveLocale())} style={styles.reactCount} />}
           </Pressable>
@@ -428,7 +432,7 @@ export function PostCard({
           ) : null}
         </View>
         <Pressable
-          onPress={onOpenComments}
+          onPress={openComments}
           disabled={!onOpenComments}
           style={withPressed(likeCountOpensList(reactionCount) ? [styles.reactRow, styles.reactRowAfterCount] : styles.reactRow)}
           accessibilityRole="button"
@@ -483,14 +487,9 @@ export function PostCard({
       </View>
 
       {post.caption ? <Text style={styles.caption}>{post.caption}</Text> : null}
-      {/* « Achat vérifié », écrit sous la pièce comme dans Mes achats (à côté du nom, la coche seule se lisait comme un
-          compte certifié) ; jamais sur une envie (lot 5). */}
-      {verified ? (
-        <View style={styles.verified} accessible accessibilityLabel={t.profile.verified}>
-          <VerifiedIcon size={13} tint={color.acier} />
-          <Text style={styles.verifiedLabel}>{t.profile.verified}</Text>
-        </View>
-      ) : null}
+      {/* « Achat vérifié », en toutes lettres : ce que dit la marque posée sur la photo (à côté du nom, la coche seule se
+          lisait comme un compte certifié) ; jamais sur une envie (lot 5). */}
+      {verified ? <Text style={styles.verified}>{t.profile.verified}</Text> : null}
 
       {/* Publication « envie » (lot 5) : une pièce qu'on aimerait avoir,
           distincte d'un achat. Lien marchand ; la mention « lien affilié »
@@ -507,22 +506,23 @@ export function PostCard({
             <Text style={styles.wishMeta}>{[t.post.wishLabel, post.wish.merchantUrl ? null : post.wish.merchantName].filter(Boolean).join(", ")}</Text>
           </View>
           {post.wish.merchantUrl ? (
-            // « Lien affilié » à côté du lien, sur la même ligne ; dessous au grand texte, ou quand la place manque.
-            <View style={fontScale > 1.3 ? null : styles.wishShop}>
-              <MerchantLinkButton
-                url={post.wish.merchantUrl}
-                merchantName={post.wish.merchantName}
-                matchId={post.wish.productMatchId}
-                context="post"
-                isAffiliate={post.wish.isAffiliate}
-                compact
-              />
-            </View>
+            <MerchantLinkButton
+              url={post.wish.merchantUrl}
+              merchantName={post.wish.merchantName}
+              matchId={post.wish.productMatchId}
+              context="post"
+              isAffiliate={post.wish.isAffiliate}
+              compact
+            />
           ) : null}
         </View>
       ) : null}
 
-      {post.taggedPieces.length > 0 ? (
+      {/* Un essai publié : l'avis demandé et ses pièces. Les mêmes pièces sont aussi dans `taggedPieces`, pour les anciennes
+          versions de l'app, et pour quand le serveur n'a pas pu lire celles de l'essai : jamais les deux. */}
+      {tryon && tryon.pieces.length > 0 ? <PostTryonDetails post={post} tryon={tryon} mine={session?.user.id === post.author.id} /> : null}
+
+      {!tryon?.pieces.length && post.taggedPieces.length > 0 ? (
         <View style={styles.tagRow}>
           {post.taggedPieces.map((piece) =>
             piece.merchantUrl ? (
@@ -535,30 +535,24 @@ export function PostCard({
                 accessibilityRole="button"
                 accessibilityLabel={[
                   piece.merchantName ? t.post.viewPieceAt(piece.productName, piece.merchantName) : piece.productName,
-                  piece.isAffiliate ? t.result.affiliateDisclosure : null,
+                  affiliateNow(rewardedShops, piece.isAffiliate, piece.merchantUrl) ? t.result.affiliateDisclosure : null,
                 ]
                   .filter(Boolean)
                   .join(", ")}
               >
                 {/* Pièce taguée (version 6) : une ligne posée sur la page, sans fond ; le carré fléché dit qu'elle ouvre la
-                    boutique. Un nom long se raccourcit (« … ») ; la mention « Lien affilié » reste entière. */}
+                    boutique. Un nom long se raccourcit (« … ») ; la mention « Lien affilié », dessous, reste entière. */}
                 {piece.imageUrl ? <FadeInImage source={{ uri: piece.imageUrl }} corner="vignette" style={styles.tagThumb} /> : null}
                 <View style={styles.tagText}>
                   <Text style={styles.tagName} numberOfLines={nameLines} maxFontSizeMultiplier={wordSafeMaxScale(piece.productName, font.secondary, pieceWidth)}>
                     {piece.productName}
                   </Text>
-                  <View style={[styles.tagFacts, fontScale > 1.3 ? styles.tagFactsLarge : null]}>
-                    {piece.merchantName ? (
-                      <>
-                        <Text style={styles.tagShop} numberOfLines={nameLines} maxFontSizeMultiplier={wordSafeMaxScale(piece.merchantName, font.caption, pieceWidth)}>
-                          {piece.isAffiliate ? `${piece.merchantName},` : piece.merchantName}
-                        </Text>
-                        <AffiliateMention isAffiliate={piece.isAffiliate} inline />
-                      </>
-                    ) : (
-                      <AffiliateMention isAffiliate={piece.isAffiliate} />
-                    )}
-                  </View>
+                  {piece.merchantName ? (
+                    <Text style={styles.tagShop} numberOfLines={nameLines} maxFontSizeMultiplier={wordSafeMaxScale(piece.merchantName, font.caption, pieceWidth)}>
+                      {piece.merchantName}
+                    </Text>
+                  ) : null}
+                  <AffiliateMention isAffiliate={piece.isAffiliate} url={piece.merchantUrl} />
                 </View>
                 <LeaveSign />
               </Pressable>
@@ -640,27 +634,22 @@ const styles = themedStyles(() => ({
   moreButton: { marginLeft: "auto", marginRight: -((44 - MORE_ICON) / 2 + iconEdge("more", MORE_ICON)) },
   // Carrée, comme le carrousel (components/post-carousel.tsx) et l'app d'avant.
   media: { width: "100%", aspectRatio: 1, borderRadius: radius.photo, borderCurve: "continuous", overflow: "hidden" },
-  heartOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
   // Cible de 44 points, l'icône de 28 dans le coin bas gauche de la photo.
   peopleButton: { position: "absolute", left: 0, bottom: 0, width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   peopleBadge: { width: 28, height: 28, borderRadius: radius.full, backgroundColor: color.voileImage, alignItems: "center", justifyContent: "center" },
   caption: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, marginTop: space.xs },
-  verified: { flexDirection: "row", alignItems: "center", gap: space.xs, marginTop: space.xs },
-  verifiedLabel: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  verified: { marginTop: space.xs, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // Version 6 : les pièces de la publication, une ligne chacune, sans fond : vignette de 40, nom, boutique, signe.
   tagRow: { marginTop: space.sm },
   tagLine: { flexDirection: "row", alignItems: "center", gap: space.cell, minHeight: 48, paddingVertical: space.xs },
   tagThumb: { width: 40, height: 40 },
   tagText: { flex: 1, minWidth: 0 },
   tagName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
-  tagFacts: { flexDirection: "row", alignItems: "center", columnGap: space.xs },
-  tagFactsLarge: { flexDirection: "column", alignItems: "flex-start" },
   tagShop: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   wishBox: { marginTop: space.sm },
   wishTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   wishFacts: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: space.sm },
   wishPrice: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  wishShop: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.cell },
   wishMeta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // La rangée du croquis 24 : chaque icône dans sa cible de 44 pt ; la rangée déborde de 9 pt dans les marges pour
   // que la première icône et le signet rejoignent le bord du contenu. Le signet va tout à droite.

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { Image, type ImageProps } from "expo-image";
 import { PhotoEdge } from "@/components/photo-edge";
+import { photoKey, photoSource } from "@/lib/photo-source";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { color, radius } from "@/theme/tokens";
 import { duration } from "@/theme/motion";
@@ -31,7 +32,8 @@ export type FadeInImageProps = Omit<ImageProps, "transition" | "accessible" | "a
   corner?: "vignette" | "tile" | "tileSmall" | "photo" | "thumb" | "piece" | "none";
 };
 
-export function FadeInImage({ label, corner = "thumb", style, contentFit = "cover", ...image }: FadeInImageProps) {
+export function FadeInImage({ label, corner = "thumb", style, contentFit = "cover", ...props }: FadeInImageProps) {
+  const image = { ...props, source: keptSource(props.source) };
   const reduceMotion = useReduceMotion();
   const named = !!label;
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
@@ -75,10 +77,16 @@ export function FadeInImage({ label, corner = "thumb", style, contentFit = "cove
 type PosedCorner = "vignette" | "tile" | "tileSmall" | "photo";
 const isPosed = (corner: NonNullable<FadeInImageProps["corner"]>): corner is PosedCorner => corner === "vignette" || corner === "tile" || corner === "tileSmall" || corner === "photo";
 
+/** Une photo de membre garde le même nom dans le téléphone quand son adresse signée change (lib/photo-source.ts). */
+function keptSource(source: ImageProps["source"]): ImageProps["source"] {
+  if (typeof source === "string") return photoSource(source);
+  return source && typeof source === "object" && "uri" in source && source.uri ? { ...photoSource(source.uri), ...source } : source;
+}
+
 /** Ce qui distingue une image d'une autre dans une case réutilisée. */
 function imageKey({ source, recyclingKey }: Pick<ImageProps, "source" | "recyclingKey">): string {
   if (recyclingKey) return recyclingKey;
-  if (source && typeof source === "object" && "uri" in source) return source.uri ?? "";
+  if (source && typeof source === "object" && "uri" in source) return photoKey(source.uri ?? "");
   return String(source);
 }
 

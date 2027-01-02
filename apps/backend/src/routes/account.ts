@@ -6,28 +6,43 @@ import {
   CONSENT_TYPES,
   CONSENT_VERSIONS,
   LEGACY_RECORDABLE_CONSENT_VERSIONS,
+  MINIMUM_AGE,
   NAMED_PIECE_CONSENT_VERSIONS,
   OPTIONAL_CONSENTS,
   isAccountDeletionWord,
   type ConsentStatus,
   type ConsentType,
+  type RecordConsentsResponse,
   type VersionedConsentType,
 } from "@monapp/shared-types";
 import { env } from "../env.js";
 import { collectExport } from "../lib/exportData.js";
 import { localDay, resolveTimeZone } from "../lib/exportFormat.js";
 import { exportContentSecurityPolicy, renderExportHtml } from "../lib/exportHtml.js";
+import { forgetAffiliateChoice } from "../lib/affiliation/consent.js";
+import { eraseReferences } from "../lib/affiliation/rewards.js";
 import { collectLookups } from "../lib/exportLookups.js";
 import { requestLocale } from "../lib/locale.js";
 import { isAdmin } from "../lib/moderation.js";
 import { readAll } from "../lib/pagedReads.js";
+import { EXPORT_LINK_SECONDS, emptyQuarantine } from "../lib/moderationFiles.js";
+import { privatePhotosReady, withExportPhotos } from "../lib/photoAddresses.js";
 import { deleteUserStorageFiles, removeOwnedFiles, storageLeftovers, type StorageCleanup } from "../lib/storage.js";
 import { DatabaseReadError, parseDbRows, parseInput } from "../lib/validation.js";
 import { WISH_COPY_BUCKET } from "../lib/wishShare.js";
 import { messagesSchemaState, otherMembersMessageCopies } from "../lib/messaging.js";
 import { allOwnCopies, collectionsSchemaState } from "../lib/collections.js";
+import { removeResultImages } from "../lib/tryon/resultFiles.js";
+import { accountShares } from "../lib/tryon/shares.js";
 import { deleteAllPushTokens, pushReady } from "../lib/push.js";
 import { LOOK_IMAGE_BUCKET, lookImagesOf, lookPagesReady, removeLookImages } from "../lib/lookPages.js";
+import { forgetUsageStatsChoice, opensUsageStats } from "../lib/usageStats/consent.js";
+import { pieceTrendsOffered } from "../lib/usageStats/offer.js";
+import { forgetUsage } from "../lib/usageStats/record.js";
+import { usageStatsSchemaState } from "../lib/usageStats/schema.js";
+import { usageStatsClosedFor } from "../lib/memberCountry.js";
+import { MINIMUM_AGE_REQUIRED, minimumAgeOf } from "../lib/minimumAge.js";
+import { memberSeen } from "../lib/memberVisit.js";
 
 /** Corps de DELETE /api/me : le mot tapé par la personne (revérifié ici). */
 const deleteAccountSchema = z.object({ confirmation: z.string().max(40).refine((value) => isAccountDeletionWord(value)) });
@@ -41,6 +56,9 @@ const ADMIN_ACCOUNT_DELETION = {
 const RECEIVED_PIECE_ROWS = z.array(
   z.object({ sender_id: z.guid(), image_url: z.string().nullable(), image_thumb_url: z.string().nullable() })
 );
+
+/** Les deux choix sur les statistiques, chacun sa case (avis de l'avocat du 30 décembre 2026, point 13). */
+const isStatistics = (type: ConsentType) => type === "analytics" || type === "piece_trends";
 
 const recordConsentsSchema = z.object({
   consents: z
@@ -102,6 +120,10 @@ export default async function accountRoutes(fastify: FastifyInstance) {
       return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue." });
     }
 
+    // Là où les statistiques sont éteintes, un accord donné ailleurs ne vaut pas : l'app n'envoie rien.
+    const statsClosed = await usageStatsClosedFor(fastify, request, userId);
+    const trendsOffered = await pieceTrendsOffered(fastify, userId, statsClosed);
+
     // On ne garde que l'événement le plus récent par type (déjà trié par
     // created_at décroissant ci-dessus).
     type Row = { type: ConsentType; granted_at: string | null; revoked_at: string | null; document_version: string | null };
@@ -122,10 +144,11 @@ export default async function accountRoutes(fastify: FastifyInstance) {
     // consentement facultatif, un refus / retrait (revoked_at).
     const statuses: ConsentStatus[] = CONSENT_TYPES.map((type) => {
       const latest = latestByType.get(type);
-      const grantedAt = latest?.granted_at ?? null;
-      const decidedAt = grantedAt ?? latest?.revoked_at ?? null;
+      const grantedAt = isStatistics(type) && statsClosed ? null : (latest?.granted_at ?? null);
+      const decidedAt = latest?.granted_at ?? latest?.revoked_at ?? null;
       const version = latest?.document_version ?? null;
       const isCurrent = grantedAt !== null && (!isVersioned(type) || (version !== null && ACCEPTED_CONSENT_VERSIONS[type].includes(version)));
+      if (type === "piece_trends") return { type, grantedAt, decidedAt, version, isCurrent, offered: trendsOffered };
       if (type !== "analyse_video_ia" || !latestNamedPiece) return { type, grantedAt, decidedAt, version, isCurrent };
       const namedGrantedAt = latestNamedPiece.granted_at ?? null;
       const namedPiece = { grantedAt: namedGrantedAt, decidedAt: namedGrantedAt ?? latestNamedPiece.revoked_at ?? null, version: latestNamedPiece.document_version };
@@ -168,9 +191,36 @@ export default async function accountRoutes(fastify: FastifyInstance) {
 
     const userId = request.user!.id;
     const now = new Date().toISOString();
+    // L'inscription passe ici : le pays du membre est retenu avant sa réponse.
+    await memberSeen(fastify, request, userId);
+    // La déclaration d'âge vaut pour l'âge minimum de son pays : 18 ans aux États-Unis, 15 ailleurs (MINIMUM_AGE_BY_COUNTRY).
+    const age = parsed.data.consents.find((consent) => consent.type === "age_declaration");
+    if (age && age.version === CONSENT_VERSIONS.age_declaration && (await minimumAgeOf(fastify, request, userId)) > MINIMUM_AGE) {
+      return reply.code(403).send(MINIMUM_AGE_REQUIRED);
+    }
+    // Statistiques éteintes dans son pays, ou « pièces qui plaisent » non proposée à ce membre (lib/usageStats/offer.ts) :
+    // l'accord n'est pas enregistré, même demandé par une ancienne app, et l'app l'apprend. Un refus, si.
+    const refused = new Set<ConsentType>();
+    const asked = parsed.data.consents.filter((consent) => isStatistics(consent.type) && consent.granted !== false).map((consent) => consent.type);
+    if (asked.length > 0) {
+      const closed = await usageStatsClosedFor(fastify, request, userId);
+      if (closed && asked.includes("analytics")) refused.add("analytics");
+      if (asked.includes("piece_trends") && !(await pieceTrendsOffered(fastify, userId, closed))) refused.add("piece_trends");
+    }
+    // Base sans 0076 : elle ne connaît pas cette case. Rien n'a pu y être accepté, donc rien n'est à retirer.
+    const unknownThere = parsed.data.consents.some((consent) => consent.type === "piece_trends") && (await usageStatsSchemaState(fastify)) === "absent";
+    const consents = parsed.data.consents.filter((consent) => consent.granted === false ? !(unknownThere && consent.type === "piece_trends") : !refused.has(consent.type));
+    const answer = () => (refused.size > 0 ? reply.send({ notRecorded: [...refused] } satisfies RecordConsentsResponse) : reply.code(204).send());
+    if (consents.length === 0) return answer();
+
+    // Achats signalés par les boutiques : le retrait efface d'abord ce qui relie les achats au membre. Pas effacé : le
+    // retrait n'est pas enregistré, et l'app le redemande.
+    if (parsed.data.consents.some((consent) => consent.type === "affiliate_links" && consent.granted === false) && !(await eraseReferences(fastify, userId))) {
+      return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue." });
+    }
 
     const { error } = await fastify.supabaseAdmin.from("consents").insert(
-      parsed.data.consents.map((consent) => {
+      consents.map((consent) => {
         const granted = consent.granted !== false;
         return {
           user_id: userId,
@@ -186,8 +236,15 @@ export default async function accountRoutes(fastify: FastifyInstance) {
       request.log.error({ error }, "Échec d'enregistrement du consentement");
       return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue." });
     }
+    // Suivi des achats par lien affilié : le nouveau choix vaut dès la réponse suivante.
+    if (consents.some((consent) => consent.type === "affiliate_links")) forgetAffiliateChoice(userId);
+    // « Pièces qui plaisent » : un refus ou un retrait arrête la collecte et efface le détail déjà noté. Le choix sur les
+    // statistiques d'usage (PostHog, côté app) n'y touche pas, ni l'inverse.
+    const trends = consents.filter((consent) => consent.type === "piece_trends");
+    if (trends.length > 0 && trends.every(opensUsageStats)) forgetUsageStatsChoice(userId);
+    else if (trends.length > 0) forgetUsage(fastify, userId);
 
-    return reply.code(204).send();
+    return answer();
   });
 
   // Export RGPD (droit d'accès et de portabilité) : TOUTES les données
@@ -205,11 +262,14 @@ export default async function accountRoutes(fastify: FastifyInstance) {
       if (!query) return;
       const userId = request.user!.id;
 
-      const { data, failures } = await collectExport(fastify, userId, request.user!.email);
+      const { data: collected, failures } = await collectExport(fastify, userId, request.user!.email);
       if (failures.length > 0) {
         request.log.error({ failures }, "Export RGPD incomplet — échec de lecture");
         return reply.code(500).send({ error: "export_failed", message: "L'export a échoué, réessayez." });
       }
+      // Ses photos, par des adresses qui s'ouvrent encore un jour (migration 0074) ; jamais celle
+      // qu'une envie désigne : l'image d'une envie n'est pas une photo de membre (routes/wishlist.ts).
+      const data = { ...(await withExportPhotos(fastify, { ...collected, wishlistItems: [] }, EXPORT_LINK_SECONDS)), wishlistItems: collected.wishlistItems };
 
       // Fichier lisible : dans la langue de l'app (Accept-Language), dates dans
       // le fuseau de l'appareil (en-tête X-Time-Zone, jamais dans l'adresse :
@@ -224,6 +284,7 @@ export default async function accountRoutes(fastify: FastifyInstance) {
             locale,
             timeZone,
             storageOrigin: storageOrigin(),
+            photosExpire: await privatePhotosReady(fastify),
             // Nom de la section et de la colonne seulement, jamais sa valeur.
             onUnknownColumn: (section, column) => request.log.warn({ section, column }, "Export lisible : colonne inconnue, affichée sous son nom brut"),
           });
@@ -305,6 +366,17 @@ export default async function accountRoutes(fastify: FastifyInstance) {
         return reply.code(500).send({ error: "internal_error", message: "La suppression a échoué." });
       }
     }
+    // « Avis » (0064) : les images d'essai qu'il a envoyées et reçues dans des
+    // messages (rangées hors de son dossier, sous un nom au hasard), et les
+    // copies des pièces envoyées avec par l'autre membre. Même règle : base
+    // qui n'a pas répondu, la suppression s'arrête.
+    let sharedTries: Awaited<ReturnType<typeof accountShares>>;
+    try {
+      sharedTries = await accountShares(fastify, userId);
+    } catch {
+      request.log.error("Lecture des essais envoyés impossible avant suppression du compte");
+      return reply.code(500).send({ error: "internal_error", message: "La suppression a échoué." });
+    }
     // Lot collections : ses collections partent avec le compte (cascade en
     // base) ; les copies des images montrées à ses amis sont effacées ici
     // (elles sont aussi dans son dossier, vidé juste après). Sans la
@@ -346,15 +418,17 @@ export default async function accountRoutes(fastify: FastifyInstance) {
     const receivedCopies = await removeOwnedFiles(fastify, WISH_COPY_BUCKET, [
       ...received.flatMap((piece) => [piece.image_url, piece.image_thumb_url].flatMap((url) => (url ? [{ ownerId: piece.sender_id, url }] : []))),
       ...messageCopies,
+      ...sharedTries.copies,
       ...collectionCopies,
     ]);
+    const sharedImages = await removeResultImages(fastify, sharedTries.imagePaths);
 
     // Le droit à l'effacement ne dépend pas d'un incident de stockage
     // (décision du fondateur, 2026-10-15) : un fichier qui refuse de
     // s'effacer est compté et signalé au journal — des nombres, jamais un
     // identifiant —, puis le compte est supprimé quand même.
     const lookCopiesUnread: StorageCleanup[] = lookCopiesLeft ? [{ bucket: LOOK_IMAGE_BUCKET, removed: 0, failed: 0, unreadable: true }] : [];
-    const leftovers = storageLeftovers([receivedCopies, ...lookCopiesUnread, ...(await deleteUserStorageFiles(fastify, userId))]);
+    const leftovers = storageLeftovers([receivedCopies, sharedImages, ...lookCopiesUnread, ...(await deleteUserStorageFiles(fastify, userId)), ...(await emptyQuarantine(fastify, userId))]);
     if (leftovers.length > 0) request.log.warn({ leftovers }, "Suppression de compte : fichiers restés dans le stockage, à nettoyer");
 
     // Lot notifications : ses appareils sont oubliés tout de suite (la base
@@ -373,6 +447,10 @@ export default async function accountRoutes(fastify: FastifyInstance) {
       request.log.error({ error }, "Échec de suppression du compte");
       return reply.code(500).send({ error: "internal_error", message: "La suppression a échoué." });
     }
+    // Une photo masquée rangée pendant la suppression même (0069) : l'espace
+    // privé est vidé une seconde fois, maintenant que plus rien n'y arrive.
+    const kept = storageLeftovers(await emptyQuarantine(fastify, userId));
+    if (kept.length > 0) request.log.warn({ leftovers: kept }, "Suppression de compte : photos masquées restées dans l'espace privé, à nettoyer");
 
     return reply.code(204).send();
   });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { RESULT_BAR_OPACITY } from "../src/lib/post-vote";
 import { avatarBackgrounds, darkPalette, lightPalette, type Palette } from "../src/theme/tokens";
 
 // Contrastes AA (4,5:1 pour le texte) des couples de couleurs réellement
@@ -92,6 +93,17 @@ describe("contrastes AA des deux palettes (lot 3)", () => {
       expect(contrast(palette.surNuit, veiled)).toBeGreaterThanOrEqual(4.5);
     });
   }
+
+  // Relecture du 30 décembre 2026 : l'avis sur une pièce essayée. La barre bronze du résultat passe sous son nom, son prix et sa
+  // boutique, et « Lien affilié » (components/post-tryon.tsx).
+  it("les mots d'une pièce se lisent sur la barre du résultat, dans les deux thèmes", () => {
+    for (const palette of [lightPalette, darkPalette]) {
+      const barre = `#${[1, 3, 5].map((i) => [palette.signe, palette.pose].map((hex) => parseInt(hex.slice(i, i + 2), 16))).map(([dessus, fond]) => Math.round(RESULT_BAR_OPACITY * dessus! + (1 - RESULT_BAR_OPACITY) * fond!).toString(16).padStart(2, "0")).join("")}`;
+      for (const mots of [palette.encre, palette.acierSurPlinthe]) expect(contrast(mots, barre), `${mots} sur ${barre}`).toBeGreaterThanOrEqual(4.5);
+      // Refusé : le gris ordinaire, qui ne s'y lisait pas assez.
+      expect(contrast(palette.acier, barre)).toBeLessThan(4.5);
+    }
+  });
 
   it("le fond sombre n'est jamais un noir pur", () => {
     // Nouveau look (« noir et ivoire ») : plus profond qu'avant (#141312), toujours plus clair qu'un écran éteint.

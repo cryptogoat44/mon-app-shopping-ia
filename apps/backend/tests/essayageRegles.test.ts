@@ -131,7 +131,7 @@ describe("porte d'âge (18 ans), calculée au jour près à Paris", () => {
 });
 
 describe("consentement versionné et accès à un essai", () => {
-  const VERSION = "2026-11-v1";
+  const VERSION = "2026-12-v4";
   const profile = (fields: Partial<TryonProfileRow>): TryonProfileRow => ({
     age_status: "adult",
     age_checked_at: "2026-11-01T10:00:00Z",

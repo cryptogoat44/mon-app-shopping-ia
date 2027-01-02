@@ -5,6 +5,7 @@ import { EnlargeableImage, type ZoomState } from "@/components/image-viewer";
 import { PieceTile } from "@/components/piece-tile";
 import type { Size } from "@/lib/crop-geometry";
 import { twoStepSources } from "@/lib/piece-image";
+import { photoKey } from "@/lib/photo-source";
 import { piecePhotoFrame, samePhotoShape, type PiecePhotoPlace } from "@/lib/piece-photo";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { duration, easing } from "@/theme/motion";
@@ -36,6 +37,7 @@ export function ProductFrame({
   fullResolution = false,
   edgeColor,
   place,
+  verified,
 }: {
   hdUri?: string | null;
   fallbackUri: string;
@@ -51,6 +53,8 @@ export function ProductFrame({
   edgeColor?: string | null;
   /** Une fiche : la place de la photo sur cet écran (lib/piece-photo.ts) ; sans elle, 4:5. */
   place?: PiecePhotoPlace;
+  /** Achat vérifié : sa marque sur la photo (components/verified-mark.tsx). */
+  verified?: boolean;
 }) {
   const reduceMotion = useReduceMotion();
   const [natural, setNatural] = useState<{ uri: string; size: Size } | null>(null);
@@ -68,12 +72,13 @@ export function ProductFrame({
         onZoomStateChange={onZoomStateChange}
         fullResolution={fullResolution}
         edgeColor={edgeColor}
+        verified={verified}
         style={styles.frame}
       />
     );
   }
   const honest = twoStepSources("large", hdUri, fallbackUri) === null;
-  const known = natural?.uri === fallbackUri ? natural.size : null;
+  const known = natural?.uri === photoKey(fallbackUri) ? natural.size : null;
   const frame = piecePhotoFrame(known, place, honest);
   function measured(next: Size) {
     if (!place || (known && samePhotoShape(known, next))) return;
@@ -82,9 +87,9 @@ export function ProductFrame({
     const given = frame.height - piecePhotoFrame(next, place, honest).height;
     if (given > 0 && !reduceMotion && Platform.OS !== "web") setRoom((previous) => ({ id: (previous?.id ?? 0) + 1, height: given }));
     else setRoom(null);
-    setNatural({ uri: fallbackUri, size: next });
+    setNatural({ uri: photoKey(fallbackUri), size: next });
   }
-  const photo = <HeroPhoto hdUri={hdUri} fallbackUri={fallbackUri} edgeColor={edgeColor} frame={frame} place="single" onSize={measured} />;
+  const photo = <HeroPhoto hdUri={hdUri} fallbackUri={fallbackUri} edgeColor={edgeColor} frame={frame} place="single" onSize={measured} verified={verified} />;
   return (
     <>
       {enlargeable ? (

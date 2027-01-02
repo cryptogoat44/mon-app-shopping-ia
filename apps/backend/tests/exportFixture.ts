@@ -411,7 +411,7 @@ export function fixture(): ExportData {
     tryonProfile: {
       age_status: "adult",
       age_checked_at: "2026-10-05T09:00:00+00:00",
-      consent_version: "2026-11-v1",
+      consent_version: "2026-12-v4",
       consent_accepted_at: "2026-10-05T09:01:00+00:00",
       consent_withdrawn_at: null,
     },
@@ -510,7 +510,93 @@ export function fixture(): ExportData {
     ],
     // Quotas par membre (migration 0053) : un abonnement et les compteurs du mois.
     memberEntitlements: [{ entitlement: "miroir", expires_at: "2026-12-06T18:00:00+00:00", source: "revenuecat", updated_at: "2026-11-06T18:00:00+00:00" }],
+    // « Avis » (migration 0064) : un essai envoyé à un ami, jamais l'image.
+    tryonShares: [
+      {
+        message_id: "7d000000-0000-4000-8000-000000000001",
+        recipient_id: FRIEND,
+        pieces: [{ title: "Veste en daim camel", imageUrl: "https://stockage.example/post-media/veste.jpg", imageThumbUrl: "https://stockage.example/post-media/veste-mini.jpg", merchantName: "Maison Rivière", merchantUrl: "https://maison-riviere.example/veste", productMatchId: null, priceMin: 240, currency: "EUR" }],
+        created_at: "2026-10-06T18:10:00+00:00",
+        expires_at: "2026-11-05T18:10:00+00:00",
+      },
+    ],
+    // « Avis dans le Fil » (migration 0067) : un essai publié, et deux réponses à ceux d'un ami.
+    tryonPosts: [
+      {
+        post_id: OWN_POST,
+        pieces: ["Trench en coton", "Manteau en laine"].map((title) => ({ title, imageUrl: "https://stockage.example/post-media/piece.jpg", imageThumbUrl: "https://stockage.example/post-media/piece-mini.jpg", merchantName: "Maison Rivière", merchantUrl: "https://maison-riviere.example/piece", productMatchId: null, priceMin: 310, currency: "EUR" })),
+        vote: "which",
+        created_at: "2026-10-07T18:10:00+00:00",
+      },
+    ],
+    tryonVotes: [
+      { post_id: FRIEND_POST, vote: "which", choice: 1, created_at: "2026-10-08T18:10:00+00:00", updated_at: "2026-10-09T18:10:00+00:00" },
+      { post_id: BLOCKER_POST, vote: "yes_no", choice: 1, created_at: "2026-10-07T18:10:00+00:00", updated_at: "2026-10-07T18:10:00+00:00" },
+    ],
     monthlyQuota: { month: "2026-11", searches_counted: 37, tryon_free_used: 2, tryon_bonus_remaining: 4 },
+    // Les trois formules (migration 0063) : une période payée, un bonus d'achat, deux périodes, deux mois de référence.
+    applePeriods: [
+      {
+        entitlement: "miroir",
+        started_at: "2026-12-06T18:00:00+00:00",
+        ends_at: "2027-01-06T18:00:00+00:00",
+        revoked_at: null,
+        will_renew: true,
+        renews_as: "video",
+        renewal_signed_at: "2026-12-06T18:00:11+00:00",
+        used_searches: 0,
+        used_photos: 0,
+        used_videos: 0,
+        used_live_seconds: 0,
+        product_id: "spotto.miroir.mensuel",
+        environment: "Production",
+        signed_at: "2026-12-06T18:00:10+00:00",
+        updated_at: "2026-12-06T18:00:12+00:00",
+      },
+    ],
+    purchaseBonuses: [{ id: "0f100000-0000-4000-8000-000000000001", network: "reseau_essai", order_ref: "CMD-2026-118", searches: 100, photos: 5, granted_at: "2026-12-03T10:00:00+00:00" }],
+    memberUsage: [
+      {
+        period_start: "2026-11-14T23:00:00+00:00",
+        period_end: "2026-12-06T18:00:00+00:00",
+        formula: "gratuit",
+        searches: 41,
+        search_calls: 97,
+        photos: 3,
+        videos: 0,
+        live_seconds: 0,
+        tryon_cost_usd: 0.225,
+        updated_at: "2026-12-05T20:00:00+00:00",
+      },
+      {
+        period_start: "2026-12-06T18:00:00+00:00",
+        period_end: "2027-01-06T18:00:00+00:00",
+        formula: "miroir",
+        searches: 312,
+        search_calls: 640,
+        photos: 12,
+        videos: 7,
+        live_seconds: 754,
+        tryon_cost_usd: 9.4312,
+        updated_at: "2026-12-29T20:00:00+00:00",
+      },
+    ],
+    rewardRefs: [
+      { month: "2026-11", created_at: "2026-11-20T08:00:00+00:00" },
+      { month: "2026-12", created_at: "2026-12-02T08:00:00+00:00" },
+    ],
+    reportedPurchases: [
+      { id: "0f200000-0000-4000-8000-000000000001", network: "reseau_essai", order_ref: "e".repeat(64), product_match_id: null, vault_item_id: null, proves: true, state: "added", reported_at: "2026-12-03T10:05:00+00:00" },
+    ],
+    moderatedPhotos: [
+      { id: "0f300000-0000-4000-8000-000000000001", url: "https://projet.supabase.co/storage/v1/object/public/post-media/u/a.jpg", reason: "removed", state: "held", purge_after: "2027-01-20T09:00:00+00:00", created_at: "2026-12-21T09:00:00+00:00", temporary_link: "https://projet.supabase.co/storage/v1/object/sign/quarantaine/u/post-media__a.jpg?token=essai" },
+    ],
+    memberCountry: [{ country: "FR", seen_on: "2026-12-30" }],
+    tryonProviderJobs: [{ job: "essai-numero-1", provider: "fashn", created_at: "2026-12-30T10:00:00+00:00" }],
+    usageEvents: [
+      { kind: "clic_boutique", day: "2026-12-30", piece_name: "Robe portefeuille en lin", brand: "Sézane", category: "Robes", price: 140, currency: "EUR", country: "FR", source: null },
+      { kind: "achat", day: "2026-12-29", piece_name: null, brand: null, category: null, price: null, currency: null, country: null, source: "reseau" },
+    ],
   };
 }
 

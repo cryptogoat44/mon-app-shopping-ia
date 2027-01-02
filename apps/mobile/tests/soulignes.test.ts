@@ -101,9 +101,6 @@ describe("règle : un lien = ...lienSouligne (seul sur sa ligne) ou ...lienDansU
     expect(tous.filter(({ definition }) => traitALaMain(definition)).map(({ id }) => id)).toEqual([]);
     // Ni sur plusieurs lignes, ni ailleurs qu'une ligne de style.
     expect(sources.filter(({ code }) => /textDecorationLine: "underline"/.test(code)).map(({ fichier }) => fichier)).toEqual([]);
-    // Les deux blancs à remplir : le demi-gras seul.
-    for (const fichier of ["components/legal-document-view.tsx", "app/aide.tsx"])
-      expect(readFileSync(join(SRC, fichier), "utf8"), fichier).toContain("  placeholder: { fontWeight: weight.semibold },");
   });
 
   it("le garde-fou refuse un trait à la main, et accepte les deux styles communs", () => {

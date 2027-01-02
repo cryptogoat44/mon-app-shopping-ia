@@ -4,7 +4,7 @@ import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 import { parseRecoveryUrl, recoveryExchangeProblem } from "../src/lib/password-recovery";
 import { parseConfirmationUrl } from "../src/lib/email-confirmation";
-import { HELP_PATH, helpContactText } from "../src/lib/help";
+import { HELP_PATH } from "../src/lib/help";
 
 // Chantier 3 (comptes et modération) : liens des e-mails en flux PKCE,
 // page « Aide et contact », textes FR/EN.
@@ -63,13 +63,6 @@ describe("lien de confirmation ouvert sur le site", () => {
 describe("page « Aide et contact »", () => {
   it("a une adresse publique fixe (adresse d'assistance de l'App Store)", () => {
     expect(HELP_PATH).toBe("/aide");
-  });
-
-  it("montre l'adresse de contact, ou l'emplacement à compléter dans la langue active", () => {
-    const placeholders = { fr: "[À compléter : adresse e-mail de contact]", en: "[To be completed: contact email address]" };
-    expect(helpContactText("fr", "contact@exemple.fr", placeholders)).toBe("contact@exemple.fr");
-    expect(helpContactText("fr", null, placeholders)).toBe(placeholders.fr);
-    expect(helpContactText("en", null, placeholders)).toBe(placeholders.en);
   });
 
   it("a les mêmes questions en français et en anglais", () => {

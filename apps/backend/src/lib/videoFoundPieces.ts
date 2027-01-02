@@ -40,6 +40,7 @@ import { VIDEO_PRODUCTS_LIMIT } from "@monapp/shared-types";
 import { env } from "../env.js";
 import { fetchAffiliateUrls, isAffiliateLink } from "./affiliateLinks.js";
 import { parisDayOf } from "./lookPages.js";
+import { isListingPage } from "./listingPage.js";
 import { displayedSection, keptMatchRows, trustOfferOf } from "./searchRows.js";
 import { looksLikeFakeShop } from "./shopTrust.js";
 import { DatabaseReadError, parseDbRows, webUrlOrNull } from "./validation.js";
@@ -363,7 +364,7 @@ async function ranksOf(fastify: Server, matchIds: readonly string[]): Promise<Ma
 }
 
 /** Le premier résultat que l'on peut montrer aux autres sur la foi d'UNE SEULE recherche, par recherche : jamais un résultat
- * trouvé avec les mots tapés, ni une boutique masquée, ni une adresse qui imite une marque (looksLikeFakeShop : le prix
+ * trouvé avec les mots tapés, ni une page de liste (lib/listingPage.ts), ni une boutique masquée, ni une adresse qui imite une marque (looksLikeFakeShop : le prix
  * suspect se juge parmi toutes les offres, qu'on ne relit pas ici ; dans le doute, la suivante). Les lignes d'une recherche
  * tiennent dans CHUNK × SPOT_ITEMS_MAX, sous les 1 000 que la base rend en une lecture. */
 export async function readFirstShown(fastify: Server, searchIds: readonly string[]): Promise<Map<string, FirstShown>> {
@@ -379,7 +380,7 @@ export async function readFirstShown(fastify: Server, searchIds: readonly string
   const first = new Map<string, FirstShown>();
   for (const match of parts.flat()) {
     if (first.has(match.search_id) || match.origin === "words" || webUrlOrNull(match.merchant_url) === null) continue;
-    if (looksLikeFakeShop(match.merchant_url) || keptMatchRows([match]).length === 0) continue;
+    if (looksLikeFakeShop(match.merchant_url) || isListingPage(match.merchant_url) || keptMatchRows([match]).length === 0) continue;
     first.set(match.search_id, match);
   }
   return first;
@@ -540,8 +541,9 @@ export async function readFoundPiece(fastify: FastifyInstance, link: VideoLink, 
       productName: row.product_name,
       brand: row.brand,
       imageUrl: row.image_hd_url ?? row.image_url,
-      priceValue: priceOf(row.price_min),
-      currency: row.currency?.trim() || null,
+      // Jamais le prix d'une page de liste (trustOfferOf, lib/listingPage.ts).
+      priceValue: trustOfferOf(row).priceValue ?? null,
+      currency: trustOfferOf(row).currency?.trim() || null,
       merchantName: row.merchant_name,
       merchantUrl: affiliateUrl ?? row.merchant_url,
       isAffiliate: isAffiliateLink(affiliateUrl, row.merchant_url),

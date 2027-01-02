@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { env } from "../src/env.js";
+import { formulasReady } from "../src/lib/formulas/formula.js";
 import { capacityLogFields, QUOTA_ROWS, reserveSearch, searchCapacityBeforeComplementAi, searchCapacityForVideoAi } from "../src/lib/searchCapacity.js";
 import { buildTestApp, createTestUser, deleteTestUser, type TestUser } from "./helpers.js";
 import { migration0029Applied } from "./migration0029.js";
@@ -334,8 +335,11 @@ describe("plafond des recherches SerpApi (fonctions de la base, lot 4 quater)", 
       const first = await searchAt(new Date(), "processing");
       expect(await reserveSearch(app, app.log, user.id, first)).toEqual({ allowed: true, reservationId: expect.any(Number) });
       const second = await searchAt(new Date(), "processing");
-      expect(await reserveSearch(app, app.log, user.id, second)).toEqual({ allowed: false, limit: "user", resumesOn: null });
-      expect(await rowsBetween(start, new Date(Date.now() + MINUTE))).toHaveLength(1);
+      // Avec 0063, la part du jour vient de formula_settings (50), pas de
+      // SERPAPI_USER_DAILY_CAP : la 2e passe (refus vérifié par supabase/verifications/0063-essai.sql).
+      const formulas = await formulasReady(app);
+      expect(await reserveSearch(app, app.log, user.id, second)).toEqual(formulas ? { allowed: true, reservationId: expect.any(Number) } : { allowed: false, limit: "user", resumesOn: null });
+      expect(await rowsBetween(start, new Date(Date.now() + MINUTE))).toHaveLength(formulas ? 2 : 1);
     } finally {
       Object.assign(env, { SERPAPI_DAILY_CAP: saved.daily, SERPAPI_MONTHLY_CAP: saved.monthly, SERPAPI_USER_DAILY_CAP: saved.user });
       await app.supabaseAdmin.from("serpapi_calls").delete().gte("called_at", start.toISOString());

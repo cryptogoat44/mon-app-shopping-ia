@@ -36,6 +36,12 @@
 // VOTRE dernier message si l'autre membre a ouvert la conversation après lui
 // (« Vu ») ; null sinon (« Envoyé » : pas encore lu, ou pas par une lecture
 // qui peut être montrée).
+// 1er janvier 2027 (« Retirer » un message, lib/unsend.ts) : avec elles,
+// `unsendFrom`, la date du plus ancien de VOS messages dont on est sûr que
+// l'autre membre ne l'a pas ouvert. Sûr : envoyé depuis que les deux réglages
+// sont allumés et que la conversation est ouverte (toute lecture est alors
+// montrée), et après sa dernière lecture. Les mêmes règles que « Vu » : rien
+// n'est dit quand rien ne peut être montré.
 import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { ConversationReadReceipts } from "@monapp/shared-types";
@@ -203,22 +209,42 @@ const OWN_MESSAGE_ROWS = z.array(z.object({ created_at: z.string() }));
  * nommée que si la base a la migration 0044, sondée à part : 0043 fonctionne
  * sans 0044, et l'inverse. */
 async function ownLastMessageAt(fastify: FastifyInstance, mine: Side): Promise<string | null> {
-  let builder = fastify.supabaseAdmin.from("messages").select("created_at").eq("conversation_id", mine.conversation_id).eq("sender_id", mine.user_id).is("hidden_at", null);
-  if (await messageActionsReady(fastify)) builder = builder.is("deleted_at", null);
-  if (mine.cleared_at) builder = builder.gt("created_at", mine.cleared_at);
-  const rows = parseDbRows(OWN_MESSAGE_ROWS, await builder.order("created_at", { ascending: false }).limit(1), "Dernier message de la personne qui regarde");
+  const rows = parseDbRows(OWN_MESSAGE_ROWS, await ownMessages(fastify, mine, await messageActionsReady(fastify)).order("created_at", { ascending: false }).limit(1), "Dernier message de la personne qui regarde");
   return rows[0]?.created_at ?? null;
 }
+
+/** Les messages de ce membre, tels que sa conversation les montre (ownLastMessageAt). */
+function ownMessages(fastify: FastifyInstance, mine: Side, actions: boolean) {
+  let builder = fastify.supabaseAdmin.from("messages").select("created_at").eq("conversation_id", mine.conversation_id).eq("sender_id", mine.user_id).is("hidden_at", null);
+  if (actions) builder = builder.is("deleted_at", null);
+  if (mine.cleared_at) builder = builder.gt("created_at", mine.cleared_at);
+  return builder;
+}
+
+/** Le plus ancien message de `mine` dont on est sûr que l'autre membre ne l'a pas ouvert, ou null. `since` : depuis quand les
+ * deux réglages sont allumés ensemble. Une seule lecture, et aucune quand l'autre membre n'a rien de non lu (presque toujours). */
+async function firstUnopenedAt(fastify: FastifyInstance, mine: Side, theirs: Side, since: string | null): Promise<string | null> {
+  if (!theirs.unread || since === null || !(await messageActionsReady(fastify))) return null;
+  const sure = [Date.parse(since), ...(theirs.invitation_at === null ? [] : [Date.parse(theirs.invitation_at)]), ...(theirs.last_read_at === null ? [] : [Date.parse(theirs.last_read_at) + 1])];
+  if (!sure.every(Number.isFinite)) return null;
+  const from = new Date(Math.max(...sure)).toISOString();
+  const rows = parseDbRows(OWN_MESSAGE_ROWS, await ownMessages(fastify, mine, true).gte("created_at", from).order("created_at", { ascending: true }).limit(1), "Premier message pas encore ouvert");
+  return rows[0]?.created_at ?? null;
+}
+
+/** Ce que l'app reçoit d'une conversation : les confirmations de lecture, et `unsendFrom` s'il y en a un. */
+export type ReceiptsPart = { readReceipts: ConversationReadReceipts | null; unsendFrom?: string };
+const NO_RECEIPTS: ReceiptsPart = { readReceipts: null };
 
 /** Ce que `mine.user_id` peut savoir des lectures de l'autre membre (règles
  * en tête de fichier). `mine` et `theirs` : les deux côtés de la
  * conversation, tels qu'ils viennent d'être lus. Ne relève jamais d'erreur :
  * une lecture impossible vaut « rien à montrer », la conversation et l'envoi
  * d'un message continuent sans. */
-export async function readReceiptsFor(fastify: FastifyInstance, log: FastifyBaseLogger, mine: Side | null, theirs: Side | null): Promise<ConversationReadReceipts | null> {
-  if (!mine || !theirs || !openBothWays(mine, theirs)) return null;
+export async function readReceiptsFor(fastify: FastifyInstance, log: FastifyBaseLogger, mine: Side | null, theirs: Side | null): Promise<ReceiptsPart> {
+  if (!mine || !theirs || !openBothWays(mine, theirs)) return NO_RECEIPTS;
   try {
-    if (!(await readReceiptsReady(fastify))) return null;
+    if (!(await readReceiptsReady(fastify))) return NO_RECEIPTS;
     const members = [mine.user_id, theirs.user_id];
     const [settings, suspended] = await Promise.all([
       fastify.supabaseAdmin
@@ -229,27 +255,31 @@ export async function readReceiptsFor(fastify: FastifyInstance, log: FastifyBase
       suspendedAmong(fastify, [theirs.user_id]),
     ]);
     // Les deux réglages, allumés tous les deux (un profil introuvable : rien).
-    if (!members.every((id) => settings.some((row) => row.id === id && row.read_receipts === true))) return null;
-    if (suspended.has(theirs.user_id)) return null;
+    if (!members.every((id) => settings.some((row) => row.id === id && row.read_receipts === true))) return NO_RECEIPTS;
+    if (suspended.has(theirs.user_id)) return NO_RECEIPTS;
     // Sa lecture, seulement si elle a été faite pendant que les DEUX réglages étaient allumés.
     const since = (id: string) => settings.find((row) => row.id === id)?.read_receipts_since;
-    const readAt = shownReadAt(theirs, laterSince(since(mine.user_id), since(theirs.user_id)));
-    if (readAt === null) return { seenAt: null };
+    const bothSince = laterSince(since(mine.user_id), since(theirs.user_id));
+    const readAt = shownReadAt(theirs, bothSince);
     // Jamais l'heure de cette lecture : la date de MON dernier message, si elle le couvre.
-    return { seenAt: seenStamp(readAt, await ownLastMessageAt(fastify, mine)) };
+    const [seenAt, unsendFrom] = await Promise.all([
+      readAt === null ? null : ownLastMessageAt(fastify, mine).then((last) => seenStamp(readAt, last)),
+      firstUnopenedAt(fastify, mine, theirs, bothSince),
+    ]);
+    return { readReceipts: { seenAt }, ...(unsendFrom === null ? {} : { unsendFrom }) };
   } catch {
     // Colonne disparue (retour en arrière de 0043) ou panne : la sonde est
     // refaite. Ni identifiant ni détail au journal.
     resetReadReceiptsProbe();
     log.warn("Confirmations de lecture : lecture impossible, rien n'est montré");
-    return null;
+    return NO_RECEIPTS;
   }
 }
 
 /** Les mêmes confirmations juste après l'envoi d'un message, pour
  * l'expéditeur : les deux côtés sont relus (l'envoi vient peut-être d'ouvrir
  * la conversation). Ne relève jamais d'erreur. */
-export async function readReceiptsAfterSend(fastify: FastifyInstance, log: FastifyBaseLogger, conversationId: string, senderId: string): Promise<ConversationReadReceipts | null> {
+export async function readReceiptsAfterSend(fastify: FastifyInstance, log: FastifyBaseLogger, conversationId: string, senderId: string): Promise<ReceiptsPart> {
   try {
     const sides = parseDbRows(
       SIDE_ROWS,
@@ -264,7 +294,7 @@ export async function readReceiptsAfterSend(fastify: FastifyInstance, log: Fasti
     );
   } catch {
     log.warn("Confirmations de lecture : lecture impossible, rien n'est montré");
-    return null;
+    return NO_RECEIPTS;
   }
 }
 

@@ -18,9 +18,12 @@ import type {
   MerchantLinkContext,
   ModerationActionRequest,
   ModerationActionType,
+  ModerationDecisionResponse,
   ModerationPage,
   ModerationStatus,
   Post,
+  PostTryonVote,
+  PostTryonVoteRequest,
   PrivacyLevel,
   Profile,
   ProductMatchClickResponse,
@@ -110,10 +113,12 @@ import type {
   FriendWishPage,
   UpdateFriendShelvesRequest,
 } from "@monapp/shared-types";
-import type { ShopOffer } from "@monapp/shared-types";
-import { CLIENT_LEVEL, COMPLEMENT_DEFERRED, CONSENT_VERSIONS, NAMED_PIECE_AI, NAMED_PIECE_CONSENT_VERSION, parseSearchCapacity, type NamedPieceReply, type SearchCapacityStatus, type SearchComplementRequest } from "@monapp/shared-types";
+import type { CountryRules, RecordConsentsResponse, ShopOffer } from "@monapp/shared-types";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
+import { ageDeclarationVersion, CLIENT_LEVEL, COMPLEMENT_DEFERRED, CONSENT_VERSIONS, NAMED_PIECE_AI, NAMED_PIECE_CONSENT_VERSION, parseSearchCapacity, type NamedPieceReply, type SearchCapacityStatus, type SearchComplementRequest } from "@monapp/shared-types";
 import { LENS_CATEGORY_FIELD, isLensCategory, type LensCategory } from "@monapp/shared-types";
 import { SEARCH_CHRONO_STEPS, type SearchChronoReply } from "@monapp/shared-types";
+import { countryHeaders, countryRules, readCountryRules } from "./app-country";
 import { foundCrop } from "./named-piece-zone";
 import type { PieceAi } from "./spot-draft";
 import { CLIENT_LEVEL_QUERY, parseFollowResponse } from "./follow-state";
@@ -139,13 +144,14 @@ import { noteWishAdded, noteWishRemoved } from "./wishlist-cache";
 import { ALERTS_UNAVAILABLE, isAlertsUnavailable, readWishAlertState, readWishAlertStates, readWishAlertsStatus, setWishAlertsStatus } from "./wish-alerts";
 import { createStatusLoader } from "./status-loading";
 import { POST_EXTRAS_UNAVAILABLE, readPostExtrasStatus, setPostExtrasStatus } from "./post-extras";
-import { isDataUri } from "./data-uri";
+import { encodeBase64, isDataUri } from "./data-uri";
 import { waitNow, waitSince } from "./wait-clock";
 import { serverRequestStarted } from "./server-first-response";
 import { wasTimedOut } from "./app-timeout";
 import { recentSearchesPath } from "./recent-searches";
 import { nextMoment } from "./history-marks";
 import { noteLikeAnswer, withLikeAnswers } from "./post-like";
+import { noteVoteAnswer, withVoteAnswers } from "./post-vote";
 import { readPhotoFacts, readPhotosResponse, type PhotoFacts } from "./piece-gallery";
 import { foundPiecesOff, readFoundPieceDetail, readFoundPieces, type AttestAnswer } from "./found-pieces";
 import { mostSpottedOff, readMostSpotted } from "./most-spotted";
@@ -169,10 +175,14 @@ export { ApiError };
  * lib/upload-request.ts, qui suit l'envoi de la photo ; tout le reste
  * (en-têtes, mesure, erreurs, mise à jour obligatoire) est commun. */
 export async function authorizedFetch(path: string, init?: RequestInit, upload?: UploadWatch): Promise<Response> {
-  const { data } = await supabase.auth.getSession();
+  // Jeton périmé : getSession attend le nouveau (un seul renouvellement, partagé par tous les appels) ; l'écran, lui, est là.
+  const { data, error: renewalError } = await supabase.auth.getSession();
   const token = data.session?.access_token;
 
   if (!token) {
+    // Vitesse (31 décembre 2026) : pas renouvelé faute de réponse, la session est toujours là. Une coupure du réseau comme une
+    // autre (l'état connu reste affiché), jamais « Votre session a pris fin ».
+    if (isAuthRetryableFetchError(renewalError)) throw new TypeError("Network request failed");
     throw new NoSessionError();
   }
 
@@ -188,6 +198,8 @@ export async function authorizedFetch(path: string, init?: RequestInit, upload?:
       ...init?.headers,
       // App iPhone : son numéro de build (mise à jour obligatoire, app-update.ts).
       ...appBuildHeaders(),
+      // La région réglée et le pays de l'App Store (essayage, âge minimum : lib/app-country.ts).
+      ...countryHeaders(),
       "Accept-Language": acceptLanguage(),
       Authorization: `Bearer ${token}`,
     },
@@ -250,6 +262,16 @@ export async function fetchAppVersionInfo(): Promise<{ minimumBuild: number | nu
   connectivity.reached();
   if (!response.ok) return null;
   return readAppVersionInfo(await response.json().catch(() => null));
+}
+
+/** Les règles du pays (âge minimum, statistiques d'usage), avec ou sans compte (lib/use-app-country.ts). En dehors
+ * d'authorizedFetch : ni la mesure de la première réponse, ni la capsule du réseau ne la comptent. null : pas de réponse utile. */
+export async function fetchCountryRules(): Promise<CountryRules | null> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  const headers = { ...appBuildHeaders(), ...countryHeaders(), "Accept-Language": acceptLanguage(), ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  const response = await fetch(`${apiUrl}/api/country-rules`, { headers });
+  return response.ok ? readCountryRules(await response.json().catch(() => null)) : null;
 }
 
 /** La sonde de la capsule « Pas de connexion » (build 11, croquis 35, lib/connectivity.ts) : la même adresse, sans
@@ -580,22 +602,21 @@ export async function fetchVaultItem(id: string): Promise<VaultItemDetail> {
 }
 
 /** « Je l'ai achetée » (résultat ou envie). Proposition déjà dans le Vault :
- * le serveur renvoie la pièce déjà là (`alreadyInVault`), rien n'est créé. */
+ * le serveur renvoie la pièce déjà là (`alreadyInVault`), rien n'est créé. La catégorie : le serveur la choisit d'après la
+ * pièce (30 décembre 2026) ; elle se change sur la fiche. */
 export async function addVaultItemFromMatch(params: {
   title: string;
   imageUrl: string;
-  category: VaultCategory;
   productMatchId: string;
 }): Promise<CreateVaultItemResponse> {
   const formData = new FormData();
   formData.append("title", params.title);
-  formData.append("category", params.category);
   formData.append("imageUrl", params.imageUrl);
   formData.append("productMatchId", params.productMatchId);
 
   const response = await authorizedFetch("/api/vault", { method: "POST", body: formData });
   const item: CreateVaultItemResponse = await response.json();
-  if (item.alreadyInVault !== true) track("vault_item_added", { source: "spotter", category: params.category });
+  if (item.alreadyInVault !== true) track("vault_item_added", { source: "spotter", category: item.category });
   return item;
 }
 
@@ -714,12 +735,20 @@ export async function removeFollower(userId: string): Promise<void> {
   await authorizedFetch(`/api/followers/${userId}`, { method: "DELETE" });
 }
 
-/** Une page de publications. Un « j'aime » répondu pendant cette lecture y garde sa réponse (lib/post-like.ts). */
+/** L'adresse d'une publication ou d'une page de publications, avec le niveau de vocabulaire de l'app : sans lui, le serveur
+ * retient l'image d'un essai publié, que cette app ne saurait pas dire « générée par IA ». */
+function withClientLevel(path: string): string {
+  return `${path}${path.includes("?") ? "&" : "?"}${CLIENT_LEVEL_QUERY}`;
+}
+
+/** Une page de publications. Un « j'aime » ou un avis répondu pendant cette lecture y garde sa réponse (lib/post-like.ts,
+ * lib/post-vote.ts). */
 async function readPostsPage<P extends { posts: Post[]; pinned?: Post[] }>(path: string): Promise<P> {
   const askedAt = nextMoment();
-  const response = await authorizedFetch(path);
+  const response = await authorizedFetch(withClientLevel(path));
   const page: P = await response.json();
-  return { ...page, posts: withLikeAnswers(page.posts, askedAt), ...(page.pinned ? { pinned: withLikeAnswers(page.pinned, askedAt) } : {}) };
+  const fresh = (posts: Post[]) => withVoteAnswers(withLikeAnswers(posts, askedAt), askedAt);
+  return { ...page, posts: fresh(page.posts), ...(page.pinned ? { pinned: fresh(page.pinned) } : {}) };
 }
 
 export async function fetchFeed(cursor?: string): Promise<FeedPage> {
@@ -743,18 +772,18 @@ export async function fetchSuggestions(): Promise<SuggestionsResponse> {
 
 export async function fetchMyLifestylePosts(): Promise<Post[]> {
   const askedAt = nextMoment();
-  const response = await authorizedFetch("/api/posts/mine");
-  return withLikeAnswers<Post>(await response.json(), askedAt);
+  const response = await authorizedFetch(withClientLevel("/api/posts/mine"));
+  return withVoteAnswers(withLikeAnswers<Post>(await response.json(), askedAt), askedAt);
 }
 
 export async function fetchPost(id: string): Promise<Post> {
   const askedAt = nextMoment();
-  const response = await authorizedFetch(`/api/posts/${id}`);
-  return withLikeAnswers<Post>([await response.json()], askedAt)[0]!;
+  const response = await authorizedFetch(withClientLevel(`/api/posts/${id}`));
+  return withVoteAnswers(withLikeAnswers<Post>([await response.json()], askedAt), askedAt)[0]!;
 }
 
 export async function updatePostPrivacy(id: string, privacy: PrivacyLevel): Promise<Post> {
-  const response = await authorizedFetch(`/api/posts/${id}`, { method: "PATCH", body: JSON.stringify({ privacy }) });
+  const response = await authorizedFetch(withClientLevel(`/api/posts/${id}`), { method: "PATCH", body: JSON.stringify({ privacy }) });
   const post: Post = await response.json();
   track("post_visibility_changed", { visibility: post.privacy });
   return post;
@@ -1005,6 +1034,25 @@ export async function fetchConversationWith(userId: string): Promise<Conversatio
 export async function sendMessage(payload: SendMessageRequest): Promise<SendMessageResponse> {
   const response = await authorizedFetch(`/api/messages?${SPEAKS}`, { method: "POST", body: JSON.stringify(payload) });
   return response.json();
+}
+
+/** « Avis » (essayage, migration 0064) : l'image d'un essai, dans une conversation. Les octets reçus du serveur partent
+ * tels quels : il n'accepte que l'image exacte d'un essai du membre, et connaît lui-même la pièce essayée. */
+export async function sendTryonMessage({ recipientId, image, text }: { recipientId: string; image: string; text: string }): Promise<SendMessageResponse> {
+  const form = new FormData();
+  form.append("recipientId", recipientId);
+  form.append("text", text);
+  await appendImageFile(form, "image", image);
+  const response = await authorizedFetch(`/api/messages/tryon?${SPEAKS}`, { method: "POST", body: form });
+  return response.json();
+}
+
+/** L'image d'un essai envoyé, lue avec la connexion du membre (jamais une adresse publique) : une « data: », gardée en
+ * mémoire seulement. `moderation` : la même, d'un message signalé, pour un administrateur. */
+export async function fetchTryonMessageImage(messageId: string, moderation = false): Promise<string> {
+  const id = encodeURIComponent(messageId);
+  const response = await authorizedFetch(moderation ? `/api/admin/moderation/messages/${id}/tryon-image` : `/api/messages/${id}/tryon-image`, { cache: "no-store" });
+  return `data:image/jpeg;base64,${encodeBase64(new Uint8Array(await response.arrayBuffer()))}`;
 }
 
 /** Aimer un message, ou ne plus l'aimer : le serveur renvoie le message tel qu'il est maintenant.
@@ -1323,31 +1371,42 @@ export async function fetchModerationQueue(status: ModerationStatus, cursor?: st
   return response.json();
 }
 
-export async function applyModerationDecision(payload: ModerationActionRequest): Promise<void> {
-  await authorizedFetch("/api/admin/moderation/actions", { method: "POST", body: JSON.stringify(payload) });
+/** La décision est prise ; vrai : une photo n'a pas encore pu quitter son
+ * adresse publique, ou y revenir (le serveur recommence seul). */
+async function photoPending(response: Response): Promise<boolean> {
+  const body = (await response.json().catch(() => null)) as ModerationDecisionResponse | null;
+  return body?.filesPending === true;
+}
+
+export async function applyModerationDecision(payload: ModerationActionRequest): Promise<boolean> {
+  const response = await authorizedFetch("/api/admin/moderation/actions", { method: "POST", body: JSON.stringify(payload) });
   track("moderation_decision", { decision: payload.action, target_type: payload.targetType });
+  return photoPending(response);
 }
 
 /** Retire l'image copiée d'une publication « envie » ou d'une pièce envoyée
- * (lot 5, partie B) : le serveur efface d'abord le fichier, puis enregistre
- * la décision ; définitif. */
-export async function removeCopiedImage(payload: RemoveImageRequest): Promise<void> {
-  await authorizedFetch("/api/admin/moderation/remove-image", { method: "POST", body: JSON.stringify(payload) });
+ * (lot 5, partie B) : elle quitte l'app, et son fichier s'efface dans les 30
+ * jours ; définitif. */
+export async function removeCopiedImage(payload: RemoveImageRequest): Promise<boolean> {
+  const response = await authorizedFetch("/api/admin/moderation/remove-image", { method: "POST", body: JSON.stringify(payload) });
   track("moderation_decision", { decision: "remove_image", target_type: payload.targetType });
+  return photoPending(response);
 }
 
 /** Retire la bio ou la photo d'un profil (lot « conformité Apple », migration
- * 0037) : motif obligatoire ; pour la photo, le serveur efface d'abord le
- * fichier ; définitif. */
-export async function removeProfilePart(payload: RemoveProfilePartRequest): Promise<void> {
-  await authorizedFetch("/api/admin/moderation/remove-profile-part", { method: "POST", body: JSON.stringify(payload) });
+ * 0037) : motif obligatoire ; le fichier de la photo s'efface dans les 30
+ * jours ; définitif. */
+export async function removeProfilePart(payload: RemoveProfilePartRequest): Promise<boolean> {
+  const response = await authorizedFetch("/api/admin/moderation/remove-profile-part", { method: "POST", body: JSON.stringify(payload) });
   track("moderation_decision", { decision: payload.part === "bio" ? "remove_bio" : "remove_avatar", target_type: "user" });
+  return photoPending(response);
 }
 
 /** Annule un masquage (`hide`) ou une suspension (`suspend`) encore en vigueur. */
-export async function undoModerationDecision(actionId: string, undone: Extract<ModerationActionType, "hide" | "suspend">): Promise<void> {
-  await authorizedFetch(`/api/admin/moderation/actions/${encodeURIComponent(actionId)}/undo`, { method: "POST", body: JSON.stringify({}) });
+export async function undoModerationDecision(actionId: string, undone: Extract<ModerationActionType, "hide" | "suspend">): Promise<boolean> {
+  const response = await authorizedFetch(`/api/admin/moderation/actions/${encodeURIComponent(actionId)}/undo`, { method: "POST", body: JSON.stringify({}) });
   track("moderation_undone", { decision: undone });
+  return photoPending(response);
 }
 
 /** Bouton « Résultat incohérent » : seuls l'identifiant de la proposition et
@@ -1427,6 +1486,30 @@ export async function reactToPost(postId: string): Promise<ReactToPostResponse> 
   return result;
 }
 
+// ---- Essais publiés dans le Fil (migration 0067) ----
+
+/** Publier un essai, ou plusieurs (cinq au plus) : chaque image repart telle que le serveur l'a rendue, à l'octet près ; il
+ * n'accepte que les vôtres, des dernières 24 heures, et retrouve lui-même leurs pièces. `ask` : demander un avis. Aucun suivi
+ * d'usage, comme pour tout l'essayage. */
+export async function publishTryonPost({ images, caption, privacy, ask }: { images: readonly string[]; caption: string; privacy: PrivacyLevel; ask: boolean }): Promise<Post> {
+  const form = new FormData();
+  form.append("caption", caption);
+  form.append("privacy", privacy);
+  form.append("ask", ask ? "1" : "0");
+  for (const image of images) await appendImageFile(form, "images", image);
+  const response = await authorizedFetch(withClientLevel("/api/tryon/posts"), { method: "POST", body: form });
+  return response.json();
+}
+
+/** Répondre à l'avis demandé (« Oui » : 0, « Non » : 1, ou le rang d'une pièce), ou changer sa réponse. */
+export async function voteOnTryonPost(postId: string, choice: number): Promise<PostTryonVote> {
+  const body: PostTryonVoteRequest = { choice };
+  const response = await authorizedFetch(`/api/posts/${encodeURIComponent(postId)}/tryon-vote`, { method: "POST", body: JSON.stringify(body) });
+  const vote: PostTryonVote = await response.json();
+  noteVoteAnswer(postId, vote);
+  return vote;
+}
+
 // ---- Publications enregistrées (migration 0048) ----
 
 /** Enregistrer une publication, ou la ranger ailleurs : `collectionId`, une de
@@ -1494,10 +1577,10 @@ export function forgetLaunchConsents(): void {
 
 /** Enregistre l'acceptation des documents juridiques et la déclaration
  * d'âge, dans la version en vigueur affichée par l'app (le serveur refuse
- * toute autre version). */
+ * toute autre version) ; l'âge est celui du pays (lib/app-country.ts). */
 export async function acceptConsents(types: VersionedConsentType[]): Promise<void> {
   forgetLaunchConsents();
-  const body: RecordConsentsRequest = { consents: types.map((type) => ({ type, version: CONSENT_VERSIONS[type] })) };
+  const body: RecordConsentsRequest = { consents: types.map((type) => ({ type, version: type === "age_declaration" ? ageDeclarationVersion(countryRules().minimumAge) : CONSENT_VERSIONS[type] })) };
   await authorizedFetch("/api/consents", { method: "POST", body: JSON.stringify(body) });
 }
 
@@ -1510,8 +1593,19 @@ export async function recordAnalyticsChoice(granted: boolean): Promise<void> {
   if (!granted) setAnalyticsConsent(false);
   forgetLaunchConsents();
   const body: RecordConsentsRequest = { consents: [{ type: "analytics", version: CONSENT_VERSIONS.analytics, granted }] };
+  const response = await authorizedFetch("/api/consents", { method: "POST", body: JSON.stringify(body) });
+  // Statistiques éteintes dans le pays du membre : le serveur n'a rien enregistré, rien ne part.
+  const answer = response.status === 204 ? null : ((await response.json().catch(() => null)) as Partial<RecordConsentsResponse> | null);
+  setAnalyticsConsent(granted && !answer?.notRecorded?.includes("analytics"));
+}
+
+/** « Pièces qui plaisent » : accord (true), refus ou retrait (false). Un choix à
+ * part : il ne touche jamais aux statistiques d'usage. Tout se note et s'efface
+ * sur le serveur ; un accord qu'il ne propose pas à ce membre n'est pas gardé. */
+export async function recordPieceTrendsChoice(granted: boolean): Promise<void> {
+  forgetLaunchConsents();
+  const body: RecordConsentsRequest = { consents: [{ type: "piece_trends", version: CONSENT_VERSIONS.piece_trends, granted }] };
   await authorizedFetch("/api/consents", { method: "POST", body: JSON.stringify(body) });
-  setAnalyticsConsent(granted);
 }
 
 /** Précision par écrit avec l'IA (lot 7B) : accord (true) ou refus (false)

@@ -176,6 +176,7 @@ interface App {
   playerState: Module;
   tiktok: Module;
   playability: Module;
+  verdict: Module;
   precheck: Module;
   fetchIg: Module;
   layout: Module;
@@ -213,16 +214,25 @@ function reactNativeIos(): void {
   };
 }
 
+/** La raison de la carte « À voir dans Instagram » une fois la même lecture confirmée (lib/instagram-verdict.ts) ; null :
+ * le lecteur reste. */
+function carteSiConfirmee(app: App, lecture: unknown): unknown {
+  let lectures = app.verdict.IG_NO_READINGS;
+  for (const lecteur of ["phone", "player", "phone", "player"]) lectures = app.verdict.igRead(lectures, lecture, lecteur);
+  return app.verdict.igCard(lectures);
+}
+
 async function chargerApp(): Promise<App> {
   reactNativeIos();
   const charger = (chemin: string) => import(pathToFileURL(join(MOBILE_SRC, chemin)).href) as Promise<Module>;
-  const [hostPage, frameScript, machine, playerState, tiktok, playability, precheck, fetchIg, layout, link, canvas, brand] = await Promise.all([
+  const [hostPage, frameScript, machine, playerState, tiktok, playability, verdict, precheck, fetchIg, layout, link, canvas, brand] = await Promise.all([
     charger("lib/player-host-page.ts"),
     charger("lib/instagram-frame-script.ts"),
     charger("lib/instagram-official.ts"),
     charger("lib/player-state.ts"),
     charger("lib/tiktok-official.ts"),
     charger("lib/instagram-playability.ts"),
+    charger("lib/instagram-verdict.ts"),
     charger("lib/instagram-precheck.ts"),
     charger("lib/instagram-fetch.ts"),
     charger("lib/official-layout.ts"),
@@ -230,7 +240,7 @@ async function chargerApp(): Promise<App> {
     charger("lib/player-canvas.ts"),
     charger("constants/brand.ts"),
   ]);
-  return { hostPage, frameScript, machine, playerState, tiktok, playability, precheck, fetchIg, layout, link, canvas, brand };
+  return { hostPage, frameScript, machine, playerState, tiktok, playability, verdict, precheck, fetchIg, layout, link, canvas, brand };
 }
 
 // ---- Arguments ----
@@ -457,7 +467,8 @@ async function preLecture(app: App, lien: Lien, releve: Releve): Promise<Record<
       memeHote: lue?.memeHote ?? null,
       dureeMs: Date.now() - debut,
       ouiNonBruts: bruts,
-      carteDecidee: app.playability.igCardDecision({ precheck: verdict, embed: "ok" }),
+      // La carte que montrerait l'app si toutes ses lectures (téléphone et lecteur) disaient la même chose que celle-ci.
+      carteDecidee: carteSiConfirmee(app, verdict),
     };
     const resume = bruts ? ` · ${resumeOuiNon(bruts)}` : lue ? ` · HTTP ${lue.statut}` : "";
     if (verdict.playable === true) releve.noter("pré-lecture", "OK", `lisible : ${String(verdict.kind)}, ${String(verdict.items)} élément(s)${verdict.muted ? ", son coupé" : ""}${resume}`);

@@ -35,7 +35,7 @@ export interface StorageCleanup {
 }
 
 /** `call` jusqu'à ce que `succeeded` (au plus STORAGE_ATTEMPTS fois), sinon null. */
-async function withAttempts<T>(call: () => Promise<T>, succeeded: (result: T) => boolean): Promise<T | null> {
+export async function withAttempts<T>(call: () => Promise<T>, succeeded: (result: T) => boolean): Promise<T | null> {
   for (let attempt = 0; attempt < STORAGE_ATTEMPTS; attempt += 1) {
     try {
       const result = await call();
@@ -48,9 +48,25 @@ async function withAttempts<T>(call: () => Promise<T>, succeeded: (result: T) =>
 }
 
 /** Efface `paths` d'un coup ; vrai si le stockage l'a accepté (STORAGE_ATTEMPTS essais au plus). */
-async function removeWithAttempts(files: BucketFiles, paths: string[]): Promise<boolean> {
+export async function removeWithAttempts(files: Pick<BucketFiles, "remove">, paths: string[]): Promise<boolean> {
   if (paths.length === 0) return true;
   return (await withAttempts(() => files.remove(paths), (result) => !result.error)) !== null;
+}
+
+/** Signe ces chemins d'un espace pour `seconds` : chemin → adresse. Un fichier
+ * absent manque dans la réponse ; null : le stockage ne répond pas. */
+export async function signPaths(fastify: Pick<FastifyInstance, "supabaseAdmin">, bucket: string, paths: string[], seconds: number): Promise<Map<string, string> | null> {
+  const signed = new Map<string, string>();
+  try {
+    for (const part of chunks(paths)) {
+      const { data, error } = await fastify.supabaseAdmin.storage.from(bucket).createSignedUrls(part, seconds);
+      if (error || !data) return null;
+      for (const link of data) if (link.path && link.signedUrl && !link.error) signed.set(link.path, link.signedUrl);
+    }
+    return signed;
+  } catch {
+    return null;
+  }
 }
 
 /** Vide le dossier `userId` d'un bucket. Ne s'arrête jamais sur un fichier
@@ -144,34 +160,50 @@ export interface PurgeLog {
   warn(fields: Record<string, unknown>, message: string): void;
 }
 
-/** Efface les images analysées restées plus d'une heure (au plus 100 par
- * appel, les plus anciennes d'abord), à chaque préparation de recherche,
- * comme la purge du cache. Ne lève jamais d'erreur : un échec est seulement
- * journalisé (des nombres, jamais un chemin), la purge suivante reprendra.
- * Renvoie le nombre d'images effacées. */
-export async function purgeStaleAnalysisImages(files: AnalysisFiles, log: PurgeLog, now = Date.now()): Promise<number> {
+/** Efface d'un dossier les fichiers rangés depuis plus de `maxAgeMs` (au plus
+ * 100 par appel, les plus anciens d'abord), en passant, comme la purge du
+ * cache. Ne lève jamais d'erreur : un échec est seulement journalisé (des
+ * nombres, jamais un chemin), la purge suivante reprendra. `label` : ce qui
+ * est effacé, pour le journal. Renvoie le nombre de fichiers effacés. */
+export async function purgeOldFiles(
+  files: AnalysisFiles,
+  { folder, maxAgeMs, label, done }: { folder: string; maxAgeMs: number; label: string; done: string },
+  log: PurgeLog,
+  now = Date.now()
+): Promise<number> {
   try {
-    const { data, error } = await files.list(ANALYSIS_FOLDER, { limit: ANALYSIS_PURGE_PAGE, offset: 0, sortBy: { column: "created_at", order: "asc" } });
+    const { data, error } = await files.list(folder, { limit: ANALYSIS_PURGE_PAGE, offset: 0, sortBy: { column: "created_at", order: "asc" } });
     if (error || !data) {
-      log.warn({ code: null }, "Images analysées restées : dossier illisible, purge remise à plus tard");
+      log.warn({ code: null }, `${label} : dossier illisible, purge remise à plus tard`);
       return 0;
     }
-    const cutoff = now - ANALYSIS_IMAGE_MAX_AGE_MS;
+    const cutoff = now - maxAgeMs;
     const stale = data
       .filter((entry) => entry.id !== null && typeof entry.created_at === "string" && Date.parse(entry.created_at) < cutoff)
-      .map((entry) => `${ANALYSIS_FOLDER}/${entry.name}`);
+      .map((entry) => `${folder}/${entry.name}`);
     if (stale.length === 0) return 0;
     const removed = await files.remove(stale);
     if (removed.error) {
-      log.warn({ count: stale.length }, "Images analysées restées : effacement refusé, purge remise à plus tard");
+      log.warn({ count: stale.length }, `${label} : effacement refusé, purge remise à plus tard`);
       return 0;
     }
-    log.info({ removed: stale.length }, "Images analysées restées plus d'une heure : effacées");
+    log.info({ removed: stale.length }, done);
     return stale.length;
   } catch {
-    log.warn({ code: null }, "Images analysées restées : purge impossible");
+    log.warn({ code: null }, `${label} : purge impossible`);
     return 0;
   }
+}
+
+/** Efface les images analysées restées plus d'une heure, à chaque préparation
+ * de recherche (purgeOldFiles). */
+export async function purgeStaleAnalysisImages(files: AnalysisFiles, log: PurgeLog, now = Date.now()): Promise<number> {
+  return purgeOldFiles(
+    files,
+    { folder: ANALYSIS_FOLDER, maxAgeMs: ANALYSIS_IMAGE_MAX_AGE_MS, label: "Images analysées restées", done: "Images analysées restées plus d'une heure : effacées" },
+    log,
+    now
+  );
 }
 
 /** Efface les images analysées des recherches d'un compte (nouveau nom, sans

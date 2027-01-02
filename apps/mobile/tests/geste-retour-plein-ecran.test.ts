@@ -149,8 +149,11 @@ describe("chaque écran de src/app a son classement, à un seul endroit (lib/bac
         "enregistrements",
         "envie",
         "envoyer-envie",
+        // 30 décembre 2026 : « Ma formule » et les formules, deux écrans de lecture de plus.
+        "formules",
         "look",
         "looks-partages",
+        "ma-formule",
         "membres",
         "moderation",
         // Nouveau look (version 8) : les pièces échangées avec une personne, un écran de lecture de plus.
@@ -206,7 +209,11 @@ const HARMLESS: Record<string, string> = {
   "components/image-viewer.tsx": "le pincement sur place (deux doigts ; un doigt seul laisse la page) coupe le geste de l'écran tant que l'image est agrandie ; l'image en grand est un Modal",
   "components/sheet.tsx": "dans un Modal (hors de la pile), glissé vers le bas",
   "components/avatar-crop.tsx": "dans le Modal du recadrage de la photo",
+  // 1er janvier 2027 : `onTouchMove` regarde le doigt sans jamais prendre le geste (lib/press-squeeze.ts) ; le glissé pour répondre est
+  // celui de components/swipe-to-reply.tsx, plus haut.
+  "app/(app)/conversation.tsx": "la bulle se relâche dès que le doigt bouge ; rien ne suit le doigt",
   "components/message-actions-sheet.tsx": "dans un Modal (le menu d'un message)",
+  "components/keep-alert-pop.tsx": "la carte de l'alerte après « Garder » (1er janvier 2027) : vers le bas seulement (plus bas que de côté), jamais de côté",
   "components/search-ready-banner.tsx": "posé à côté de la pile (app/(app)/_layout.tsx), glissé vers le haut",
   "lib/toast-context.tsx": "posé hors de la pile, glissé vers le bas",
 };

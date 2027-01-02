@@ -34,6 +34,8 @@ import { BlockText, DecisionPanel, RemoveImagePanel, type DecisionKind } from "@
 import { SettingsRow } from "@/components/settings-rows";
 import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
+import { TryonMessageImage } from "@/components/tryon-message-image";
+import { fitFrame } from "@/lib/tryon-cabin";
 
 // Un contenu signalé, vu par un administrateur (lot 5) : les signalements
 // regroupés (jamais qui les a faits), l'aperçu du contenu, les décisions
@@ -55,6 +57,8 @@ const ago = (iso: string, now: number) => timeAgo(iso, getActiveLocale(), now);
 /** Côté des vignettes : une publication ou une pièce, l'envie d'une collection. */
 const POST_IMAGE = 72;
 const ITEM_IMAGE = 56;
+/** La largeur d'une image d'essai : elle se juge en entier. */
+const TRYON_IMAGE = 200;
 
 /** Une décision : une ligne du bloc, en rouge pour ce qui retire ou suspend. */
 function ActionButton({ label, onPress, disabled, danger }: { label: string; onPress: () => void; disabled: boolean; danger?: boolean }) {
@@ -242,6 +246,10 @@ function MessageExtract({ preview }: { preview: Extract<ModerationPreview, { kin
             <Text style={entry.reported ? styles.extractReportedAuthor : styles.extractAuthor}>@{entry.authorUsername}</Text>, {ago(entry.createdAt, now)}
           </BlockText>
           {entry.text ? <BlockText style={entry.reported ? styles.body : styles.extractAround}>{t.common.quoted(entry.text)}</BlockText> : null}
+          {/* « Avis » : l'image d'essai que porte le message signalé, telle que son destinataire l'a reçue. */}
+          {entry.reported && preview.tryonImage ? (
+            <TryonMessageImage messageId={preview.tryonImage.messageId} {...fitFrame(preview.tryonImage, { width: TRYON_IMAGE, height: TRYON_IMAGE * 2 })} moderation />
+          ) : null}
           {entry.wishTitle ? <BlockText style={styles.meta}>{t.moderationQueue.messageWish(entry.wishTitle)}</BlockText> : null}
           {/* Lot « messages, plus de confort » : une publication envoyée n'est jamais décrite ici ;
               un message supprimé par son auteur le dit. Le message signalé garde son contenu s'il
@@ -281,7 +289,7 @@ function ReportDetails({ item }: { item: ModerationItem }) {
 /** Sous la décision : comment, pourquoi, par qui, quand. */
 function historyLine(entry: ModerationLogEntry, now: number): string {
   const line = [
-    // Chantier 3 : masquage automatique, après plusieurs signalements.
+    // Chantier 3 : masquage automatique, après signalement.
     entry.automatic ? t.accountSafety.automatic : null,
     entry.reason ? moderationReasonLabel(entry.reason) : null,
     entry.adminUsername ? t.moderationQueue.by(entry.adminUsername) : null,
@@ -314,12 +322,13 @@ function useDecisions(item: ModerationItem, onChanged: () => void) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function run(task: () => Promise<void>, success: string): Promise<boolean> {
+  /** `task` rend vrai quand une photo n'a pas encore bougé : `pending` le dit à la place de `success`. */
+  async function run(task: () => Promise<boolean>, success: string, pending: string = t.moderationQueue.photoStillPublic): Promise<boolean> {
     setBusy(true);
     setError(null);
     try {
-      await task();
-      showToast(success);
+      const photoPending = await task();
+      showToast(photoPending ? pending : success);
       onChanged();
       return true;
     } catch (e) {
@@ -332,9 +341,10 @@ function useDecisions(item: ModerationItem, onChanged: () => void) {
   const decide = (action: "dismiss" | DecisionKind, reason?: ReportReason, note?: string) =>
     run(
       () => applyModerationDecision({ targetType: item.targetType, targetId: item.targetId, action, ...(reason ? { reason } : {}), ...(note ? { note } : {}) }),
-      t.moderationQueue.saved
+      t.moderationQueue.saved,
+      action === "dismiss" ? t.moderationQueue.photoComingBack : undefined
     );
-  const undo = (actionId: string, kind: DecisionKind) => run(() => undoModerationDecision(actionId, kind), t.moderationQueue.undone);
+  const undo = (actionId: string, kind: DecisionKind) => run(() => undoModerationDecision(actionId, kind), t.moderationQueue.undone, t.moderationQueue.photoComingBack);
   // Lot 5, partie B : seulement pour une copie faite par Spotto (item.canRemoveImage) ;
   // une collection : la copie d'une de ses envies (`itemId`).
   const removeImage = async (note: string, itemId?: string) => {

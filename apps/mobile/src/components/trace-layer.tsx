@@ -1,5 +1,5 @@
 import { startTransition, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Animated, PanResponder, Platform, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent, type ViewStyle } from "react-native";
+import { Animated, PanResponder, Platform, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent, type ViewStyle } from "react-native";
 import * as Haptics from "expo-haptics";
 import { color, font, radius, space } from "@/theme/tokens";
 import { duration, easing } from "@/theme/motion";
@@ -21,6 +21,11 @@ import { themedStyles } from "@/theme/themed-styles";
  * cadre d'une photo en largeur (288 × 162 pt sur 320 pt) et cacherait
  * l'image à entourer. */
 const MESSAGE_MAX_FONT_SIZE_MULTIPLIER = 1.6;
+/** Essai du build 16 (30 décembre 2026, iPhone SE) : sur une photo étroite, « Faites un tour complet… » passait sur cinq ou six
+ * lignes, et sa capsule devenait un gros rond posé sur la pièce. Sous cette largeur d'image (points), le message dépasse
+ * l'image, au même endroit (en bas) : deux lignes, comme sur une image large. */
+const MESSAGE_MIN_WIDTH = 200;
+const MESSAGE_WIDTH = 264;
 /** Le trait paraît quand le doigt a bougé d'autant (points) : un simple toucher, qui relance une vidéo ou agrandit une
  * photo, n'allume rien. */
 const TRAIL_FROM = 4;
@@ -83,6 +88,8 @@ export interface TraceLayerProps {
   image?: string | null;
   /** Une lumière déjà prête pour la zone choisie (l'exemple guidé, dont le dessin est à nous). */
   prepared?: PieceOutline | null;
+  /** Une pastille du « S » plus petite, pour une toute petite pièce (l'exemple guidé) ; absente : celle du croquis. */
+  badgeScale?: number;
   /** Vrai tant que l'image n'est pas à sa place (retour du zoom ×2) : la lumière attend. */
   holdLight?: boolean;
   /** Le média, dessiné sous la couche, à la taille du cadre (StyleSheet.absoluteFill, contain). */
@@ -130,6 +137,7 @@ export function TraceLayer({
   instruction: givenInstruction,
   image,
   prepared,
+  badgeScale,
   holdLight = false,
   children,
   placeholder = true,
@@ -139,6 +147,7 @@ export function TraceLayer({
   const [drawing, setDrawing] = useState(false);
   const [rejected, setRejected] = useState(false);
   const reduceMotion = useReduceMotion();
+  const { fontScale } = useWindowDimensions();
   // Le trait : monté en tâche de fond une fois l'image mesurée, puis commandé directement (aucun rendu pendant le geste).
   const trail = useRef<TraceTrailHandle>(null);
   const [trailMounted, setTrailMounted] = useState(false);
@@ -168,7 +177,8 @@ export function TraceLayer({
   // `travel` : le plus grand éloignement du doigt depuis son départ, en points écran, sans le ramener au bord de l'image
   // (classifyStroke : un glissé vers l'extérieur n'est pas un toucher).
   // `shown` : le trait a commencé à paraître.
-  const stroke = useRef<{ start: { x: number; y: number }; startedAt: number; trace: readonly TracePoint[]; travel: number; shown: boolean } | null>(null);
+  // `twoFingers` : un second doigt s'est posé pendant le geste.
+  const stroke = useRef<{ start: { x: number; y: number }; startedAt: number; trace: readonly TracePoint[]; travel: number; shown: boolean; twoFingers: boolean } | null>(null);
 
   const frameWidth = imageBox?.width ?? 0;
   const frameHeightShown = imageBox?.height ?? 0;
@@ -210,6 +220,9 @@ export function TraceLayer({
       const tap = latest.current.onTap;
       if (kind === "tap" && tap) {
         if (current?.shown) trail.current?.end(true);
+        // Essai du build 16 sur Mac (point 4) : un pincement bref, dont le milieu bouge à peine, passait pour un toucher et
+        // relançait la vidéo entourée. À deux doigts, ce n'est jamais un toucher : rien ne se passe.
+        if (current?.twoFingers) return;
         // Build 9 : la place du toucher, dans le cadre de l'image (un toucher n'est décidé qu'avec un tracé et l'image).
         tap(current && box ? { x: current.start.x - box.left, y: current.start.y - box.top } : { x: 0, y: 0 });
         return;
@@ -233,9 +246,13 @@ export function TraceLayer({
         // Le point de départ dans le cadre (la surface y est décalée), puis
         // les déplacements depuis lui : le doigt reste suivi hors de la surface.
         const start = { x: surface.left + event.nativeEvent.locationX, y: surface.top + event.nativeEvent.locationY };
-        stroke.current = { start, startedAt: Date.now(), trace: [toTracePoint(start.x, start.y, box)], travel: 0, shown: false };
+        stroke.current = { start, startedAt: Date.now(), trace: [toTracePoint(start.x, start.y, box)], travel: 0, shown: false, twoFingers: false };
         setRejected(false);
         if (LOCKS_SCROLL) latest.current.onDragChange?.(true);
+      },
+      // Appelé à chaque doigt posé pendant le geste.
+      onPanResponderStart: (_event, gesture) => {
+        if (stroke.current && gesture.numberActiveTouches >= 2) stroke.current.twoFingers = true;
       },
       onPanResponderMove: (_event, gesture) => {
         const current = stroke.current;
@@ -298,9 +315,11 @@ export function TraceLayer({
   // dite par l'écran qui ouvre le cadre.
   useAnnounce(message === t.targeting.tooSmall ? message : null);
   const value = !zone ? t.crop.none : zone.trace ? t.crop.value(percent(zone.crop.width), percent(zone.crop.height)) : t.crop.whole;
+  // Image étroite : le message est posé sur la couche, pas dans le cadre de l'image (il y serait coupé).
+  const messageInFrame = imageBox !== null && imageBox.width >= MESSAGE_MIN_WIDTH;
   const messageView = message ? (
-    <View pointerEvents="none" style={styles.messageRow}>
-      <View style={styles.message}>
+    <View pointerEvents="none" style={[styles.messageRow, imageBox && !messageInFrame ? { bottom: frameHeight - imageBox.top - imageBox.height + space.md } : null]}>
+      <View style={[styles.message, imageBox && !messageInFrame ? { maxWidth: MESSAGE_WIDTH * Math.min(fontScale, MESSAGE_MAX_FONT_SIZE_MULTIPLIER) } : null]}>
         <Text style={styles.messageLabel} maxFontSizeMultiplier={MESSAGE_MAX_FONT_SIZE_MULTIPLIER} accessibilityLiveRegion="polite">
           {message}
         </Text>
@@ -325,7 +344,7 @@ export function TraceLayer({
             {/* 1. La lumière sur la pièce, et la pastille du « S ». */}
             {light ? (
               <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: lit }]}>
-                <PieceLights light={light} reduceMotion={reduceMotion} />
+                <PieceLights light={light} reduceMotion={reduceMotion} badgeScale={badgeScale} />
               </Animated.View>
             ) : null}
             {/* « Utiliser toute l'image » : un filet ivoire juste à l'intérieur des bords. */}
@@ -339,10 +358,10 @@ export function TraceLayer({
           </>
         ) : null}
 
-        {imageBox ? messageView : null}
+        {messageInFrame ? messageView : null}
       </View>
 
-      {imageBox ? null : messageView}
+      {messageInFrame ? null : messageView}
 
       {/* Au-dessus de tout : reçoit le doigt ou la souris, sur l'image et sa
           marge seulement. Avant que l'image soit mesurée, il couvre le cadre

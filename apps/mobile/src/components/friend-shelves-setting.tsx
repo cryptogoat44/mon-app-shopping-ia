@@ -4,6 +4,7 @@ import { t } from "@/i18n";
 import { useAuth } from "@/lib/auth-context";
 import { updateFriendShelves } from "@/lib/api";
 import { friendShelvesInformed, friendShelvesSettingShown, shelfToast, showsVault, showsWishes } from "@/lib/friend-shelves";
+import { purchasesCanBeReported } from "@/lib/rewards";
 import { useCollectionsStatus } from "@/lib/use-collections-status";
 import { useToast } from "@/lib/toast-context";
 import { SettingsError, SettingsRow } from "@/components/settings-rows";
@@ -54,7 +55,7 @@ export function FriendShelvesSetting() {
 
   if (!friendShelvesSettingShown(profile)) return null;
 
-  const row = (shelf: Shelf, title: string, help: string) => (
+  const row = (shelf: Shelf, title: string, help: string[]) => (
     <>
       <SettingsRow
         title={title}
@@ -70,8 +71,8 @@ export function FriendShelvesSetting() {
 
   return (
     <View testID="etageres-amis">
-      {row("wishes", t.friendShelves.settingWishesTitle, t.friendShelves.settingWishesHelp)}
-      {row("vault", t.friendShelves.settingVaultTitle, t.friendShelves.settingVaultHelp)}
+      {row("wishes", t.friendShelves.settingWishesTitle, [t.friendShelves.settingWishesHelp])}
+      {row("vault", t.friendShelves.settingVaultTitle, [t.friendShelves.settingVaultHelp, ...(purchasesCanBeReported() ? [t.friendShelves.vaultAddedAlone] : [])])}
     </View>
   );
 }

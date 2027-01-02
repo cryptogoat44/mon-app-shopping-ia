@@ -12,10 +12,11 @@ import { PrivateAccountNote } from "@/components/private-account-note";
 import { ProductFrame } from "@/components/product-frame";
 import type { ZoomState } from "@/components/image-viewer";
 import { PRIVACY_LEVELS } from "@/lib/vault-labels";
-import { CameraIcon, EditIcon, NewPostIcon, VerifiedIcon } from "@/components/icons";
+import { CameraIcon, EditIcon, NewPostIcon } from "@/components/icons";
 import { useToast, useToastKeepClear } from "@/lib/toast-context";
 import { useAuth } from "@/lib/auth-context";
-import { vaultItemNote } from "@/lib/friend-shelves";
+import { isVaultDetail, knownVaultItems } from "@/lib/known-content";
+import { vaultItemNote, vaultShownNow } from "@/lib/friend-shelves";
 import { confirmDestructive } from "@/lib/confirm";
 import { useBackGesture } from "@/lib/use-back-gesture";
 import { loadErrorMessage } from "@/lib/load-error";
@@ -26,7 +27,8 @@ import { Button } from "@/components/button";
 import { TextField } from "@/components/text-field";
 import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
-import { PieceExtraActions } from "@/components/piece-extra-actions";
+import { TryonCell } from "@/components/tryon-cell";
+import { TryonWindow } from "@/components/tryon-window";
 import { ACTION_ROW_ICON_SIZE, ActionCell, ActionCellMenu, ActionRow } from "@/components/action-row";
 import { ActionLine, ActionLines } from "@/components/action-line";
 import { VAULT_TITLE_MAX_LENGTH, checkVaultEdit, vaultCategoryChoices, vaultFormIssueMessage, vaultSaveErrorMessage } from "@/lib/vault-form";
@@ -35,6 +37,9 @@ import { piecePhotoPlace, type PiecePhotoPlace } from "@/lib/piece-photo";
 import { useFormAboveKeyboard } from "@/lib/use-form-above-keyboard";
 import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { isAffiliateLink } from "@/lib/affiliate-link";
+import { tryonText } from "@/i18n/tryon";
+import { pieceToTry } from "@/lib/tryon-cabin";
+import { useTryonEntry } from "@/lib/use-tryon-entry";
 import { themedStyles } from "@/theme/themed-styles";
 import { ZoomTarget } from "@/components/zoom-transition";
 
@@ -50,7 +55,7 @@ function removeConfirmLine(purchasePostCount: number): string | undefined {
 }
 
 // Une pièce de Mes achats.
-// Version 6 : le dessin de Résultat. La photo, le nom, « Achat vérifié, Sacs » sur une ligne de 13 ; « Voir chez … » en
+// Version 6 : le dessin de Résultat. La photo, le nom, « Achat vérifié, Sacs » (ou « Achat signalé par la boutique, Sacs ») sur une ligne de 13 ; « Voir chez … » en
 // noir ; trois actions égales (« Publier » et la visibilité dans son menu, comme depuis « Envoyer » ; « Modifier » ;
 // « Photo »), puis la publication et qui voit vos achats ; « Supprimer la pièce » en dernier.
 // « Modifier » : la photo en petit, le titre et la catégorie, un seul bouton noir ; le geste de retour par le bord est
@@ -65,39 +70,24 @@ export default function VaultItemDetailScreen() {
   const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
   const photoPlace = piecePhotoPlace(windowWidth, windowHeight);
   const { scrolled, scrollProps } = useScrolledUnder();
-
-  // La nouvelle photo remplace l'ancienne (supprimée côté serveur si c'était
-  // une photo personnelle) ; les publications « achat » suivent.
-  async function handleChangePhoto() {
-    if (!item) return;
-    setError(null);
-    const picked = await importPhotoForSpotter();
-    if (picked.kind === "unavailable") return setError(t.common.photoUnavailable);
-    if (picked.kind !== "picked") return;
-    setChangingPhoto(true);
-    try {
-      const updated = await changeVaultItemPhoto(item.id, picked.uri);
-      setItem((current) => {
-        if (!current) return current;
-        // Nouvelle photo : la couleur des bords de l'ancienne vignette ne vaut plus (lot « couleur des bords ») ; les bords prolongés de la nouvelle photo reprennent.
-        const { edgeColor: _oldEdgeColor, ...rest } = current;
-        return { ...rest, ...updated };
-      });
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      showToast(t.vaultItem.photoChanged);
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : t.vaultItem.changePhotoError);
-    } finally {
-      setChangingPhoto(false);
-    }
-  }
+  // « Essayer » (croquis validé par le fondateur le 30 décembre 2026) : components/tryon-window.tsx.
+  const tryon = useTryonEntry();
 
   function safeBack() {
     if (router.canGoBack()) router.back();
     else router.replace("/profile");
   }
 
-  const [item, setItem] = useState<VaultItemDetail | null>(null);
+  // Fluidité (30 décembre 2026, lib/known-content.ts) : une pièce déjà ouverte pendant cette session s'affiche tout de suite,
+  // relue sans bruit derrière ; touchée dans la grille, sa photo, son nom et sa catégorie tout de suite, la suite une fois lue.
+  // Ouverte par « Modifier » (appui long) : la silhouette, puis la modification, comme avant.
+  const { profile, session } = useAuth();
+  const userId = session?.user.id;
+  const [known] = useState(() => (edit === "1" ? null : knownVaultItems.get(userId, id)));
+  const [item, setItem] = useState<VaultItemDetail | null>(isVaultDetail(known) ? known : null);
+  useEffect(() => {
+    if (item) knownVaultItems.keep(userId, item.id, item);
+  }, [userId, item]);
   // L'échec de la lecture (écran sans pièce) ; `error` : l'échec d'un geste, sur une pièce affichée.
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -105,7 +95,6 @@ export default function VaultItemDetailScreen() {
   // Zoom à deux doigts sur place (retours du build 3) : la page ne défile pas pendant le pincement.
   const [zoomState, setZoomState] = useState<ZoomState>("idle");
   const [changingPhoto, setChangingPhoto] = useState(false);
-  const { profile } = useAuth();
   const [sharing, setSharing] = useState(false);
   // Lot 2 (Vault) : « Modifier » le titre et la catégorie, dans un formulaire
   // qui remplace le titre le temps de la modification.
@@ -135,12 +124,12 @@ export default function VaultItemDetailScreen() {
   // tenue agrandie (le doigt resté posé la déplace, de côté aussi), jusqu'à son retour en place.
   useBackGesture(!editing && !saving && zoomState === "idle");
 
-  function startEditOf(current: VaultItemDetail) {
+  const startEditOf = useCallback((current: VaultItemDetail) => {
     setDraftTitle(current.title);
     setDraftCategory(current.category);
     setEditError(null);
     setEditing(true);
-  }
+  }, []);
 
   // Relu à chaque retour sur l'écran : une publication supprimée depuis son
   // détail rend la pièce de nouveau partageable (Lot F).
@@ -154,14 +143,47 @@ export default function VaultItemDetailScreen() {
           startEditOf(loaded);
         }
       })
-      .catch((e) => setLoadError(loadErrorMessage(e, t.vaultItem.loadError)));
-  }, [id]);
+      .catch((e) => {
+        // Supprimée ailleurs : une pièce affichée d'avance ne reste pas.
+        if (e instanceof ApiError && e.status === 404) {
+          knownVaultItems.forget(id);
+          setItem(null);
+        }
+        setLoadError(loadErrorMessage(e, t.vaultItem.loadError));
+      });
+  }, [id, startEditOf]);
 
   useFocusEffect(
     useCallback(() => {
       load();
     }, [load])
   );
+
+  // La nouvelle photo remplace l'ancienne (supprimée côté serveur si c'était
+  // une photo personnelle) ; les publications « achat » suivent.
+  async function handleChangePhoto() {
+    if (!item) return;
+    setError(null);
+    const picked = await importPhotoForSpotter();
+    if (picked.kind === "unavailable") return setError(t.common.photoUnavailable);
+    if (picked.kind !== "picked") return;
+    setChangingPhoto(true);
+    try {
+      const updated = await changeVaultItemPhoto(item.id, picked.uri);
+      setItem((current) => {
+        if (!current) return current;
+        // Nouvelle photo : la couleur des bords de l'ancienne vignette ne vaut plus (lot « couleur des bords ») ; les bords prolongés de la nouvelle photo reprennent.
+        const { edgeColor: _oldEdgeColor, ...rest } = current;
+        return { ...rest, ...updated };
+      });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      showToast(t.vaultItem.photoChanged);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : t.vaultItem.changePhotoError);
+    }
+    // Plus de `finally` (le compilateur React ne sait pas le lire) ; l'erreur ne relance rien, rendu aux mêmes moments.
+    setChangingPhoto(false);
+  }
 
   function startEdit() {
     if (item) startEditOf(item);
@@ -213,10 +235,24 @@ export default function VaultItemDetailScreen() {
       const message = vaultSaveErrorMessage(e, t.vaultItem.updateError);
       if (mountedRef.current) setEditError({ field: "form", message });
       else showToast(message);
-    } finally {
-      savingRef.current = false;
-      setSaving(false);
     }
+    savingRef.current = false;
+    setSaving(false);
+  }
+
+  async function showToFriends(friendsSee: boolean) {
+    if (!item || busy || friendsSee === item.friendsSee) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await updateVaultItem(item.id, { friendsSee });
+      setItem((current) => (current ? { ...current, ...updated } : current));
+      showToast(t.vaultItem.saved);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : t.vaultItem.updateError);
+    }
+    // Pas de `finally` : le compilateur React laisserait tout l'écran de côté (tests/compilateur-react.test.ts).
+    setBusy(false);
   }
 
   async function handleShare(privacy: PrivacyLevel) {
@@ -240,9 +276,8 @@ export default function VaultItemDetailScreen() {
       );
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t.vaultItem.shareError);
-    } finally {
-      setSharing(false);
     }
+    setSharing(false);
   }
 
   async function handleDelete() {
@@ -251,6 +286,7 @@ export default function VaultItemDetailScreen() {
     setError(null);
     try {
       await deleteVaultItem(item.id);
+      knownVaultItems.forget(item.id);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       showToast(t.vaultItem.removedToast);
       safeBack();
@@ -270,10 +306,14 @@ export default function VaultItemDetailScreen() {
     });
   }
 
-  const category = item ? t.vaultLabels.categories[item.category] : "";
+  // Ce qui s'affiche déjà : la pièce entière, ou ce que la grille en montrait.
+  const shown = item ?? (loadError ? null : known);
+  const category = shown ? t.vaultLabels.categories[shown.category] : "";
+  // La coche seulement quand la boutique a accepté la vente ; d'ici là, des mots seulement.
+  const mark = shown?.verified ? t.profile.verified : shown?.reported ? t.profile.reported : null;
   const header = <PushedHeader onBack={safeBack} backLabel={t.vaultItem.backLabel} scrolled={scrolled} />;
 
-  if (!item) {
+  if (!shown) {
     return (
       <SafeAreaView style={styles.screen}>
         {header}
@@ -294,6 +334,7 @@ export default function VaultItemDetailScreen() {
     );
   }
 
+  const tryonItem = item ? tryon.itemFor({ matchId: item.productMatchId, imageUrls: [item.imageHdUrl, item.imageUrl], buyUrl: item.affiliateUrl ?? item.merchantUrl, title: item.title, category: item.category }) : null;
   return (
     <SafeAreaView style={styles.screen}>
       {header}
@@ -315,13 +356,14 @@ export default function VaultItemDetailScreen() {
         <ZoomTarget>
           <ProductFrame
             enlargeable
-            hdUri={item.imageHdUrl}
-            fallbackUri={item.imageUrl}
-            edgeColor={item.edgeColor}
-            accessibilityLabel={item.title}
+            hdUri={shown.imageHdUrl}
+            fallbackUri={shown.imageUrl}
+            edgeColor={shown.edgeColor}
+            accessibilityLabel={shown.title}
             fullResolution
             onZoomStateChange={setZoomState}
             place={editing ? EDIT_PHOTO : photoPlace}
+            verified={shown.verified}
           />
         </ZoomTarget>
         {editing ? (
@@ -363,17 +405,19 @@ export default function VaultItemDetailScreen() {
           </View>
         ) : (
           <>
-            <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.part, contentWidth(windowWidth), "serif")}>
-              {item.title}
+            <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(shown.title, font.part, contentWidth(windowWidth), "serif")}>
+              {shown.title}
             </Text>
-            <View style={styles.facts} accessible accessibilityLabel={[item.verified ? t.profile.verified : null, category].filter(Boolean).join(", ")}>
-              {item.verified ? <VerifiedIcon size={13} tint={color.encre} /> : null}
+            <View style={styles.facts} accessible accessibilityLabel={[mark, category].filter(Boolean).join(", ")}>
               <Text style={styles.category}>
-                {item.verified ? <Text style={styles.verifiedText}>{t.profile.verified}</Text> : null}
-                {item.verified ? `, ${category}` : category}
+                {mark ? <Text style={styles.markText}>{mark}</Text> : null}
+                {mark ? `, ${category}` : category}
               </Text>
             </View>
 
+            {/* La boutique, les actions, sa publication et « Supprimer » attendent la lecture de la pièce. */}
+            {item ? (
+            <>
             {/* R10 : les messages flottants (« Photo mise à jour », « Modifications enregistrées ») passent au-dessus. */}
             <View ref={keepToastClear}>
               {item.merchantUrl ? (
@@ -387,20 +431,12 @@ export default function VaultItemDetailScreen() {
                     primary
                     externalIcon
                   />
-                  {/* Actions propres au site, rien sur iPhone (components/piece-extra-actions). */}
-                  <PieceExtraActions
-                    matchId={item.productMatchId}
-                    imageUrls={[item.imageHdUrl, item.imageUrl]}
-                    buyUrl={item.affiliateUrl ?? item.merchantUrl}
-                    title={item.title}
-                    category={item.category}
-                    style={styles.extraActions}
-                  />
                 </View>
               ) : null}
             </View>
 
-            <ActionRow labels={[...(item.sharedPost ? [] : [t.vaultItem.publishCell]), t.vaultItem.edit, t.vaultItem.changePhotoCell]} style={styles.actions}>
+            <ActionRow labels={[...(tryonItem ? [tryonText.entry.button] : []), ...(item.sharedPost ? [] : [t.vaultItem.publishCell]), t.vaultItem.edit, t.vaultItem.changePhotoCell]} style={styles.actions}>
+              {tryonItem ? <TryonCell title={item.title} onPress={() => tryon.open(tryonItem)} /> : null}
               {/* Une pièce ne se publie qu'une fois à la fois ; la visibilité se choisit dans le menu. Aucune coche : rien
                   n'est publié tant qu'une ligne n'est pas touchée. */}
               {item.sharedPost ? null : (
@@ -442,12 +478,29 @@ export default function VaultItemDetailScreen() {
                   accessibilityRole="link"
                 />
               ) : null}
+              {/* Ajoutée toute seule : le membre seul la voit, tant qu'il n'en décide pas autrement ici ou dans la fête. */}
+              {item.friendsSee !== undefined && vaultShownNow(profile) ? (
+                <ActionLine
+                  label={t.friendShelves.whoSees}
+                  value={item.friendsSee ? t.friendShelves.yourFriends : t.friendShelves.onlyYou}
+                  menu={{
+                    actions: [false, true].map((friendsSee) => ({
+                      key: friendsSee ? "friends" : "self",
+                      label: friendsSee ? t.friendShelves.yourFriends : t.friendShelves.onlyYou,
+                      checked: friendsSee === item.friendsSee,
+                      onPress: () => void showToFriends(friendsSee),
+                    })),
+                  }}
+                  disabled={busy}
+                  testID="qui-voit-la-piece"
+                />
+              ) : null}
             </ActionLines>
 
             {/* Décision 5 du Lot Q : le Vault est privé, sauf « Montrer mon Vault à mes amis » (migration 0058), choisi par
                 le membre ; la phrase le dit alors. */}
             <View style={styles.foot}>
-              <Text style={styles.privateNote}>{vaultItemNote(profile)}</Text>
+              <Text style={styles.privateNote}>{vaultItemNote(profile, item)}</Text>
               {item.sharedPost ? <Text style={styles.privateNote}>{t.vaultItem.shareAgainHint}</Text> : null}
               {/* Compte privé : « Public » ne veut alors dire que « mes abonnés ». */}
               {item.sharedPost ? null : <PrivateAccountNote />}
@@ -456,9 +509,31 @@ export default function VaultItemDetailScreen() {
             <ActionLines style={styles.last}>
               <ActionLine label={t.vaultItem.remove} sign="none" destructive disabled={busy} onPress={() => askDelete(item)} testID="supprimer-la-piece" />
             </ActionLines>
+            </>
+            ) : null}
           </>
         )}
       </ScrollView>
+      {item ? (
+      <TryonWindow
+        openFor={tryon.openFor}
+        piece={pieceToTry({ name: item.title, imageHdUrl: item.imageHdUrl, imageUrl: item.imageUrl, price: null, shop: item.merchantName }, item)}
+        shop={
+          item.merchantUrl ? (
+            <MerchantLinkButton
+              url={item.affiliateUrl ?? item.merchantUrl}
+              merchantName={item.merchantName}
+              matchId={item.productMatchId}
+              context="vault"
+              isAffiliate={isAffiliateLink(item)}
+              primary
+              externalIcon
+            />
+          ) : null
+        }
+        onClose={tryon.close}
+      />
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -479,7 +554,7 @@ const styles = themedStyles(() => ({
   title: { fontFamily: serifFont, fontWeight: weight.medium, fontSize: font.part, lineHeight: serifLineHeight.part, color: color.encre, marginTop: space.md },
   // Les faits, en 13 : l'état d'abord, à l'encre.
   facts: { flexDirection: "row", alignItems: "center", columnGap: space.xs, marginTop: space.xs },
-  verifiedText: { color: color.encre },
+  markText: { color: color.encre },
   category: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, flexShrink: 1 },
   editBox: { marginTop: space.page },
   editCategory: { marginTop: space.sm },
@@ -487,7 +562,6 @@ const styles = themedStyles(() => ({
   save: { marginTop: space.page },
   cancel: { alignSelf: "center", marginTop: space.xs },
   merchant: { marginTop: space.md },
-  extraActions: { marginTop: space.sm },
   actions: { marginTop: space.sm },
   lines: { marginTop: space.sm },
   last: { marginTop: space.section },

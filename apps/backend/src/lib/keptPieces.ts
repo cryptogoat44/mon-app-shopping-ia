@@ -5,6 +5,8 @@
 import { WISHLIST_ITEMS_MAX } from "@monapp/shared-types";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { isListingPage } from "./listingPage.js";
+import { linkIssue } from "./resultLinks.js";
 import { chunks } from "./pagedReads.js";
 import { wishAlertsReady } from "./wishAlertsSchema.js";
 
@@ -37,19 +39,23 @@ export async function keptMatchIds(
   return [...kept];
 }
 
-/** Ce que la personne a rangé, par proposition : gardée (Envies), gardée avec une alerte allumée, achetée (Mes achats). */
+/** Ce que la personne a rangé, par proposition : gardée (Envies), gardée avec une alerte allumée, achetée (Mes achats).
+ * `touchedAt` : quand elle l'a gardée, ou a réglé son alerte ensuite (le plus récent des deux, en millisecondes). */
 export interface OwnedPieces {
   kept: ReadonlySet<string>;
   alerted: ReadonlySet<string>;
   bought: ReadonlySet<string>;
+  touchedAt: ReadonlyMap<string, number>;
 }
 
-export const NOTHING_OWNED: OwnedPieces = { kept: new Set(), alerted: new Set(), bought: new Set() };
+export const NOTHING_OWNED: OwnedPieces = { kept: new Set(), alerted: new Set(), bought: new Set(), touchedAt: new Map() };
 
 /** Lignes lues au plus dans chaque table, les plus récentes d'abord : toutes les Envies d'un membre y tiennent. */
 const OWNED_ROWS_MAX = WISHLIST_ITEMS_MAX;
-const WISH_ROWS = z.array(z.object({ id: z.guid(), product_match_id: z.guid().nullable() }));
-const WATCH_ROWS = z.array(z.object({ wishlist_item_id: z.guid(), notify_price_drop: z.boolean(), notify_restock: z.boolean() }));
+const WISH_ROWS = z.array(z.object({ id: z.guid(), product_match_id: z.guid().nullable(), created_at: z.string().nullish() }));
+const WATCH_ROWS = z.array(z.object({ wishlist_item_id: z.guid(), notify_price_drop: z.boolean(), notify_restock: z.boolean(), created_at: z.string().nullish() }));
+/** Une date absente ou illisible ne compte pas : elle ne doit jamais faire perdre les mentions de toutes les autres pièces. */
+const timeOf = (date: string | null | undefined): number => (date ? Date.parse(date) || 0 : 0);
 const BOUGHT_ROWS = z.array(z.object({ wishlist_item_id: z.guid() }));
 
 /** Les pièces rangées par la personne, pour les cases de l'historique (GET /api/searches ; retour du fondateur sur le
@@ -71,31 +77,43 @@ export async function readOwnedPieces(fastify: FastifyInstance, userId: string):
   const alerts = wishAlertsReady(fastify).then((ready) =>
     ready
       ? Promise.all([
-          read("wish_watches", WATCH_ROWS, db.from("wish_watches").select("wishlist_item_id, notify_price_drop, notify_restock").eq("user_id", userId).limit(OWNED_ROWS_MAX)),
+          read("wish_watches", WATCH_ROWS, db.from("wish_watches").select("wishlist_item_id, notify_price_drop, notify_restock, created_at").eq("user_id", userId).limit(OWNED_ROWS_MAX)),
           read("wish_tracking", BOUGHT_ROWS, db.from("wish_tracking").select("wishlist_item_id").eq("user_id", userId).not("bought_on", "is", null).limit(OWNED_ROWS_MAX)),
         ])
       : ([[], []] as [z.infer<typeof WATCH_ROWS>, z.infer<typeof BOUGHT_ROWS>])
   );
   const [wishes, purchases, [watches, boughtElsewhere]] = await Promise.all([
-    read("wishlist_items", WISH_ROWS, latest("wishlist_items", "id, product_match_id")),
+    read("wishlist_items", WISH_ROWS, latest("wishlist_items", "id, product_match_id, created_at")),
     read("vault_items", KEPT_ROWS, latest("vault_items", "product_match_id")),
     alerts,
   ]);
   const bought = new Set(purchases.flatMap((row) => row.product_match_id ?? []));
   const silent = new Set(boughtElsewhere.map((row) => row.wishlist_item_id));
-  const ringing = new Set(watches.filter((row) => (row.notify_price_drop || row.notify_restock) && !silent.has(row.wishlist_item_id)).map((row) => row.wishlist_item_id));
+  const ringing = new Map(watches.filter((row) => (row.notify_price_drop || row.notify_restock) && !silent.has(row.wishlist_item_id)).map((row) => [row.wishlist_item_id, timeOf(row.created_at)]));
   const kept = new Set<string>();
   const alerted = new Set<string>();
-  for (const { id, product_match_id: matchId } of wishes) {
+  const touchedAt = new Map<string, number>();
+  for (const { id, product_match_id: matchId, created_at: keptAt } of wishes) {
     if (!matchId) continue;
     kept.add(matchId);
-    if (ringing.has(id) && !bought.has(matchId)) alerted.add(matchId);
+    const alertAt = bought.has(matchId) ? undefined : ringing.get(id);
+    if (alertAt !== undefined) alerted.add(matchId);
+    touchedAt.set(matchId, Math.max(timeOf(keptAt), alertAt ?? 0));
   }
-  return { kept, alerted, bought };
+  return { kept, alerted, bought, touchedAt };
 }
 
-/** La proposition d'une recherche montrée sur sa case (`rows` : celles encore montrées, par rang) : celle dont l'alerte est
- * allumée, sinon une gardée, sinon une achetée, sinon la première. L'app l'ouvre ensuite en grand. */
-export function shownProposal<T extends { id: string }>(rows: readonly T[], owned: OwnedPieces): T | undefined {
-  return rows.find((row) => owned.alerted.has(row.id)) ?? rows.find((row) => owned.kept.has(row.id)) ?? rows.find((row) => owned.bought.has(row.id)) ?? rows[0];
+/** La dernière pièce gardée de cette recherche (ou dont l'alerte vient d'être réglée) ; à égalité, la mieux classée. */
+function lastKept<T extends { id: string }>(rows: readonly T[], owned: OwnedPieces): T | undefined {
+  const at = (row: T) => owned.touchedAt.get(row.id) ?? 0;
+  return rows.filter((row) => owned.kept.has(row.id)).reduce<T | undefined>((last, row) => (last === undefined || at(row) > at(last) ? row : last), undefined);
+}
+
+/** La proposition d'une recherche montrée sur sa case (`rows` : celles encore montrées, par rang) : la DERNIÈRE que la
+ * personne a gardée (retour du fondateur sur le build 16, 1er janvier 2027 : avec plusieurs pièces gardées dans une même
+ * recherche, la case montrait la mieux classée, pas celle qu'il venait de garder), sinon une achetée, sinon la première, une
+ * page de liste (lib/listingPage.ts) seulement faute de vraie page, de même un lien vérifié et reconnu mauvais
+ * (lib/resultLinks.ts). L'app l'ouvre ensuite en grand ; la cloche est celle de CETTE pièce. */
+export function shownProposal<T extends { id: string; merchant_url: string }>(rows: readonly T[], owned: OwnedPieces): T | undefined {
+  return lastKept(rows, owned) ?? rows.find((row) => owned.bought.has(row.id)) ?? rows.find((row) => !isListingPage(row.merchant_url) && linkIssue(row.merchant_url) === null) ?? rows.find((row) => !isListingPage(row.merchant_url)) ?? rows[0];
 }

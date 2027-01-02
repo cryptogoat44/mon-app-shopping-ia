@@ -153,7 +153,8 @@ describe("croquis 23 : une vidéo, un autre moment sans relancer", () => {
     expect(layer).toContain('const instruction = givenInstruction ?? (currentDevice() === "computer" ? t.targeting.instruction.mouse : t.targeting.instruction.finger);');
     expect(layer).toContain("const message = drawing || !active ? null : rejected ? t.targeting.tooSmall : zone ? null : instruction;");
     // Une seule capsule de consigne dans la couche (un seul texte à la fois).
-    expect(layer.match(/<View style=\{styles\.message\}>/g)).toHaveLength(1);
+    // Essai du build 16 (30 décembre 2026) : toujours une seule ; sa largeur dépasse une image trop étroite (essai-build-16.test.ts).
+    expect(layer.match(/<View style=\{\[?styles\.message[,\]}]/g)).toHaveLength(1);
   });
 
   it("ecran-21 : la zone effacée (« Autre moment », « Entourer à nouveau »), la page remonte : le cadre entier et la pastille du compte visibles", () => {

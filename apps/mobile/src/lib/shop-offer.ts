@@ -15,7 +15,7 @@
 //   2 à la fois, 24 par écran au plus (createOfferQueue), et seulement quand
 //   le serveur l'annonce (`shopOffers` de la recherche).
 // Logique pure, testée. Imports relatifs ou de paquets : fichier lu par vitest.
-import { isCountryCurrency, type ProductSearch, type ShopImage, type ShopOffer } from "@monapp/shared-types";
+import { readPriceShown, type ProductSearch, type ShopImage, type ShopOffer, type ShopSize, type ShopSizes } from "@monapp/shared-types";
 import type { Piece, SpotResult } from "../api/types";
 
 /** Demandes « prix » en même temps, au plus. */
@@ -44,6 +44,27 @@ export function readShopOffer(value: unknown): ShopOffer | null {
   };
 }
 
+/** Tailles montrées au plus, et longueur au plus d'une taille (comme le serveur, lib/shopSizes.ts). */
+const SIZES_MAX = 40;
+const SIZE_LABEL_MAX = 20;
+
+/** Les tailles lues par notre serveur sur la page de la boutique (demande du fondateur, 27 décembre 2026), revérifiées.
+ * Une forme inattendue, ou aucune taille dont on sache si elle reste : null (rien n'est montré). */
+export function readShopSizes(value: unknown): ShopSizes | null {
+  if (!value || typeof value !== "object") return null;
+  const { list, readAt } = value as Record<string, unknown>;
+  if (!Array.isArray(list) || list.length === 0 || list.length > SIZES_MAX) return null;
+  if (typeof readAt !== "string" || !Number.isFinite(Date.parse(readAt))) return null;
+  const sizes: ShopSize[] = [];
+  for (const entry of list as unknown[]) {
+    if (!entry || typeof entry !== "object") return null;
+    const { label, inStock } = entry as Record<string, unknown>;
+    if (typeof label !== "string" || label.trim() === "" || label.length > SIZE_LABEL_MAX || sizes.some((size) => size.label === label)) return null;
+    sizes.push({ label, ...(typeof inStock === "boolean" ? { inStock } : {}) });
+  }
+  return sizes.some((size) => size.inStock !== undefined) ? { list: sizes, readAt } : null;
+}
+
 /** L'image principale vérifiée par le serveur : https, tailles positives ; sinon null. */
 export function readShopImage(value: unknown): ShopImage | null {
   if (!value || typeof value !== "object") return null;
@@ -54,10 +75,11 @@ export function readShopImage(value: unknown): ShopImage | null {
   return { url, width, height };
 }
 
-/** Jamais un prix d'une autre devise que celle du pays de la recherche (le serveur le garantit déjà ; revérifié ici). */
+/** Le prix lu, dans la devise écrite par la page (« si la pièce a un prix, il faut l'afficher », fondateur, 31 décembre
+ * 2026) : la règle commune readPriceShown, que le serveur applique déjà, revérifiée ici. Jamais converti. */
 export function offerForCountry(offer: ShopOffer | null, country: string | undefined): ShopOffer | null {
   if (!offer || !country) return null;
-  return isCountryCurrency(offer.currency, country) === true ? offer : null;
+  return readPriceShown(offer.currency, country) ? offer : null;
 }
 
 /** Une proposition reçoit un prix lu seulement si elle n'a pas de prix à elle. */

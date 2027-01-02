@@ -168,8 +168,13 @@ describe("tout est caché sans les alertes sur le serveur (migration 0036 absent
     expect(envie).toMatch(/\{bellVisible\(alerts, alertState, item\.inVault\) \? <WishAlertButton /);
     expect(envie).toContain("{canReportWish(alerts, alertState) ? (");
     expect(envie).toContain("{alerts.available ? (");
-    expect(envie).toContain("setAlertState(status.available ? await fetchWishAlert(id) : null);");
-    expect(panel).toContain("{bellVisible(alerts, alertStates.get(item.id)) ? (");
+    // Fluidité (30 décembre 2026) : la même lecture, sortie du `try` de l'écran pour que le compilateur React sache le lire.
+    expect(envie).toContain("return status.available ? await fetchWishAlert(id) : null;");
+    expect(envie).toContain("setAlertState(await readAlert(id));");
+    // Vitesse (31 décembre 2026) : la case est un composant à part (WishCell), qui reçoit `available` et sa cloche : même condition.
+    expect(panel).toContain("alertsAvailable={alerts.available}");
+    expect(panel).toContain("const bell = bellVisible({ available: alertsAvailable }, alertState);");
+    expect(panel).toContain("{bell ? <WishAlertBell ");
     expect(panel).toContain("{alerts.available ? (\n        <WishAlertSheet");
     expect(panel).toContain("(status.available ? fetchWishAlertStates() : new Map<string, WishAlertState>())");
     expect(result).toMatch(/\{canReportResult\(alerts, piece\) \? \(\s*<View style=\{styles\.quietLinks\}>\s*<StockReportLink/);
@@ -220,7 +225,9 @@ describe("la cloche et sa feuille", () => {
     expect(readWishAlertState({ ...state(), bought: "oui" })?.bought).toBe(false);
     // La fiche le sait tout de suite après « Je l'ai achetée » (inVault), la liste par le serveur (bought).
     expect(envie).toContain("bellVisible(alerts, alertState, item.inVault)");
-    expect(panel).toContain("{bellVisible(alerts, alertStates.get(item.id)) ? (");
+    expect(panel).toContain("leftAlert={alertStates.get(left!.id) ?? null}");
+    expect(panel).toContain("rightAlert={right ? (alertStates.get(right.id) ?? null) : null}");
+    expect(panel).toContain("const bell = bellVisible({ available: alertsAvailable }, alertState);");
     expect(watchErrorMessage(apiError(422, "alert_wish_bought"))).toBe(fr.wishAlerts.bought);
   });
 
@@ -261,11 +268,13 @@ describe("la cloche et sa feuille", () => {
     expect(envie).toContain("<WishAlertSheet wish={{ id: item.id, title: item.title }} state={alertState} visible={alertSheet}");
     // Liste : la même grille sert à « Toutes » et aux collections (getCollectionWishlist).
     expect(panel).toContain("selectedKey ? getCollectionWishlist(selectedKey, cursor) : getWishlist(cursor)");
-    const cardJsx = panel.slice(panel.indexOf("function wishCell("), panel.indexOf("<MerchantLinkButton", panel.indexOf("function wishCell(")));
+    // Vitesse (31 décembre 2026) : la case est le composant mémorisé WishCell ; son geste ouvre la même feuille.
+    const cardJsx = panel.slice(panel.indexOf("const WishCell = memo("), panel.indexOf("<MerchantLinkButton", panel.indexOf("const WishCell = memo(")));
     expect(cardJsx.indexOf("</Pressable>")).toBeGreaterThan(-1);
     expect(cardJsx.indexOf("<WishAlertBell")).toBeGreaterThan(cardJsx.indexOf("</Pressable>"));
     // Nouveau look (version 8) : un rond de 32 au coin de la photo, 44 points sous le doigt, qui ouvre la feuille de l'alerte.
-    expect(cardJsx).toContain("onPress={() => setAlertTarget(item)} />");
+    expect(cardJsx).toContain("onPress={() => gestures.alert(item)} />");
+    expect(panel).toContain("alert: (item) => setAlertTarget(item),");
     expect(sheet).toContain('bellZone: { position: "absolute", top: 2, right: 2, width: size.touchTarget, height: size.touchTarget,');
     // Le rond lui-même, partagé avec les cases de « Récemment spottées » (29 décembre 2026).
     expect(sheet).toContain("<BellMark on={on} />");
@@ -450,7 +459,7 @@ describe("« Plus disponible », avec une confirmation", () => {
     expect(result).not.toContain("stockFrom");
     expect(result).not.toContain("stockAction=");
     expect(result).not.toContain("onReportGone=");
-    for (const path of ["components/result-complement.tsx", "components/no-price-section.tsx", "components/price-sorted-list.tsx"]) {
+    for (const path of ["components/result-complement.tsx", "components/price-sorted-list.tsx"]) {
       expect(read(path), path).not.toContain("stockAction");
       expect(read(path), path).not.toContain("onReportGone");
     }
@@ -524,7 +533,8 @@ describe("une alerte touchée ouvre l'envie", () => {
 
   it("branché là où les notifications touchées sont déjà routées ; bannière app ouverte pour une alerte", () => {
     // Nouveau look (version 9) : l'animation du logo à l'ouverture s'arrête d'abord.
-    expect(read("lib/use-push-notifications.ts")).toContain("listenToNotifications((target) => {\n      skipOpening();\n      router.push(notificationHref(target));\n    })");
+    // 30 décembre 2026 : un achat confirmé est demandé tout de suite (tests/achat-confirme.test.ts).
+    expect(read("lib/use-push-notifications.ts")).toContain("listenToNotifications((target) => {\n      skipOpening();\n      if (target.kind === \"purchases\") lookForPurchases();\n      router.push(notificationHref(target));\n    }, lookForPurchases)");
     expect(push).toContain("const target = notificationTarget(response.notification.request.content.data);");
     expect(push).toContain("if (target && firstTimeHandled(response.notification.request.identifier)) open(target);");
     expect(shouldShowBanner({ wishlistItemId: WISH })).toBe(true);
@@ -726,7 +736,9 @@ describe("revue (0041) : la fiche dit ce qui a changé, la feuille dit d'où vie
     expect(envie).toContain("const details = alertDetails(alertState, getActiveLocale());");
     expect(envie).toContain('testID="dernier-prix-vu"');
     expect(envie).toContain('testID="etat-du-stock"');
-    expect(envie).toContain("setAlertState(status.available ? await fetchWishAlert(id) : null);");
+    // Fluidité (30 décembre 2026) : la même lecture, sortie du `try` de l'écran pour que le compilateur React sache le lire.
+    expect(envie).toContain("return status.available ? await fetchWishAlert(id) : null;");
+    expect(envie).toContain("setAlertState(await readAlert(id));");
   });
 
   it("indication sous le seuil : seuil enregistré, pré-rempli par le dernier prix vu, tapé par la personne, ou champ vide", () => {
@@ -817,6 +829,15 @@ describe("politique de confidentialité et App Privacy (brouillons « à vérifi
   // Lot politique du 2026-11-15 : la nouvelle version des alertes (0040,
   // 0041) a sa section, d'après docs/alertes-v2/changements-confidentialite.md.
   // Les phrases de l'ancienne version devenues fausses ont disparu.
+  // Prix la nuit (30 décembre 2026, NIGHT_PRICE_CHECK_ENABLED) : dit au conditionnel, en français et en anglais.
+  it("permis : la page de la boutique relue la nuit, ce que la boutique voit, robots, devise, silence de 22 h à 9 h ; refusé : un texte de l'app qui ne parle que des recherches des membres", () => {
+    const frSection = section(privacyPolicy, "Alertes prix et stock");
+    for (const sentence of ["Selon un réglage de notre serveur, il peut aussi relire lui-même, une fois par nuit au plus, la page publique de la boutique d'une Envie dont la cloche est allumée", "rien sur vous, ni sur qui suit la pièce", "Les pages qu'une boutique ferme aux robots ne sont pas lues", "que s'il est dans la devise du pays de votre Envie", "aucune notification d'alerte ne part entre 22 h et 9 h (heure de Paris)"]) expect(frSection).toContain(sentence);
+    const enSection = section(privacyPolicyEn, "Price and stock alerts");
+    for (const sentence of ["Depending on a setting on our server, it may also re-read by itself, once a night at most", "nothing about you, nor about who follows the piece", "Pages that a shop closes to robots are not read", "no alert notification goes out between 10 pm and 9 am (Paris time)"]) expect(enSection).toContain(sentence);
+    for (const text of [fr.wishAlerts.sheetIntro, fr.wishAlerts.newsSource, en.wishAlerts.sheetIntro, en.wishAlerts.newsSource]) expect(text).not.toMatch(/recherches? faites? dans|searche?s? made in/);
+  });
+
   it("section « Alertes prix et stock » : réglage, seuils, signalements par pays, 3 d'affilée, notification générique, jours seulement, 3e jour, 30 jours", () => {
     const frSection = section(privacyPolicy, "Alertes prix et stock");
     for (const sentence of [
@@ -941,7 +962,8 @@ describe("politique de confidentialité et App Privacy (brouillons « à vérifi
       "jamais qui a cherché ou signalé la pièce",
       "tant que l'une de ces notifications y est activée",
       "elle est effacée quand vous les coupez toutes",
-      "[À vérifier :",
+      // La note « à vérifier » est réglée depuis le 31 décembre 2026.
+      "comme sous-traitant",
     ]) {
       expect(frExpo).toContain(sentence);
     }
@@ -952,7 +974,7 @@ describe("politique de confidentialité et App Privacy (brouillons « à vérifi
       "An alert notification is generic (“Price drop on one of your Wishes”",
       "it contains neither the title of the piece, nor the shop, nor the price, only an identifier of the wish (none for a grouped notification)",
       "it is deleted when you turn them all off",
-      "[To be verified:",
+      "as a processor",
     ]) {
       expect(enExpo).toContain(sentence);
     }

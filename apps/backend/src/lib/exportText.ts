@@ -1,5 +1,6 @@
 import {
   MINIMUM_AGE,
+  minimumAgeFor,
   type AppLocale,
   type CollectionVisibility,
   type ConsentType,
@@ -27,11 +28,14 @@ import {
   type WishAlertKind,
   type WishAlertStatus,
   type SEARCH_FAILURE_MESSAGES,
+  type PostTryonVoteKind,
   type TryonReportReason,
 } from "@monapp/shared-types";
 import type { ExportDataKey } from "./exportData.js";
 import { BRAND } from "./brand.js";
 import type { TryonFailureCode } from "./tryon/failures.js";
+import type { FormulaName } from "./formulas/formula.js";
+import type { UsageKind } from "./usageStats/record.js";
 
 // Textes du fichier lisible de l'export RGPD, en français et en anglais
 // (langue de l'app sur l'appareil). Vouvoiement, mots simples : le fichier
@@ -261,6 +265,8 @@ export const EXPORT_COLUMNS = {
     image_url: shown("Image", "Image"),
     category: shown("Catégorie", "Category"),
     verified: shown("Achat vérifié", "Verified purchase"),
+    reported: shown("Achat signalé par la boutique", "Purchase reported by the shop"),
+    friends_see: shown("Montrée à vos amis", "Shown to your friends"),
     created_at: shown("Ajoutée le", "Added on"),
   },
   wishlistItems: {
@@ -377,6 +383,8 @@ export const EXPORT_COLUMNS = {
     type: shown("Document ou choix", "Document or choice"),
     granted_at: shown("Accepté le", "Accepted on"),
     revoked_at: shown("Refusé ou retiré le", "Declined or withdrawn on"),
+    // Migration 0074 : absente des lignes d'une base qui ne l'a pas.
+    choice: shown("Choix", "Choice"),
     document_version: shown("Version du texte", "Text version"),
     created_at: shown("Enregistré le", "Recorded on"),
   },
@@ -554,6 +562,11 @@ export const EXPORT_COLUMNS = {
     consent_version: shown("Version du texte accepté", "Accepted text version"),
     consent_accepted_at: shown("Consentement donné le", "Consent given on"),
     consent_withdrawn_at: shown("Consentement retiré le", "Consent withdrawn on"),
+    // Migration 0063 : l'âge demandé, et l'accord propre à la vidéo et au miroir en direct.
+    age_minimum: shown("Âge minimum demandé", "Minimum age required"),
+    live_consent_version: shown("Version du texte accepté (vidéo et direct)", "Accepted text version (video and live)"),
+    live_consent_accepted_at: shown("Consentement donné le (vidéo et direct)", "Consent given on (video and live)"),
+    live_consent_withdrawn_at: shown("Consentement retiré le (vidéo et direct)", "Consent withdrawn on (video and live)"),
   },
   // … les essais (jamais une image)…
   tryonEvents: {
@@ -568,6 +581,18 @@ export const EXPORT_COLUMNS = {
     month: technical("Mois du quota", "Quota month"),
     created_at: shown("Essayé le", "Tried on"),
     finished_at: technical("Terminé le", "Finished on"),
+    // Migration 0063 : photo, vidéo ou direct, la formule et la période où il compte.
+    mode: shown("Type d'essai", "Type of try-on"),
+    formula: shown("Formule", "Plan"),
+    period_start: technical("Début de la période", "Start of the period"),
+    period_end: technical("Fin de la période", "End of the period"),
+    max_seconds: technical("Durée réservée (secondes)", "Reserved duration (seconds)"),
+    seconds: shown("Durée décomptée (secondes)", "Duration counted (seconds)"),
+    live_started_at: technical("Direct commencé le", "Live started on"),
+    delivered_at: technical("Vidéo reçue le", "Video received on"),
+    unreported: technical("Direct sans fin annoncée", "Live whose end was not reported"),
+    offered: technical("Pris sur les essais offerts", "Taken from the free try-ons granted"),
+    cost_usd: technical("Coût estimé (dollars)", "Estimated cost (dollars)"),
   },
   // … les essais offerts…
   tryonBonusGrants: {
@@ -585,6 +610,29 @@ export const EXPORT_COLUMNS = {
     reason: shown("Motif", "Reason"),
     comment: shown("Votre précision", "Your note"),
     created_at: shown("Signalé le", "Reported on"),
+  },
+  // « Avis » (migration 0064) : les essais envoyés à un ami.
+  tryonShares: {
+    message_id: technical("Message", "Message"),
+    recipient_id: shown("Envoyé à", "Sent to"),
+    pieces: shown("Pièces essayées", "Pieces tried on"),
+    created_at: shown("Envoyé le", "Sent on"),
+    expires_at: shown("Image gardée jusqu'au", "Image kept until"),
+  },
+  // « Avis dans le Fil » (migration 0067) : les essais publiés…
+  tryonPosts: {
+    post_id: technical("Publication", "Post"),
+    pieces: shown("Pièces essayées", "Pieces tried on"),
+    vote: shown("Avis demandé", "Opinion asked for"),
+    created_at: shown("Publié le", "Posted on"),
+  },
+  // … et vos réponses à ceux des autres.
+  tryonVotes: {
+    post_id: shown("Essai publié", "Try-on posted"),
+    vote: shown("Question posée", "Question asked"),
+    choice: shown("Votre réponse", "Your answer"),
+    created_at: shown("Répondu le", "Answered on"),
+    updated_at: shown("Réponse changée le", "Answer changed on"),
   },
   // Mémoire collective des vidéos (migrations 0038 et 0039) : vos spots…
   videoSpots: {
@@ -678,6 +726,95 @@ export const EXPORT_COLUMNS = {
     tryon_free_used: shown("Essais du mois utilisés", "Monthly try-ons used"),
     tryon_bonus_remaining: shown("Essais offerts restants", "Free try-ons remaining"),
   },
+  // Les trois formules (migration 0063) : vos périodes d'abonnement Apple…
+  applePeriods: {
+    entitlement: shown("Abonnement", "Subscription"),
+    started_at: shown("Période commencée le", "Period started on"),
+    ends_at: shown("Jusqu'au", "Until"),
+    revoked_at: shown("Remboursée ou retirée le", "Refunded or withdrawn on"),
+    will_renew: shown("Se renouvelle automatiquement", "Renews automatically"),
+    renews_as: shown("Formule du prochain renouvellement", "Plan at the next renewal"),
+    renewal_signed_at: technical("Renouvellement confirmé par Apple le", "Renewal confirmed by Apple on"),
+    used_searches: technical("Recherches déjà utilisées par un compte supprimé", "Searches already used by a deleted account"),
+    used_photos: technical("Essais photo déjà utilisés par un compte supprimé", "Photo try-ons already used by a deleted account"),
+    used_videos: technical("Essais vidéo déjà utilisés par un compte supprimé", "Video try-ons already used by a deleted account"),
+    used_live_seconds: technical("Miroir déjà utilisé par un compte supprimé (secondes)", "Live mirror already used by a deleted account (seconds)"),
+    product_id: technical("Produit de l'App Store", "App Store product"),
+    environment: technical("Environnement de l'App Store", "App Store environment"),
+    signed_at: technical("Confirmé par Apple le", "Confirmed by Apple on"),
+    updated_at: technical("Mis à jour le", "Updated on"),
+  },
+  // … vos bonus d'achat…
+  purchaseBonuses: {
+    id: ID,
+    network: technical("Réseau d'affiliation", "Affiliate network"),
+    order_ref: shown("Référence de la commande", "Order reference"),
+    searches: shown("Recherches ajoutées", "Searches added"),
+    photos: shown("Essais photo ajoutés", "Photo try-ons added"),
+    granted_at: shown("Ajouté le", "Added on"),
+  },
+  // … ce que vous avez consommé, période par période…
+  memberUsage: {
+    period_start: shown("Du", "From"),
+    period_end: shown("Au", "To"),
+    formula: shown("Formule", "Plan"),
+    searches: shown("Recherches", "Searches"),
+    search_calls: technical("Appels au fournisseur des recherches", "Calls to the search provider"),
+    photos: shown("Essais photo", "Photo try-ons"),
+    videos: shown("Essais vidéo", "Video try-ons"),
+    live_seconds: shown("Miroir en direct (secondes)", "Live mirror (seconds)"),
+    tryon_cost_usd: technical("Coût estimé des essais (dollars)", "Estimated try-on cost (dollars)"),
+    updated_at: technical("Mis à jour le", "Updated on"),
+  },
+  // … et les mois où vos liens portaient une référence.
+  rewardRefs: {
+    month: shown("Mois", "Month"),
+    created_at: shown("Créée le", "Created on"),
+  },
+  // … et les achats qu'une boutique partenaire a signalés (migration 0068).
+  reportedPurchases: {
+    id: technical("Numéro", "Number"),
+    network: technical("Réseau", "Network"),
+    order_ref: technical("Empreinte de la commande", "Order fingerprint"),
+    product_match_id: technical("Proposition", "Suggestion"),
+    vault_item_id: technical("Pièce de Mes achats", "Piece in My purchases"),
+    proves: technical("Montant qui correspond à la pièce", "Amount matching the piece"),
+    accepted: technical("Acceptée par la boutique", "Accepted by the shop"),
+    state: shown("État", "Status"),
+    reported_at: shown("Signalé le", "Reported on"),
+  },
+  // Photos masquées ou retirées par la modération (migration 0069).
+  moderatedPhotos: {
+    id: technical("Numéro", "Number"),
+    url: technical("Adresse d'avant", "Former address"),
+    reason: shown("Pourquoi", "Why"),
+    state: technical("Rangement", "Storage"),
+    temporary_link: shown("Photo", "Photo"),
+    purge_after: shown("Effacée après le", "Deleted after"),
+    created_at: shown("Rangée le", "Put away on"),
+  },
+  // Le pays du compte, et les numéros de vos essais chez le prestataire (migration 0073).
+  memberCountry: {
+    country: shown("Dernier pays connu", "Last known country"),
+    seen_on: technical("Vu le", "Seen on"),
+  },
+  tryonProviderJobs: {
+    job: shown("Numéro", "Number"),
+    provider: technical("Prestataire", "Provider"),
+    created_at: shown("Date", "Date"),
+  },
+  // Statistiques sur les pièces (migration 0066).
+  usageEvents: {
+    kind: shown("Action", "Action"),
+    day: shown("Jour", "Day"),
+    piece_name: shown("Pièce", "Piece"),
+    brand: shown("Marque", "Brand"),
+    category: shown("Catégorie", "Category"),
+    price: shown("Prix", "Price"),
+    currency: shown("Devise", "Currency"),
+    country: shown("Pays", "Country"),
+    source: shown("Achat signalé par", "Purchase reported by"),
+  },
 } as const satisfies Record<ExportDataKey, Record<string, ExportColumn>>;
 
 export type ExportColumnName<K extends ExportDataKey> = keyof (typeof EXPORT_COLUMNS)[K] & string;
@@ -691,7 +828,7 @@ export const EXPORT_SECTIONS = {
       fr: "Les informations de votre compte, ce que les autres membres voient sur votre profil, votre abonnement s'il y en a un, et vos compteurs du mois.",
       en: "Your account details, what other members see on your profile, your subscription if you have one, and your counters for the month.",
     },
-    keys: ["account", "profile", "memberEntitlements", "monthlyQuota"],
+    keys: ["account", "profile", "memberEntitlements", "monthlyQuota", "applePeriods", "memberUsage", "purchaseBonuses", "rewardRefs", "reportedPurchases", "memberCountry"],
   },
   searches: {
     title: { fr: "Vos recherches", en: "Your searches" },
@@ -746,10 +883,10 @@ export const EXPORT_SECTIONS = {
   tryon: {
     title: { fr: "Votre essayage virtuel", en: "Your virtual try-on" },
     intro: {
-      fr: `Votre statut d'âge et votre consentement pour l'essayage virtuel, vos essais, vos essais offerts et vos signalements. Ni vos photos ni les images produites ne sont conservées par ${BRAND} : elles ne figurent donc pas ici. Votre date de naissance n'est jamais gardée, seulement « majeur » ou « mineur ».`,
-      en: `Your age status and consent for virtual try-on, your try-ons, your free try-ons and your reports. Neither your photos nor the generated images are kept by ${BRAND}, so they are not included here. Your date of birth is never kept, only "adult" or "minor".`,
+      fr: `Votre statut d'âge et votre consentement pour l'essayage virtuel, vos essais, vos essais offerts, ce que vous avez envoyé à un ami ou publié, vos réponses aux essais des autres et vos signalements. Vos photos ne sont pas conservées par ${BRAND}. L'image d'un essai non plus, sauf si vous l'avez envoyée à un ami (elle est alors gardée 30 jours au plus, et se voit dans votre conversation) ou publiée dans votre Fil (elle est gardée tant que la publication existe, et se voit dans vos publications). Votre date de naissance n'est jamais gardée, seulement « majeur » ou « mineur ».`,
+      en: `Your age status and consent for virtual try-on, your try-ons, your free try-ons, what you sent to a friend or posted, your answers to other members' try-ons and your reports. ${BRAND} doesn't keep your photos. It doesn't keep the image of a try-on either, unless you sent it to a friend (it is then kept for up to 30 days, and you can see it in your conversation) or posted it to your feed (it is kept as long as the post exists, and you can see it in your posts). Your date of birth is never kept, only "adult" or "minor".`,
     },
-    keys: ["tryonProfile", "tryonEvents", "tryonBonusGrants", "tryonReports"],
+    keys: ["tryonProfile", "tryonEvents", "tryonBonusGrants", "tryonShares", "tryonPosts", "tryonVotes", "tryonReports", "tryonProviderJobs"],
   },
   posts: {
     title: { fr: "Vos publications", en: "Your posts" },
@@ -864,8 +1001,8 @@ export const EXPORT_SECTIONS = {
   clicks: {
     title: { fr: "Vos clics vers les marchands", en: "Your clicks to retailers" },
     intro: {
-      fr: `Chaque fois que vous avez ouvert le site d'un marchand depuis ${BRAND} : la pièce, l'endroit de l'app, le navigateur utilisé et la date.`,
-      en: `Each time you opened a retailer's site from ${BRAND}: the piece, where in the app, the browser used and the date.`,
+      fr: `Les sites de marchands que vous avez ouverts depuis ${BRAND} et que nous avons gardés : la pièce et la date. Les plus anciens disent aussi l'endroit de l'app et le navigateur utilisé ; nous n'enregistrons plus ni l'un ni l'autre.`,
+      en: `The retailers' sites you opened from ${BRAND} that we kept: the piece and the date. The oldest ones also say where in the app and the browser used; we no longer record either.`,
     },
     keys: ["affiliateClicks", "affiliateConversions"],
   },
@@ -883,7 +1020,8 @@ export const EXPORT_SECTIONS = {
       fr: "Chaque accord, refus ou retrait que vous avez donné, avec la version du texte concerné.",
       en: "Every agreement, refusal or withdrawal you gave, with the version of the text concerned.",
     },
-    keys: ["consents"],
+    // Les statistiques sur les pièces n'existent que par votre accord : montrées ici, s'il y en a.
+    keys: ["consents", "usageEvents"],
   },
   moderation: {
     title: { fr: "Modération", en: "Moderation" },
@@ -891,7 +1029,7 @@ export const EXPORT_SECTIONS = {
       fr: "Un éventuel rôle d'administration, une suspension en cours, et les décisions de modération liées à votre compte.",
       en: "Any administrator role, any current suspension, and the moderation decisions linked to your account.",
     },
-    keys: ["adminRole", "suspension", "moderationDecisionsAboutMe", "moderationDecisionsTaken"],
+    keys: ["adminRole", "suspension", "moderationDecisionsAboutMe", "moderationDecisionsTaken", "moderatedPhotos"],
   },
   exports: {
     title: { fr: "Vos exports précédents", en: "Your previous exports" },
@@ -988,9 +1126,83 @@ export const ENTITLEMENT_LABELS: Record<"video" | "miroir", Bilingual> = {
   miroir: { fr: `${BRAND} Miroir`, en: `${BRAND} Miroir` },
 };
 
+/** Formule d'une période ou d'un essai (migration 0063). */
+export const FORMULA_LABELS: Record<FormulaName, Bilingual> = {
+  gratuit: { fr: "Compte gratuit", en: "Free account" },
+  ...ENTITLEMENT_LABELS,
+};
+
+/** Où en est un achat signalé par une boutique (migration 0068). */
+export const REPORTED_PURCHASE_LABELS: Record<"ready" | "to_confirm" | "added" | "dismissed" | "returned", Bilingual> = {
+  ready: { fr: "Attend votre prochaine visite", en: "Waiting for your next visit" },
+  to_confirm: { fr: "Attend votre réponse", en: "Waiting for your answer" },
+  added: { fr: "Dans vos achats", en: "In your purchases" },
+  dismissed: { fr: "Écarté par vous", en: "Dismissed by you" },
+  returned: { fr: "Annulé ou retourné", en: "Cancelled or returned" },
+};
+
+/** Pourquoi une photo a quitté son adresse publique (migration 0069). */
+export const MODERATED_PHOTO_LABELS: Record<"hidden" | "removed", Bilingual> = {
+  hidden: { fr: "Photo masquée", en: "Hidden photo" },
+  removed: { fr: "Photo retirée", en: "Removed photo" },
+};
+
+/** Type d'un essai (migration 0063). */
+export const TRYON_MODE_LABELS: Record<"photo" | "video" | "direct", Bilingual> = {
+  photo: { fr: "Photo", en: "Photo" },
+  video: { fr: "Vidéo", en: "Video" },
+  direct: { fr: "Miroir en direct", en: "Live mirror" },
+};
+
 export const TRYON_QUOTA_SOURCE_LABELS: Record<"free" | "bonus", Bilingual> = {
   free: { fr: "Essais gratuits du mois", en: "Free try-ons for the month" },
   bonus: { fr: "Essais offerts", en: "Free try-ons granted" },
+};
+
+/** Statistiques sur les pièces (migration 0066) : ce que vous avez fait… */
+export const USAGE_KIND_LABELS: Record<UsageKind, Bilingual> = {
+  recherche: { fr: "Recherche", en: "Search" },
+  clic_boutique: { fr: "Boutique ouverte", en: "Shop opened" },
+  envie_ajoutee: { fr: "Ajoutée aux Envies", en: "Added to your Wishlist" },
+  envie_retiree: { fr: "Retirée des Envies", en: "Removed from your Wishlist" },
+  achat: { fr: "Achetée", en: "Bought" },
+};
+
+/** … sur une pièce de quelle catégorie (USAGE_CATEGORIES, lib/usageStats/pieceFacts.ts ; un test vérifie qu'aucune ne manque)… */
+export const USAGE_CATEGORY_LABELS: Readonly<Record<string, Bilingual>> = Object.fromEntries(
+  Object.entries({
+    "Pantalons et jeans": "Trousers and jeans",
+    "Vestes et manteaux": "Jackets and coats",
+    Robes: "Dresses",
+    Jupes: "Skirts",
+    Shorts: "Shorts",
+    Chemises: "Shirts",
+    "T-shirts et hauts": "T-shirts and tops",
+    "Pulls et sweats": "Jumpers and sweatshirts",
+    Combinaisons: "Jumpsuits",
+    "Costumes et tailleurs": "Suits",
+    "Maillots de bain": "Swimwear",
+    Survêtements: "Tracksuits",
+    Pyjamas: "Pyjamas",
+    Chaussures: "Shoes",
+    Sacs: "Bags",
+    "Petite maroquinerie": "Small leather goods",
+    Bagages: "Luggage",
+    Ceintures: "Belts",
+    "Écharpes et foulards": "Scarves",
+    "Chapeaux, casquettes et bonnets": "Hats and caps",
+    Lunettes: "Glasses",
+    Montres: "Watches",
+    Bijoux: "Jewellery",
+    Gants: "Gloves",
+    "Chaussettes et collants": "Socks and tights",
+  }).map(([fr, en]) => [fr, { fr, en }])
+);
+
+/** … et qui a signalé un achat. */
+export const USAGE_SOURCE_LABELS: Record<"membre" | "reseau", Bilingual> = {
+  membre: { fr: "Vous", en: "You" },
+  reseau: { fr: "La boutique", en: "The shop" },
 };
 
 /** Motifs d'un signalement de résultat. */
@@ -1001,12 +1213,19 @@ export const TRYON_REPORT_REASON_LABELS: Record<TryonReportReason, Bilingual> = 
   other: { fr: "Autre", en: "Other" },
 };
 
+/** L'avis demandé sous un essai publié (migration 0067). */
+export const TRYON_VOTE_LABELS: Record<PostTryonVoteKind, Bilingual> = {
+  yes_no: { fr: "« Oui » ou « Non »", en: "“Yes” or “No”" },
+  which: { fr: "Laquelle des pièces", en: "Which of the pieces" },
+};
+
 const TRYON_TECHNICAL_FAILURE: Bilingual = { fr: "Incident technique", en: "Technical problem" };
 const TRYON_SERVICE_UNAVAILABLE: Bilingual = { fr: "Service momentanément indisponible", en: "Service temporarily unavailable" };
 const TRYON_SERVICE_BUSY: Bilingual = { fr: "Service très demandé", en: "Service very busy" };
 
-/** Raison d'un essai échoué (codes de lib/tryon/failures.ts). */
-export const TRYON_FAILURE_LABELS: Record<TryonFailureCode, Bilingual> = {
+/** Raison d'un essai échoué (codes de lib/tryon/failures.ts ; « not_started »
+ * est écrit par la base elle-même, migration 0063). */
+export const TRYON_FAILURE_LABELS: Record<TryonFailureCode | "not_started", Bilingual> = {
   pose_not_detected: { fr: "Silhouette non reconnue sur la photo", en: "Figure not detected in the photo" },
   moderation_blocked: { fr: "Refusé par la modération", en: "Blocked by moderation" },
   image_load: { fr: "Image de la pièce illisible", en: "Piece image unreadable" },
@@ -1027,6 +1246,10 @@ export const TRYON_FAILURE_LABELS: Record<TryonFailureCode, Bilingual> = {
   garment_unavailable: { fr: "Image de la pièce introuvable", en: "Piece image not found" },
   result_unreadable: TRYON_TECHNICAL_FAILURE,
   internal: TRYON_TECHNICAL_FAILURE,
+  job_failed: TRYON_TECHNICAL_FAILURE,
+  job_lost: TRYON_TECHNICAL_FAILURE,
+  token_failed: TRYON_SERVICE_UNAVAILABLE,
+  not_started: { fr: "Direct jamais commencé", en: "Live session never started" },
 };
 
 /** D'où venait l'image d'un spot (mémoire des vidéos). */
@@ -1135,13 +1358,25 @@ export const MERCHANT_LINK_CONTEXT_LABELS: Record<MerchantLinkContext, Bilingual
   received: { fr: "Une pièce reçue", en: "A piece you received" },
 };
 
-export const CONSENT_TYPE_LABELS: Record<ConsentType, Bilingual> = {
+/** « tryon_photo » et « tryon_live » : notés par la base elle-même (migration 0074), jamais reçus d'une app par /api/consents. */
+export const CONSENT_TYPE_LABELS: Record<ConsentType | "tryon_photo" | "tryon_live", Bilingual> = {
   terms: { fr: "Conditions d'utilisation", en: "Terms of use" },
   privacy_policy: { fr: "Politique de confidentialité", en: "Privacy policy" },
-  age_declaration: { fr: `Déclaration d'âge (${MINIMUM_AGE} ans ou plus)`, en: `Age declaration (${MINIMUM_AGE} or older)` },
+  age_declaration: { fr: `Déclaration d'âge (${MINIMUM_AGE} ans ou plus, ${minimumAgeFor(["US"])} aux États-Unis)`, en: `Age declaration (${MINIMUM_AGE} or older, ${minimumAgeFor(["US"])} in the United States)` },
   analytics: { fr: "Statistiques d'usage", en: "Usage statistics" },
   marketing_email: { fr: "E-mails d'information", en: "Information emails" },
   analyse_video_ia: { fr: "Analyse automatique des vidéos par une IA", en: "Automatic video analysis by an AI" },
+  affiliate_links: { fr: "Ouvrir avec un lien affilié", en: "Open with an affiliate link" },
+  piece_trends: { fr: "Savoir quelles pièces plaisent", en: "Knowing which pieces people like" },
+  tryon_photo: { fr: "Essayage virtuel photo", en: "Virtual try-on with a photo" },
+  tryon_live: { fr: "Essayage virtuel, vidéo et miroir", en: "Virtual try-on, video and mirror" },
+};
+
+/** Le choix fait (colonne `choice`, migration 0074). */
+export const CONSENT_CHOICE_LABELS: Record<"granted" | "refused" | "withdrawn", Bilingual> = {
+  granted: { fr: "Accord", en: "Agreed" },
+  refused: { fr: "Refus", en: "Declined" },
+  withdrawn: { fr: "Retrait de l'accord", en: "Consent withdrawn" },
 };
 
 /** Phrase qui suit l'auteur de la notification. */
@@ -1162,7 +1397,7 @@ export const NOTIFICATION_LABELS: Record<NotificationType, Bilingual> = {
   tag: { fr: "vous a identifié(e) dans une publication.", en: "tagged you in a post." },
 };
 
-export const REPORT_TARGET_LABELS: Record<ReportTargetType, Bilingual> = {
+export const REPORT_TARGET_LABELS: Record<ReportTargetType | "look", Bilingual> = {
   user: { fr: "Un profil", en: "A profile" },
   post: { fr: "Une publication", en: "A post" },
   comment: { fr: "Un commentaire", en: "A comment" },
@@ -1170,6 +1405,8 @@ export const REPORT_TARGET_LABELS: Record<ReportTargetType, Bilingual> = {
   message: { fr: "Un message reçu", en: "A message you received" },
   // Lot modération des collections : la collection d'un ami (ou la vôtre, pour une décision qui vous concerne).
   collection: { fr: "Une collection", en: "A collection" },
+  // Seulement dans une décision (migration 0077) : jamais dans un signalement.
+  look: { fr: "La page web d'un look", en: "The web page of a look" },
 };
 
 /** « Signalement traité » : seulement le type du contenu signalé, jamais la
@@ -1254,6 +1491,11 @@ export const EXPORT_TEXT = {
     fr: "Vos photos s'affichent seulement quand votre appareil est connecté à Internet, et tant que votre compte existe. Les images des marchands, de Google ou de TikTok ne sont jamais chargées : ce sont de simples liens.",
     en: "Your photos only appear while your device is online, and while your account exists. Images from retailers, Google or TikTok are never loaded: they are plain links.",
   },
+  /** Avec la migration 0074 : les adresses des photos expirent (lib/photoAddresses.ts). */
+  introPhotosExpire: {
+    fr: "Vos photos s'affichent pendant 24 heures, quand votre appareil est connecté à Internet : enregistrez celles que vous voulez garder. Les images des marchands, de Google ou de TikTok ne sont jamais chargées : ce sont de simples liens.",
+    en: "Your photos appear for 24 hours, while your device is online: save the ones you want to keep. Images from retailers, Google or TikTok are never loaded: they are plain links.",
+  },
   introPurposes: {
     fr: "Pourquoi ces données sont utilisées, à qui elles sont transmises et combien de temps elles sont conservées : lisez la politique de confidentialité (Réglages > Politique de confidentialité).",
     en: "Why this data is used, who it is shared with and how long it is kept: read the privacy policy (Settings > Privacy policy).",
@@ -1314,8 +1556,8 @@ export const EXPORT_TEXT = {
   // motif pour la personne qui l'avait partagée ; « indisponible » seulement
   // pour celle qui a reçu la pièce, comme dans l'app.
   imageRemovedOn: {
-    fr: "Retirée par la modération le {date} (droits sur l'image) : le fichier a été effacé",
-    en: "Removed by moderation on {date} (image rights): the file has been deleted",
+    fr: "Retirée par la modération le {date} (droits sur l'image)",
+    en: "Removed by moderation on {date} (image rights)",
   },
   imageUnavailable: { fr: "Image indisponible", en: "Image unavailable" },
   // Notifications.
@@ -1387,11 +1629,57 @@ export const EXPORT_TEXT = {
   tryonEventTitle: { fr: "Essai du {date}", en: "Try-on on {date}" },
   tryonGrantsTitle: { fr: "Essais offerts ({count})", en: "Free try-ons granted ({count})" },
   tryonGrantTitle: { fr: "{count} essais offerts", en: "{count} free try-ons" },
+  tryonSharesTitle: { fr: "Essais envoyés à un ami ({count})", en: "Try-ons sent to a friend ({count})" },
+  tryonShareTitle: { fr: "Envoyé le {date}", en: "Sent on {date}" },
+  tryonPostsTitle: { fr: "Essais publiés dans votre Fil ({count})", en: "Try-ons posted to your feed ({count})" },
+  tryonPostTitle: { fr: "Publié le {date}", en: "Posted on {date}" },
+  tryonVotesTitle: { fr: "Vos réponses aux essais publiés ({count})", en: "Your answers to posted try-ons ({count})" },
+  tryonVotePiece: { fr: "Pièce n° {count}", en: "Piece no. {count}" },
+  tryonProviderJobsTitle: { fr: "Numéros de vos essais chez le prestataire ({count})", en: "Your try-on numbers at the provider ({count})" },
   tryonReportsTitle: { fr: "Signalements de résultats ({count})", en: "Result reports ({count})" },
   // Quotas par membre (migration 0053).
   entitlementsTitle: { fr: "Votre abonnement", en: "Your subscription" },
   entitlementNoEnd: { fr: "Sans date de fin", en: "No end date" },
   monthlyQuotaTitle: { fr: "Vos compteurs du mois", en: "Your counters for the month" },
+  // Les trois formules (migration 0063).
+  applePeriodsTitle: { fr: "Vos périodes d'abonnement ({count})", en: "Your subscription periods ({count})" },
+  applePeriodsIntro: {
+    fr: "Ce qu'Apple a confirmé de chaque mois payé. Les numéros d'achat sont sur vos reçus d'Apple. Gardé 13 mois après la fin de la période.",
+    en: "What Apple confirmed about each month you paid for. The purchase numbers are on your Apple receipts. Kept for 13 months after the period ends.",
+  },
+  memberUsageTitle: { fr: "Votre consommation, période par période ({count})", en: "Your usage, period by period ({count})" },
+  memberUsageIntro: {
+    fr: "Une période dure un mois : elle commence le jour de votre inscription, ou celui de votre abonnement. Ces compteurs sont gardés 13 mois.",
+    en: "A period lasts one month: it starts on the day you signed up, or the day your subscription started. These counters are kept for 13 months.",
+  },
+  purchaseBonusesTitle: { fr: "Vos bonus d'achat ({count})", en: "Your purchase bonuses ({count})" },
+  purchaseBonusesIntro: {
+    fr: "Ce que chaque achat signalé par un réseau d'affiliation a ajouté à votre période.",
+    en: "What each purchase reported by an affiliate network added to your period.",
+  },
+  rewardRefsTitle: { fr: "Vos liens affiliés ({count})", en: "Your affiliate links ({count})" },
+  rewardRefsIntro: {
+    fr: "Les mois où vos liens vers les boutiques portaient une référence tirée au hasard, pour rattacher à votre compte un achat signalé par la boutique. Effacée après 13 mois, ou dès que vous retirez votre accord.",
+    en: "The months when your links to shops carried a random reference, to link a purchase reported by the shop to your account. Erased after 13 months, or as soon as you withdraw your consent.",
+  },
+  reportedPurchasesTitle: { fr: "Achats signalés par une boutique ({count})", en: "Purchases reported by a shop ({count})" },
+  reportedPurchasesIntro: {
+    fr: "Ce qu'une boutique partenaire nous a signalé, pour ajouter la pièce à vos achats. Ni le montant ni le numéro de la commande ne sont gardés. Effacé après 13 mois.",
+    en: "What a partner shop reported to us, so that the piece is added to your purchases. Neither the amount nor the order number is kept. Deleted after 13 months.",
+  },
+  // Photos masquées ou retirées par la modération (migration 0069).
+  moderatedPhotosTitle: { fr: "Vos photos masquées ou retirées ({count})", en: "Your hidden or removed photos ({count})" },
+  moderatedPhotosIntro: {
+    fr: "Une photo masquée revient si la décision est annulée. Une photo retirée est effacée après 30 jours. Le lien s'ouvre pendant 24 heures : enregistrez la photo si vous voulez la garder.",
+    en: "A hidden photo comes back if the decision is undone. A removed photo is deleted after 30 days. The link opens for 24 hours: save the photo if you want to keep it.",
+  },
+  moderatedPhotoLink: { fr: "Voir la photo", en: "View the photo" },
+  // Statistiques sur les pièces (migration 0066).
+  usageEventsTitle: { fr: "Statistiques sur les pièces ({count})", en: "Piece statistics ({count})" },
+  usageEventsIntro: {
+    fr: "Notées parce que vous l'avez accepté, avec le jour, jamais l'heure. Effacées après 3 mois, ou dès que vous retirez votre accord.",
+    en: "Recorded because you agreed to it, with the day, never the time. Deleted after 3 months, or as soon as you withdraw your agreement.",
+  },
   // Signalements.
   followUp: { fr: "Suivi", en: "Follow-up" },
   handledOn: { fr: "Traité le {date}", en: "Handled on {date}" },

@@ -18,6 +18,7 @@ Il est rangé dans ce dossier parce que c'est le seul que l'app, le site, le ser
 | `identifiantExtensionPartage` | `com.spottoshop.app.share-extension` | L'identifiant de l'extension de partage. Doit commencer par l'identifiant de l'app, suivi d'un point. |
 | `adresseSite` | `https://mon-app-shopping-ia-web.onrender.com` | L'adresse publique du site : elle est mise dans les liens partagés depuis l'app iPhone et annoncée aux boutiques quand le serveur va chercher une image. À changer le jour où vous avez un nom de domaine. Sans `/` à la fin. |
 | `adresseServeur` | `https://spotto-api.onrender.com` | L'adresse du serveur de production. Le contrôle du début d'un build iPhone (`apps/mobile/scripts/verifier-build.js`) arrête un build « preview » ou « production » dont la variable `EXPO_PUBLIC_API_URL` n'est pas **exactement** cette adresse (par exemple le serveur de test) ; les en-têtes de sécurité du site (`apps/mobile/web-headers.ts`) et le garde-fou du script `render-bride` la lisent aussi ici. Sans `/` à la fin. |
+| `domaineCourriel` | `spottoapp.ai` | Le domaine des cinq adresses e-mail montrées aux personnes : `contact@`, `support@`, `privacy@`, `report@`, `legal@` (`apps/mobile/src/constants/brand.ts`). ⚠️ Avant de le changer, les cinq adresses doivent exister et recevoir. |
 
 La ligne `_aLire` est un simple rappel : elle ne sert à rien d'autre.
 

@@ -123,13 +123,15 @@ describe("le bouton commun ne part jamais deux fois (lib/press-lock.ts, R25)", (
 describe("le bouton (components/button.tsx, R9, R23, R25)", () => {
   const button = read("components/button.tsx");
 
+  // 30 décembre 2026 : `look` et `paint` (lib/on-night.ts) : les styles et les couleurs du thème, ceux de la nuit dans la cabine
+  // de l'essayage, toujours noire.
   it("quatre variantes, deux tailles ; le rayon et les hauteurs des jetons ; 16 et 15 pt demi-gras", () => {
     expect(button).toContain('export type ButtonVariant = "primary" | "secondary" | "tertiary" | "destructive";');
     expect(button).toContain('export type ButtonSize = "regular" | "compact";');
     // Version 6 : une capsule, partout ; dans l'écran du lecteur aussi (décision du fondateur, 24 décembre 2026).
     expect(button).toMatch(/base: \{[^\n]*borderRadius: radius\.button, borderCurve: "continuous" \}/);
     expect(button.match(/borderRadius/g)).toHaveLength(1);
-    expect(button).toContain('variant === "secondary" ? (inPlayer ? styles.secondaryPlayer :');
+    expect(button).toContain('variant === "secondary" ? (inPlayer ? look.secondaryPlayer :');
     expect(button).toContain("regular: { minHeight: size.button,");
     expect(button).toContain("compact: { minHeight: size.buttonCompact,");
     // Le texte seul : 44 pt sous le doigt ; le compact aussi, par sa marge de toucher.
@@ -145,16 +147,17 @@ describe("le bouton (components/button.tsx, R9, R23, R25)", () => {
   });
 
   it("la soie du logo au bout des barres longues (« garde la soie partout », 26 décembre 2026) : bronze sur la principale, ton sur ton sur les grises (la principale encore désactivée comprise) ; jamais sous le libellé, ni sur un petit bouton, un bouton rouge ou en texte seul", () => {
-    expect(button).toContain("const long = !compact || fullWidth;");
+    // `plain` (30 décembre 2026) : deux réponses côte à côte sans soie, pour qu'elles pèsent pareil (components/reward-question.tsx).
+    expect(button).toContain("const long = !plain && (!compact || fullWidth);");
     expect(button).toContain('const silk = !long ? null : variant === "primary" ? (disabled && !busy ? "ton" : "bronze") : variant === "secondary" ? "ton" : null;');
     // Deux côtés égaux, pris sur la seule place que laisse le libellé : il reste au centre et la soie se raccourcit (« Voir chez
     // Maison Rivière ») ; sur toute la largeur, jamais sous 44 pt (tests/soie.test.ts).
-    expect(button).toContain("{silk ? <View style={styles.side} /> : null}");
+    expect(button).toContain("{silk ? <View style={look.side} /> : null}");
     expect(button).toContain("{silk ? <SideSilk tone={silk} compact={compact} kept={silkKept} glint={glint} /> : null}");
     expect(button).toContain('side: { flexGrow: 1, flexShrink: 1, flexBasis: 0, alignSelf: "stretch" },');
     expect(read("components/silk.tsx")).toContain('silk: { flexGrow: 1, width: "100%", maxWidth: SILK_WIDTH, overflow: "hidden" },');
     // Décorative : ni VoiceOver, ni le doigt.
-    expect(button).toMatch(/<View style=\{\[styles\.side, kept \?[^\n]*\]\} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">/);
+    expect(button).toMatch(/<View style=\{\[look\.side, kept \?[^\n]*\]\} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">/);
   });
 
   it("plein noir ou ivoire, gris plein, le texte seul ; destructif en rouge ; désactivé : il en a l'air ; refusé : un contour, hors de l'écran du lecteur", () => {
@@ -164,21 +167,21 @@ describe("le bouton (components/button.tsx, R9, R23, R25)", () => {
     expect(button).toContain("secondary: { backgroundColor: color.pose },");
     expect(button).toContain("secondaryOnBlock: { backgroundColor: color.poseBloc },");
     // Sur l'ivoire de l'accueil et de la connexion (25 décembre 2026, lib/on-water.ts), ses gris sont chauds.
-    expect(button).toContain('variant === "primary" ? (disabled && !busy ? (onWater ? styles.grayOnWater : styles.primaryDisabled) : styles.primary) : null,');
+    expect(button).toContain('variant === "primary" ? (disabled && !busy ? (onWater ? look.grayOnWater : look.primaryDisabled) : look.primary) : null,');
     expect(button).toContain("grayOnWater: { backgroundColor: color.eauPose },");
-    expect(button).toContain('variant === "secondary" ? (inPlayer ? styles.secondaryPlayer : onWater ? styles.grayOnWater : ground === "block" || inSheet ? styles.secondaryOnBlock : styles.secondary) : null,');
+    expect(button).toContain('variant === "secondary" ? (inPlayer ? look.secondaryPlayer : onWater ? look.grayOnWater : ground === "block" || inSheet ? look.secondaryOnBlock : look.secondary) : null,');
     expect(button).toContain("secondaryPlayer: { borderWidth: 1, borderColor: color.filet },");
     expect(button.match(/borderWidth/g)).toHaveLength(1);
-    expect(button).toContain('if (variant === "primary") return disabled ? color.surInactif : color.surAction;');
-    expect(button).toContain("if (disabled) return color.acier;");
-    expect(button).toContain('return variant === "destructive" ? color.danger : color.encre;');
+    expect(button).toContain('if (variant === "primary") return disabled ? paint.surInactif : paint.surAction;');
+    expect(button).toContain("if (disabled) return paint.acier;");
+    expect(button).toContain('return variant === "destructive" ? paint.danger : paint.encre;');
     expect(code(button)).not.toMatch(/#[0-9A-Fa-f]{3,8}\b|rgba?\(/);
   });
 
   it("occupé : la roue par-dessus le libellé gardé invisible (même largeur), plus touchable, et dit à VoiceOver", () => {
-    expect(button).toContain("<View style={[styles.content, compact ? styles.contentCompact : null, busy ? styles.hidden : null]}>");
+    expect(button).toContain("<View style={[look.content, compact ? look.contentCompact : null, busy ? look.hidden : null]}>");
     expect(button).toContain("hidden: { opacity: 0 },");
-    expect(button).toContain("{busy ? <ActivityIndicator style={StyleSheet.absoluteFill} color={labelColor(variant, false)} /> : null}");
+    expect(button).toContain("{busy ? <ActivityIndicator style={StyleSheet.absoluteFill} color={labelColor(variant, false, paint)} /> : null}");
     expect(button).toContain("accessibilityState={{ disabled: disabled || busy, busy }}");
     expect(button).toContain("disabled={disabled || busy}");
     expect(button).toContain("if (!busy && !disabled) pressOnce(lock, onPress, setPending);");

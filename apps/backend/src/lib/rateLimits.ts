@@ -45,6 +45,20 @@ export const RATE_LIMITS = {
   // mais chaque lecture interroge la base. L'app relit au plus toutes les
   // 20 s en usage normal ; au-delà, l'app n'affiche simplement rien.
   searchCapacityRead: { max: 30, windowMs: 10 * MINUTE },
+  // Affiliation : le lien d'une boutique juste après l'accord (une fois par
+  // membre en usage normal). Au-delà : 429, et l'app ouvre le lien direct.
+  affiliationLink: { max: 30, windowMs: HOUR },
+  // Abonnement : l'achat signé par Apple, présenté par l'app après un paiement,
+  // à l'ouverture ou par « Restaurer mes achats ». Par membre.
+  applePurchase: { max: 30, windowMs: HOUR },
+  // Date de naissance avant un abonnement : elle ne s'enregistre qu'une fois ;
+  // 5 essais par heure suffisent (fautes de frappe). Par membre.
+  subscriptionAge: { max: 5, windowMs: HOUR },
+  // Messages de l'App Store REFUSÉS (signature fausse, autre app), sans compte :
+  // par adresse. Comme tout arrive par le relais de Render, c'est en pratique un
+  // plafond commun : ceux qu'Apple a vraiment signés ne comptent donc pas, et ne
+  // sont jamais refusés ici (routes/membership.ts).
+  appleNotification: { max: 600, windowMs: MINUTE },
   // Signalement d'un utilisateur ou d'une publication.
   report: { max: 20, windowMs: HOUR },
   // Abonnement à un autre utilisateur — limite un usage abusif type bot de
@@ -350,6 +364,67 @@ export const RATE_LIMITS = {
     error: "tryon_rate_limited",
     message: "Les essais sont très demandés en ce moment. Réessayez dans un moment.",
   },
+  // Essayage vidéo et direct (30 décembre 2026, routes/tryonLive.ts) : chaque
+  // demande peut coûter bien plus cher qu'une photo. Les quotas de la formule
+  // et le budget sont tenus par la base ; ici, les abus.
+  tryonVideoUser: {
+    max: 10,
+    windowMs: HOUR,
+    error: "tryon_rate_limited",
+    message: "Vous avez lancé beaucoup d'essais en peu de temps. Réessayez dans une heure.",
+  },
+  tryonVideoUserDaily: {
+    max: 20,
+    windowMs: DAY,
+    error: "tryon_rate_limited",
+    message: "Vous avez lancé beaucoup d'essais aujourd'hui. Réessayez demain.",
+  },
+  // Un direct arrêté tôt est décompté au membre à sa durée réelle, mais rien ne
+  // permet de reprendre le jeton déjà donné : une app modifiée pourrait
+  // continuer jusqu'à la durée accordée. La dépense compte donc le jeton entier,
+  // et ces deux limites bornent ce qu'un membre peut coûter.
+  tryonLiveUser: {
+    max: 10,
+    windowMs: HOUR,
+    error: "tryon_rate_limited",
+    message: "Vous avez lancé beaucoup d'essais en peu de temps. Réessayez dans une heure.",
+  },
+  tryonLiveUserDaily: {
+    max: 20,
+    windowMs: DAY,
+    error: "tryon_rate_limited",
+    message: "Vous avez lancé beaucoup d'essais aujourd'hui. Réessayez demain.",
+  },
+  // Vidéos et directs de tout le service, comptés ensemble, une fois réservés :
+  // les demandes refusées d'un seul membre n'arrêtent pas celles des autres.
+  tryonLiveGlobal: {
+    max: 100,
+    windowMs: HOUR,
+    scope: "global",
+    error: "tryon_rate_limited",
+    message: "Les essais sont très demandés en ce moment. Réessayez dans un moment.",
+  },
+  // Suivre un essai : état d'une vidéo (toutes les 3 à 5 s), signe de vie et fin d'un direct.
+  tryonFollow: {
+    max: 60,
+    windowMs: MINUTE,
+    error: "tryon_rate_limited",
+    message: "Trop de demandes en peu de temps. Réessayez dans un instant.",
+  },
+  // Télécharger la vidéo produite (relayée par le serveur).
+  tryonVideoContent: {
+    max: 30,
+    windowMs: HOUR,
+    error: "tryon_rate_limited",
+    message: "Trop de demandes en peu de temps. Réessayez dans un instant.",
+  },
+  // Changer de pièce pendant un direct.
+  tryonLivePiece: {
+    max: 120,
+    windowMs: HOUR,
+    error: "tryon_rate_limited",
+    message: "Trop de demandes en peu de temps. Réessayez dans un instant.",
+  },
   // Signaler un résultat.
   tryonReport: {
     max: 10,
@@ -401,6 +476,15 @@ export const RATE_LIMITS = {
     windowMs: HOUR,
     error: "post_react_limit",
     message: "Trop de j'aime en peu de temps. Réessayez dans un moment.",
+  },
+
+  // Répondre à un essai publié, ou changer sa réponse (« Avis dans le Fil »,
+  // migration 0067) : la même largeur que pour un « j'aime ».
+  postVote: {
+    max: 300,
+    windowMs: HOUR,
+    error: "post_vote_limit",
+    message: "Trop de réponses en peu de temps. Réessayez dans un moment.",
   },
 
   // Aimer / ne plus aimer un commentaire (lot « vie sociale », migration 0046) :
@@ -495,6 +579,20 @@ export const RATE_LIMITS = {
     error: "look_read_limit",
     message: "Trop de demandes en ce moment. Réessayez dans un instant.",
   },
+
+  // Demander le retrait d'une image, sans compte (migration 0073). L'adresse du
+  // visiteur n'est pas connue (voir lookPublicGlobal) : un seul compteur pour
+  // tout le service, large, pour que l'abus d'une personne ne ferme pas la
+  // porte à une victime. Le suivi : assez pour chacun, trop peu pour deviner un
+  // numéro (il y en a 2^60).
+  removalCreateGlobal: {
+    max: 60,
+    windowMs: HOUR,
+    scope: "global",
+    error: "removal_limit",
+    message: "Trop de demandes en ce moment. Réessayez dans une heure, ou écrivez-nous à l'adresse de nos mentions légales.",
+  },
+  removalStatusGlobal: { max: 120, windowMs: MINUTE, scope: "global", error: "removal_limit", message: "Trop de demandes en ce moment. Réessayez dans un instant." },
 
   // Galerie d'une pièce (retours du build 4, GET /api/product-matches/:id/photos,
   // interrupteur MERCHANT_GALLERY_ENABLED) : une demande par pièce regardée en

@@ -3,6 +3,7 @@ import { Pressable, Text, View, useWindowDimensions, type FlatList, type ScrollV
 import { SafeAreaView } from "@/components/safe-area";
 import * as Haptics from "expo-haptics";
 import { SpotImage } from "@/components/spot-image";
+import { TryonThumb, gridPostLabel } from "@/components/tryon-photo";
 import { PieceTile } from "@/components/piece-tile";
 import { FirstWave } from "@/components/rise";
 import { ImageUnavailable } from "@/components/image-unavailable";
@@ -26,7 +27,9 @@ import { loadErrorMessage } from "@/lib/load-error";
 import { refreshOutcome, type RefreshOutcome } from "@/lib/refresh-band";
 import { useResumeRefresh } from "@/lib/use-resume-refresh";
 import type { MenuAction } from "@/lib/native-menus";
+import { CapsuleRoom } from "@/components/capsule-room";
 import { ProfileStats } from "@/components/profile-count";
+import { knownVaultTotal } from "@/lib/known-vault-total-store";
 import { ProfileLink } from "@/components/profile-link";
 import { Avatar } from "@/components/avatar";
 import { AvatarPhotoFlow } from "@/components/avatar-photo-flow";
@@ -50,9 +53,11 @@ import { HeaderButton, TabRootHeader } from "@/components/screen-header";
 import { FriendShelvesNotice } from "@/components/friend-shelves-notice";
 import { themedStyles } from "@/theme/themed-styles";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
-import { useTabScrollToTop, type ScrollTopTarget } from "@/lib/use-tab-scroll-to-top";
+import { scrollTargetToTop, useTabScrollToTop, useTopFromAnotherTab, type ScrollTopTarget } from "@/lib/use-tab-scroll-to-top";
 import { ZoomLink } from "@/components/zoom-transition";
 import { oneAtATime } from "@/lib/attempt";
+import { keepUnchanged } from "@/lib/same-list";
+import { isVaultDetail, knownPosts, knownVaultItems } from "@/lib/known-content";
 
 // Son propre profil (onglet). Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application
 // homogène, élégante… Je ne veux que tu rates aucun endroit ») :
@@ -67,6 +72,12 @@ import { oneAtATime } from "@/lib/attempt";
 //   (Épingler, Visibilité ›, Supprimer en rouge, comme son « ••• ») ; une suppression demande d'abord, au centre (R3) ;
 // - vide : l'écran vide commun, une icône fine, un titre, une phrase, UNE action (R16, croquis 26) ; échec : la phrase
 //   et « Réessayer » ; tirer pour rafraîchir aux couleurs du thème (R24) ; 16 pt de marge (R19).
+/** Ce que la boutique a dit d'un achat, lu avec le nom de la pièce ; rien pour une pièce ajoutée à la main. */
+function markOf(item: VaultItem): string | null {
+  if (item.verified) return t.profile.verified;
+  return item.reported ? t.profile.reportedShort : null;
+}
+
 export default function ProfileScreen() {
   const router = useRouter();
   const { showToast } = useToast();
@@ -91,9 +102,18 @@ export default function ProfileScreen() {
   // sur leur largeur (comme le profil d'un autre membre, profil.tsx).
   const whoWidth = rowWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH, beside: 72 + space.md });
   const navigation = useNavigation();
-  const { profile, refreshProfile } = useAuth();
+  const { profile, refreshProfile, session } = useAuth();
+  const userId = session?.user.id;
   const [items, setItems] = useState<VaultItem[]>([]);
-  const [vaultTotal, setVaultTotal] = useState(0);
+  // Essai du build 16 (30 décembre 2026) : pas encore lu (hors ligne), le dernier nombre connu de ce compte ; sinon rien, jamais zéro.
+  const [vaultTotal, setVaultTotal] = useState<number | null>(null);
+  useEffect(() => {
+    if (!userId) return;
+    void knownVaultTotal.read(userId).then((known) => setVaultTotal((current) => current ?? known));
+  }, [userId]);
+  useEffect(() => {
+    if (userId && vaultTotal !== null) void knownVaultTotal.keep(userId, vaultTotal).catch(() => {});
+  }, [userId, vaultTotal]);
   const [vaultNextCursor, setVaultNextCursor] = useState<string | null>(null);
   const [vaultLoadingMore, setVaultLoadingMore] = useState(false);
   // Build 11 (erreurs, point 9) : la suite de la grille qui n'a pas pu venir le dit, avec « Réessayer ».
@@ -117,20 +137,6 @@ export default function ProfileScreen() {
   // Lot « alertes visibles » : les nouveautés des Envies (pastille de l'onglet, bandeau de la grille).
   const news = useWishAlertNews();
   const refreshNews = news.refresh;
-  // Croquis 30 « Alertes de prix qui préviennent » (validé par le fondateur le 16 décembre 2026) : une nouveauté des
-  // Envies pas encore vue (la pastille de Profil dans la barre du bas) : le Profil s'ouvre sur les Envies, où le bandeau
-  // la montre (et la note vue) ; sinon il garde l'onglet choisi.
-  const [profileFocused, setProfileFocused] = useState(false);
-  useFocusEffect(
-    useCallback(() => {
-      setProfileFocused(true);
-      return () => setProfileFocused(false);
-    }, [])
-  );
-  const newsUnseen = news.hasUnseen;
-  useEffect(() => {
-    if (profileFocused && newsUnseen) setSegment("wishlist");
-  }, [profileFocused, newsUnseen]);
   // Retours du build 4 (point 2) : toucher « Profil » quand on y est déjà remonte la liste
   // affichée — une référence par cas (Envies, Vault, Lifestyle), choisie au toucher. Retours du build 11 (point 9) : plus
   // de liste à part pendant le chargement (chaque onglet a la sienne dès le début).
@@ -139,6 +145,8 @@ export default function ProfileScreen() {
   const lifestyleList = useRef<ScrollView>(null);
   const shownList = () => (segment === "wishlist" ? wishlistList.current : segment === "vault" ? vaultList.current : lifestyleList.current);
   useTabScrollToTop(shownList);
+  // Retour du fondateur sur le build 16 (1er janvier 2027) : aller voir ses Envies les montre toujours depuis le haut.
+  useTopFromAnotherTab(() => wishlistList.current);
   // Tirer pour relire : la barre du haut (@pseudo, réglages) reste en place, la bande s'ouvre dessous, quel que soit l'onglet.
   const pinned = usePinnedTitle(shownList);
   // Une liste qu'on relit n'appelle pas sa suite.
@@ -150,7 +158,8 @@ export default function ProfileScreen() {
       Promise.all([
         fetchVault()
           .then((page) => {
-            setItems(page.items);
+            // Fluidité (30 décembre 2026) : relu à chaque retour sur le Profil ; sans rien de nouveau, la grille ne se redessine pas.
+            setItems((current) => keepUnchanged(current, page.items));
             setVaultNextCursor(page.nextCursor);
             setVaultTotal(page.totalCount ?? page.items.length);
             setVaultError(null);
@@ -162,7 +171,7 @@ export default function ProfileScreen() {
           }),
         fetchMyLifestylePosts()
           .then((data) => {
-            setLifestylePosts(data);
+            setLifestylePosts((current) => keepUnchanged(current, data));
             setLifestyleError(null);
             return true;
           })
@@ -191,8 +200,23 @@ export default function ProfileScreen() {
       const requested = requestedProfileSegment(segmentParam);
       if (!requested) return;
       setSegment(requested);
+      // Déjà sur les Envies, plus bas : « Voir mes Envies » les remontre depuis le haut.
+      if (requested === "wishlist") scrollTargetToTop(wishlistList.current, false);
       router.setParams({ segment: undefined });
     }, [segmentParam, router])
+  );
+
+  // Croquis 30 « Alertes de prix qui préviennent » (validé par le fondateur le 16 décembre 2026) : une nouveauté des
+  // Envies pas encore vue (la pastille de Profil dans la barre du bas) : le Profil s'ouvre sur les Envies, où le bandeau
+  // la montre (et la note vue) ; sinon il garde l'onglet choisi.
+  // Fluidité (30 décembre 2026) : « le Profil est devant » n'est plus un état ; il redessinait toute la grille, en arrivant
+  // comme en partant. L'effet repart à chaque retour, et quand une nouveauté arrive pendant qu'on y est ; après l'onglet
+  // demandé (ci-dessus), comme avant.
+  const newsUnseen = news.hasUnseen;
+  useFocusEffect(
+    useCallback(() => {
+      if (newsUnseen) setSegment("wishlist");
+    }, [newsUnseen])
   );
 
   useFocusEffect(
@@ -261,7 +285,14 @@ export default function ProfileScreen() {
     router.push("/vault-item/new");
   }
 
+  // Fluidité (30 décembre 2026) : l'écran touché s'ouvre avec ce que la grille montre déjà (lib/known-content.ts).
+  function openPost(post: Post) {
+    knownPosts.keep(profile?.id, post.id, post);
+    router.push({ pathname: "/publication", params: { id: post.id } });
+  }
+
   function openVaultItem(item: VaultItem, edit = false) {
+    if (!isVaultDetail(knownVaultItems.get(profile?.id, item.id))) knownVaultItems.keep(profile?.id, item.id, item);
     router.push({ pathname: "/vault-item/[id]", params: edit ? { id: item.id, edit: "1" } : { id: item.id } });
   }
 
@@ -288,7 +319,7 @@ export default function ProfileScreen() {
     try {
       await deleteVaultItem(item.id);
       setItems((current) => current.filter((other) => other.id !== item.id));
-      setVaultTotal((count) => Math.max(0, count - 1));
+      setVaultTotal((count) => (count === null ? null : Math.max(0, count - 1)));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       showToast(t.vaultItem.removedToast);
       // Ses publications « achat » partent avec elle : la grille Lifestyle et les compteurs se relisent.
@@ -401,6 +432,8 @@ export default function ProfileScreen() {
           right={<HeaderButton label={t.settings.title} icon={<SettingsIcon tint={color.encre} />} edge="settings" onPress={() => router.push("/settings")} />}
         />
       </PinnedTitle>
+      {/* Hors ligne : la capsule ne couvre pas le nom. */}
+      <CapsuleRoom atTop={pinned.pin.atTop} />
       <View style={styles.head}>
         <Pressable style={withPressed(styles.avatar)} onPress={() => setPhotoOpen(true)} accessibilityRole="button" accessibilityLabel={t.profile.changeAvatar}>
           <Avatar uri={profile?.avatarUrl} userId={profile?.id ?? ""} displayName={profile?.displayName} username={profile?.username} size={72} />
@@ -428,7 +461,7 @@ export default function ProfileScreen() {
         <ProfileStats
           items={[
             { value: profile?.postsCount ?? 0, label: t.profile.posts, accessibilityLabel: t.profile.postsCount(profile?.postsCount ?? 0) },
-            { value: vaultTotal, label: t.profile.purchases, accessibilityLabel: t.profile.purchasesCount(vaultTotal) },
+            { value: vaultTotal, label: t.profile.purchases, accessibilityLabel: vaultTotal === null ? t.profile.purchases : t.profile.purchasesCount(vaultTotal) },
             {
               value: profile?.followersCount ?? 0,
               label: t.profile.followers,
@@ -512,14 +545,14 @@ export default function ProfileScreen() {
                       <Pressable
                         {...listRowPress}
                         accessibilityRole="button"
-                        accessibilityLabel={item.verified ? `${item.title}, ${t.profile.verified}` : item.title}
+                        accessibilityLabel={[item.title, markOf(item)].filter(Boolean).join(", ")}
                         style={withPressed(styles.pieceButton)}
                         onPress={() => openVaultItem(item)}
                         {...menu}
                       >
                         {/* La tuile « Écrin » des grilles (components/piece-tile.tsx) : 4:5, la pièce entière. */}
                         {item.imageUrl ? (
-                          <PieceTile variant="grid" size="card" corner="tileSmall" hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} accessibilityLabel={item.title} edgeColor={item.edgeColor} recyclingKey={item.id} />
+                          <PieceTile variant="grid" size="card" corner="tileSmall" hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} accessibilityLabel={item.title} edgeColor={item.edgeColor} recyclingKey={item.id} verified={item.verified} />
                         ) : (
                           <View style={styles.vaultThumb}>
                             <ClockIcon size={30} tint={color.encre} />
@@ -528,10 +561,11 @@ export default function ProfileScreen() {
                         <Text style={[styles.pname, { maxWidth: vaultCellWidth }]} numberOfLines={largeText ? 3 : 2} maxFontSizeMultiplier={vaultNameCap}>
                           {item.title}
                         </Text>
-                        {/* Version 6 : un état est un mot, jamais un rond sur la photo. */}
-                        {item.verified ? (
-                          <Text style={styles.pstate} maxFontSizeMultiplier={smallestCap(vaultNameCap, wordSafeMaxScale(t.profile.verified, font.caption, vaultCellWidth))}>
-                            {t.profile.verified}
+                        {/* Vérifié : la marque sur la photo, sans mots (demande du fondateur, 30 décembre 2026 ; avant, version 6 :
+                            un état était toujours un mot). Signalé, donc pas encore accepté : les mots seuls, jamais la marque. */}
+                        {item.reported && !item.verified ? (
+                          <Text style={styles.pstate} maxFontSizeMultiplier={smallestCap(vaultNameCap, wordSafeMaxScale(t.profile.reportedShort, font.caption, vaultCellWidth))}>
+                            {t.profile.reportedShort}
                           </Text>
                         ) : null}
                       </Pressable>
@@ -622,14 +656,16 @@ export default function ProfileScreen() {
                       <Pressable
                         {...listRowPress}
                         style={withPressed(styles.thumb)}
-                        onPress={() => router.push({ pathname: "/publication", params: { id: post.id } })}
+                        onPress={() => openPost(post)}
                         {...menu}
                         accessibilityRole="button"
                         // R13 : « plusieurs photos » est dit avec la case (la marque, dedans, n'est jamais atteinte).
-                        accessibilityLabel={cellLabel(gridCellLabel(post.caption ?? t.profile.lifestylePhoto, lifestyleGrid.pinnedIds.has(post.id)), hasSeveralPhotos(post))}
+                        accessibilityLabel={cellLabel(gridCellLabel(gridPostLabel(post, t.profile.lifestylePhoto), lifestyleGrid.pinnedIds.has(post.id)), hasSeveralPhotos(post))}
                       >
                         {post.mediaUrl === null ? (
                           <ImageUnavailable variant="tile" />
+                        ) : post.tryon ? (
+                          <TryonThumb post={post} />
                         ) : (
                           <SpotImage
                             size="small"

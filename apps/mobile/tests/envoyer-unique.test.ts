@@ -197,7 +197,7 @@ describe("la feuille commune (components/send-sheet.tsx)", () => {
 
 describe("partout où une pièce part", () => {
   it("résultat : « Garder · Envoyer · Plus » ; « Je l'ai achetée » et « Partager » dans « Plus » ; la question au retour de la boutique reste", () => {
-    expect(result).toContain("const actionLabels = [t.result.keep, t.sendSheet.title, t.result.moreShort];");
+    expect(result).toContain("const actionLabels = [t.result.keep, ...(tryonItem ? [tryonText.entry.button] : []), t.sendSheet.title, t.result.moreShort];");
     const row = result.slice(result.indexOf("<ActionRow labels={actionLabels}"), result.indexOf("</ActionRow>"));
     expect(row.match(/<ActionCell\b/g)).toHaveLength(2);
     expect(row.match(/<ActionCellMenu\b/g)).toHaveLength(1);
@@ -205,8 +205,8 @@ describe("partout où une pièce part", () => {
     expect(row.indexOf("onPress={handleSend}")).toBeLessThan(row.indexOf("actions={moreActions(piece, true)}"));
     expect(result).toContain("<PurchaseQuestionSheet question={purchase.question}");
     // La question « Vous l'avez achetée ? » ne s'ouvre jamais par-dessus la feuille « Envoyer ».
-    // Retours du fondateur sur le build 11 (point 5) : ni par-dessus la feuille des catégories de « Je l'ai achetée ».
-    expect(result).toContain("sheetOpen: correctionsOpen || stockReport !== null || sendTarget !== null || categoryTarget !== null,");
+    // 30 décembre 2026 : ni par-dessus la cabine de l'essayage.
+    expect(result).toContain("sheetOpen: correctionsOpen || stockReport !== null || sendTarget !== null || tryon.openFor !== null,");
     // L'appui long sur une carte (R4) : « Envoyer » aussi.
     expect(result).toContain('{ key: "send", label: t.sendSheet.title, systemImage: "paperplane"');
   });
@@ -232,7 +232,9 @@ describe("partout où une pièce part", () => {
   it("grille des Envies : l'appui long a « Envoyer » (la même feuille que la fiche, R4), plus le sous-menu « Partager › »", () => {
     const panel = read("components/wishlist-panel.tsx");
     expect(panel).toContain("const send = useWishSendSheet();");
-    expect(panel).toContain('key: "send",\n        label: t.sendSheet.title,');
+    // Vitesse (31 décembre 2026) : la même action, écrite hors de l'écran pour la case mémorisée ; son geste ouvre la même feuille.
+    expect(panel).toContain('key: "send",\n      label: t.sendSheet.title,\n      systemImage: "paperplane",\n      onPress: () => gestures.send(item),');
+    expect(panel).toContain("send: (item) => send.open({ id: item.id, title: item.name, merchantName: item.merchantName, merchantUrl: item.merchantUrl, affiliateUrl: item.affiliateUrl }),");
     expect(panel).toContain("{send.sheet}");
     for (const gone of ["wishShareActions", "/envoyer-envie", "/choisir-conversation"]) expect(panel, gone).not.toContain(gone);
   });
@@ -246,8 +248,8 @@ describe("partout où une pièce part", () => {
   it("pièce reçue : « Envoyer » dans son menu, avec un lien de boutique ; personne à qui la faire suivre tant que le serveur ne le sait pas", () => {
     expect(received).toContain('...(piece.merchantUrl ? [{ key: "send", label: t.sendSheet.title, systemImage: "paperplane" as const, onPress: () => setSendTarget(piece) }] : []),');
     expect(received).toContain("card={null}");
-    // La mention « lien affilié » suit le lien partagé.
-    expect(received).toContain("affiliateUrl: piece.isAffiliate ? piece.merchantUrl : null,");
+    // Le lien partagé est celui de la boutique (30 décembre 2026) ; la mention ne suit que s'il est inconnu.
+    expect(received).toContain("affiliateUrl: piece.isAffiliate ? piece.merchantUrl : null,\n    merchantUrl: piece.isAffiliate ? (piece.directUrl ?? null) : piece.merchantUrl,");
   });
 });
 

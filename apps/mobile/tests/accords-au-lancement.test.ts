@@ -13,7 +13,7 @@ vi.mock("../src/lib/supabase", () => ({ supabase: { auth: { getSession: async ()
 vi.mock("../src/lib/analytics", () => ({ track: vi.fn(), setAnalyticsConsent: vi.fn() }));
 vi.mock("../src/lib/image-file", () => ({ imageFileFromUri: vi.fn() }));
 
-import { acceptConsents, fetchConsentStatus, fetchLaunchConsents, forgetLaunchConsents, recordAnalyticsChoice, recordNamedPieceChoice } from "../src/lib/api";
+import { acceptConsents, fetchConsentStatus, fetchLaunchConsents, forgetLaunchConsents, recordAnalyticsChoice, recordNamedPieceChoice, recordPieceTrendsChoice } from "../src/lib/api";
 
 const LOUISE = "compte-louise";
 const CAMILLE = "compte-camille";
@@ -67,6 +67,7 @@ describe("les accords, lus une seule fois à l'ouverture", () => {
   it.each([
     ["accepter un document", () => acceptConsents(["terms"])],
     ["le choix des statistiques", () => recordAnalyticsChoice(false)],
+    ["les pièces qui plaisent", () => recordPieceTrendsChoice(true)],
     ["la précision par l'IA", () => recordNamedPieceChoice(true)],
   ])("%s : une lecture partie avant ce choix n'est jamais reprise après", async (_choix, choisir) => {
     void fetchLaunchConsents(LOUISE);

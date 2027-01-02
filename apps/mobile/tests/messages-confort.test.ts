@@ -258,7 +258,8 @@ describe("ouvrir le menu « Signaler / Bloquer » après la feuille des actions 
   it("l'écran n'ouvre plus le menu dans le même geste : il attend la fermeture de la feuille", () => {
     const screen = read("app/(app)/conversation.tsx");
     const sheet = read("components/message-actions-sheet.tsx");
-    expect(screen).toContain('const afterSheet = useMemo(() => afterSheetClose(Platform.OS === "web"), []);');
+    // 1er janvier 2027 : le menu se referme en mouvement, sur le site aussi ; l'attente vaut partout.
+    expect(screen).toContain("const afterSheet = useMemo(() => afterSheetClose(false), []);");
     expect(screen).toContain("useEffect(() => () => afterSheet.cancel(), [afterSheet]);");
     expect(screen).toContain("onDismissed={afterSheet.flush}");
     const handle = screen.slice(screen.indexOf("function handleAction("), screen.indexOf("async function handleAccept("));
@@ -268,7 +269,10 @@ describe("ouvrir le menu « Signaler / Bloquer » après la feuille des actions 
     expect(sheet).toContain("onRequestClose={dismiss} onDismiss={onDismissed}>");
     // « Voir la publication » ouvre la même page que la carte.
     expect(handle).toContain("if (message.post?.available) openPost(message.post.id);");
-    expect(screen).toContain("onOpenPost={openPost}");
+    // Fluidité (30 décembre 2026) : chaque ligne est mémorisée (ThreadRow, dans le même fichier) et reçoit des gestes qui ne changent
+    // jamais d'identité ; « ouvrir la publication » passe par eux.
+    expect(screen).toContain("onOpenPost={gestures.openPost}");
+    expect(screen).toContain("    openPost,\n");
   });
 });
 
@@ -377,8 +381,9 @@ describe("les écrans, lus comme du texte", () => {
   const screen = read("app/(app)/conversation.tsx");
   const sheet = read("components/message-actions-sheet.tsx");
 
-  it("l'app dit au serveur qu'elle comprend le nouveau vocabulaire (v=2) sur les quatre lectures, et lui renvoie la date de sa dernière réponse", () => {
-    expect(CLIENT_LEVEL).toBe("2");
+  it("l'app dit au serveur qu'elle comprend le nouveau vocabulaire (CLIENT_LEVEL) sur les quatre lectures, et lui renvoie la date de sa dernière réponse", () => {
+    // 30 décembre 2026 : « 3 », l'app sait aussi écrire « Image générée par IA » sur un essai publié dans le Fil.
+    expect(CLIENT_LEVEL).toBe("3");
     expect(api).toContain("const SPEAKS = `v=${CLIENT_LEVEL}`;");
     expect(api).toContain("authorizedFetch(`/api/conversations?${SPEAKS}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : \"\"}`)");
     expect(api).toContain("authorizedFetch(`/api/conversations/${encodeURIComponent(id)}?${SPEAKS}${page}${changed}`)");
@@ -387,13 +392,14 @@ describe("les écrans, lus comme du texte", () => {
     // Lot réactions (build 11) : la réaction aussi dit v=2 (le message renvoyé porte `reactions`).
     expect(api).toContain('authorizedFetch(`/api/messages/${encodeURIComponent(messageId)}/reaction?${SPEAKS}`, { method: "PUT", body: JSON.stringify(payload) })');
     expect(api).toContain('authorizedFetch(`/api/messages/${encodeURIComponent(messageId)}`, { method: "DELETE" })');
-    expect(screen).toContain("data = await fetchConversation(conversationId, { after: newestCreatedAt(messagesRef.current), changedSince: syncedAt.current });");
-    expect(screen).toContain("const next = applyChanges(merged, data.changed);");
+    // 2 janvier 2027 : ce qui est LU, jamais le dernier message à l'écran (tests/messages-croises.test.ts).
+    expect(screen).toContain("data = await fetchConversation(conversationId, { after: pollAfter(readTo.current, syncedAt.current), changedSince: syncedAt.current });");
+    expect(screen).toContain("const next = applyChanges(merged, data.changed && underway.over(data.changed, reading));");
     expect(screen).toContain("syncedAt.current = nextSyncedAt(syncedAt.current, data);");
   });
 
   it("toutes les actions sont dans la feuille (le site n'a pas d'appui long) ; « Supprimer » est confirmé avant de partir", () => {
-    for (const action of ["like", "unlike", "reply", "copy", "forward", "delete", "report"]) expect(sheet).toContain(`${action}: t.messageActions.${action},`);
+    for (const action of ["like", "unlike", "reply", "copy", "forward", "unsend", "delete", "report"]) expect(sheet).toContain(`${action}: t.messageActions.${action},`);
     // Croquis 59 : « Bloquer » n'est plus une action du menu d'un message.
     expect(sheet).not.toContain("t.messageActions.block");
     expect("block" in fr.messageActions).toBe(false);
@@ -402,15 +408,18 @@ describe("les écrans, lus comme du texte", () => {
     // Charte d'homogénéité (R3, 16 décembre 2026) : le menu en verre se ferme, puis l'écran pose l'alerte au centre
     // (lib/confirm.ts : celle d'iOS sur l'iPhone, la boîte au centre de la page sur le site) ; seul « Supprimer » supprime.
     expect(sheet).not.toContain("confirmDelete");
-    expect(screen).toContain("confirmDestructive({ title: t.messageActions.deleteConfirm, confirmLabel: t.messageActions.delete, onConfirm: () => void handleDelete(message) });");
-    expect(screen).toContain('else if (action === "delete") afterSheet.schedule(() => askDelete(message));');
-    expect(sheet).not.toContain("Platform.OS");
+    // 1er janvier 2027 : « Retirer » et « Supprimer » passent tous les deux par la question (tests/messages-fluides.test.ts).
+    expect(screen.match(/void handleDelete\(/g)).toHaveLength(2);
+    expect(screen).toMatch(/confirmDestructive\(\{[\s\S]{0,400}?onConfirm: \(\) => void handleDelete\(message, true\)/);
+    expect(screen).toMatch(/confirmDestructive\(\{[\s\S]{0,400}?onConfirm: \(\) => void handleDelete\(message, false\)/);
+    // Seul le pilote natif du mouvement dépend de l'appareil (1er janvier 2027).
+    expect(sheet.replace('const useNativeDriver = Platform.OS !== "web";', "")).not.toContain("Platform.OS");
     expect(sheet).not.toContain("onLongPress");
     expect(fr.messageActions.deleteConfirm).toBe("Supprimer ce message pour vous deux ?");
     // L'écran ne propose ces actions que si le serveur les a.
     expect(screen).toContain("const actionsEnabled = useMessagesStatus().actions === true;");
-    expect(screen).toContain(
-      'return messageActionsFor(message, { actions: actionsEnabled, open: thread?.state === "open", canWrite: thread ? canWrite(thread.sendMode) : false, reactions: reactionsEnabled });'
+    expect(screen.replace(/^\s*\/\/.*$/gm, "").replace(/\s+/g, " ")).toContain(
+      'return messageActionsFor(message, { actions: actionsEnabled, open: thread?.state === "open", canWrite: thread ? canWrite(thread.sendMode) : false, reactions: reactionsEnabled, unsend: canUnsend(thread, message.createdAt), });'
     );
   });
 
@@ -440,21 +449,25 @@ describe("les écrans, lus comme du texte", () => {
     const bubble = screen.slice(screen.indexOf("function Bubble("), screen.indexOf("// Une conversation (lot messages)"));
     const press = bubble.slice(bubble.indexOf("function handlePress()"), bubble.indexOf("function handleLongPress()"));
     expect(press).toContain("if (onLike && now - lastTap.current < DOUBLE_TAP_DELAY_MS) {");
-    expect(screen).toContain("onLike={doubleTapFor(message)}");
-    const doubleTap = screen.slice(screen.indexOf("function doubleTapFor("), screen.indexOf("async function handleDelete("));
-    expect(doubleTap).toContain('if (reactable(message)) return () => react(message, "heart");');
-    expect(doubleTap).toContain('if (list.includes("like")) return () => toggleLike(message, true);');
-    expect(doubleTap).toContain('if (list.includes("unlike")) return () => toggleLike(message, false);');
+    // Fluidité (30 décembre 2026) : chaque ligne est mémorisée (ThreadRow, dans le même fichier) et reçoit des gestes qui ne changent
+    // jamais d'identité ; le double appui n'existe que si le message peut être aimé (likeable).
+    expect(screen).toContain("onLike={likeable ? () => gestures.doubleTap(message) : undefined}");
+    // 1er janvier 2027 (essai du build 16) : rien à aimer dans un message qui n'est pas encore parti.
+    expect(screen).toContain("likeable={!entry && heartShown(message)}");
+    const chosen = screen.slice(screen.indexOf("function heartToggleFor("), screen.indexOf("function doubleTap("));
+    expect(chosen).toContain('if (reactable(message)) return () => react(message, "heart");');
+    expect(chosen).toContain('if (list.includes("like")) return () => toggleLike(message, true);');
+    expect(chosen).toContain('if (list.includes("unlike")) return () => toggleLike(message, false);');
+    const doubleTap = screen.slice(screen.indexOf("function doubleTap("), screen.indexOf("async function handleDelete("));
     // Lot 7 (fluidité, 18 décembre 2026) : le geste est choisi au double appui ; aucun double appui sur un message qui ne
     // peut pas être aimé (heartShown : exactement quand heartToggleFor n'est pas null).
-    expect(doubleTap).toContain("if (!heartShown(message)) return undefined;");
-    expect(doubleTap).toContain("const toggle = heartToggleFor(message);\n      if (!toggle) return;");
+    expect(doubleTap).toContain("const toggle = heartToggleFor(message);\n    if (!toggle) return;");
     const shown = screen.slice(screen.indexOf("function heartShown("), screen.indexOf("function heartToggleFor("));
     expect(shown).toContain("if (reactable(message)) return true;");
     expect(shown).toContain('return list.includes("like") || list.includes("unlike");');
     const toggle = screen.slice(screen.indexOf("async function toggleLike("), screen.indexOf("async function handleDelete("));
     expect(toggle).toContain("withLike(entry, liked)");
-    expect(toggle).toContain("withLike(entry, !liked)");
+    expect(toggle).toContain("withReaction(entry, back)");
     expect(toggle).toContain("showToast(e instanceof ApiError ? e.message : t.messageActions.likeError);");
     // Le cœur sous la bulle dit qui aime (VoiceOver), jamais par la couleur seule.
     expect(bubble).toContain("accessibilityLabel={liked}");
@@ -469,7 +482,7 @@ describe("les écrans, lus comme du texte", () => {
     expect(recognised).toContain("lastTap.current = 0;");
     expect(press.indexOf("return;")).toBeLessThan(press.lastIndexOf("lastTap.current = now;"));
     // Un message à la fois : la demande en route garde la main jusqu'à sa réponse (réussie ou refusée).
-    const doubleTap = screen.slice(screen.indexOf("function doubleTapFor("), screen.indexOf("function heartToggleFor("));
+    const doubleTap = screen.slice(screen.indexOf("function doubleTap("), screen.indexOf("async function handleDelete("));
     expect(screen).toContain("const heartsInFlight = useRef(new Set<string>());");
     expect(doubleTap).toContain("if (pending.has(message.id)) return;");
     expect(doubleTap).toContain("pending.add(message.id);");
@@ -552,12 +565,12 @@ describe("politique de confidentialité", () => {
     expect(french).toContain(
       "Dans une conversation, vous pouvez réagir à un message (cœur ou autre réaction), y répondre, envoyer une publication et supprimer vos propres messages."
     );
-    expect(french).toContain("Un message supprimé est effacé pour vous deux ; seule la mention « Message supprimé » reste. L'autre membre a pu le lire avant.");
+    expect(french).toContain("Un message supprimé est effacé pour vous deux. S'il n'avait pas encore été ouvert dans une conversation acceptée, rien n'en reste ; sinon, seule la mention « Message supprimé » reste chez l'autre membre, qui a pu le lire avant.");
     expect(french).toContain("S'il avait été signalé avant d'être supprimé, son contenu est conservé pour la modération : l'autre membre ne peut plus le lire, et vous le retrouvez dans l'export de vos données.");
     expect(french).toContain("Une publication envoyée n'est montrée à l'autre membre que s'il a le droit de la voir, au moment où il regarde.");
     const english = text(privacyPolicyEn, /^Who can see what/);
     expect(english).toContain("In a conversation you can react to a message (a heart or another reaction), reply to it, send a post and delete your own messages.");
-    expect(english).toContain("A deleted message is erased for both of you; only the line “Message deleted” remains. The other member may have read it before.");
+    expect(english).toContain("A deleted message is erased for both of you. If it hadn't been opened yet in an accepted conversation, nothing of it remains; otherwise, only the line “Message deleted” remains on the side of the other member, who may have read it before.");
     expect(english).toContain("If it had been reported before being deleted, its content is kept for moderation: the other member can no longer read it, and you will find it in your data export.");
     expect(english).toContain("A post you send is shown to the other member only if they are allowed to see it, at the time they look.");
   });

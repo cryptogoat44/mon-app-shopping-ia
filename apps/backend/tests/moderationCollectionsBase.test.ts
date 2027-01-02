@@ -6,7 +6,7 @@ import type { AppNotification, CollectionSummary, ModerationItem, ModerationPage
 import { env } from "../src/env.js";
 import { downloadPublicImage } from "../src/lib/publicImage.js";
 import { STORAGE_ATTEMPTS } from "../src/lib/storage.js";
-import { authHeaders, buildTestApp, createTestUser, deleteTestUser, type TestUser } from "./helpers.js";
+import { authHeaders, buildTestApp, createTestUser, deleteTestUser, keepsRemovedFiles, originalPhoto, photoFile, retryFilesNow, type TestUser } from "./helpers.js";
 
 // Modération des collections (lot modération des collections, migration
 // 0034), sur la vraie base de développement (spotto-dev-2, sur le Mac du
@@ -25,6 +25,7 @@ const service = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { 
 const migrated =
   !(await service.from("collections").select("id, hidden_at").limit(0)).error &&
   !(await service.from("collection_image_copies").select("wishlist_item_id, image_removed_at").limit(0)).error;
+const KEEPS_REMOVED_FILES = await keepsRemovedFiles();
 const OUR_STORAGE = `${env.SUPABASE_URL}/storage/v1/object/public/post-media/`;
 const NAME = "Cadeaux modérés";
 
@@ -122,40 +123,49 @@ describe.skipIf(!migrated)("modération des collections, sur la base de dévelop
     expect(item?.preview).toMatchObject({ kind: "collection", name: NAME, visibility: "friends", itemCount: 2, hidden: false, author: { id: alice.id } });
     if (item?.preview.kind !== "collection") throw new Error("Aperçu attendu");
     expect(item.preview.items.map((entry) => entry.title)).toEqual(["Foulard", "Sac cabas"]);
-    for (const entry of item.preview.items) expect(entry.imageUrl?.startsWith(`${OUR_STORAGE}${alice.id}/`)).toBe(true);
+    for (const entry of item.preview.items) expect(originalPhoto(entry.imageUrl).startsWith(`${OUR_STORAGE}${alice.id}/`)).toBe(true);
   });
 
-  it("retirer la copie : le stockage refuse, rien n'est changé ; puis fichiers effacés, « Image indisponible », définitif", async () => {
+  it("retirer la copie : le stockage refuse, rien n'est changé (sans 0069) ; puis fichiers effacés, « Image indisponible », définitif", async () => {
     const item = await itemFor("open", gifts.id);
     if (item?.preview.kind !== "collection") throw new Error("Aperçu attendu");
     const target = item.preview.items[0]!;
     const page: SharedCollectionPage = (await request(chloe, "GET", `/api/collections/${gifts.id}/shared`)).json();
     const before = page.items.find((entry) => entry.id === target.id)!;
-    const fileOf = (url: string | null) => url!.split("/").pop()!;
 
     const fileApi = Object.getPrototypeOf(app.supabaseAdmin.storage.from("post-media")) as { remove: (paths: string[]) => Promise<unknown> };
     const failing = vi.spyOn(fileApi, "remove").mockResolvedValue({ data: null, error: new Error("panne simulée") });
+    let res: Awaited<ReturnType<typeof removeImage>>;
+    let attempts = 0;
     try {
-      const refused = await removeImage(gifts.id, target.id);
-      expect(refused.statusCode).toBe(503);
-      expect(refused.json().error).toBe("storage_failed");
-      expect(failing).toHaveBeenCalledTimes(STORAGE_ATTEMPTS);
+      res = await removeImage(gifts.id, target.id, "Droits du photographe");
+      // Compté ici : rendre la vraie fonction (mockRestore) remet le compte à zéro.
+      attempts = failing.mock.calls.length;
     } finally {
       failing.mockRestore();
     }
-    expect(await ownFiles(alice)).toEqual(expect.arrayContaining([fileOf(before.imageUrl), fileOf(before.imageThumbUrl)]));
-    expect((await app.supabaseAdmin.from("moderation_actions").select("id").eq("target_id", gifts.id)).data).toEqual([]);
-
-    const res = await removeImage(gifts.id, target.id, "Droits du photographe");
+    expect(await ownFiles(alice)).toEqual(expect.arrayContaining([photoFile(before.imageUrl), photoFile(before.imageThumbUrl)]));
+    if (KEEPS_REMOVED_FILES) {
+      // Avec la migration 0069 (1er janvier 2027 : appliquée sur la base des tests) : la décision est prise, la
+      // réponse dit que le fichier est encore là, et le passage suivant du serveur le range.
+      expect(res.json()).toMatchObject({ actionId: expect.any(String), filesPending: true });
+      await retryFilesNow(app, alice.id);
+    } else {
+      expect(res.statusCode).toBe(503);
+      expect(res.json().error).toBe("storage_failed");
+      expect(attempts).toBe(STORAGE_ATTEMPTS);
+      expect((await app.supabaseAdmin.from("moderation_actions").select("id").eq("target_id", gifts.id)).data).toEqual([]);
+      res = await removeImage(gifts.id, target.id, "Droits du photographe");
+    }
     expect(res.statusCode).toBe(200);
     const files = await ownFiles(alice);
-    expect(files).not.toContain(fileOf(before.imageUrl));
-    expect(files).not.toContain(fileOf(before.imageThumbUrl));
+    expect(files).not.toContain(photoFile(before.imageUrl));
+    expect(files).not.toContain(photoFile(before.imageThumbUrl));
     const after: SharedCollectionPage = (await request(chloe, "GET", `/api/collections/${gifts.id}/shared`)).json();
     expect(after.items.find((entry) => entry.id === target.id)).toMatchObject({ imageUrl: null, imageThumbUrl: null, title: before.title });
     const { data: copy } = await app.supabaseAdmin.from("collection_image_copies").select("image_url, image_thumb_url, image_removed_at").eq("user_id", alice.id).is("image_url", null).single();
     expect(copy).toMatchObject({ image_url: null, image_thumb_url: null, image_removed_at: expect.any(String) });
-    expect((await notifications(alice)).find((n) => n.type === "moderation")?.moderation).toEqual({ action: "remove_image", targetType: "collection", reason: "image_rights", note: "Droits du photographe" });
+    expect((await notifications(alice)).find((n) => n.type === "moderation")?.moderation).toEqual({ action: "remove_image", targetType: "collection", reason: "image_rights", note: "Droits du photographe", automatic: false });
     expect((await notifications(bruno)).some((n) => n.type === "report_handled" && n.reportedType === "collection")).toBe(true);
     expect((await removeImage(gifts.id, target.id)).json().error).toBe("already_removed");
     expect((await request(admin, "POST", `/api/admin/moderation/actions/${res.json().actionId}/undo`, {})).json().error).toBe("not_undoable");

@@ -273,13 +273,17 @@ export async function refreshPushToken(userId: string): Promise<void> {
 /** Notifications reçues app ouverte (bannière, sauf pour la conversation à
  * l'écran) et notification touchée → `open(cible)` : la conversation d'un
  * message, l'envie d'une alerte (ou vos Envies), y compris celle qui a lancé
- * l'app. Renvoie de quoi arrêter d'écouter. */
-export async function listenToNotifications(open: (target: NotificationTarget) => void): Promise<() => void> {
+ * l'app. Un achat confirmé reçu app ouverte → `purchase()` : son écran s'ouvre
+ * tout seul, sans bannière. Renvoie de quoi arrêter d'écouter. */
+export async function listenToNotifications(open: (target: NotificationTarget) => void, purchase: () => void): Promise<() => void> {
   const notifications = await loadNotifications();
   if (!notifications) return () => {};
   notifications.setNotificationHandler({
     handleNotification: async (notification) => {
-      const show = shouldShowBanner(notification.request.content.data);
+      const { data } = notification.request.content;
+      const confirmed = notificationTarget(data)?.kind === "purchases";
+      if (confirmed) purchase();
+      const show = !confirmed && shouldShowBanner(data);
       return { shouldShowBanner: show, shouldShowList: true, shouldPlaySound: show, shouldSetBadge: false };
     },
   });

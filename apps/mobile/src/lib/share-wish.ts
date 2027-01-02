@@ -3,25 +3,26 @@ import * as Clipboard from "expo-clipboard";
 import type { WishlistItem } from "@monapp/shared-types";
 import { track } from "./analytics";
 import { t } from "../i18n";
-import { isAffiliateLink } from "./affiliate-link";
+import { linkToShare } from "./affiliate-link";
 import { afterForeignScreen } from "./foreign-screen";
 
 // Partager une envie hors de Spotto (lot 5, 5.C) : un geste volontaire, par
 // la feuille de partage du téléphone. Les envies sont privées : aucune page
-// publique n'est créée, on partage le lien du marchand. Quand c'est un lien
-// affilié, la mention « lien affilié » voyage avec lui (obligation de
-// transparence), y compris quand le lien est seulement copié.
+// publique n'est créée, on partage le lien de la boutique elle-même, jamais
+// un lien affilié (30 décembre 2026, lib/affiliate-link.ts, linkToShare).
+// Seul cas restant, une réponse d'un ancien serveur qui n'a que le lien
+// affilié : la mention voyage alors avec lui, même quand il est copié.
 
 type ShareableWish = Pick<WishlistItem, "title" | "merchantName" | "merchantUrl" | "affiliateUrl">;
 
-/** Le lien partagé : affilié s'il existe, sinon celui du marchand ; null sans marchand. */
+/** Le lien partagé : celui de la boutique ; null sans marchand. */
 export function wishShareLink(item: ShareableWish): string | null {
-  return item.affiliateUrl ?? item.merchantUrl;
+  return linkToShare(item).url;
 }
 
 /** true quand le lien partagé est un lien affilié (mention obligatoire). */
 export function wishShareIsAffiliate(item: ShareableWish): boolean {
-  return isAffiliateLink(item);
+  return linkToShare(item).affiliate;
 }
 
 /** Le marchand à citer, sauf s'il figure déjà dans le titre : « Sac | ASOS »

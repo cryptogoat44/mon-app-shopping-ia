@@ -2,9 +2,13 @@
 // reference: TypeScript refuses a missing or extra key. Written in natural,
 // restrained English — quiet and editorial — rather than word for word.
 
-import { MINIMUM_AGE } from "@monapp/shared-types";
 import { APP_FILE_SLUG, APP_NAME_DISPLAY as BRAND } from "../constants/brand";
 import type { Catalog } from "./types";
+
+// The two optional statistics boxes (30 December 2026): the same words wherever the consent is given. Changing a word
+// here requires a new version in CONSENT_VERSIONS (shared package).
+const USAGE_STATS_CONSENT = `Optional: share usage statistics to improve ${BRAND}. Our provider PostHog receives them. You can withdraw your consent at any time in Settings.`;
+const PIECE_TRENDS_CONSENT = `Optional: help us know which pieces people like. When you search for a piece, open a shop, add or remove a Wish, or report a purchase, ${BRAND} notes the day, the action, the piece, its brand, its category, its price and the country set on your phone. For a search, it's the first piece suggested. This information is linked to your account. Never your photos, your words, the shop or the time. The details are erased after 3 months, or as soon as you withdraw your consent in Settings. Monthly trends, with no link to any account, are kept.`;
 
 export const en: Catalog = {
   common: {
@@ -113,6 +117,8 @@ export const en: Catalog = {
     recentRemoveAction: "Remove from recent",
   },
   completeProfile: {
+    agreement: (age: number) =>
+      `By continuing, you confirm that you are at least ${age} years old and you accept the terms of use, the privacy policy and the sending of your search images to Google.`,
     title: "One last step",
     subtitle: "Choose how others will recognize you.",
     // Croquis 31 (validé par le fondateur le 16 décembre 2026) : le nom d'utilisateur est proposé à partir de l'e-mail.
@@ -358,8 +364,6 @@ export const en: Catalog = {
       missingItem: {
         email: "enter your email",
         password: "choose a password",
-        age: "confirm your age",
-        consent: "accept the terms",
         username: "choose a username",
         displayName: "enter a display name",
       },
@@ -525,7 +529,6 @@ export const en: Catalog = {
       photoPosition: (i: number, n: number) => `Photo ${i} of ${n}`,
       photoPositionUnknown: (i: number) => `Photo ${i}`,
       gone: "This TikTok post is no longer available here.",
-      busy: "TikTok isn't responding right now.",
       tapPlay: "Tap Play to start the video.",
       screenshotInstead: "Take a screenshot instead",
     },
@@ -598,6 +601,12 @@ export const en: Catalog = {
     leadNotPlayablePost: "Instagram only lets this post be shown in its own app. Here's how, in three steps:",
     leadRefused: "Instagram doesn't allow this video to be shown here (private account, removed video or sharing turned off). Three steps are enough:",
     leadRefusedPost: "Instagram doesn't allow this post to be shown here (private account, removed post or sharing turned off). Three steps are enough:",
+    leadWaiting: "This video is taking longer than usual. It will open here by itself. In the meantime, here's how, in three steps:",
+    leadWaitingPost: "This post is taking longer than usual. It will open here by itself. In the meantime, here's how, in three steps:",
+    leadWaitingLimited: (minutes: number | null) =>
+      minutes ? `Too many videos at once. This one will open here by itself in ${minutes} min. In the meantime, here's how, in three steps:` : "Too many videos at once. This one will open here by itself in a few minutes. In the meantime, here's how, in three steps:",
+    leadWaitingLimitedPost: (minutes: number | null) =>
+      minutes ? `Too many posts at once. This one will open here by itself in ${minutes} min. In the meantime, here's how, in three steps:` : "Too many posts at once. This one will open here by itself in a few minutes. In the meantime, here's how, in three steps:",
     leadBusy: (platform: string) => `${platform} isn't responding right now. You can try again, or follow these three steps:`,
     leadLimited: (minutes: number | null) =>
       minutes ? `Too many videos at once. Try again in ${minutes} min, or follow these three steps:` : "Too many videos at once. Try again in a few minutes, or follow these three steps:",
@@ -761,13 +770,7 @@ export const en: Catalog = {
     count: (n: number, query: string | null | undefined) =>
       `${n} suggestion${n === 1 ? "" : "s"}${query ? ` for “${query}”` : ""}`,
     sortedByWords: "Sorted by your words",
-    // Price first: the first suggestion matching the words has no price, it is
-    // tucked away further down (review F4, to be validated).
-    sortedByWordsPriceFirst: "Priced first, then by your words",
     bestProposal: "Best suggestion",
-    // Price first: the big card chosen by default when it isn't the first
-    // suggestion of the search (review E4, to be validated).
-    bestWithPrice: "Best suggestion with a price",
     otherProposal: "Other suggestion",
     otherProposals: "Other suggestions",
     showMore: (n: number) => `Show more (${n})`,
@@ -780,10 +783,11 @@ export const en: Catalog = {
     priceOnSite: "Check the price on the shop's site",
     viewAt: (merchant: string) => (merchant ? `View at ${merchant}` : "View the piece"),
     viewShort: "View",
-    affiliateDisclosure: "Affiliate link",
+    // US law (lawyer, December 30, 2026): said in plain words next to every link, never just “Affiliate link”.
+    affiliateDisclosure: "We may earn a commission if you buy",
     affiliateExplanation:
-      `If you buy through this link, ${BRAND} may in the future receive a commission from the shop, at no extra cost to you. No affiliate program is active at this time.`,
-    affiliateHint: "Explains what “affiliate link” means.",
+      `If you buy through this link, the shop may pay ${BRAND} a commission, at no extra cost to you. It changes neither the pieces suggested nor their order.`,
+    affiliateHint: "Explains what this means.",
     keep: "Save",
     kept: "Saved",
     keepError: "Couldn't save it to your Wishlist. Try again.",
@@ -793,9 +797,8 @@ export const en: Catalog = {
     bought: "Added to My purchases",
     boughtToast: "Added to My purchases",
     boughtError: "Couldn't add it to My purchases. Try again.",
-    categoryTitle: "Which category?",
     share: "Share",
-    shareMessage: (name: string, url: string, affiliate: boolean) => `${name}\n${url}${affiliate ? " (affiliate link)" : ""}\n\nSpotted with ${BRAND}.`,
+    shareMessage: (name: string, url: string, affiliate: boolean) => `${name}\n${url}${affiliate ? ` (${BRAND} may earn a commission if you buy)` : ""}\n\nSpotted with ${BRAND}.`,
     linkCopied: "Message copied, with the link",
     merchantLinkBlocked: "Your browser blocked the page from opening. Tap here to continue to the shop.",
     loading: "Loading the result",
@@ -807,8 +810,6 @@ export const en: Catalog = {
     retry: "Try again",
     backToSpotter: "Back to Spotter",
     notRight: "Not the right piece?",
-    notRightWithoutPrice: "See pieces without a price",
-    notRightWithoutPriceDetail: (n: number) => (n > 1 ? `${n} more suggestions` : "1 more suggestion"),
     notRightDescribe: "Describe it in words",
     notRightDescribeDetail: "e.g. “black patent heels”",
     notRightCircleAgainDetail: "Your circle is kept, adjust it",
@@ -821,15 +822,8 @@ export const en: Catalog = {
     // Ends on circling, no longer on a frame. To be validated (à valider).
     noPriceText:
       "These are pieces that look like yours, found by our visual search. They aren't necessarily for sale: open them to check, or circle the piece differently.",
-    // "Price first" (founder's decision of 2026-11-03): suggestions without a price
-    // are tucked away last, behind a button. To be validated (à valider).
-    // Section title, above the button (review E5, to be validated).
+    // Sorted by price: title of the suggestions without a price, at the end of the list.
     withoutPriceTitle: "No price shown",
-    showWithoutPrice: (n: number) => (n > 1 ? `Show ${n} suggestions without a price` : "Show the suggestion without a price"),
-    hideWithoutPrice: (n: number) => (n > 1 ? "Hide suggestions without a price" : "Hide the suggestion without a price"),
-    // VoiceOver, after the button: the list appears or disappears below it (to be validated).
-    withoutPriceShown: (n: number) => (n > 1 ? `${n} suggestions without a price, shown below.` : "The suggestion without a price is shown below."),
-    withoutPriceHidden: (n: number) => (n > 1 ? "Suggestions without a price hidden." : "Suggestion without a price hidden."),
     technicalTitle: "The search didn't go through",
     technicalTip: "The search service didn't respond. Try again in a moment.",
     offlineTitle: "No internet connection",
@@ -848,6 +842,8 @@ export const en: Catalog = {
     // Garde-fous batch: search paused, our provider is down (circuit breaker).
     pausedTitle: "Search is temporarily paused",
     pausedTip: "Our search provider is having an outage and we've been notified. This attempt wasn't counted. Try again in a few minutes.",
+    suspendedTitle: "Your account is suspended",
+    suspendedTip: "You can no longer run a search. Your past searches and pieces are still here, and you can still export your data or delete your account.",
     reportMenuLabel: "Report an inconsistent result",
     feedbackReasons: {
       image_title_mismatch: "The image and the title don't match",
@@ -881,7 +877,7 @@ export const en: Catalog = {
       known_shop: "Well-known shop",
       unusual_price: "Unusually low price",
       hint: "Explains this note.",
-      explanation: `${BRAND} labels official brand stores, well-known shops and unusually low prices. In “This piece at other shops”, the official store of the piece's brand comes first only when ${BRAND} could confirm it is the store of this piece's brand, which isn't always the case, even when it carries the label; other official brand stores and well-known shops move up a little, and unusually low prices come last. Always check the shop before you pay.`,
+      explanation: `${BRAND} labels official brand stores, well-known shops and unusually low prices. In “This piece at other shops”, offers whose title names the same brand and model come first; when equally close, the official store of the piece's brand comes first only when ${BRAND} could confirm it is the store of this piece's brand, which isn't always the case, even when it carries the label; other official brand stores and well-known shops move up a little, and unusually low prices come last. Always check the shop before you pay.`,
       close: "OK",
     },
     showAllProposals: "Also show suggestions without a price",
@@ -907,7 +903,7 @@ export const en: Catalog = {
       no: "Not yet",
       later: "Later",
       shareTitle: "Share it in your feed?",
-      share: "Share…",
+      publish: "Post",
       keepAndFollow: "Save it and follow its price?",
       // No alert possible: no mention of the price.
       keepOnly: "Save it?",
@@ -935,7 +931,7 @@ export const en: Catalog = {
       lookalikes: "No exact piece found: here are the closest ones.",
     },
     // Pre-owned luxury (components/luxury-resale.tsx). If a link in this list ever becomes an affiliate link,
-    // `leave` becomes false: change it, add the "Affiliate link" mention and the terms sentence.
+    // `leave` becomes false: change it, add the affiliate mention and the terms sentence.
     luxuryResale: {
       entry: "Pre-owned luxury",
       entryLabel: (house: string) => `Pre-owned luxury: search for this ${house} piece on resale sites`,
@@ -957,26 +953,45 @@ export const en: Catalog = {
     // "About ⓘ" on the chip row opens a sheet with short sections, only those that apply (components/about-results.tsx,
     // lib/about-results.ts). They carry, shortened, the explanations of the former ⓘ sheets; the short labels stay next
     // to each link. The full detail stays in the terms of use (link at the bottom of the sheet). FOR THE LAWYER TO REVIEW.
+    // 30 December 2026 (legal review): how the list on screen is ordered. `notes`: plain text to the right of the big card's
+    // overline (lib/ranking-note.ts), true for the list shown. The rest: the first sections of "About ⓘ", the only
+    // explanation of the screen (sketch 47; components/about-results.tsx). To be reviewed by the lawyer, like the terms.
+    ranking: {
+      notes: {
+        likeness: "Sorted by similarity",
+        words: "Your words, then similarity",
+        brand: "The brand, then similarity",
+        price_asc: "Sorted by price, low to high",
+        price_desc: "Sorted by price, high to low",
+      },
+      title: "How we rank results",
+      chosenPrice: "You chose to sort by price: prices in one currency come first, then other currencies, then pieces with no price shown.",
+      criterion: "In “Relevance”, pieces go from the closest to the least close to your search, in the order of Google's visual search. Their price and stock make no difference.",
+      otherSorts: "The other sorts order by price.",
+      words: "If you wrote words, the pieces that match them come first. A page recognized as a list or a bad link comes last.",
+      brandFirst: `When ${BRAND} could confirm that an offer comes from the official store of the piece's brand and that its title names the same brand and model, it comes first (after the pieces that match your words): the same rule for every brand.`,
+      shops: `In “This piece at other shops”, offers whose title names the same brand and model come first. When equally close, the brand's official store comes first if ${BRAND} could confirm it, and other official or well-known shops move up a little. Unusually low prices come last.`,
+      removedTitle: "Shops we leave out",
+      removed: "When we recognize them, we remove pages where you can't buy, wholesale or trade-only sites, and offers that look too dubious.",
+      commissionTitle: "No commission changes the order",
+      noPaidPlace: "No brand or shop pays for a better place.",
+    },
     about: {
       link: "About",
       linkLabel: "About these results",
       hint: "Explains how the suggestions are ordered, where prices come from and what the labels mean.",
       title: "About these results",
-      likenessTitle: "Likeness",
-      likeness: "In “Relevance”, suggestions go from the closest to the least close to your image, those with a price first; the other sorts order by price.",
       verdict: `“Piece identified”: at least two different well-known shops or official brand stores (no marketplaces or resale sites) name the same brand and the same model in their titles; “probably found”: only one. This sentence doesn't change the order, and ${BRAND} checks neither whether a piece is an original nor its condition.`,
       marksTitle: "Shop labels",
-      marks: `${BRAND} labels official brand stores, well-known shops and unusually low prices. In “This piece at other shops”, official and well-known shops move up a little; unusually low prices come last.`,
-      marksOfficial: `The official store of the piece's brand only comes first there if ${BRAND} could confirm that it really is that brand's store: this isn't always the case, even when it carries the label.`,
-      marksBrandFirst: `When ${BRAND} could confirm that an offer comes from the official store of the piece's brand and that its title names the same brand and model, it comes first in “Relevance”: the same rule for every brand, and none pays for it. This isn't always possible, even when a shop carries the label.`,
+      marks: `${BRAND} labels official brand stores, well-known shops and unusually low prices.`,
+      marksOfficial: `${BRAND} can't always confirm that an official store is the one of the piece's brand, even when it carries the label.`,
       marksCheck: "Always check the shop before you pay.",
       pricesTitle: "Prices and stock",
       prices: "Recorded at the time of the search; they may have changed since. Check them at the shop before you buy.",
-      stock: `“In stock” and “Sold out”: according to Google at the time of the search, or to the shop's page as read by ${BRAND}. Not every size is necessarily available.`,
+      stock: `“In stock” and “Sold out”: according to Google at the time of the search, or to the shop's page as read by ${BRAND}. Not every size is necessarily available. When ${BRAND} was able to read them on the shop's page, they are written under the price; they may have changed since.`,
       readPrice: (when: string) =>
         `“Price read on the site”: the price ${BRAND} read on the shop's page, ${when} at the earliest. It may depend on the size, color or delivery country.`,
-      affiliateTitle: "Affiliate links",
-      affiliate: `If you buy through a link marked “Affiliate link”, ${BRAND} may in the future receive a commission from the shop, at no extra cost to you. No affiliate program is active at this time.`,
+      affiliate: `If you buy through a link marked “We may earn a commission if you buy”, the shop may pay ${BRAND} a commission, at no extra cost to you. It changes neither the pieces suggested nor their order.`,
       resaleTitle: "Pre-owned",
       resale: `“Pre-owned luxury” opens resale sites chosen by ${BRAND}, listed in alphabetical order; none of them pays ${BRAND}. ${BRAND} doesn't see their pieces, prices or condition: the resale site answers for them.`,
     },
@@ -1007,9 +1022,31 @@ export const en: Catalog = {
       stockSource: "according to the shop's page",
     },
     brandStore: "At the brand's store",
+    // Sizes read on the shop's page (components/shop-sizes.tsx; layout “B” approved on December 30, 2026).
+    sizes: {
+      title: "Sizes",
+      titleOne: "Size",
+      more: (count: number) => `+ ${count} more`,
+      // Read in one go by VoiceOver; each list is already written (“36, 37”), empty without any size of that kind.
+      spoken: (available: string, soldOut: string, unknown: string) =>
+        [
+          available ? `Available sizes: ${available}.` : unknown ? null : "No size available.",
+          soldOut ? `Sold out: ${soldOut}.` : null,
+          unknown ? `Not specified: ${unknown}.` : null,
+        ]
+          .filter(Boolean)
+          .join(" "),
+    },
     // Lot review: title of the "no price" cards once a price read on the site has been written on one during the visit.
     morePiecesTitle: "More suggestions",
-    // Build 7: tappable "Your piece" (components/your-piece.tsx): opens the circling screen, on the same image.
+    // "Compare" (founder's request, January 1, 2027): tapping "Your piece" shows it next to the suggestions.
+    compare: {
+      title: "Compare",
+      see: "View this piece",
+      openLabel: "Your piece, compare with the suggestions",
+      proposal: (name: string) => `Suggestion: ${name}`,
+    },
+    // Build 7, then January 1, 2027: under "Your piece", in "Compare": the circling screen, on the same image.
     circleAgain: "Circle again",
     circleAgainLabel: "Your piece, circle again on this image",
     // Build 9 (batch 7a): long press on “Your piece” from iOS image search: a local line, nothing is sent.
@@ -1020,6 +1057,13 @@ export const en: Catalog = {
     captureWords: (words: string) => `Words from iOS: ${words}`,
     captureWordsNone: "Words from iOS: none",
   },
+  // Une annonce gardée que la boutique a retirée (retour du fondateur, 30 décembre 2026) : components/gone-listing.tsx.
+  goneListing: {
+    note: "This listing is no longer online.",
+    findAgain: "Find this piece again",
+    photoFailed: "The photo couldn't be retrieved. Check your connection, then try again.",
+  },
+
   wishlistItem: {
     // Version 6 : à la suite du prix ; le prix du jour où elle a été gardée (barré), lu par VoiceOver.
     atShop: (shop: string) => `at ${shop}`,
@@ -1043,7 +1087,7 @@ export const en: Catalog = {
     collectionsCell: "Collections",
     linkCopied: "Link copied",
     shareMessage: (title: string, merchant: string | null) => `Spotted on ${BRAND}: ${title}${merchant ? ` at ${merchant}` : ""}`,
-    affiliateMention: "(affiliate link)",
+    affiliateMention: `(${BRAND} may earn a commission if you buy)`,
   },
   retrouverPieces: {
     recentLead: "Reopening doesn't count toward your daily searches.",
@@ -1201,6 +1245,13 @@ export const en: Catalog = {
     receiptSent: "Sent",
     receiptSeenLabel: (name: string) => `${name} has seen your last message`,
     receiptSentLabel: "Your last message has been sent",
+    leaving: "Sending…",
+    leavingLabel: "Your message is being sent",
+    notSent: "Not sent",
+    sendAgain: "Try again",
+    sendAgainLabel: (text: string) => `Try sending again: ${text}`,
+    dropUnsent: "Delete",
+    dropUnsentLabel: (text: string) => `Delete this unsent message: ${text}`,
     messageOptions: "Options for this message",
     messageOptionsHint: "Reply to this message, copy, forward or report it",
     reportMessage: "Report this message",
@@ -1281,6 +1332,12 @@ export const en: Catalog = {
     restockShort: "Notify me",
     restockOn: "We'll notify you when it's back",
     rulerLabel: "Your price",
+    popTitle: "Saved to your Wishlist",
+    anyDrop: "As soon as it drops",
+    under: (price: string) => `Under ${price}`,
+    restockHint: "When it's back at this store",
+    priceAndRestockOn: (price: string) => `We'll notify you under ${price}, and when it's back`,
+    dropAndRestockOn: "We'll notify you if it drops, and when it's back",
   },
   // Lot 2: price and stock alerts (bell on wishes, Settings, "No longer
   // available"). "Sold out" is built but hidden (SOLD_OUT_ALERTS_VISIBLE).
@@ -1303,7 +1360,7 @@ export const en: Catalog = {
     cellCut: "Alert off",
     sheetTitle: "Alert for this piece",
     sheetIntro:
-      `${BRAND} tells you right away when a search made in ${BRAND} shows this piece at the same shop, below your price or back in stock. Nobody knows who searched for it, or who follows it.`,
+      `${BRAND} tells you when this piece is seen at the same shop, below your price or back in stock. Nobody knows who searched for it, or who follows it.`,
     sheetPrivacy: "Nobody knows who searched for it, or who follows it.",
     targetLabel: "Notify me if the price drops below",
     targetFieldLabel: (currency: string) => `Price threshold, in ${currency}`,
@@ -1366,7 +1423,7 @@ export const en: Catalog = {
     // gives the price seen, its day and its shop; the gap is with your
     // threshold (never "sale" or a crossed-out price).
     newsTitle: (count: number) => (count === 1 ? "1 update" : `${count} updates`),
-    newsSource: `Spotted in searches made in ${BRAND}.`,
+    newsSource: `Spotted by ${BRAND}.`,
     newsPriceDrop: (title: string, price: string, gap: string, day: string, shop: string | null) =>
       shop ? `${title}: ${price}, ${gap} below your threshold, price seen on ${day} at ${shop}` : `${title}: ${price}, ${gap} below your threshold, price seen on ${day}`,
     newsRestock: (title: string, day: string, shop: string | null) =>
@@ -1612,6 +1669,8 @@ export const en: Catalog = {
     purchasesCount: (n: number) => `${n.toLocaleString("en-US")} purchase${n === 1 ? "" : "s"}`,
     postsCount: (n: number) => `${n.toLocaleString("en-US")} post${n === 1 ? "" : "s"}`,
     verified: "Verified purchase",
+    reported: "Purchase reported by the shop",
+    reportedShort: "Purchase reported",
     followers: "Followers",
     followingCount: "Following",
     emptyVaultTitle: "No purchases yet",
@@ -1731,6 +1790,8 @@ export const en: Catalog = {
     analyticsLoading: "Loading your choice…",
     analyticsFailed: "Your choice couldn't be saved. Try again.",
     analyticsSwitchLabel: "Share usage statistics",
+    pieceTrendsTitle: "Pieces people like",
+    pieceTrendsSwitchLabel: "Help us know which pieces people like",
     // Saving an AI consent failed: kept for the "name the piece with the AI" line (named-piece-setting).
     videoAiFailed: "Your choice couldn't be saved. Try again.",
     latestVideoTitle: "Suggest my latest video",
@@ -1769,7 +1830,7 @@ export const en: Catalog = {
     // In "Learn more", after the sentence of the current state: what the other one does.
     analyticsWhenOn: "On: you share usage statistics (never your content, your name or your email). Thank you.",
     analyticsWhenOff: "Off: no usage statistics are shared.",
-    dataNote: "Statistics never include your content, your name or your email.",
+    dataNote: "Usage statistics never include your content, your name or your email.",
     galleryTitle: "Your gallery",
     galleryNoAccess: `Both settings are on, but ${BRAND} doesn't have full access to your photos.`,
     galleryNote: `Without these two settings, ${BRAND} doesn't read your gallery.`,
@@ -1820,6 +1881,12 @@ export const en: Catalog = {
     linkHint: "Opens your email app to write to us.",
     openFailed: "Couldn't open your email app. Try again later.",
     openFailedCopied: "Your email app couldn't be opened. Our address has been copied: paste it into the email app of your choice.",
+    detailsIntro: "To help us understand (you can delete these lines):",
+    detailsVersion: "App version:",
+    detailsSite: "website",
+    detailsDevice: "Device:",
+    detailsScreens: "Latest screens:",
+    detailsError: "Latest error:",
   },
   // Chantier 3 (accounts and moderation): "Help and contact" page (/aide).
   help: {
@@ -1874,7 +1941,7 @@ export const en: Catalog = {
     version: (label: string) => `Version: ${label}`,
     draftVersion: (date: string) => `draft of ${date}`,
     accept: "I accept this version",
-    ageDeclaration: `I confirm that I am at least ${MINIMUM_AGE} years old.`,
+    acceptCertifies: (age: number) => `By accepting, you confirm that you are at least ${age} years old.`,
     accepting: "Saving…",
     accepted: (date: string) => `You accepted this version on ${date}.`,
     acceptedEarlier: (date: string) =>
@@ -1882,10 +1949,14 @@ export const en: Catalog = {
     acceptedToast: "Your acceptance has been recorded.",
     acceptFailed: "Your acceptance couldn't be recorded. Try again.",
     statusFailed: "Couldn\'t check your acceptance of this document.",
-    analyticsPrompt:
-      `Help us improve ${BRAND}: would you like to share usage statistics? Never your content, your name or your email. You can change this at any time in Settings.`,
+    analyticsPrompt: USAGE_STATS_CONSENT,
+    pieceTrendsConsent: PIECE_TRENDS_CONSENT,
     analyticsPromptYes: "Yes, gladly",
     analyticsPromptNo: "No, thank you",
+    acceptNotice: "Our terms of use and our privacy policy have been updated. Please read and accept them.",
+    acceptNoticeTerms: "Terms",
+    acceptNoticePrivacy: "Privacy",
+    acceptNoticeYes: "I accept",
     updateNotice:
       "Our privacy policy has been updated: it describes the new searches at other shops and with your words. An AI reads the titles of the results, never your photo.",
     updateNoticeRead: "Read the policy",
@@ -1963,7 +2034,7 @@ export const en: Catalog = {
     moderationHiddenMessage: "A message you sent was hidden by moderation.",
     moderationRestoredMessage: "A message you sent was restored.",
     moderationSuspended:
-      "Your account was suspended: you can no longer post, comment, follow, react or edit your profile. Your bio and profile photo are no longer shown to other members.",
+      "Your account was suspended: you can no longer search, post, comment, follow, react or edit your profile. Your bio and profile photo are no longer shown to other members.",
     moderationRestoredPost: "Your post was restored.",
     moderationRestoredComment: "Your comment was restored.",
     moderationRestoredPiece: "A piece you sent was restored.",
@@ -1974,7 +2045,10 @@ export const en: Catalog = {
     moderationRestoredCollection: "One of your collections is no longer hidden by moderation.",
     moderationImageRemovedCollection: "The image of a wish in your collection was removed by moderation. Your friends see the wish without its image.",
     moderationBioRemoved: "Your bio was removed by moderation, along with your profile link if you had one.",
-    moderationAvatarRemoved: "Your profile photo was removed by moderation: its file has been deleted.",
+    moderationAvatarRemoved: "Your profile photo was removed by moderation: it's no longer visible.",
+    moderationStoppedLook: "The web page of one of your looks was stopped by moderation: its link no longer opens.",
+    moderationAutomatic: "Automatic decision after several reports, before our review.",
+    moderationContest: "To contest this decision: Settings, then “Contact us”.",
     moderationOther: "A moderation decision concerns you.",
     moderationReason: (reason: string) => `Reason: ${reason}`,
     moderationNote: (note: string) => `Details: ${note}`,
@@ -1998,6 +2072,76 @@ export const en: Catalog = {
       date: (date: string) => `from ${date}`,
       dateTime: (date: string, time: string) => `from ${date}, ${time}`,
     },
+    month: {
+      counter: (n: number) => (n === 1 ? "1 search left" : `${n} searches left`),
+      counterHint: "Opens My plan",
+      usedUp: (limit: number) => (limit === 1 ? "You've used your search" : `You've used your ${limit} searches`),
+      usedUpUnknown: "You've used your searches",
+      also: "You can also:",
+      buy: "Buy a saved piece",
+      buyDetail: (searches: number, photos: number) =>
+        photos > 0 ? `+ ${searches} searches and + ${photos} photo try-ons, at a partner shop` : `+ ${searches} searches, at a partner shop`,
+      formula: "Get a plan",
+      formulaDetail: (searches: number) => `${searches} searches per month`,
+      formulaFrom: (searches: number, price: string) => `${searches} searches, from ${price} per month`,
+      waitUntil: (day: string) => `Wait until ${day}`,
+      wait: "Wait",
+      cappedUntil: (day: string) => `Your searches are back on ${day}`,
+      capped: "Your searches are on a break",
+      pause: "There's a break after a large number of searches. You don't need to do anything.",
+      pauseBeyond: (limit: number) => `You've used this month's ${limit} searches. You don't need to do anything.`,
+      pausedToday: (until: string) => `Your searches are on a break ${until}.`,
+      understood: "Got it",
+    },
+  },
+  // "Open with an affiliate link" (the lawyer's text, 30 December 2026). The network's name comes from the server. The reward has
+  // its own switch, off: `reward`, `gain` and `perPurchase` only show if the server announces one, with its own numbers.
+  rewards: {
+    title: "Open with an affiliate link",
+    link: (network: string) =>
+      `With your consent, the link goes through ${network}. It receives your IP address, information about your browser, the page you open and a reference specific to your account, renewed every month. It sets a cookie.`,
+    commission: `${BRAND} may earn a commission. You pay the same price.`,
+    purchase: "If the shop reports your purchase to us, the piece is added to “My purchases”. Only you can see it, unless you choose to show it. This information is kept for 13 months.",
+    reward: (gain: string) => `When a partner shop reports your purchase to us: ${gain}.`,
+    gain: {
+      both: (searches: number, photos: number) => `${searches} more searches and ${photos} more photo try-ons`,
+      searches: (n: number) => (n === 1 ? "1 more search" : `${n} more searches`),
+      photos: (n: number) => (n === 1 ? "1 more photo try-on" : `${n} more photo try-ons`),
+    },
+    without: "Decline and open",
+    activate: "Accept and open",
+    reversible: "You can withdraw your consent at any time in Settings. The reference is then erased, and purchases reported afterwards are ignored.",
+    settingsGroup: "Your purchases",
+    settingTitle: "Affiliate links",
+    eitherNetwork: (before: string, last: string) => `${before} or ${last}`,
+    perPurchase: {
+      both: (searches: number, photos: number) => `+ ${searches} searches and + ${photos} try-ons per reported purchase`,
+      searches: (n: number) => `+ ${n} ${n === 1 ? "search" : "searches"} per reported purchase`,
+      photos: (n: number) => `+ ${n} ${n === 1 ? "photo try-on" : "photo try-ons"} per reported purchase`,
+    },
+    withdrawing: "Withdrawing your consent erases the reference. Purchases reported afterwards are ignored.",
+    whenOff: "Your links open the shop directly.",
+  },
+  purchaseParty: {
+    title: "It's yours.",
+    verified: "Verified purchase, added to My purchases",
+    reported: "Purchase reported, added to My purchases",
+    gain: {
+      both: (searches: number, photos: number) => `+ ${searches} searches and + ${photos} photo try-ons`,
+      searches: (n: number) => `+ ${n} ${n === 1 ? "search" : "searches"}`,
+      photos: (n: number) => `+ ${n} ${n === 1 ? "photo try-on" : "photo try-ons"}`,
+    },
+    friends: "Your friends will see it in your purchases (Settings).",
+    onlyYou: "Only you can see it.",
+    showFriends: "Show my friends",
+    friendsSee: "Your friends can see it.",
+    keepToMyself: "Keep it to myself",
+    undone: "Removed from My purchases",
+    doubtTitle: "Is this the piece?",
+    doubtAnnouncement: (name: string) => `Is this the piece? ${name}`,
+    doubtBody: "The shop told us about a purchase, without saying which one.",
+    doubtYes: "Yes, that's it",
+    doubtNo: "No, something else",
   },
   moderation: {
     reportUser: "Report this profile",
@@ -2054,7 +2198,7 @@ export const en: Catalog = {
     collectionEmpty: "No wishes in this collection.",
     removeItemImageLabel: (title: string) => `Remove the image of ${title}`,
     removeItemImageWarning:
-      "Remove this wish's image? Its file will be permanently deleted: this decision can't be undone. Friends will see the wish with “Image unavailable”, its title and the shop link. The person will be notified, with the reason “image rights”.",
+      "Remove this wish's image? Its file leaves the app and will be permanently deleted within 30 days: this decision can't be undone. Friends will see the wish with “Image unavailable”, its title and the shop link. The person will be notified, with the reason “image rights”.",
     messageContext: "Conversation excerpt",
     messageReported: "Reported message",
     messageWish: (title: string) => `Attached wish: ${title}`,
@@ -2065,14 +2209,16 @@ export const en: Catalog = {
     noteHint: "They will see it with the reason. Never mention who reported.",
     confirmHide: "Confirm hiding",
     suspendWarning:
-      "Suspend this account? It will no longer be able to post, comment, follow, react or edit its profile, and will no longer appear in search. Its bio and profile photo will no longer be shown to other members. You can lift the suspension.",
+      "Suspend this account? It will no longer be able to search, post, comment, follow, react or edit its profile, and will no longer appear in search. Its bio and profile photo will no longer be shown to other members. You can lift the suspension.",
     confirmSuspend: "Confirm suspension",
     saved: "Decision saved.",
     undone: "Decision reversed.",
+    photoStillPublic: "Done. The photo will leave its public address in a few minutes.",
+    photoComingBack: "Done. The photo will be back in a few minutes.",
     saveError: "The decision couldn't be saved.",
     removeImage: "Remove the image",
     removeImageWarning:
-      "Remove the image? Its file will be permanently deleted: this decision can't be undone. The content will stay visible with “Image unavailable”, its title and the shop link. The person will be notified, with the reason “image rights”.",
+      "Remove the image? Its file leaves the app and will be permanently deleted within 30 days: this decision can't be undone. The content will stay visible with “Image unavailable”, its title and the shop link. The person will be notified, with the reason “image rights”.",
     confirmRemoveImage: "Confirm removal",
     question: (action: string) => `${action}?`,
     suspendLine: "You can lift the suspension later.",
@@ -2080,15 +2226,15 @@ export const en: Catalog = {
     removeLine: "This can't be undone.",
     removeCta: "Remove",
     imageRemoved: "Image removed",
-    imageRemovedSaved: "Image removed: its file has been deleted.",
+    imageRemovedSaved: "Image removed.",
     removeBio: "Remove the bio",
     removeAvatar: "Remove the profile photo",
     removeBioWarning:
       "Remove this profile's bio? It will be erased: this decision can't be undone. The person will be notified, with the reason you choose. They can write another one, unless their account is suspended.",
     removeAvatarWarning:
-      "Remove this profile's photo? Its file will be deleted for good: this decision can't be undone. The person will be notified, with the reason you choose. They can pick another one, unless their account is suspended.",
+      "Remove this profile's photo? Its file leaves the app and will be deleted for good within 30 days: this decision can't be undone. The person will be notified, with the reason you choose. They can pick another one, unless their account is suspended.",
     bioRemovedSaved: "Bio removed.",
-    avatarRemovedSaved: "Profile photo removed: its file has been deleted.",
+    avatarRemovedSaved: "Profile photo removed.",
     history: "Decisions",
     actions: {
       dismiss: "Dismissed",
@@ -2121,7 +2267,7 @@ export const en: Catalog = {
     autoHidden: "Hidden automatically",
     autoHiddenHint:
       "Awaiting your decision: confirm the hiding, or dismiss to restore it.",
-    automatic: "automatic (several reports)",
+    automatic: "automatic (after a report)",
     confirmAutoHide: "Confirm hiding",
     dismissAndRestore: "Dismiss and restore",
   },
@@ -2208,12 +2354,8 @@ export const en: Catalog = {
     signUp: {
       title: "Create an account",
       subtitle: "Find where to buy the pieces you spot.",
-      consent: "I accept the terms of use and the privacy policy.",
-      ageDeclaration: `I confirm that I am at least ${MINIMUM_AGE} years old.`,
-      consentRequired: "Accept the terms of use and the privacy policy to continue.",
-      analyticsConsent:
-        `Optional: help improve ${BRAND} by sharing usage statistics (never your content, your name or your email).`,
-      ageRequired: `You must be ${MINIMUM_AGE} or older to use ${BRAND}. Confirm your age to continue.`,
+      agreement: (age: number) =>
+        `By creating your account, you confirm that you are at least ${age} years old and you accept the terms of use, the privacy policy and the sending of your search images to Google.`,
       cta: "Create my account",
       ctaLoading: "Creating…",
       // Build 11: the question, then the outlined “Sign in” button, at the bottom of the screen (as on sign-in).
@@ -2247,6 +2389,12 @@ export const en: Catalog = {
     openStore: "Open the App Store",
     searchStore: `Open the App Store, search for “${BRAND}”, then tap “Update”.`,
   },
+  underAge: {
+    title: (age: string) => `In the United States, ${BRAND} is for people ${age} and over`,
+    body: "The age on your Apple Account is below that. This information stays on your iPhone: we don't keep it and we don't send it to anyone.",
+    wrongAge: "If that age is wrong, correct it in your iPhone's Settings, then reopen the app.",
+    account: "If you already have an account, write to us and we'll delete it.",
+  },
   cameraCapture: {
     takePhoto: "Take a photo",
     denied: `${BRAND} doesn't have access to the camera. To take a photo, allow it in your iPhone's Settings, under ${BRAND}.`,
@@ -2272,6 +2420,12 @@ export const en: Catalog = {
     delete: "Delete",
     report: "Report",
     deleteConfirm: "Delete this message for both of you?",
+    unsend: "Unsend",
+    unsendConfirm: "Unsend this message?",
+    unsendLine: (name: string) => `${name} hasn't opened it yet: it disappears for both of you, without a trace.`,
+    unsendError: "This message couldn't be unsent. Try again.",
+    deleteOwnConfirm: "Delete this message?",
+    deleteOwnLine: (name: string) => `It disappears on your side. If ${name} has already opened it, “Message deleted” replaces it in their conversation.`,
     deleted: "Message deleted",
     replyingTo: (name: string) => `Replying to ${name}`,
     replyingToSelf: "Replying to your message",
@@ -2328,9 +2482,13 @@ export const en: Catalog = {
   monthlyQuota: {
     remaining: (n: number) => (n === 1 ? "You have 1 search left this month." : `You have ${n} searches left this month.`),
     usedUp: (limit: number, month: string) => (limit === 1 ? `You've used your search for ${month}.` : `You've used your ${limit} searches for ${month}.`),
+    remainingUntil: (n: number, day: string) => (n === 1 ? `You have 1 search left until ${day}.` : `You have ${n} searches left until ${day}.`),
+    usedUpPlain: (limit: number) => (limit === 1 ? "You've used your search." : `You've used your ${limit} searches.`),
     usedUpUnknown: "You've used all your searches for this month.",
+    usedUpAll: "You've used all your searches.",
     backOn: (day: string) => `They'll be back on ${day}.`,
     backSoon: "They'll be back at the start of next month.",
+    backMonthly: "They come back every month.",
   },
   // Private account and follow requests (“social life” batch, migration 0045).
   privateAccount: {
@@ -2607,6 +2765,11 @@ export const en: Catalog = {
     close: "Close",
     open: "Open",
     vaultItemNote: "Your friends see your purchases, with the date added and the “Verified purchase” mark (Settings); no one else can see them. To show this piece to others, post it to your profile.",
+    vaultItemOnlyYou: "Only you can see this piece in your purchases. To show it to others, post it to your profile.",
+    vaultAddedAlone: "A piece added by itself stays yours alone until you show it.",
+    whoSees: "Who can see it",
+    onlyYou: "Only you",
+    yourFriends: "Your friends",
     vaultFormNote: "Your friends will see this piece in your purchases (Settings, then “Show my purchases to my friends”).",
     wishShareHint: "Your friends see your Wishlist, except wishes only in “Private” collections. You can turn this off in Settings.",
     noticeTitle: "What your friends can see",

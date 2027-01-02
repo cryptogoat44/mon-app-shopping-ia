@@ -73,13 +73,13 @@ describe("la date en tête du menu (lib/message-thread.ts, messageMenuDate)", ()
     expect(sheet).toContain("const dayStart = useDayStart();");
     expect(sheet).toContain("const when = date ? messageMenuDate(date, getActiveLocale(), new Date(dayStart)) : null;");
     // Plus grande taille du texte (retours du build 11, point 69) : « AUJOURD'HUI » ne grandit que tant qu'il tient entier.
-    expect(sheet).toContain("const dateCap = when ? overlineMaxScale(`${when.day}, ${when.time}`, cardWidth - 2 * space.md) : undefined;");
+    expect(sheet).toContain("const dateCap = when ? overlineMaxScale(`${when.day}, ${when.time}`, cardWidth - 2 * ITEM_SIDE) : undefined;");
     expect(sheet).toMatch(/<Text style=\{\[styles\.date, dateSize\]\} testID="date-message" allowFontScaling=\{false\}>\s*\{when\.day\}\s*<Text style=\{styles\.dateTime\} allowFontScaling=\{false\}>\{`, \$\{when\.time\}`\}<\/Text>\s*<\/Text>/);
-    expect(sheet).toContain("date: { ...surtitre, color: color.acier, paddingHorizontal: space.md, paddingVertical: (DATE_HEIGHT - (surtitre.lineHeight ?? 0)) / 2 },");
+    expect(sheet).toContain("date: { ...surtitre, color: color.acier, paddingHorizontal: ITEM_SIDE, paddingTop: DATE_TOP, paddingBottom: DATE_HEIGHT - SURTITRE_LINE - DATE_TOP },");
     expect(sheet).toContain('dateTime: { textTransform: "none" },');
-    expect(sheet).toContain("const DATE_HEIGHT = 34;");
+    expect(sheet).toContain("const DATE_HEIGHT = 32;");
     // La hauteur attendue avant la mesure compte la date ; une autre date fait remesurer le menu.
-    expect(sheet).toContain(": (when ? DATE_HEIGHT : 0) + actions.length * ITEM_HEIGHT;");
+    expect(sheet).toContain(": (when ? DATE_HEIGHT : CARD_END) + actions.length * ITEM_HEIGHT + CARD_END;");
     expect(sheet).toContain('const content = [when ? `${when.day}, ${when.time}` : "", ...actions, labelScale, dateScale].join(" ");');
     // L'écran lui donne la date du message touché.
     expect(screen).toContain("date={menuView?.message.createdAt ?? null}");
@@ -130,11 +130,11 @@ describe("ce que propose le menu d'un message (lib/conversations.ts)", () => {
 });
 
 describe("la capsule, la bulle soulevée et le menu ne se touchent jamais", () => {
-  const base = { top: 55, bottom: 844 - 70 - 16, gap: 10, capsuleHeight: 52, messageTop: 107 };
+  const base = { top: 55, bottom: 844 - 70 - 16, gap: 10, capsuleHeight: 52 };
 
   it("menu dessous : il commence 10 points sous la pastille des réactions qui pend sous la bulle", () => {
     const place = menuPlacement({ ...base, anchorTop: 380, anchorHeight: 60, menuHeight: 198, overhang: REACTION_BADGE_OVERHANG });
-    expect(place).toEqual({ side: "below", previewTop: 380, previewHeight: 60, menuTop: 380 + 60 + 16 + 10 });
+    expect(place).toEqual({ previewTop: 380, previewHeight: 60, menuTop: 380 + 60 + 16 + 10 });
     // Sans pastille : comme avant.
     expect(menuPlacement({ ...base, anchorTop: 380, anchorHeight: 60, menuHeight: 198 }).menuTop).toBe(380 + 60 + 10);
   });
@@ -142,16 +142,14 @@ describe("la capsule, la bulle soulevée et le menu ne se touchent jamais", () =
   it("peu de place dessous : la bulle remonte d'autant (la pastille comptée), le menu reste au-dessus de la zone d'écriture", () => {
     const menuHeight = 198;
     const anchorTop = base.bottom - 10 - menuHeight - 60 + 8;
-    const place = menuPlacement({ ...base, anchorTop, anchorHeight: 60, menuHeight, overhang: REACTION_BADGE_OVERHANG, side: "below" });
-    expect(place.side).toBe("below");
+    const place = menuPlacement({ ...base, anchorTop, anchorHeight: 60, menuHeight, overhang: REACTION_BADGE_OVERHANG });
     expect(place.menuTop + menuHeight).toBeLessThanOrEqual(base.bottom);
     expect(place.menuTop - (place.previewTop + place.previewHeight + REACTION_BADGE_OVERHANG)).toBe(10);
   });
 
-  it("menu au-dessus : rien ne change, la pastille pend loin de lui ; la capsule toujours à 10 points du message et du menu", () => {
-    const anchorTop = base.bottom - 40;
-    const place = menuPlacement({ ...base, anchorTop, anchorHeight: 40, menuHeight: 198, overhang: REACTION_BADGE_OVERHANG });
-    expect(place).toEqual({ side: "above", previewTop: anchorTop, previewHeight: 40, menuTop: anchorTop - 10 - 52 - 10 - 198 });
+  it("le dernier message : il remonte, ses réactions au-dessus, sa pastille puis le menu dessous (1er janvier 2027)", () => {
+    const place = menuPlacement({ ...base, anchorTop: base.bottom - 40, anchorHeight: 40, menuHeight: 198, overhang: REACTION_BADGE_OVERHANG });
+    expect(place).toEqual({ previewTop: base.bottom - 198 - 10 - 16 - 40, previewHeight: 40, menuTop: base.bottom - 198 });
   });
 
   it("sa largeur est donnée, jamais mesurée dans la bulle : sur « ? », le smiley était coupé en deux", () => {
@@ -194,15 +192,16 @@ describe("la capsule, la bulle soulevée et le menu ne se touchent jamais", () =
     // Le menu l'applique à la copie soulevée : plus aucune découpe (« overflow: hidden ») de la bulle. Recette du lot 8
     // (point 77) : seulement quand le début du texte ne peut pas être montré à sa taille (previewLinesFor). Lot 11 : un message à texte suit copyFitFor ; previewFitFor reste pour une carte seule.
     expect(sheet).toContain('copy && copy.scale < 1 ? { scale: copy.scale, origin: mine ? "top right" : "top left" } : anchor && place ? previewFitFor(liftedHeight, place.previewHeight, mine) : null;');
-    expect(sheet).toContain("transformOrigin: previewFit.origin, transform: [{ scale: previewFit.scale }]");
+    expect(sheet).toContain("transformOrigin: previewFit.origin, transform: [{ scale: motion.travel.interpolate({ inputRange: [0, 1], outputRange: [1, previewFit.scale] }) }]");
     expect(sheet).not.toContain('{ height: place.previewHeight, overflow: "hidden" }');
   });
 });
 
 describe("le menu (components/message-actions-sheet.tsx)", () => {
-  it("une seule liste, des filets entre les lignes (et sous la date) ; Signaler et Supprimer en rouge ; plus d'icône de blocage", () => {
-    expect(sheet).toContain('const DESTRUCTIVE: readonly MessageAction[] = ["delete", "report"];');
-    expect(sheet).toContain("{index > 0 || when ? <View style={styles.line} /> : null}");
+  it("une seule liste, sans filet (1er janvier 2027, comme Instagram), le pictogramme à gauche du libellé ; Signaler et Supprimer en rouge ; plus d'icône de blocage", () => {
+    expect(sheet).toContain('const DESTRUCTIVE: readonly MessageAction[] = ["unsend", "delete", "report"];');
+    expect(sheet).not.toContain("styles.line");
+    expect(sheet.indexOf("<ActionIcon action={action} />")).toBeLessThan(sheet.lastIndexOf("{actionLabel(action)}\n"));
     expect(sheet).not.toMatch(/groupGap|GROUP_GAP|BlockIcon/);
     expect(icons).not.toContain("BlockIcon");
     // Les libellés lus par VoiceOver (actions de la bulle et boutons du menu) viennent d'ici.
@@ -216,20 +215,33 @@ describe("le menu (components/message-actions-sheet.tsx)", () => {
     expect(icons).toContain('<Path d="M8 8h11v12H8zM5 16V4h11"');
   });
 
-  it("l'émoji survolé : un rond clair, doux, dans la capsule ; il grandit un peu sans monter (rien ne dépasse du bord)", () => {
-    const constant = (name: string) => Number(new RegExp(`const ${name} = ([0-9.]+);`).exec(sheet)?.[1]);
-    expect(sheet).not.toContain("translateY");
-    expect(sheet).not.toContain("HOVER_LIFT");
-    // Le rond clair (40) tient dans le rond de l'émoji (44), lui-même dans la capsule (52) ; l'émoji agrandi aussi.
+  // 1er janvier 2027 (essai du build 16) : « on ne voit pas assez bien sur quel émoji on clique quand on glisse […] en le mettant plus gros ».
+  // Le croquis 59 le gardait dans la capsule, sous le doigt qui le cachait ; il monte maintenant au-dessus, deux fois plus gros.
+  it("l'émoji touché : deux fois plus gros, au-dessus de la capsule, jamais coupé ni derrière l'encoche ; les autres s'effacent un peu", () => {
+    const constant = (name: string) => Number(new RegExp(`const ${name} = (-?[0-9.]+);`).exec(sheet)?.[1]);
+    expect(constant("GLYPH_TOUCHED")).toBeGreaterThanOrEqual(2 * constant("GLYPH"));
+    expect(constant("GLYPH_BOX")).toBeGreaterThan(constant("GLYPH_TOUCHED"));
+    expect(constant("GLYPH_ASIDE")).toBeLessThan(1);
+    expect(sheet).toContain("CAPSULE_HEIGHT / 2 + GLYPH_CLEAR + GLYPH_TOUCHED / 2");
+    expect(sheet).toContain("capsuleTop + CAPSULE_HEIGHT / 2 - insets.top - GLYPH_TOUCHED / 2");
+    // Dessinés par-dessus le verre, qui coupe ce qu'il contient ; les boutons, eux, restent dans la capsule, seuls lus par VoiceOver.
+    // Devant le menu aussi, quand il s'ouvre au-dessus de la capsule.
+    expect(sheet.indexOf('testID="reactions-dessins"')).toBeGreaterThan(sheet.indexOf('testID="reactions-glisser"'));
+    expect(sheet.indexOf('testID="reactions-dessins"')).toBeGreaterThan(sheet.indexOf("{actions.map((action, index) => ("));
+    expect(sheet).toMatch(/pointerEvents="none"\s+accessibilityElementsHidden\s+importantForAccessibility="no-hide-descendants"\s+style=[^\n]*\s+testID="reactions-dessins"/);
+    // Dès que le doigt se pose ; un glissé garde la main quand le bouton se relâche.
+    expect(sheet).toContain("onPressIn: (event: GestureResponderEvent) => show(aimed(spot, event)),");
+    expect(sheet).toContain("if (!sliding.current) show(null);");
+    // Le rond clair reste à sa place, dans la capsule.
     expect(constant("HOVER_SIZE")).toBeLessThanOrEqual(constant("REACTION_SIZE"));
-    expect(constant("REACTION_SIZE")).toBeLessThan(constant("CAPSULE_HEIGHT"));
-    expect(32 * constant("HOVER_SCALE")).toBeLessThanOrEqual(constant("HOVER_SIZE"));
-    expect(sheet).toContain("top: (REACTION_SIZE - HOVER_SIZE) / 2,");
     expect(sheet).toContain("backgroundColor: color.filet,");
     expect(sheet).toContain('style={[styles.reactionHover, { opacity: lift.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: "clamp" }) }]}');
-    // « Réduire les animations » : comme avant, le rond seul, sans élan.
-    expect(sheet).toContain("const toValue = hoveredAt === index && !reduceMotion ? 1 : 0;");
-    expect(sheet).toContain("hovered === kind && reduceMotion ? styles.reactionChosen : null");
+  });
+
+  // 1er janvier 2027 (essai du build 16) : « le temps qu'on passe à appuyer sur le message n'est pas assez rapide ».
+  it("l'appui long d'un message : 0,22 s partout (une demi-seconde avant), plus long qu'un double appui lent du doigt", () => {
+    expect(read("theme/motion.ts")).toContain("export const MESSAGE_HOLD_MS = 220;");
+    for (const file of ["app/(app)/conversation.tsx", "components/message-post-card.tsx", "components/tried-piece-line.tsx", "components/tryon-message-image.tsx"]) expect(read(file), file).toContain("delayLongPress={MESSAGE_HOLD_MS}");
   });
 });
 

@@ -12,7 +12,8 @@
 //   l'adresse est en /products/<nom>, une seule requête de plus vers le
 //   fichier public du produit sur LE MÊME HÔTE (/products/<nom>.js : 4 s,
 //   512 Ko, JSON seulement, hôte épinglé à chaque redirection) pour ses
-//   photos — jamais son prix (en centimes, sans devise) ;
+//   photos et ses tailles en vente (lib/shopSizes.ts, demande du 27 décembre
+//   2026) — jamais son prix (en centimes, sans devise) ;
 // - les cartes affichées sans prix (GET /api/product-matches/:id/offer) : la
 //   page seule, pour le prix et le stock ;
 // - la relecture d'une recherche joint le prix déjà en mémoire (aucune
@@ -20,15 +21,17 @@
 //
 // Garanties : la mémoire de 24 h de la galerie (lib/merchantImage.ts, par
 // page, commune à tous les membres, sans lien avec un compte) ; prix montré
-// seulement dans la devise du pays de la recherche (isCountryCurrency, table
-// unique) ; jamais une page de Google ; la pause des boutiques qui refusent ;
+// dans la devise écrite par la page, jamais converti (readPriceShown, table
+// unique ; jusqu'au 31 décembre 2026 : seulement celle du pays de la recherche ;
+// le fondateur : « si la pièce a un prix, il faut l'afficher ») ; jamais une
+// page de Google ; la pause des boutiques qui refusent ;
 // plafonds : 60 pages par minute pour tout le serveur et 12 par minute par
 // boutique (une lecture à la fois par boutique, 3 en attente au plus), 30
 // pages nouvelles par recherche, 240 demandes par heure et par membre
 // (lib/rateLimits.ts). Aucun appel payant, aucune IA. Journal : des nombres
 // et des listes fermées seulement.
 import type { FastifyBaseLogger } from "fastify";
-import { isCountryCurrency, type ShopImage, type ShopOffer } from "@monapp/shared-types";
+import { readPriceShown, type ShopImage, type ShopOffer, type ShopSizes } from "@monapp/shared-types";
 import {
   GALLERY_MEMORY_MS,
   type GalleryPage,
@@ -51,6 +54,7 @@ import {
 } from "./merchantImage.js";
 import { PublicImageError, downloadPublicImage, openPublicUrl, type Resolver } from "./publicImage.js";
 import { looksLikeSiteAsset, mergePhotos, readShopifyProductJson, shopifySized } from "./shopPage.js";
+import { type SizeRead, readShopifySizes } from "./shopSizes.js";
 import { singleFlight } from "./singleFlight.js";
 
 /** Pages lues au plus par minute pour les cartes, pour tout le serveur. */
@@ -150,12 +154,12 @@ function hostOf(address: string): string | null {
   }
 }
 
-/** Le prix à montrer : seulement pour un résultat SANS prix, seulement dans la
- * devise du pays de la recherche ; sinon null. Pure. */
+/** Le prix à montrer : seulement pour un résultat SANS prix, dans la devise de
+ * la page (readPriceShown) ; sinon null. Pure. */
 export function shopOfferFor(page: GalleryPage | null, country: string, match: { priceMin: number | null }): ShopOffer | null {
   const offer = page?.facts?.offer;
   if (!offer || match.priceMin !== null) return null;
-  if (isCountryCurrency(offer.currency, country) !== true) return null;
+  if (!readPriceShown(offer.currency, country)) return null;
   return {
     price: offer.price,
     currency: offer.currency,
@@ -215,12 +219,28 @@ export async function cardPageFacts(pageUrl: string, searchId: string, log: Fast
   }
 }
 
-/** Les images du fichier public d'un produit Shopify, sur le même hôte que la
- * page (épinglé à chaque redirection), 4 s, 512 Ko, JSON seulement. Toute
- * difficulté : liste vide. */
-export async function fetchShopifyImages(jsUrl: string, resolver?: Resolver): Promise<string[]> {
+/** Ce qui est pris dans le fichier public d'un produit Shopify. */
+export interface ShopifyProductRead {
+  images: string[];
+  sizes: SizeRead[] | null;
+}
+
+/** La variante désignée par l'adresse d'une page Shopify (?variant=…), ou null. */
+function shopifyVariantOf(pageUrl: string): string | null {
+  try {
+    return new URL(pageUrl).searchParams.get("variant");
+  } catch {
+    return null;
+  }
+}
+
+/** Les images et les tailles du fichier public d'un produit Shopify, sur le
+ * même hôte que la page (épinglé à chaque redirection), 4 s, 512 Ko, JSON
+ * seulement. Toute difficulté : rien. */
+export async function fetchShopifyProduct(jsUrl: string, pageUrl: string, resolver?: Resolver): Promise<ShopifyProductRead> {
+  const nothing: ShopifyProductRead = { images: [], sizes: null };
   const host = hostOf(jsUrl);
-  if (!host || hostPaused(host)) return [];
+  if (!host || hostPaused(host)) return nothing;
   try {
     const { response } = await openPublicUrl(
       jsUrl,
@@ -232,7 +252,7 @@ export async function fetchShopifyImages(jsUrl: string, resolver?: Resolver): Pr
     const type = String(response.headers["content-type"] ?? "").toLowerCase();
     if (!/json|javascript/.test(type)) {
       response.resume();
-      return [];
+      return nothing;
     }
     const chunks: Buffer[] = [];
     let size = 0;
@@ -240,16 +260,17 @@ export async function fetchShopifyImages(jsUrl: string, resolver?: Resolver): Pr
       for await (const chunk of response) {
         const buffer = chunk as Buffer;
         size += buffer.length;
-        if (size > MERCHANT_PAGE_MAX_BYTES) return [];
+        if (size > MERCHANT_PAGE_MAX_BYTES) return nothing;
         chunks.push(buffer);
       }
     } finally {
       response.destroy();
     }
-    return readShopifyProductJson(Buffer.concat(chunks).toString("utf8"));
+    const text = Buffer.concat(chunks).toString("utf8");
+    return { images: readShopifyProductJson(text), sizes: readShopifySizes(text, shopifyVariantOf(pageUrl)) };
   } catch (error) {
     if (error instanceof PublicImageError && error.status !== undefined) noteHostOutcome(host, pageReadFailure(error, 0).outcome, error.status);
-    return [];
+    return nothing;
   }
 }
 
@@ -298,8 +319,10 @@ async function completeHeroPage(pageUrl: string, page: GalleryPage, resolver?: R
   let next: GalleryPage = page;
   let extra: string[] = [];
   if (!facts.shopifyRead && facts.shopifyJsUrl) {
-    extra = await fetchShopifyImages(facts.shopifyJsUrl, resolver);
-    next = { ...next, photos: mergePhotos([next.photos, extra], pageUrl), facts: { ...next.facts!, shopifyRead: true } };
+    const product = await fetchShopifyProduct(facts.shopifyJsUrl, pageUrl, resolver);
+    extra = product.images;
+    // Les tailles du fichier passent avant celles de la page : il dit pour chacune si elle est en vente.
+    next = { ...next, photos: mergePhotos([next.photos, extra], pageUrl), facts: { ...next.facts!, shopifyRead: true, ...(product.sizes ? { sizes: product.sizes } : {}) } };
   } else if (!facts.shopifyRead) next = { ...next, facts: { ...next.facts!, shopifyRead: true } };
   if (next.facts!.image === undefined) {
     // Retours du build 11 : à défaut de candidate lue sur la page, seulement la
@@ -316,6 +339,16 @@ async function completeHeroPage(pageUrl: string, page: GalleryPage, resolver?: R
     if (entry) rememberGallery(pageUrl, next, entry.at, entry.ttl);
   }
   return next;
+}
+
+/** Les tailles à rendre à l'app, avec l'heure de leur lecture, ou null. */
+export function shopSizesOf(page: GalleryPage | null): ShopSizes | null {
+  const facts = page?.facts;
+  if (!facts?.sizes || facts.sizes.length === 0) return null;
+  return {
+    list: facts.sizes.map(({ label, inStock }) => ({ label, ...(inStock !== null ? { inStock } : {}) })),
+    readAt: new Date(facts.readAt).toISOString(),
+  };
 }
 
 /** L'image principale à rendre à l'app, ou null. */

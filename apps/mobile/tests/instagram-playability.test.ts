@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { IG_PLAYABILITY_MAX_CHARS, igCardDecision, parseInstagramPlayability, playabilityKind, playabilityVerdict, type IgPlayability } from "../src/lib/instagram-playability";
-import { IG_MUSIC_REASON_CONFIRMED, IG_MUTED_LINE_CONFIRMED } from "../src/lib/player-flags";
+import { IG_PLAYABILITY_MAX_CHARS, parseInstagramPlayability, playabilityKind, playabilityVerdict, type IgPlayability } from "../src/lib/instagram-playability";
+import { IG_MUTED_LINE_CONFIRMED } from "../src/lib/player-flags";
 
 // Build 9, lot « Instagram prévisible » : les oui/non lus dans la page d'intégration d'Instagram, sans jamais rendre une
 // chaîne venue de la page. Pages FABRIQUÉES (squelette « contextJSON » anonyme : aucun compte, aucune légende ni image
@@ -58,6 +58,17 @@ describe("parseInstagramPlayability : non lisible (la vraie carte « Regarder su
 
   it("copyright_blocked vrai → copyright_blocked, même avec un fichier", () => {
     expect(read(page(video(), { copyright_blocked: true }))).toEqual({ playable: false, reason: "copyright_blocked" });
+  });
+
+  // 1er janvier 2027 (essai du build 16) : les pages verrouillées des vraies vidéos portent les deux à la fois ; la carte dit la
+  // musique quand c'est elle, et « seulement dans son app » quand on ne le sait pas.
+  it("verrouillée par les droits : avec une musique du catalogue → music_locked ; un son d'origine, une photo, aucune publication → copyright_blocked", () => {
+    const locked = { copyright_blocked: true };
+    const song = (own: boolean) => video({ video_url: null, clips_music_attribution_info: { uses_original_audio: own, artist_name: "Artiste inventé", song_name: "Titre inventé" } });
+    expect(read(page(song(false), locked))).toEqual({ playable: false, reason: "music_locked" });
+    expect(read(page(song(true), locked))).toEqual({ playable: false, reason: "copyright_blocked" });
+    expect(read(page(photo(), locked))).toEqual({ playable: false, reason: "copyright_blocked" });
+    expect(read(page(null, locked))).toEqual({ playable: false, reason: "copyright_blocked" });
   });
 
   it("carrousel entièrement verrouillé → no_video_url", () => {
@@ -123,30 +134,13 @@ describe("refusé : rien de la page ne sort", () => {
   });
 });
 
-describe("igCardDecision : ce que voit la personne", () => {
+describe("ce que la porte fait du verdict (la carte elle-même : tests/instagram-verdict.test.ts)", () => {
   const playable: IgPlayability = { playable: true, kind: "video", items: 1, aspect: 0.56, durationSeconds: 12, lockedItems: [], muted: false };
-  it("permis : non lisible → la carte, avec sa raison ; « musique » seulement si la sonde l'a confirmée", () => {
-    expect(igCardDecision({ precheck: { playable: false, reason: "music_locked" }, embed: "pending" }, false)).toEqual({ show: "card", reason: "app_only" });
-    expect(igCardDecision({ precheck: { playable: false, reason: "music_locked" }, embed: "pending" }, true)).toEqual({ show: "card", reason: "music" });
-    expect(igCardDecision({ precheck: { playable: false, reason: "copyright_blocked" }, embed: "pending" }, true)).toEqual({ show: "card", reason: "app_only" });
-    expect(igCardDecision({ precheck: { playable: false, reason: "no_video_url" }, embed: "ok" }, true)).toEqual({ show: "card", reason: "app_only" });
-    expect(igCardDecision({ precheck: { playable: false, reason: "not_embeddable" }, embed: "pending" })).toEqual({ show: "card", reason: "refused" });
-    // Par défaut, la constante : éteinte (pas encore de sonde E2).
-    expect(IG_MUSIC_REASON_CONFIRMED).toBe(false);
-    expect(igCardDecision({ precheck: { playable: false, reason: "music_locked" }, embed: "pending" })).toEqual({ show: "card", reason: "app_only" });
-  });
-
-  it("oEmbed refusé par notre serveur (404 embed_unavailable) → la carte « refusée », quelle que soit la pré-lecture", () => {
-    expect(igCardDecision({ precheck: playable, embed: "refused" })).toEqual({ show: "card", reason: "refused" });
-    expect(igCardDecision({ precheck: { playable: "unknown", reason: "login_wall" }, embed: "refused" })).toEqual({ show: "card", reason: "refused" });
-  });
-
-  it("refusé : un cas inconnu ne montre JAMAIS la carte (on ne dit jamais « réservée ») ; lisible → le lecteur", () => {
-    for (const reason of ["login_wall", "timeout", "page_changed", "unreachable"] as const) {
-      for (const embed of ["ok", "busy", "pending"] as const) expect(igCardDecision({ precheck: { playable: "unknown", reason }, embed }), `${reason} ${embed}`).toEqual({ show: "player_with_hint" });
-    }
-    expect(igCardDecision({ precheck: playable, embed: "busy" })).toEqual({ show: "player" });
-    expect(igCardDecision({ precheck: { ...playable, muted: true }, embed: "ok" })).toEqual({ show: "player" });
+  it("1er janvier 2027 : un lien « /reel/ » n'est jamais une photo seule (page sans son bloc de données : rien n'est conclu)", () => {
+    const page = { status: 200, finalUrl: null, html: '<img class="EmbeddedMediaImage" src="x">' };
+    expect(parseInstagramPlayability(page)).toMatchObject({ playable: true, kind: "photos" });
+    expect(parseInstagramPlayability({ ...page, video: true })).toEqual({ playable: "unknown", reason: "page_changed" });
+    expect(readFileSync(join(__dirname, "..", "src", "lib", "instagram-precheck.ts"), "utf8")).toContain("video: !isInstagramPost(url)");
   });
 
   it("statistique : le verdict (lisible ou la raison) et la sorte (« unknown » sans verdict lisible)", () => {

@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../src/app.js";
 import { env } from "../src/env.js";
+import { settleModerationFiles } from "../src/lib/moderationFiles.js";
 
 if (!env.SUPABASE_ANON_KEY) {
   throw new Error(
@@ -90,6 +91,38 @@ export async function deleteTestUser(app: FastifyInstance, userId: string): Prom
 
 export function authHeaders(token: string): { authorization: string } {
   return { authorization: `Bearer ${token}` };
+}
+
+/**
+ * L'adresse d'origine d'une photo de nos membres, celle que garde la base. Avec la migration 0074 (« Photos vraiment
+ * privées »), une réponse donne à la place une adresse signée, qui expire (lib/photoAddresses.ts) : un test qui veut savoir
+ * QUEL fichier c'est, ou comparer avec la base, passe par ici. Sans 0074, l'adresse ne change pas.
+ */
+export function originalPhoto(url: string | null | undefined): string {
+  if (!url) throw new Error("Image attendue");
+  return url.replace("/storage/v1/object/sign/", "/storage/v1/object/public/").replace(/\?token=[^?]*$/, "");
+}
+
+/** Le nom du fichier de cette photo, dans le dossier de son auteur. */
+export function photoFile(url: string | null | undefined): string {
+  return originalPhoto(url).split("/").pop()!;
+}
+
+/**
+ * La base des tests garde-t-elle 30 jours les images retirées (migration 0069, lib/moderationFiles.ts) ? Avec elle, une
+ * décision est notée D'ABORD et le fichier suit, même si le stockage est en panne ; sans elle, le stockage en panne fait
+ * tout refuser.
+ */
+export async function keepsRemovedFiles(): Promise<boolean> {
+  const { data, error } = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }).rpc("moderation_files_version");
+  return !error && data === 1;
+}
+
+/** Le temps passe : les fichiers de cette personne encore à ranger sont repris tout de suite, comme au passage suivant du serveur. */
+export async function retryFilesNow(app: FastifyInstance, userId: string): Promise<void> {
+  const { error } = await app.supabaseAdmin.from("moderation_files").update({ next_try_at: new Date(0).toISOString() }).eq("user_id", userId);
+  if (error) throw error;
+  await settleModerationFiles(app);
 }
 
 // Construit un corps multipart/form-data à la main — aucune route testée

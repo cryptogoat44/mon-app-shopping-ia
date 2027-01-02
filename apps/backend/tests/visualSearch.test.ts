@@ -9,7 +9,7 @@ vi.mock("../src/lib/safeFetch.js", () => ({
 }));
 
 import { safeFetch } from "../src/lib/safeFetch.js";
-import { searchProductsByImageUrl } from "../src/services/visualSearch.js";
+import { searchProductsByImageUrl, storablePrice } from "../src/services/visualSearch.js";
 import { callSerpApi, isRefusalStatus, serpApiProvider } from "../src/services/serpapi.js";
 import { CURRENT_LENS_SETTINGS } from "../src/services/lensSettings.js";
 
@@ -46,6 +46,43 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.clearAllMocks();
+});
+
+// Essai du build 17 (1er janvier 2027) : des bottines à 34,965 € (trois
+// décimales chez la boutique) affichées 34 965 €.
+describe("prix écrit avec un séparateur et trois chiffres", () => {
+  const price = (value: string | undefined, extracted: number, hl?: string, currency = "€") => storablePrice({ value, extracted_value: extracted, currency }, hl).priceValue;
+
+  it("en français : la virgule donne des décimales, jamais des milliers ; un point ne prouve rien, aucun prix", () => {
+    expect(price("34,965 €*", 34965, "fr")).toBe(34.97);
+    expect(price("34,965 €", 34965)).toBe(34.97);
+    expect(price("34.965 €", 34965, "fr")).toBeNull();
+    expect(storablePrice({ value: "34.965 €", extracted_value: 34965, currency: "€" }, "fr")).toEqual({ priceValue: null, currency: null });
+    expect(price("0,995 €", 995, "fr")).toBe(1);
+  });
+
+  it("dans une autre langue : le séparateur des milliers de cette langue garde le prix reçu", () => {
+    expect(price("$1,590", 1590, "en", "$")).toBe(1590);
+    expect(price("1.590 €", 1590, "de")).toBe(1590);
+    expect(price("1.590 €", 1590, "es")).toBe(1590);
+    expect(price("€34.965", 34965, "en")).toBe(34.97);
+  });
+
+  it("refusé : aucun autre prix ne change", () => {
+    for (const [value, extracted] of [["640 €", 640], ["2 950 €*", 2950], ["2\u202f950 €*", 2950], ["35,99 €", 35.99], ["1 234,50 €", 1234.5], ["12 345 €", 12345], ["34965 €", 34965], ["12,345,678 €", 12345678]] as const) {
+      expect(price(value, extracted, "fr"), value).toBe(extracted);
+    }
+    expect(price(undefined, 34965, "fr")).toBe(34965);
+  });
+
+  it("une vraie recherche : le prix au centime, dans la langue de la recherche", async () => {
+    const match = { ...PRODUCT_MATCH, price: { value: "1,590 €", extracted_value: 1590, currency: "€" } };
+    const priceIn = async (hl: string) => {
+      safeFetchMock.mockResolvedValueOnce(jsonResponse({ visual_matches: [match] }));
+      return (await searchProductsByImageUrl(fakeFastify(), "https://example.com/photo.jpg", { locale: { country: "fr", hl } })).matches[0]!.priceValue;
+    };
+    expect([await priceIn("fr"), await priceIn("en")]).toEqual([1.59, 1590]);
+  });
 });
 
 describe("searchProductsByImageUrl", () => {
@@ -241,7 +278,10 @@ describe("searchProductsByImageUrl", () => {
     expect((await searchProductsByImageUrl(fastify, "https://example.com/photo.jpg")).matches).toHaveLength(30);
   });
 
-  it("règle des prix et classement : 6 premières à leur place, puis prix en euros, sites .fr/.eu, le reste ; ajouts dans l'ordre de Google, 10 au plus", async () => {
+  // Décision du fondateur du 30 décembre 2026 (« classer ces résultats, peu
+  // importe le prix, le stock, du plus proche de la recherche ») : avant, après
+  // les 6 premières, les prix en euros puis les sites .fr et .eu passaient devant.
+  it("classement : l'ordre de Google, sans que le prix, la devise ou le pays change une place ; ajouts avec un prix à la suite, 10 au plus", async () => {
     const piece = (position: number, site: string, prix?: [number, string]) => ({
       position,
       title: `Pièce ${position}`,
@@ -263,8 +303,8 @@ describe("searchProductsByImageUrl", () => {
 
     const { matches, measure, addedRanks } = await searchProductsByImageUrl(fakeFastify(), "https://example.com/photo.jpg");
     const position = (lien: string) => Number(new URL(lien).pathname.slice(2));
-    const groupe2 = [7, 11, ...Array.from({ length: 18 }, (_, i) => 13 + i), 33, 36, 37, 38, 39, 40, 41, 42];
-    expect(matches.map((m) => position(m.merchantUrl))).toEqual([1, 2, 3, 4, 5, 6, 9, 31, 34, 8, 10, 12, ...groupe2]);
+    const premieres = Array.from({ length: 30 }, (_, i) => i + 1);
+    expect(matches.map((m) => position(m.merchantUrl))).toEqual([...premieres, 31, 33, 34, 36, 37, 38, 39, 40, 41, 42]);
     expect(matches.map((m) => m.rank)).toEqual(Array.from({ length: 40 }, (_, i) => i + 1));
     expect(addedRanks).toEqual([31, 33, 34, 36, 37, 38, 39, 40, 41, 42]);
     expect(measure.kept).toBe(40);

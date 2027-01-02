@@ -5,7 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { ConversationThread, ConversationsPage, ModerationPage, SendMessageResponse, WishlistItem } from "@monapp/shared-types";
 import { env } from "../src/env.js";
 import { downloadPublicImage } from "../src/lib/publicImage.js";
-import { authHeaders, buildTestApp, createTestUser, deleteTestUser, type TestUser } from "./helpers.js";
+import { authHeaders, buildTestApp, createTestUser, deleteTestUser, originalPhoto, type TestUser } from "./helpers.js";
 
 // Messages privés (lot messages, migration 0032), sur la vraie base de
 // développement (spotto-dev-2, sur le Mac du fondateur) : le parcours
@@ -62,7 +62,7 @@ describe.skipIf(!migrated)("messages privés, sur la base de développement (003
     // `push` dépend de PUSH_ENABLED et de la migration 0035 sur cette base (lot notifications) ;
     // `actions` (aimer, répondre, supprimer) dépend de la migration 0044, `reactions` de la 0060, `reactionEmojis` (le
     // « + ») de la 0061.
-    expect((await request(alice, "GET", "/api/messages/status")).json()).toEqual({ enabled: true, unreadCount: 0, push: expect.any(Boolean), actions: expect.any(Boolean), reactions: expect.any(Boolean), reactionEmojis: expect.any(Boolean), activityPush: expect.any(Boolean) });
+    expect((await request(alice, "GET", "/api/messages/status")).json()).toEqual({ enabled: true, unreadCount: 0, push: expect.any(Boolean), actions: expect.any(Boolean), reactions: expect.any(Boolean), reactionEmojis: expect.any(Boolean), unsend: expect.any(Boolean), activityPush: expect.any(Boolean) });
     expect((await request(alice, "GET", "/api/me")).json().messagesFrom).toBe("everyone");
   });
 
@@ -141,7 +141,7 @@ describe.skipIf(!migrated)("messages privés, sur la base de développement (003
     const res = await send(alice, bruno, { wishId: wish.id, text: "Pour toi" });
     expect(res.statusCode).toBe(201);
     const card = res.json().message.wish;
-    expect(card.imageUrl.startsWith(`${OUR_STORAGE}${alice.id}/`)).toBe(true);
+    expect(originalPhoto(card.imageUrl).startsWith(`${OUR_STORAGE}${alice.id}/`)).toBe(true);
     expect(card).toMatchObject({ title: "Sac cabas", merchantUrl: "https://marchand.test/sac", priceMin: 129 });
     expect(JSON.stringify(res.json())).not.toContain("images.marchand.test");
   });

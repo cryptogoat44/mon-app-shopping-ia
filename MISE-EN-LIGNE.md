@@ -17,7 +17,7 @@
 
 1. **Les vérifications de GitHub sont vertes** sur le dernier commit de `main` : https://github.com/cryptogoat44/mon-app-shopping-ia/actions. Il faut voir en vert « Types, tests de l'app, compilation » et « Tests serveur hors base ». « Tests serveur (spotto-dev-2) » reste rouge tant que ses deux secrets ne sont pas ajoutés : c'est voulu.
 2. **Notez la version en service** : ouvrez https://spotto-api.onrender.com/health. La page affiche par exemple `{"status":"ok","version":"a0212c1"}`. Ces 7 caractères désignent la version du code. Notez-les : c'est la version à laquelle revenir en cas de souci.
-3. **Une sauvegarde existe** (avec l'offre Supabase Pro) : Supabase → spotto-prod → **Database** → **Backups**. Il doit y en avoir une de la nuit (à vérifier).
+3. **Une copie de secours existe.** L'offre gratuite de Supabase n'en garde aucune : avant toute migration, faites-la vous-même sur le Mac, avec `bash apps/backend/scripts/copie-de-secours.sh` ([RESTAURATION.md](apps/backend/supabase/RESTAURATION.md), section 6). Avec l'offre Pro : Supabase → spotto-prod → **Database** → **Backups**, une sauvegarde de la nuit (à vérifier).
 4. Choisissez un moment calme : pas pendant une démonstration.
 
 ## L'ordre : base, serveur, site, iPhone
@@ -29,7 +29,7 @@
 
 *Pourquoi cet ordre.* Chaque migration est écrite pour que le serveur déjà en ligne continue de marcher avec la base migrée. Le nouveau serveur trouve donc la base prête. Le site, lui, suit le serveur, dont il appelle les nouvelles adresses. Enfin, les iPhone déjà installés gardent leur version : le serveur doit rester compatible avec eux.
 
-**Une exception** : quand le fichier de mise en production d'une migration (dossier `apps/backend/supabase/mise-en-ligne/`) indique un autre ordre, suivez ce fichier. Exemple : pour 0028, il fallait mettre en ligne le serveur et le site d'abord.
+**Une exception** : quand le fichier de mise en production d'une migration (dossier `apps/backend/supabase/mise-en-ligne/`) indique un autre ordre, suivez ce fichier. Exemple : pour 0028, il fallait mettre en ligne le serveur et le site d'abord. De même pour le build 17 : le serveur et le site, puis l'app, puis `prod-4-build-17-production.sql`, un seul fichier pour les migrations 0062 à 0077. Son pas-à-pas : [BUILD-17.md](apps/backend/supabase/mise-en-ligne/BUILD-17.md).
 
 ## 1. Les migrations
 
@@ -68,6 +68,21 @@ Voir [apps/mobile/BUILD-IPHONE.md](apps/mobile/BUILD-IPHONE.md), sections 5 et 6
 Pour un build envoyé à la validation d'Apple : la liste de contrôle, la fiche, les notes de validation et les réponses « App Privacy » sont dans [apps/mobile/app-store/](apps/mobile/app-store/README.md).
 
 Les iPhone déjà installés gardent leur version jusqu'à la mise à jour. N'obligez une mise à jour (`APP_MIN_IOS_BUILD`) qu'une fois le nouveau build disponible sur l'App Store.
+
+### Le jour de la sortie : faire accepter les textes
+
+Point 8 de l'avocat (30 décembre 2026). L'app est prête : dès que les deux textes ne sont plus des « projets », chaque membre déjà inscrit voit une fois, à l'ouverture, « Nos conditions d'utilisation et notre politique de confidentialité ont été mises à jour. », avec « Conditions », « Confidentialité » et « J'accepte ». Le bandeau revient à chaque ouverture jusqu'à l'acceptation, mais ne bloque pas l'app. Un compte créé ensuite accepte les textes à l'inscription et ne le voit jamais.
+
+À faire par Claude, avec votre accord, dans un seul envoi (`packages/shared-types/src/index.ts`) :
+
+1. plus aucun passage entre crochets dans les textes (`node apps/mobile/scripts/lister-textes-provisoires.js`), et l'ancien type de téléphone effacé (`apps/backend/supabase/effacements/`) : la politique dit qu'il n'est plus gardé ;
+   ⚠️ Trois faits que le code ne peut pas vérifier, à relire dans chaque compte ce jour-là : Sentry garde les erreurs 90 jours au plus ; Render garde les journaux 30 jours au plus ; PostHog garde les statistiques **un an, en offre gratuite seulement** (deux ans ou plus avec une offre payante : corriger alors la phrase, en français et en anglais) ;
+   ⚠️ « Réseaux d'affiliation en service : aucun » : à remplacer par le nom du réseau, son pays et la durée de ses témoins **avant** d'allumer les liens affiliés ;
+   ⚠️ La politique dit que nos prestataires agissent pour notre compte : gardez une copie de l'accord sur les données de chacun (Supabase, Render, Sentry, PostHog, SerpApi, Expo, Anthropic). PostHog le crée dans votre compte ; SerpApi le donne sur demande (privacy@serpapi.com) ;
+2. `LEGAL_DOCUMENT_VERSIONS` : la date du jour pour les deux textes, sans « projet- » ;
+3. `ACCEPTED_CONSENT_VERSIONS` : pour `terms` et `privacy_policy`, **seulement** cette nouvelle version. Si une ancienne y reste, rien n'est demandé à ceux qui l'ont acceptée ;
+4. `POLICY_UPDATE_NOTICE.alreadyCovered` : ajouter la nouvelle version, sinon l'ancienne information reviendrait après l'acceptation ;
+5. le serveur **d'abord**, puis l'app : un serveur plus ancien refuserait la nouvelle version. Une app plus ancienne, elle, ne peut plus inscrire personne après l'envoi du serveur : fixez en même temps le build minimal.
 
 ## 5. Vérifier la version servie
 
@@ -110,7 +125,7 @@ Ne défaites jamais une migration à la main. Le plus souvent, revenir en arriè
 
 ### Tout restaurer
 
-En dernier recours (données abîmées), avec l'offre Supabase Pro : Supabase → spotto-prod → **Database** → **Backups** → **Restore**, sur la sauvegarde de la nuit (à vérifier). Tout ce qui a été fait depuis cette sauvegarde est perdu : comptes créés, recherches, publications. La procédure complète est dans [apps/backend/supabase/RESTAURATION.md](apps/backend/supabase/RESTAURATION.md) : quand restaurer, comment, et ce qu'il faut rejouer ensuite. Les photos se restaurent à part : [apps/backend/supabase/SAUVEGARDE-PHOTOS.md](apps/backend/supabase/SAUVEGARDE-PHOTOS.md).
+En dernier recours (données abîmées). Sans l'offre Pro, à partir de la copie faite sur le Mac : avec Claude, [RESTAURATION.md](apps/backend/supabase/RESTAURATION.md), section 6. Avec l'offre Supabase Pro : Supabase → spotto-prod → **Database** → **Backups** → **Restore**, sur la sauvegarde de la nuit (à vérifier). Tout ce qui a été fait depuis cette sauvegarde est perdu : comptes créés, recherches, publications. La procédure complète est dans [apps/backend/supabase/RESTAURATION.md](apps/backend/supabase/RESTAURATION.md) : quand restaurer, comment, et ce qu'il faut rejouer ensuite. Les photos se restaurent à part : [apps/backend/supabase/SAUVEGARDE-PHOTOS.md](apps/backend/supabase/SAUVEGARDE-PHOTOS.md).
 
 ## 8. Si une migration échoue
 
@@ -131,8 +146,10 @@ Les alertes, et où les recevoir : [apps/backend/ALERTES.md](apps/backend/ALERTE
 |---|---|
 | Le site ou l'app ne répond plus | Ouvrez /health. Pas de réponse : Render → spotto-api → **Logs** et **Events**. En offre gratuite, la première réponse après une pause peut prendre 50 secondes. Juste après une mise en ligne : **Rollback** (section 7). |
 | /health répond, mais /health/deep donne « degraded » | La base ne répond pas. Regardez le tableau de bord de Supabase (projet en pause ? panne ?) et https://status.supabase.com. Rien à faire sur Render. |
+| Alerte « cle_refusee » : toutes les recherches échouent | 1. Render → spotto-api → **Environment** : copiez la valeur de `SERPAPI_KEY`, et ouvrez `https://serpapi.com/account.json?api_key=` suivi de cette valeur, dans une fenêtre privée (gratuit, non compté). 2. Une erreur : la clé n'est pas la bonne, reprenez-la chez SerpApi. Votre compte s'affiche : la clé est bonne, mais le serveur en service ne l'a pas encore. 3. Dans les deux cas : **Save and deploy**, jamais « Save only » ni « Restart service », qui gardent l'ancienne. 4. Attendez 15 minutes sans chercher : après 6 échecs, la recherche est en pause, même avec la bonne clé. |
 | Alerte « disjoncteur » : recherche en pause | Le fournisseur de recherche (SerpApi) est en panne. La recherche reprend seule après la pause. Rien à mettre en ligne. |
 | Alerte « plafond_recherches » : Spotter fermé à tous | Le plafond du jour ou du mois est atteint. Il se libère seul (le lendemain, ou au renouvellement du quota). Pour le relever : variables `SERPAPI_DAILY_CAP` et `SERPAPI_MONTHLY_CAP` de spotto-api, sans dépasser le quota de votre offre SerpApi. |
+| Alerte « plafond_recherches » : un seul abonné a pris plus du tiers | Spotter reste ouvert aux autres abonnés, et tout repart à minuit. Un robot, ou `SERPAPI_DAILY_CAP` trop bas : SETUP.md, section 7. |
 | Alerte « plafond_ia » | 300 analyses de l'IA dans la journée : reprise le lendemain. |
 | Alerte « echecs_repetes » | L'IA ou Google Shopping échoue. Pour couper la voie C : `VOIE_C_AI_ENABLED`, puis `VOIE_C_ENABLED` (Render → spotto-api → **Environment**), puis un redéploiement. |
 | Alerte « signalement » ou « masquage_auto » | Traitez-le dans l'app (Réglages → Modération) en moins de 24 heures. |

@@ -209,7 +209,7 @@ describe("le petit « + » : un autre émoji de la grille", () => {
     expect(read("app/(app)/conversation.tsx")).toContain("const emojisEnabled = useMessagesStatus().reactionEmojis === true;");
     const menu = read("components/message-actions-sheet.tsx");
     expect(menu).toContain("const more = reactions?.more === true;");
-    expect(menu).toMatch(/\{more \? \(\s*<Pressable onPress=\{\(\) => pickSpot\(MORE\)\}/);
+    expect(menu).toMatch(/\{more \? \(\s*<Pressable \{\.\.\.slide\.press\(MORE\)\}/);
     expect(menu).toContain("{more ? <ReactionPicker visible={picking && visible} mine={reactions?.mine ?? null} onClose={closePicker} onPick={react} /> : null}");
     expect(menu).toMatch(/function pickSpot\(spot: CapsuleSpot\) \{\s*if \(busyAbove\(\)\) return;\s*if \(spot === MORE\) \{\s*askedMore\.current = true;\s*setPicking\(true\);\s*\} else react\(spot\);/);
     // Un menu qui se rouvre ne montre jamais une grille restée ouverte.
@@ -237,18 +237,17 @@ describe("les écrans, lus comme du texte", () => {
     expect(api).toContain("export async function setMessageReaction(messageId: string, liked: boolean, kind?: MessageReaction): Promise<ChatMessage> {");
     expect(api).toContain("const payload: MessageReactionRequest = liked && kind ? { liked, kind } : { liked };");
     expect(api).toContain("/reaction?${SPEAKS}`");
-    // Lot 7 (fluidité, 18 décembre 2026) : la réaction envoyée est écrite avant le `try`.
-    expect(screen).toContain("const sentKind = next ?? undefined;");
-    expect(screen).toContain("const saved = await setMessageReaction(message.id, next !== null, sentKind);");
+    // 2 janvier 2027 : elle part par lib/reactions-underway.ts (tests/messages-croises.test.ts).
+    expect(screen).toContain("const outcome = await underway.choose(message.id, before, next, () => setMessageReaction(message.id, next !== null, next ?? undefined));");
   });
 
   it("l'écran ne propose les réactions que si le serveur les a ; refusées, l'ancienne revient, avec un message, et l'état est relu", () => {
     expect(screen).toContain("const reactionsEnabled = useMessagesStatus().reactions === true;");
     expect(screen).toContain('return canReact(message, { actions: actionsEnabled, reactions: reactionsEnabled, open: thread?.state === "open" });');
-    const react = screen.slice(screen.indexOf("async function react("), screen.indexOf("function doubleTapFor("));
+    const react = screen.slice(screen.indexOf("async function react("), screen.indexOf("function heartShown("));
     expect(react).toContain("const next = nextReaction(before, chosen);");
     expect(react).toContain("withReaction(entry, next)");
-    expect(react).toContain("withReaction(entry, before)");
+    expect(react).toContain("withReaction(entry, back)");
     expect(react).toContain("showToast(e instanceof ApiError ? e.message : t.messageActions.reactionError);");
     expect(react).toContain("e.body.error === MESSAGE_ACTIONS_ERRORS.reactionsUnavailable) fetchMessagesStatus()");
     expect(MESSAGE_ACTIONS_ERRORS.reactionsUnavailable).toBe("message_reactions_unavailable");
@@ -265,7 +264,11 @@ describe("les écrans, lus comme du texte", () => {
     expect(bubble).toContain("const kind = reactionOfAction(event.nativeEvent.actionName);");
     expect(bubble).toContain("if (kind) onReact?.(kind);");
     // Chaque message reçoit les deux ; la copie soulevée montre la même pastille, sans actions.
-    expect(screen).toContain("reactionKinds={reactionsEnabled}\n                  onReact={reactable(message) ? (kind) => void react(message, kind) : undefined}");
+    // Fluidité (30 décembre 2026) : par sa ligne mémorisée (ThreadRow), dont les gestes ne changent jamais d'identité.
+    expect(screen).toContain("reactionKinds={reactionKinds}\n        onReact={reactable ? (kind) => gestures.react(message, kind) : undefined}");
+    // 1er janvier 2027 (essai du build 16) : rien à faire d'un message qui n'est pas encore parti.
+    expect(screen).toContain("reactable={!entry && reactable(message)}");
+    expect(screen).toContain("react: (message, kind) => void react(message, kind),");
     expect(screen.match(/reactionKinds=\{reactionsEnabled\}/g)).toHaveLength(2);
   });
 
@@ -278,13 +281,14 @@ describe("les écrans, lus comme du texte", () => {
     expect(sheet).toContain("accessibilityState={{ selected: chosen }}");
     expect(sheet).toContain('accessibilityRole="button"');
     expect(sheet).toContain("const REACTION_SIZE = 44;");
-    expect(sheet).toContain("reaction: { width: REACTION_SIZE, height: REACTION_SIZE,");
-    // Retours du build 11 (point 8) : l'émoji survolé en glissant se surligne aussi sous « Réduire les animations ».
-    expect(sheet).toContain("style={({ pressed }) => [styles.reaction, chosen ? styles.reactionChosen : null, pressed ? styles.itemPressed : null, hovered === kind && reduceMotion ? styles.reactionChosen : null]}");
+    expect(sheet).toContain("reaction: { flex: 1, alignSelf: \"stretch\", alignItems: \"center\", justifyContent: \"center\" },");
+    expect(sheet).toContain("const REACTION_ROOM = 52;");
+    // 1er janvier 2027 (essai du build 16) : celui qu'on touche se voit à sa taille (tests/reactions-instagram.test.ts) ; le surlignage ne dit plus que la vôtre.
+    expect(sheet).toContain("{chosen ? <View pointerEvents=\"none\" style={styles.reactionChosen} /> : null}");
     // Choisir ferme le menu, puis l'écran décide (la même une seconde fois : retirée).
-    expect(sheet).toMatch(/function react\(kind: MessageReaction\) \{\s*onClose\(\);\s*onReact\?\.\(kind\);\s*\}/);
+    expect(sheet).toMatch(/function react\(kind: MessageReaction\) \{\s*if \(!visible\) return;\s*chosen\.current = \(\) => onReact\?\.\(kind\);\s*onClose\(\);\s*\}/);
     // Des couleurs du thème seulement, dans les deux thèmes ; l'ombre, jamais l'encre.
-    expect(sheet).toContain("reactionChosen: { backgroundColor: color.filet },");
+    expect(sheet).toContain("reactionChosen: { position: \"absolute\", width: REACTION_SIZE, height: REACTION_SIZE, borderRadius: REACTION_SIZE / 2, backgroundColor: color.filet },");
     expect(sheet).toContain("capsuleSolid: {\n    backgroundColor: color.surface,");
     expect(sheet).not.toMatch(/#[0-9A-Fa-f]{3,8}\b|rgba?\(/);
     // La capsule au-dessus du message soulevé, dans l'écran, jamais sous la zone de l'heure.

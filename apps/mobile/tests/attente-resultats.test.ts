@@ -161,8 +161,8 @@ describe("la grande image préchargée avant d'ouvrir les résultats (logique pu
     ({ id, name: id, imageUrl: `https://img.test/${id}.jpg`, imageHdUrl: hd, priceFrom: price, currency: price === null ? null : "EUR", merchantName: "B", real: true }) as unknown;
   const success = (pieces: unknown[]) => ({ searchId: "s", status: "success", pieces, similarPieces: [] }) as unknown as SpotResult;
 
-  it("la grande image que l'écran montrera d'abord (la mieux classée avec un prix), en grande taille quand elle existe", () => {
-    expect(heroPrefetchUri(success([piece("a", null, null), piece("b", 40, "https://img.test/b-hd.jpg")]), "FR")).toBe("https://img.test/b-hd.jpg");
+  it("la grande image que l'écran montrera d'abord (la plus proche, avec ou sans prix : 30 décembre 2026), en grande taille quand elle existe", () => {
+    expect(heroPrefetchUri(success([piece("a", null, "https://img.test/a-hd.jpg"), piece("b", 40, null)]), "FR")).toBe("https://img.test/a-hd.jpg");
     expect(heroPrefetchUri(success([piece("a", 20, null)]), "FR")).toBe("https://img.test/a.jpg");
   });
 
@@ -333,7 +333,7 @@ describe("l'ouverture des résultats depuis l'attente (source)", () => {
   });
 });
 
-describe("« Votre pièce » touchable : « Entourer à nouveau » (source et textes)", () => {
+describe("« Votre pièce » touchable : « Comparer », puis « Entourer à nouveau » (source et textes)", () => {
   it("avec une action : un seul bouton (la pastille posée sur la grande image, croquis 29), 44 points au moins, rôle bouton", () => {
     const button = yourPiece.slice(yourPiece.indexOf("if (action) {"), yourPiece.indexOf("// Sans action"));
     expect(button).toContain('accessibilityRole="button"');
@@ -349,11 +349,11 @@ describe("« Votre pièce » touchable : « Entourer à nouveau » (source et te
   it("permis : seulement quand l'image est encore là (« reframe »), la même action que dans « Ce n'est pas la bonne pièce ? »", () => {
     // Build 7 (lot « branchement ») : « Une autre pièce de cette vidéo › » prend la ligne quand la publication est gardée ;
     // sinon, toujours « Entourer à nouveau », la même action que dans « Ce n'est pas la bonne pièce ? ».
-    // Croquis 29 : « Une autre pièce de cette vidéo › » reste un lien visible dans la rangée du haut ; la pastille ne fait
-    // alors que montrer la zone (jamais deux actions).
-    expect(result).toContain(
-      '    !videoLink && successList.includes("reframe") && !anotherPiece.pending\n      ? { label: t.result.circleAgain, accessibilityLabel: t.result.circleAgainLabel, onPress: corrections.actions.reframe.onPress }\n      : undefined;'
-    );
+    // Croquis 29 : « Une autre pièce de cette vidéo › » reste un lien visible dans la rangée du haut.
+    // Demande du fondateur du 1er janvier 2027 : toucher la pastille compare la pièce aux propositions, dans tous les cas ;
+    // « Entourer à nouveau » est sous elle dans « Comparer », aux mêmes conditions et avec la même action.
+    expect(result).toContain("const yourPieceAction = { label: t.result.compare.title, accessibilityLabel: t.result.compare.openLabel, onPress: () => setCompareOpen(true) };");
+    expect(result).toContain('const circleAgain = !videoLink && successList.includes("reframe") && !anotherPiece.pending ? corrections.actions.reframe.onPress : undefined;');
     // Croquis 42 (16 décembre 2026) : l'écran où l'on entoure rouvre avec le cercle de la recherche (`again`), modifiable.
     // Retours du fondateur sur le build 11 (points 17 et 19) : s'il est juste dessous, on y revient tel quel (le cercle y
     // est encore), plutôt qu'un second écran identique par-dessus.

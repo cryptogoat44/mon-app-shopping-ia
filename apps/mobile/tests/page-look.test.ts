@@ -20,15 +20,13 @@ import {
   lookStockText,
   lookTokenFrom,
   lookVerdictSentence,
-  markSignupFromLook,
   parsePublicLook,
   readLookPagesStatus,
-  takeSignupFromLook,
 } from "../src/lib/look-page";
 import { verdictSentence } from "../src/lib/verdict";
 import { affiliateMentionForm } from "../src/lib/affiliate-link";
 import { ANALYTICS_EVENTS, sanitizeProps } from "../src/lib/analytics-events";
-import { __setAnalyticsTestHooks, setAnalyticsUser, track } from "../src/lib/analytics";
+import { __setAnalyticsTestHooks, setAnalyticsUser } from "../src/lib/analytics";
 import { privacyPolicy } from "../src/legal/confidentialite";
 import { privacyPolicyEn } from "../src/legal/confidentialite.en";
 import { termsOfUse } from "../src/legal/conditions";
@@ -94,6 +92,9 @@ describe("la réponse est revérifiée dans l'app : tout écart donne « introuv
     const look = parsePublicLook(page(), PREFIX);
     expect(look?.piece).toEqual({ name: "Robe portefeuille en lin", brand: "Exemplor", image: IMAGE });
     expect(look?.offers).toHaveLength(3);
+    // « Photos vraiment privées » : l'adresse signée de la même copie, qui expire.
+    const signed = `${IMAGE.replace("/object/public/", "/object/sign/")}?token=essai`;
+    expect(parsePublicLook(page({ piece: { name: "Robe", brand: null, image: signed } }), PREFIX)?.piece.image).toBe(signed);
   });
 
   it("refusé : un lien javascript:, une image d'un autre site ou hors du dossier des copies, une version 2, une section inconnue", () => {
@@ -104,6 +105,8 @@ describe("la réponse est revérifiée dans l'app : tout écart donne « introuv
       page({ piece: { name: "Robe", brand: null, image: "https://autre-site.example/robe.jpg" } }),
       page({ piece: { name: "Robe", brand: null, image: `${SUPABASE}/storage/v1/object/public/post-media/a0000000-0000-4000-8000-000000000001/look-x.jpg` } }),
       page({ piece: { name: "Robe", brand: null, image: `${PREFIX}../avatars/moi.jpg` } }),
+      page({ piece: { name: "Robe", brand: null, image: `${SUPABASE}/storage/v1/object/sign/post-media/a0000000-0000-4000-8000-000000000001/look-x.jpg?token=essai` } }),
+      page({ piece: { name: "Robe", brand: null, image: `https://autre-site.example/storage/v1/object/sign/post-media/looks/${IMAGE.slice(PREFIX.length)}?token=essai` } }),
       page({ v: 2 }),
       page({ offers: [{ ...offers[0], section: "words" }] }),
       page({ offers: [offers[1]] }),
@@ -340,7 +343,7 @@ describe("le bouton « Partager le look »", () => {
     // Charte d'homogénéité (R4, 16 décembre 2026) : le même partage sert à la grande carte et à l'appui long sur une
     // carte (shareFor) ; la page look se décide pour la pièce visée.
     expect(handler).toContain("if (lookShareAllowed(lookStatus, target, result)) {");
-    expect(handler).toContain("const message = t.result.shareMessage(target.name, url, isAffiliateLink(target));");
+    expect(handler).toContain('const link = linkToShare(target);\n    const message = t.result.shareMessage(target.name, link.url ?? "", link.affiliate);');
     expect(handler).toContain("await afterForeignScreen(Share.share({ message }));"); // Assemblage 5 : barre d'état réaffirmée au retour.
     // Croquis 39 « Un seul Envoyer » (16 décembre 2026) : « Partager » est dans « Plus » (« Partager le look » quand la page
     // est possible), et « Plus » tourne pendant la création du lien.
@@ -362,31 +365,16 @@ describe("statistiques : rien chez le visiteur, catalogue fermé chez le membre"
     setAnalyticsUser(null, false);
   });
 
-  it("refusé : look_signup jamais sans compte ni sans accord ; permis : avec les deux", () => {
-    track("look_signup", {});
-    setAnalyticsUser("u-1", false);
-    track("look_signup", {});
-    expect(sent).toHaveLength(0);
-    setAnalyticsUser("u-1", true);
-    track("look_signup", {});
-    expect(sent).toHaveLength(1);
-  });
-
   it("aucune propriété hors du catalogue (ni pièce, ni boutique, ni lien, ni « platform »)", () => {
     expect(ANALYTICS_EVENTS.look_shared).toBeDefined();
     expect(sanitizeProps("look_shared", { method: "copy", reused: true, piece: "Robe", url: "https://x", platform: "ios", shop: "Zara" })).toEqual({ method: "copy", reused: true });
     expect(sanitizeProps("look_stopped", { from: "settings", id: "abc" })).toEqual({ from: "settings" });
-    expect(sanitizeProps("look_signup", { token: TOKEN })).toEqual({});
   });
 
-  it("le drapeau « inscription venue d'une page » : en mémoire, lu une seule fois", () => {
-    expect(takeSignupFromLook()).toBe(false);
-    markSignupFromLook();
-    expect(takeSignupFromLook()).toBe(true);
-    expect(takeSignupFromLook()).toBe(false);
-    expect(source("lib/look-page.ts")).not.toMatch(/AsyncStorage|localStorage|sessionStorage|SecureStore/);
-    const profile = source("app/complete-profile.tsx");
-    expect(profile.indexOf('track("look_signup", {})')).toBeGreaterThan(profile.indexOf('track("signup_completed"'));
+  // Plus aucune statistique à l'inscription (1er janvier 2027) : « Trouver la mienne » ne laisse aucun drapeau.
+  it("rien n'est retenu de la page pour l'inscription", () => {
+    expect(source("lib/look-page.ts")).not.toMatch(/AsyncStorage|localStorage|sessionStorage|SecureStore|[sS]ignupFromLook/);
+    expect(source("app/look.tsx")).not.toMatch(/[sS]ignupFromLook/);
   });
 });
 

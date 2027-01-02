@@ -1,6 +1,6 @@
 // Essayage virtuel photo (site) : petits éléments communs aux étapes du
 // parcours (titres, paragraphes, listes, boutons), dans le style des écrans
-// de l'app (fiches, feuilles). Fichier .web : jamais dans l'app iPhone.
+// de l'app (fiches, feuilles). Fichier .web : le site ; l'app a sa cabine (components/tryon-cabin.tsx).
 // Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… Je ne veux
 // que tu rates aucun endroit ») : les boutons sont LE bouton commun (components/button.tsx, R9) : plein, toute la
 // largeur, pour l'action de l'étape ; encadré pour une autre action ; le texte seul pour la plus discrète. Les boutons

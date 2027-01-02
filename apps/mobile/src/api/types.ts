@@ -49,6 +49,16 @@ export interface Piece {
    * douteuse, sans mention). Jamais affiché : la grande carte prise dans
    * cette section ne la choisit pas (lib/price-first.ts). Absent : non. */
   demoted?: true;
+  /** Page de liste d'une boutique, reconnue à coup sûr par le serveur
+   * (30 décembre 2026), et non la page de la pièce : sans prix, rangée après
+   * les vraies pages, jamais « Meilleure proposition » (lib/price-first.ts).
+   * Jamais affiché. Absent : non. */
+  listing?: true;
+  /** Lien que le serveur a ouvert et reconnu mauvais (30 décembre 2026) : page
+   * disparue, renvoyée ailleurs, d'une autre pièce ou de gros. Rangé à la fin
+   * de sa section, jamais « Meilleure proposition » (lib/price-first.ts).
+   * Jamais affiché. Absent : non. */
+  badLink?: true;
   /** Stock affiché (lot « stock visible ») : ce que Google disait au moment
    * de la recherche — true « En stock », false « Épuisée » (components/stock-note.tsx).
    * Absent : inconnu, rien n'est affiché. */
@@ -82,8 +92,9 @@ export type SpotStatus = "success" | "failed";
  * encore en cours côté serveur, jamais « rien trouvé » (lot recherche coupée).
  * "paused" : recherche en pause, le fournisseur est en panne (disjoncteur,
  * 503 « search_paused », lot garde-fous) ; rien n'a été compté. "offline" (build 11, erreurs) : le téléphone n'avait
- * pas de réseau avant le lancement — rien n'est parti, la photo est gardée (jamais « le service n'a pas répondu »). */
-export type SpotFailReason = "no_match" | "technical" | "offline" | "needs_photo" | "rate_limited" | "running" | "paused" | CapacityFailReason;
+ * pas de réseau avant le lancement — rien n'est parti, la photo est gardée (jamais « le service n'a pas répondu »).
+ * "suspended" : compte suspendu par la modération (403 « account_suspended ») ; un nouvel essai serait refusé. */
+export type SpotFailReason = "no_match" | "technical" | "offline" | "needs_photo" | "rate_limited" | "running" | "paused" | "suspended" | CapacityFailReason;
 
 export interface SpotResult {
   /** Identifiant de la recherche côté serveur — null si elle n'a pas pu
@@ -104,6 +115,9 @@ export interface SpotResult {
   resumesOn?: string | null;
   /** Propositions remontées selon les mots tapés sous la photo (petit lot 2). */
   sortedByWords?: boolean;
+  /** Réponse du lancement (et sa mémoire de la session) : la recherche visuelle est dans l'ordre de ressemblance ; la
+   * mention « Classés par ressemblance » n'est écrite qu'alors (lib/ranking-note.ts). */
+  rankedByLikeness?: true;
   /** Voie C (lot c) : absent quand elle n'a pas tourné sur cette recherche.
    * `pieces` ne garde alors que les propositions de la recherche visuelle. */
   complement?: SpotComplement;

@@ -17,6 +17,10 @@
 // Lot réactions (migration 0060, décision du fondateur du 14 décembre 2026) :
 // réagir à un message avec l'une de six réactions, et plus seulement l'aimer.
 // Une app plus ancienne aime toujours avec un cœur, sans rien changer.
+// Lot « Avis » (migration 0064, décision du fondateur du 30 décembre 2026) :
+// envoyer à un ami l'image d'un essai qu'on vient de faire, avec ses pièces.
+// Même chemin d'envoi que tout message ; l'image n'a pas d'adresse, elle se
+// lit par une route réservée aux deux membres. Règles : lib/tryon/shares.ts.
 // Confidentialité : le texte d'un message n'est jamais écrit au journal.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -61,7 +65,6 @@ import {
   SIDE_COLUMNS,
   SIDE_ROWS,
   findConversationId,
-  matchCard,
   messageActionsReady,
   messageColumns,
   messageReactionEmojisReady,
@@ -83,17 +86,27 @@ import {
   type SendPlan,
   type Side,
 } from "../lib/messaging.js";
-import { PRODUCT_MATCH_NOT_FOUND, findOwnMatchRow } from "../lib/ownMatches.js";
+import { PRODUCT_MATCH_NOT_FOUND } from "../lib/ownMatches.js";
+import { readAhead } from "../lib/readAhead.js";
 import { notInFilter, reportedIdsFor } from "../lib/reportedByViewer.js";
 import { INVALID_ID, idParamsSchema, parseDbRows, parseInput, userIdParamsSchema } from "../lib/validation.js";
 import { findViewablePost, isBlockedEitherWay } from "../lib/visibility.js";
-import { WishImageError, copyWishImage, deleteWishCopy, findOwnWish } from "../lib/wishShare.js";
+import { WishImageError, deleteWishCopy, findOwnWish } from "../lib/wishShare.js";
+import { measureSharedSource } from "../lib/photos.js";
+import { resultRefusal } from "../lib/tryon/access.js";
+import { findOwnResult } from "../lib/tryon/ownResult.js";
+import { copyCardImages, copyUrls, ownPieceCards, toSharedPieces, type ImageCopy } from "../lib/tryon/pieces.js";
+import { SENT_RESULTS_FOLDER, readResultImage, removeResultImages, sendResultImage, storeResultImage } from "../lib/tryon/resultFiles.js";
+import { tryonCountryGuard } from "../lib/tryon/country.js";
+import { saveShare, sharedImagePath, sharingOpen } from "../lib/tryon/shares.js";
+import { readTryonImages } from "../lib/tryon/upload.js";
 import { sharedWishForMessage } from "../lib/collections.js";
-import { activityPushAvailable, notifyNewMessage, pushAvailable } from "../lib/push.js";
+import { activityPushAvailable, notifyNewMessage, pushAvailableTo } from "../lib/push.js";
 import { openBothWays, readReceiptsAfterSend, readReceiptsFor, readStamp } from "../lib/readReceipts.js";
 import { withoutSuspendedFaces } from "../lib/profileModeration.js";
 import { speaksV2 } from "../lib/clientLevel.js";
 import { requestLocale } from "../lib/locale.js";
+import { eraseOwnMessage } from "../lib/unsend.js";
 import { isDeleted, previewOf, reactionColumns, reactionOfRow, toShownMessages, type MessageReader, type ShownOptions } from "../lib/messageActions.js";
 
 /** Messages par page d'une conversation. */
@@ -143,6 +156,17 @@ const sendSchema = z
   })
   // Une seule carte par message.
   .refine((body) => [body.wishId, body.collectionItemId, body.matchId, body.postId].filter(Boolean).length <= 1);
+type SendBody = z.infer<typeof sendSchema>;
+// « Avis » : l'image d'un essai (un fichier) et deux champs courts. Les pièces
+// ne viennent jamais de l'app : ce sont celles de l'essai, lues dans la base.
+const tryonFieldsSchema = z.object({ recipientId: ID, text: z.string().max(MESSAGE_MAX_LENGTH * 4).optional() }).strict();
+/** Le formulaire d'un essai envoyé : une image, champ « image », et ces deux champs. */
+const TRYON_FORM = { fileField: "image", files: 1, fields: 2, fieldSize: MESSAGE_MAX_LENGTH * 16 } as const;
+/** L'image d'un essai vérifiée (lib/tryon/ownResult.ts), et ses pièces, dans l'ordre. */
+interface OwnTry {
+  image: Buffer;
+  itemIds: string[];
+}
 // `kind` (lot réactions, 0060) : une des six clés, ou un émoji de la grille du
 // « + » (0061) ; jamais une autre valeur (400). Absente (app du build 10 et
 // d'avant) : un cœur.
@@ -163,6 +187,13 @@ const MATCH_IMAGE_UNAVAILABLE = {
 } as const;
 const SERVER_ERROR = { error: "internal_error", message: "Une erreur est survenue." } as const;
 const POST_NOT_FOUND = { error: "post_not_found", message: "Publication introuvable." } as const;
+const TRYON_SHARE_UNAVAILABLE = { error: "tryon_share_unavailable", message: "L'envoi d'un essai à un ami n'est pas disponible." } as const;
+const TRYON_IMAGE_UNKNOWN = {
+  error: "tryon_image_unknown",
+  message: "Seule l'image d'un essai fait dans les dernières 24 heures peut être envoyée. Refaites un essai, puis envoyez-le.",
+} as const;
+const TRYON_FRIENDS_ONLY = { error: "tryon_friends_only", message: "Un essai s'envoie à un ami, ou dans une conversation déjà ouverte." } as const;
+const TRYON_IMAGE_GONE = { error: "tryon_image_gone", message: "Cette image n'est plus disponible." } as const;
 const INVALID_REACTION = { error: "invalid_body", message: "Réaction invalide." } as const;
 
 const PROFILE_ROWS = z.array(
@@ -214,7 +245,8 @@ async function ensureActions(fastify: FastifyInstance, reply: FastifyReply): Pro
 async function shownOptions(fastify: FastifyInstance, request: FastifyRequest): Promise<ShownOptions> {
   const actions = await messageActionsReady(fastify);
   const kinds = actions && (await messageReactionKindsReady(fastify));
-  return { actions, v2: speaksV2(request), kinds, emojis: kinds && (await messageReactionEmojisReady(fastify)), locale: requestLocale(request) };
+  const v2 = speaksV2(request);
+  return { actions, v2, kinds, emojis: kinds && (await messageReactionEmojisReady(fastify)), tryons: v2 && (await sharingOpen(fastify)), locale: requestLocale(request) };
 }
 
 const readerOf = (side: Pick<Side, "user_id" | "cleared_at">): MessageReader => ({ id: side.user_id, clearedAt: side.cleared_at });
@@ -240,14 +272,25 @@ async function visibleMessage(fastify: FastifyInstance, request: FastifyRequest,
 }
 
 /** Mon côté d'une conversation visible : ni inconnue, ni d'un autre, ni
- * refusée, ni en blocage. Sinon 404, toujours la même réponse. */
-async function visibleSide(fastify: FastifyInstance, reply: FastifyReply, conversationId: string, userId: string): Promise<Side | null> {
+ * refusée, ni en blocage. Sinon 404, toujours la même réponse.
+ * `meanwhile` : ce qu'on peut commencer à LIRE pendant la vérification du
+ * blocage (lib/readAhead.ts) ; rien n'en sort si la réponse est 404. Jamais
+ * appelé pour une conversation inconnue, d'un autre ou refusée. */
+async function visibleSide(
+  fastify: FastifyInstance,
+  reply: FastifyReply,
+  conversationId: string,
+  userId: string,
+  meanwhile?: (side: Side) => void
+): Promise<Side | null> {
   const side = await readSide(fastify, conversationId, userId);
-  if (!side || side.invitation === "declined" || (await isBlockedEitherWay(fastify, userId, side.other_user_id))) {
-    void reply.code(404).send(CONVERSATION_NOT_FOUND);
-    return null;
+  if (side && side.invitation !== "declined") {
+    const blocked = readAhead(isBlockedEitherWay(fastify, userId, side.other_user_id));
+    meanwhile?.(side);
+    if (!(await blocked)) return side;
   }
-  return side;
+  void reply.code(404).send(CONVERSATION_NOT_FOUND);
+  return null;
 }
 
 /** Les messages d'une conversation montrés à la personne qui lit : jamais ceux
@@ -325,54 +368,81 @@ async function readThreadMessages(
   const shown = await shownMessagesOf(fastify, request, side, options.actions);
   // Une seule lecture de plus, et seulement quand l'app envoie `changedSince`
   // (index messages_changed_idx) : aimés ou supprimés depuis, 100 au plus.
-  const changed =
+  const readChanged = async () =>
     options.changed && query.changedSince
       ? parseDbRows(MESSAGE_ROWS, await shown().gt("updated_at", query.changedSince).order("updated_at", { ascending: true }).limit(POLL_MAX), "Messages changés")
       : null;
-  if (query.after) {
-    const rows = parseDbRows(MESSAGE_ROWS, await shown().gt("created_at", query.after).order("created_at", { ascending: true }).limit(POLL_MAX), "Nouveaux messages");
-    return { rows, hasOlder: false, changed };
-  }
-  let builder = shown();
-  if (query.before) builder = builder.lt("created_at", query.before);
-  const rows = parseDbRows(MESSAGE_ROWS, await builder.order("created_at", { ascending: false }).limit(THREAD_PAGE_SIZE + 1), "Messages d'une conversation");
-  return { rows: rows.slice(0, THREAD_PAGE_SIZE).reverse(), hasOlder: rows.length > THREAD_PAGE_SIZE, changed };
+  // 1er janvier 2027 : ses propres messages supprimés ne sont plus montrés à leur auteur (une suite de « Message supprimé » ne lui
+  // apprend rien). Ceux de l'autre membre gardent leur ligne. `changed` les dit encore : un autre de ses appareils les retire.
+  const pageOf = () => (options.actions ? shown().or(`deleted_at.is.null,sender_id.eq.${side.other_user_id}`) : shown());
+  const readPage = async () => {
+    if (query.after) {
+      const rows = parseDbRows(MESSAGE_ROWS, await pageOf().gt("created_at", query.after).order("created_at", { ascending: true }).limit(POLL_MAX), "Nouveaux messages");
+      return { rows, hasOlder: false };
+    }
+    let builder = pageOf();
+    if (query.before) builder = builder.lt("created_at", query.before);
+    const rows = parseDbRows(MESSAGE_ROWS, await builder.order("created_at", { ascending: false }).limit(THREAD_PAGE_SIZE + 1), "Messages d'une conversation");
+    return { rows: rows.slice(0, THREAD_PAGE_SIZE).reverse(), hasOlder: rows.length > THREAD_PAGE_SIZE };
+  };
+  // Lancées ensemble : `syncedAt` (buildThread) est pris avant les deux, rien n'est manqué.
+  const [changed, page] = await Promise.all([readChanged(), readPage()]);
+  return { ...page, changed };
 }
 
-/** La conversation vue par `userId` (son côté est déjà vérifié). */
+/** La conversation vue par `userId` (son côté est déjà vérifié). `otherRead` :
+ * le profil de l'autre membre, déjà lu ou en train de l'être. Les lectures qui
+ * n'attendent rien les unes des autres partent ENSEMBLE (31 décembre 2026, lot
+ * « vitesse du serveur » : elles partaient l'une après l'autre, à chaque
+ * ouverture d'une conversation). Même réponse, mêmes règles. */
 async function buildThread(
   fastify: FastifyInstance,
   request: FastifyRequest,
   side: Side,
-  other: ProfileRow | undefined,
+  otherRead: ProfileRow | undefined | Promise<ProfileRow | undefined>,
   query: ThreadQuery
 ): Promise<ConversationThread> {
-  const theirs = await readSide(fastify, side.conversation_id, side.other_user_id);
-  const relation = needsRelation(side)
-    ? await readRelation(fastify, side.user_id, side.other_user_id, other?.messages_from)
-    : { mutual: false, recipientAccepts: false };
-  // Une invitation refusée par la personne qui lit : rien de ce qui précède n'est montré.
-  const shown = await shownOptions(fastify, request);
-  // Lot « messages, plus de confort » : ce qui a changé n'est lu que pour une app qui le comprend.
-  const sync = shown.actions && shown.v2 && side.invitation !== "declined";
+  // Avant toute lecture : une écriture en cours pendant qu'on lit sera relue.
   const syncedAt = new Date(Date.now() - SYNC_OVERLAP_MS).toISOString();
-  const { rows, hasOlder, changed } =
-    side.invitation === "declined"
-      ? { rows: [], hasOlder: false, changed: null }
-      : await readThreadMessages(fastify, request, side, query, { actions: shown.actions, changed: sync });
-  const reader = readerOf(side);
+  const theirsRead = readSide(fastify, side.conversation_id, side.other_user_id);
+  const readMessages = async () => {
+    const shown = await shownOptions(fastify, request);
+    // Lot « messages, plus de confort » : ce qui a changé n'est lu que pour une app qui le comprend.
+    const sync = shown.actions && shown.v2 && side.invitation !== "declined";
+    // Une invitation refusée par la personne qui lit : rien de ce qui précède n'est montré.
+    const { rows, hasOlder, changed } =
+      side.invitation === "declined"
+        ? { rows: [], hasOlder: false, changed: null }
+        : await readThreadMessages(fastify, request, side, query, { actions: shown.actions, changed: sync });
+    const reader = readerOf(side);
+    const [messages, changedMessages] = await Promise.all([
+      toShownMessages(fastify, request.log, rows, reader, shown),
+      sync && changed ? toShownMessages(fastify, request.log, changed, reader, shown) : null,
+    ]);
+    return { sync, messages, hasOlder, changed, changedMessages };
+  };
+  const [other, theirs, relation, read, receipts] = await Promise.all([
+    otherRead,
+    theirsRead,
+    needsRelation(side)
+      ? Promise.resolve(otherRead).then((known) => readRelation(fastify, side.user_id, side.other_user_id, known?.messages_from))
+      : { mutual: false, recipientAccepts: false },
+    readMessages(),
+    // Lot « messages vus » : null hors d'une conversation ouverte aux deux.
+    theirsRead.then((theirSide) => readReceiptsFor(fastify, request.log, side, theirSide)),
+  ]);
+  const { sync, messages, hasOlder, changed, changedMessages } = read;
   const thread: ConversationThread = {
     id: side.conversation_id,
     other: author(other, side.other_user_id),
     state: viewerState(side),
     sendMode: sendModeFor(side, theirs, relation, Date.now()),
-    messages: await toShownMessages(fastify, request.log, rows, reader, shown),
+    messages,
     hasOlder,
-    // Lot « messages vus » : null hors d'une conversation ouverte aux deux.
-    readReceipts: await readReceiptsFor(fastify, request.log, side, theirs),
+    ...receipts,
   };
   if (!sync) return thread;
-  if (changed) thread.changed = await toShownMessages(fastify, request.log, changed, reader, shown);
+  if (changedMessages) thread.changed = changedMessages;
   // Page pleine : la suite part de son dernier message, rien n'est sauté.
   thread.syncedAt = (changed?.length === POLL_MAX ? changed.at(-1)?.updated_at : null) ?? syncedAt;
   return thread;
@@ -396,8 +466,21 @@ async function lastMessages(fastify: FastifyInstance, request: FastifyRequest, u
   ]);
   const reportedIds = new Set(reported);
   const clearedAt = new Map(sides.map((side) => [side.conversation_id, side.cleared_at]));
+  // Le dernier est un des siens, supprimé : l'aperçu est celui du message d'avant, tel que sa conversation le montre (une lecture
+  // par conversation dans ce cas, rare). Aucun : pas d'aperçu. Pareil quand sa ligne vient de partir entre les deux lectures
+  // (« Retirer ») : sans cela, la conversation manquait à la liste le temps d'une réponse (essai du Mac du 2 janvier 2027).
+  const own = rows.filter((row) => row.sender_id === userId && isDeleted(row));
+  const found = new Set(rows.map((row) => row.id));
+  const gone = conversations.filter((row) => row.last_message_id !== null && !found.has(row.last_message_id)).map((row) => row.id);
+  const earlier = await Promise.all(
+    [...own.map((row) => row.conversation_id), ...gone].map(async (conversationId) => {
+      let before = fastify.supabaseAdmin.from("messages").select(messageColumns(shown.actions)).eq("conversation_id", conversationId);
+      if (shown.actions) before = before.or(`deleted_at.is.null,sender_id.neq.${userId}`);
+      return parseDbRows(MESSAGE_ROWS, await before.order("created_at", { ascending: false }).limit(1), "Aperçu d'avant un message supprimé");
+    })
+  );
   const previews = new Map<string, ConversationLastMessage>();
-  for (const row of rows) {
+  for (const row of [...rows.filter((row) => !own.includes(row)), ...earlier.flat()]) {
     const cleared = clearedAt.get(row.conversation_id);
     if (cleared && row.created_at <= cleared) continue;
     const hidden = row.hidden_at !== null || reportedIds.has(row.id);
@@ -418,8 +501,8 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
   // Disponibilité (l'app cache l'entrée Messages sans 0032) et nombre de
   // conversations avec un message non lu, invitations reçues comprises —
   // relu avec les notifications. `push` (lot notifications) : les
-  // notifications sur le téléphone sont allumées (PUSH_ENABLED et 0035) ;
-  // sinon, l'app ne les propose jamais et ne demande aucune autorisation.
+  // notifications sur le téléphone sont allumées (PUSH_ENABLED et 0035, ou,
+  // pour le fondateur seul, ses alertes d'administration) ; sinon, l'app ne les propose jamais et ne demande aucune autorisation.
   // `activityPush` (lot « découverte ») : celles de l'activité aussi
   // (PUSH_ENABLED et 0051), avec ou sans la messagerie ; sinon, l'app cache
   // leurs quatre interrupteurs et ne les propose pas.
@@ -430,7 +513,7 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
     const schema = await messagesSchemaState(fastify);
     if (schema === "unknown") return reply.code(500).send(SERVER_ERROR);
     if (schema === "absent") {
-      return reply.send({ enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, reactionEmojis: false, activityPush: await activityPushAvailable(fastify) } satisfies MessagesStatus);
+      return reply.send({ enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, reactionEmojis: false, unsend: false, activityPush: await activityPushAvailable(fastify) } satisfies MessagesStatus);
     }
     const userId = request.user!.id;
     const blocked = blockedFilter(await fetchBlockedUserIds(fastify, userId));
@@ -456,10 +539,11 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
     return reply.send({
       enabled: true,
       unreadCount: count ?? 0,
-      push: await pushAvailable(fastify),
+      push: await pushAvailableTo(fastify, request.user!.id),
       actions,
       reactions,
       reactionEmojis: reactions && (await messageReactionEmojisReady(fastify)),
+      unsend: actions,
       activityPush: await activityPushAvailable(fastify),
     } satisfies MessagesStatus);
   });
@@ -506,7 +590,9 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
       unread: side.unread,
     });
     const page: ConversationsPage = {
-      conversations: pageRows.map(summary),
+      // Ouverte, mais plus un seul message à montrer (le premier a été retiré) : elle n'encombre pas la liste ; « Message », sur
+      // le profil, la retrouve. Née d'une invitation, elle reste : acceptée sans un mot, c'est la seule trace de la réponse.
+      conversations: pageRows.filter((side) => side.invitation !== "none" || side.invitation_at !== null || previews.has(side.conversation_id)).map(summary),
       invitations: invitationRows.map(summary),
       nextCursor: mainRows.length > LIST_PAGE_SIZE ? (pageRows.at(-1)?.last_message_at ?? null) : null,
     };
@@ -523,11 +609,13 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
     if (!params) return;
     const userId = request.user!.id;
     if (params.userId === userId) return reply.code(400).send(SELF_MESSAGE);
+    const blockedRead = readAhead(isBlockedEitherWay(fastify, userId, params.userId));
+    const conversationRead = readAhead(findConversationId(fastify, userId, params.userId));
     const profiles = await readProfiles(fastify, [params.userId], userId);
     const other = profiles.get(params.userId);
-    if (!other?.username || (await isBlockedEitherWay(fastify, userId, params.userId))) return reply.code(404).send(RECIPIENT_NOT_FOUND);
+    if (!other?.username || (await blockedRead)) return reply.code(404).send(RECIPIENT_NOT_FOUND);
 
-    const conversationId = await findConversationId(fastify, userId, params.userId);
+    const conversationId = await conversationRead;
     const side = conversationId ? await readSide(fastify, conversationId, userId) : null;
     reply.header("Cache-Control", "no-store");
     if (side) return reply.send(await buildThread(fastify, request, side, other, {}));
@@ -552,11 +640,16 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
     if (!params) return;
     const query = parseInput(threadQuerySchema, request.query, reply, INVALID_QUERY);
     if (!query) return;
-    const side = await visibleSide(fastify, reply, params.id, request.user!.id);
+    const userId = request.user!.id;
+    const ahead: { thread?: Promise<ConversationThread> } = {};
+    const side = await visibleSide(fastify, reply, params.id, userId, (mine) => {
+      const other = readAhead(readProfiles(fastify, [mine.other_user_id], userId).then((profiles) => profiles.get(mine.other_user_id)));
+      ahead.thread = readAhead(buildThread(fastify, request, mine, other, query));
+    });
     if (!side) return;
-    const profiles = await readProfiles(fastify, [side.other_user_id], request.user!.id);
+    const thread = await ahead.thread;
     reply.header("Cache-Control", "no-store");
-    return reply.send(await buildThread(fastify, request, side, profiles.get(side.other_user_id), query));
+    return reply.send(thread);
   });
 
   // Lot « pièces échangées » (demande du fondateur, 23 décembre 2026 :
@@ -685,142 +778,221 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
 
   // Envoyer un message à une personne : la conversation est trouvée ou créée
   // ici. Refusé à un compte suspendu, et limité (messages, invitations,
-  // cartes jointes).
-  fastify.post(
-    "/api/messages",
-    {
-      preHandler: [fastify.requireAuth, fastify.requireActiveAccount, fastify.rateLimit("messageSend")],
-      config: { rateLimitName: "messageSend" },
-    },
-    async (request, reply) => {
-      if (!(await ensureReady(fastify, reply))) return;
-      const body = parseInput(sendSchema, request.body, reply, INVALID_MESSAGE);
-      if (!body) return;
-      const userId = request.user!.id;
-      const text = body.text?.trim() ?? "";
-      if (text === "" && !body.wishId && !body.collectionItemId && !body.matchId && !body.postId) return reply.code(400).send(MESSAGE_EMPTY);
-      if (text.length > MESSAGE_MAX_LENGTH) return reply.code(400).send(MESSAGE_TOO_LONG);
-      // Filtre des mots interdits (chantier 3) : le texte, comme un commentaire.
-      if (containsBannedWords(text)) return reply.code(400).send(CONTENT_NOT_ALLOWED);
-      if (body.recipientId === userId) return reply.code(400).send(SELF_MESSAGE);
-      // Lot « messages, plus de confort » : sans la migration 0044, ni réponse ni publication.
-      const actions = await messageActionsReady(fastify);
-      if ((body.replyToId || body.postId) && !actions) return reply.code(404).send(MESSAGE_ACTIONS_UNAVAILABLE);
+  // cartes jointes). Un seul chemin pour tout envoi : `tried` (« Avis ») y
+  // ajoute l'image d'un essai déjà vérifiée et ses pièces, en cartes.
+  async function sendMessage(request: FastifyRequest, reply: FastifyReply, body: SendBody, tried: OwnTry | null = null) {
+    const userId = request.user!.id;
+    const text = body.text?.trim() ?? "";
+    if (text === "" && !tried && !body.wishId && !body.collectionItemId && !body.matchId && !body.postId) return reply.code(400).send(MESSAGE_EMPTY);
+    if (text.length > MESSAGE_MAX_LENGTH) return reply.code(400).send(MESSAGE_TOO_LONG);
+    // Filtre des mots interdits (chantier 3) : le texte, comme un commentaire.
+    if (containsBannedWords(text)) return reply.code(400).send(CONTENT_NOT_ALLOWED);
+    if (body.recipientId === userId) return reply.code(400).send(SELF_MESSAGE);
+    // Lot « messages, plus de confort » : sans la migration 0044, ni réponse ni publication.
+    const actions = await messageActionsReady(fastify);
+    if ((body.replyToId || body.postId) && !actions) return reply.code(404).send(MESSAGE_ACTIONS_UNAVAILABLE);
 
-      // « Introuvable » sans dire pourquoi (profil inexistant, incomplet ou blocage).
-      const recipient = (await readProfiles(fastify, [body.recipientId], userId)).get(body.recipientId);
-      if (!recipient?.username || (await isBlockedEitherWay(fastify, userId, body.recipientId))) return reply.code(404).send(RECIPIENT_NOT_FOUND);
+    // « Introuvable » sans dire pourquoi (profil inexistant, incomplet ou blocage).
+    const recipient = (await readProfiles(fastify, [body.recipientId], userId)).get(body.recipientId);
+    if (!recipient?.username || (await isBlockedEitherWay(fastify, userId, body.recipientId))) return reply.code(404).send(RECIPIENT_NOT_FOUND);
 
-      const existingId = await findConversationId(fastify, userId, body.recipientId);
-      const [mine, theirs] = existingId
-        ? await Promise.all([readSide(fastify, existingId, userId), readSide(fastify, existingId, body.recipientId)])
-        : [null, null];
-      const relation = await readRelation(fastify, userId, body.recipientId, recipient.messages_from);
-      const plan = planSend(mine, theirs, relation, Date.now());
-      if (!plan.ok) return reply.code(plan.refusal === "pending" ? 409 : 403).send(plan.refusal === "pending" ? INVITATION_PENDING : RECIPIENT_NOT_ACCEPTING);
-      // Réponse à un message : il doit être dans CETTE conversation et montré
-      // à l'expéditeur (ni masqué, ni supprimé, ni signalé par lui, ni d'avant
-      // ce qu'il a effacé de sa vue ; jamais depuis une invitation refusée).
-      if (body.replyToId) {
-        const [quoted] = mine && mine.invitation !== "declined"
-          ? parseDbRows(MESSAGE_ROWS, await fastify.supabaseAdmin.from("messages").select(messageColumns(true)).eq("id", body.replyToId).limit(1), "Message cité")
-          : [];
-        if (!quoted || !mine || isDeleted(quoted) || !(await shownTo(fastify, request, quoted, mine))) return reply.code(404).send(MESSAGE_NOT_FOUND);
-      }
-      // Publication envoyée : l'expéditeur doit pouvoir la voir lui-même
-      // (masquage, blocages, confidentialité), et ne pas l'avoir signalée.
-      // Rien d'elle n'est recopié dans le message : ni légende, ni image, ni
-      // auteur ; la personne qui la reçoit ne la verra que si elle y a droit,
-      // au moment où elle regarde (lib/messageActions.ts).
-      if (body.postId) {
-        const viewable = (await findViewablePost(fastify, userId, body.postId)) !== null;
-        if (!viewable || (await reportedIdsFor(fastify, request.log, userId, "post")).includes(body.postId)) return reply.code(404).send(POST_NOT_FOUND);
-      }
-      if (plan.invitation && !consumeRateLimit(request, "messageInvite")) return sendLimit(reply, "messageInvite");
-
-      // Envie jointe : une des Envies de l'expéditeur, image copiée dans notre
-      // stockage (jamais l'adresse du marchand), comptée comme une pièce envoyée.
-      // Lot collections : ou une envie d'une collection de la personne à qui il
-      // écrit, montrée à ses amis (« En parler ») ; la copie est rangée chez
-      // l'expéditeur, comme pour ses propres envies.
-      const wish = body.wishId
-        ? await findOwnWish(fastify, userId, body.wishId)
-        : body.collectionItemId
-          ? await sharedWishForMessage(fastify, userId, body.recipientId, body.collectionItemId)
-          : null;
-      if ((body.wishId || body.collectionItemId) && !wish) return reply.code(404).send(WISH_NOT_FOUND);
-      // « Envoyer à un ami » : un résultat d'une recherche de l'expéditeur (celui
-      // d'une autre personne : même 404 qu'un résultat inexistant), sans passer
-      // par ses Envies. Même carte, même copie de l'image, mêmes limites.
-      const match = body.matchId ? await findOwnMatchRow(fastify, userId, body.matchId) : null;
-      const card: AttachedCard | null = wish ? wishCard(wish) : match ? matchCard(match) : null;
-      if (body.matchId && !card) return reply.code(404).send(PRODUCT_MATCH_NOT_FOUND);
-      let copy: { url: string; thumbUrl: string } | null = null;
-      if (card) {
-        if (!consumeRateLimit(request, "pieceSend")) return sendLimit(reply, "pieceSend");
-        try {
-          copy = await copyWishImage(fastify, request.log, userId, card.imageSource);
-        } catch (error) {
-          if (error instanceof WishImageError) return reply.code(422).send(match ? MATCH_IMAGE_UNAVAILABLE : IMAGE_UNAVAILABLE);
-          throw error;
-        }
-      }
-      const discardCopy = () => (copy ? deleteWishCopy(fastify, userId, [copy.url, copy.thumbUrl]) : Promise.resolve());
-
-      const written = await writeConversation(fastify, request, userId, body.recipientId, existingId, plan, mine, theirs);
-      if (!written.ok) {
-        await discardCopy();
-        if (written.refusal) return reply.code(written.refusal.status).send(written.refusal.body);
-        return reply.code(500).send(SERVER_ERROR);
-      }
-
-      const { data, error } = await fastify.supabaseAdmin
-        .from("messages")
-        .insert({
-          conversation_id: written.conversationId,
-          sender_id: userId,
-          body: text === "" ? null : text,
-          ...(card && copy ? { ...card.columns, wish_image_url: copy.url, wish_image_thumb_url: copy.thumbUrl } : {}),
-          // Aucune copie d'image pour une publication : elle ne compte pas comme une pièce envoyée.
-          ...(body.postId ? { post_id: body.postId, shared_post: true } : {}),
-          ...(body.replyToId ? { reply_to_id: body.replyToId } : {}),
-        })
-        .select(messageColumns(actions))
-        .single();
-      if (error || !data) {
-        await discardCopy();
-        if (written.created) await fastify.supabaseAdmin.from("conversations").delete().eq("id", written.conversationId);
-        // Jamais le texte du message : seulement le code de l'erreur (lib/logPrivacy.ts).
-        request.log.error({ error }, "Échec de l'envoi d'un message");
-        return reply.code(500).send(SERVER_ERROR);
-      }
-      const [message] = await toShownMessages(
-        fastify,
-        request.log,
-        parseDbRows(MESSAGE_ROWS, { data: [data], error: null }, "Message envoyé"),
-        { id: userId, clearedAt: plan.clearMine ? null : (mine?.cleared_at ?? null) },
-        // Un message qui vient de partir n'a encore aucune réaction : la base n'est pas sondée pour lui.
-        { actions, v2: speaksV2(request), kinds: false, emojis: false, locale: requestLocale(request) }
-      );
-      // Jamais le titre ni le lien de la carte : sa nature seulement.
-      request.log.info(
-        { invitation: plan.invitation, withWish: card !== null, fromResult: match !== null, withPost: body.postId !== undefined, reply: body.replyToId !== undefined },
-        "Message envoyé"
-      );
-      // Lot notifications : la personne qui reçoit est prévenue sur son
-      // téléphone, sans faire attendre cette réponse (lib/push.ts).
-      notifyNewMessage(fastify, request.log, { senderId: userId, recipientId: body.recipientId, conversationId: written.conversationId });
-      const response: SendMessageResponse = {
-        conversationId: written.conversationId,
-        message: message!,
-        state: viewerState({ invitation: written.mine }),
-        sendMode: written.mine === "sent" ? "waiting" : "direct",
-        // Lot « messages vus » : rien pour une invitation envoyée.
-        readReceipts: written.mine === "none" ? await readReceiptsAfterSend(fastify, request.log, written.conversationId, userId) : null,
-      };
-      return reply.code(201).send(response);
+    const existingId = await findConversationId(fastify, userId, body.recipientId);
+    const [mine, theirs] = existingId
+      ? await Promise.all([readSide(fastify, existingId, userId), readSide(fastify, existingId, body.recipientId)])
+      : [null, null];
+    const relation = await readRelation(fastify, userId, body.recipientId, recipient.messages_from);
+    const plan = planSend(mine, theirs, relation, Date.now());
+    if (!plan.ok) return reply.code(plan.refusal === "pending" ? 409 : 403).send(plan.refusal === "pending" ? INVITATION_PENDING : RECIPIENT_NOT_ACCEPTING);
+    // « Avis » : à un ami (chacun suit l'autre), ou dans une conversation déjà
+    // ouverte aux deux ; jamais dans une invitation, ni en réponse à l'une d'elles.
+    if (tried && !relation.mutual && !openBothWays(mine, theirs)) return reply.code(403).send(TRYON_FRIENDS_ONLY);
+    // Réponse à un message : il doit être dans CETTE conversation et montré
+    // à l'expéditeur (ni masqué, ni supprimé, ni signalé par lui, ni d'avant
+    // ce qu'il a effacé de sa vue ; jamais depuis une invitation refusée).
+    if (body.replyToId) {
+      const [quoted] = mine && mine.invitation !== "declined"
+        ? parseDbRows(MESSAGE_ROWS, await fastify.supabaseAdmin.from("messages").select(messageColumns(true)).eq("id", body.replyToId).limit(1), "Message cité")
+        : [];
+      if (!quoted || !mine || isDeleted(quoted) || !(await shownTo(fastify, request, quoted, mine))) return reply.code(404).send(MESSAGE_NOT_FOUND);
     }
-  );
+    // Publication envoyée : l'expéditeur doit pouvoir la voir lui-même
+    // (masquage, blocages, confidentialité), et ne pas l'avoir signalée.
+    // Rien d'elle n'est recopié dans le message : ni légende, ni image, ni
+    // auteur ; la personne qui la reçoit ne la verra que si elle y a droit,
+    // au moment où elle regarde (lib/messageActions.ts).
+    if (body.postId) {
+      const viewable = (await findViewablePost(fastify, userId, body.postId)) !== null;
+      if (!viewable || (await reportedIdsFor(fastify, request.log, userId, "post")).includes(body.postId)) return reply.code(404).send(POST_NOT_FOUND);
+    }
+    if (plan.invitation && !consumeRateLimit(request, "messageInvite")) return sendLimit(reply, "messageInvite");
+
+    // Envie jointe : une des Envies de l'expéditeur, image copiée dans notre
+    // stockage (jamais l'adresse du marchand), comptée comme une pièce envoyée.
+    // Lot collections : ou une envie d'une collection de la personne à qui il
+    // écrit, montrée à ses amis (« En parler ») ; la copie est rangée chez
+    // l'expéditeur, comme pour ses propres envies.
+    const wish = body.wishId
+      ? await findOwnWish(fastify, userId, body.wishId)
+      : body.collectionItemId
+        ? await sharedWishForMessage(fastify, userId, body.recipientId, body.collectionItemId)
+        : null;
+    if ((body.wishId || body.collectionItemId) && !wish) return reply.code(404).send(WISH_NOT_FOUND);
+    // « Envoyer à un ami » : un résultat d'une recherche de l'expéditeur (celui
+    // d'une autre personne : même 404 qu'un résultat inexistant), sans passer
+    // par ses Envies. Même carte, même copie de l'image, mêmes limites.
+    // « Avis » : une carte par pièce essayée, dans l'ordre ; la première est
+    // celle du message.
+    const matched = await ownPieceCards(fastify, userId, tried ? tried.itemIds : body.matchId ? [body.matchId] : []);
+    if (!matched) return reply.code(404).send(PRODUCT_MATCH_NOT_FOUND);
+    const cards: AttachedCard[] = wish ? [wishCard(wish)] : matched;
+    let copies: ImageCopy[] = [];
+    let imagePath: string | null = null;
+    /** Rien n'est parti : ce qui vient d'être rangé est effacé. */
+    const discardFiles = async () => {
+      await deleteWishCopy(fastify, userId, copyUrls(copies));
+      if (imagePath) await removeResultImages(fastify, [imagePath]);
+    };
+    if (cards.length > 0) {
+      if (!consumeRateLimit(request, "pieceSend")) return sendLimit(reply, "pieceSend");
+      try {
+        copies = await copyCardImages(fastify, request.log, userId, cards);
+      } catch (error) {
+        if (error instanceof WishImageError) return reply.code(422).send(wish ? IMAGE_UNAVAILABLE : MATCH_IMAGE_UNAVAILABLE);
+        throw error;
+      }
+    }
+    let imageSize = { width: 0, height: 0 };
+    if (tried) {
+      try {
+        imageSize = await measureSharedSource(tried.image);
+        imagePath = await storeResultImage(fastify, SENT_RESULTS_FOLDER, tried.image);
+      } catch (error) {
+        await discardFiles();
+        throw error;
+      }
+    }
+
+    const written = await writeConversation(fastify, request, userId, body.recipientId, existingId, plan, mine, theirs);
+    if (!written.ok) {
+      await discardFiles();
+      if (written.refusal) return reply.code(written.refusal.status).send(written.refusal.body);
+      return reply.code(500).send(SERVER_ERROR);
+    }
+
+    const { data, error } = await fastify.supabaseAdmin
+      .from("messages")
+      .insert({
+        conversation_id: written.conversationId,
+        sender_id: userId,
+        body: text === "" ? null : text,
+        ...(cards[0] && copies[0] ? { ...cards[0].columns, wish_image_url: copies[0].url, wish_image_thumb_url: copies[0].thumbUrl } : {}),
+        // « Avis » : relu une fois de plus par l'app de l'autre membre, si elle
+        // le recevait entre cette écriture et la suivante (l'image de l'essai).
+        ...(tried ? { updated_at: new Date().toISOString() } : {}),
+        // Aucune copie d'image pour une publication : elle ne compte pas comme une pièce envoyée.
+        ...(body.postId ? { post_id: body.postId, shared_post: true } : {}),
+        ...(body.replyToId ? { reply_to_id: body.replyToId } : {}),
+      })
+      .select(messageColumns(actions))
+      .single();
+    if (error || !data) {
+      await discardFiles();
+      if (written.created) await fastify.supabaseAdmin.from("conversations").delete().eq("id", written.conversationId);
+      // Jamais le texte du message : seulement le code de l'erreur (lib/logPrivacy.ts).
+      request.log.error({ error }, "Échec de l'envoi d'un message");
+      return reply.code(500).send(SERVER_ERROR);
+    }
+    const rows = parseDbRows(MESSAGE_ROWS, { data: [data], error: null }, "Message envoyé");
+    if (tried && imagePath) {
+      const pieces = toSharedPieces(cards, copies);
+      const share = { messageId: rows[0]!.id, senderId: userId, recipientId: body.recipientId, imagePath, ...imageSize, pieces };
+      if (!(await saveShare(fastify, share))) {
+        // Jamais une image promise et absente : le message repart avec elle.
+        await fastify.supabaseAdmin.from("messages").delete().eq("id", rows[0]!.id);
+        if (written.created) await fastify.supabaseAdmin.from("conversations").delete().eq("id", written.conversationId);
+        await discardFiles();
+        return reply.code(500).send(SERVER_ERROR);
+      }
+    }
+    const [message] = await toShownMessages(
+      fastify,
+      request.log,
+      rows,
+      { id: userId, clearedAt: plan.clearMine ? null : (mine?.cleared_at ?? null) },
+      // Un message qui vient de partir n'a encore aucune réaction : la base n'est pas sondée pour lui.
+      { actions, v2: speaksV2(request), kinds: false, emojis: false, tryons: tried !== null, locale: requestLocale(request) }
+    );
+    // Jamais le titre ni le lien de la carte : sa nature seulement.
+    request.log.info(
+      { invitation: plan.invitation, withWish: cards.length > 0, fromResult: body.matchId !== undefined, withTryon: tried !== null, withPost: body.postId !== undefined, reply: body.replyToId !== undefined },
+      "Message envoyé"
+    );
+    // Lot notifications : la personne qui reçoit est prévenue sur son
+    // téléphone, sans faire attendre cette réponse (lib/push.ts).
+    notifyNewMessage(fastify, request.log, { senderId: userId, recipientId: body.recipientId, conversationId: written.conversationId });
+    const response: SendMessageResponse = {
+      conversationId: written.conversationId,
+      message: message!,
+      state: viewerState({ invitation: written.mine }),
+      sendMode: written.mine === "sent" ? "waiting" : "direct",
+      // Lot « messages vus » : rien pour une invitation envoyée.
+      ...(written.mine === "none" ? await readReceiptsAfterSend(fastify, request.log, written.conversationId, userId) : { readReceipts: null }),
+    };
+    return reply.code(201).send(response);
+  }
+
+  const sendGuards = {
+    preHandler: [fastify.requireAuth, fastify.requireActiveAccount, fastify.rateLimit("messageSend")],
+    config: { rateLimitName: "messageSend" as const },
+  };
+
+  fastify.post("/api/messages", sendGuards, async (request, reply) => {
+    if (!(await ensureReady(fastify, reply))) return;
+    const body = parseInput(sendSchema, request.body, reply, INVALID_MESSAGE);
+    if (body) return sendMessage(request, reply, body);
+  });
+
+  // « Avis » (0064) : envoyer l'image d'un essai qu'on vient de faire. L'app
+  // renvoie les octets reçus, tels quels ; le serveur ne les accepte que s'ils
+  // sont exactement l'image d'un essai réussi de CE membre dans les dernières
+  // 24 heures (lib/tryon/ownResult.ts). Une photo libre n'entre pas par ici.
+  fastify.post("/api/messages/tryon", { ...sendGuards, preHandler: [...sendGuards.preHandler, tryonCountryGuard(fastify)] }, async (request, reply) => {
+    if (!(await ensureReady(fastify, reply))) return;
+    if (!(await sharingOpen(fastify))) return reply.code(404).send(TRYON_SHARE_UNAVAILABLE);
+    // Accord retiré depuis l'essai : l'image ne va nulle part.
+    const refusal = await resultRefusal(fastify, request.user!.id);
+    if (refusal) return reply.code(403).send(refusal);
+    if (!request.isMultipart()) return reply.code(400).send(INVALID_MESSAGE);
+    const upload = await readTryonImages(request, TRYON_FORM);
+    if (upload === "too_large") return reply.code(413).send(TRYON_IMAGE_UNKNOWN);
+    if (upload === "invalid") return reply.code(400).send(INVALID_MESSAGE);
+    const image = upload.images[0]!;
+    try {
+      const fields = parseInput(tryonFieldsSchema, upload.fields, reply, INVALID_MESSAGE);
+      if (!fields) return;
+      const own = await findOwnResult(fastify.supabaseAdmin, request.user!.id, image);
+      if (!own) return reply.code(403).send(TRYON_IMAGE_UNKNOWN);
+      return await sendMessage(request, reply, fields, { image, itemIds: own.itemIds });
+    } finally {
+      // Comme après un essai : l'image ne reste pas en mémoire.
+      image.fill(0);
+    }
+  });
+
+  // « Avis » : l'image d'un essai envoyé, pour l'un des deux membres de la
+  // conversation, et personne d'autre. Message supprimé, masqué, signalé par
+  // la personne qui lit, conversation en blocage, 30 jours passés, essayage
+  // éteint : introuvable, toujours la même réponse.
+  fastify.get("/api/messages/:id/tryon-image", auth, async (request, reply) => {
+    const params = parseInput(idParamsSchema, request.params, reply, INVALID_ID);
+    if (!params) return;
+    if (!(await messagesReady(fastify)) || !(await sharingOpen(fastify))) return reply.code(404).send(TRYON_IMAGE_GONE);
+    const found = await visibleMessage(fastify, request, params.id, request.user!.id);
+    const path = found && !isDeleted(found.row) ? await sharedImagePath(fastify, params.id) : null;
+    const image = path ? await readResultImage(fastify, path) : null;
+    if (!image) return reply.code(404).send(TRYON_IMAGE_GONE);
+    return sendResultImage(reply, image);
+  });
 
   // Aimer un message (❤️), ou ne plus l'aimer : le sien ou celui de l'autre
   // membre, dans une conversation ouverte aux deux. Refaire la même demande
@@ -893,13 +1065,14 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
         const touched = await db.from("messages").update({ updated_at: new Date().toISOString() }).eq("id", params.id);
         if (touched.error) request.log.warn({ code: touched.error.code ?? null }, "« J'aime » enregistré, date de changement non écrite");
       }
-      const [message] = await toShownMessages(fastify, request.log, [found.row], readerOf(found.side), { actions: true, v2: true, kinds, emojis, locale: requestLocale(request) });
+      const [message] = await toShownMessages(fastify, request.log, [found.row], readerOf(found.side), { actions: true, v2: true, kinds, emojis, tryons: await sharingOpen(fastify), locale: requestLocale(request) });
       return reply.send({ message: message! } satisfies MessageReactionResponse);
     }
   );
 
   // Supprimer un de SES messages, pour les deux membres : il reste la ligne
-  // « Message supprimé ». Possible aussi pour un compte suspendu (retirer un
+  // « Message supprimé » chez l'autre membre, ou rien s'il ne l'avait pas
+  // encore ouvert (1er janvier 2027, « Retirer », lib/unsend.ts). Possible aussi pour un compte suspendu (retirer un
   // contenu reste permis), sans limite de temps. Le texte, la carte et la
   // copie de l'image sont effacés de la base et du stockage.
   // Exception, pour la modération : si ce message a déjà été signalé (que le
@@ -917,53 +1090,8 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
     const found = await visibleMessage(fastify, request, params.id, userId);
     // Le message d'un autre : la même réponse qu'un message inexistant.
     if (!found || found.row.sender_id !== userId) return reply.code(404).send(MESSAGE_NOT_FOUND);
-    const { row } = found;
-    if (isDeleted(row)) return reply.code(204).send();
-
-    const db = fastify.supabaseAdmin;
-    const reports = await db.from("reports").select("id").eq("target_type", "message").eq("target_id", row.id).limit(1);
-    if (reports.error) {
-      // Dans le doute, rien n'est effacé.
-      request.log.error({ error: reports.error }, "Échec de lecture des signalements d'un message à supprimer");
-      return reply.code(500).send(SERVER_ERROR);
-    }
-    const kept = ((reports.data as unknown[] | null) ?? []).length > 0;
-    const now = new Date().toISOString();
-    const erased = {
-      body: null,
-      wish_title: null,
-      wish_image_url: null,
-      wish_image_thumb_url: null,
-      wish_merchant_name: null,
-      wish_merchant_url: null,
-      wish_product_match_id: null,
-      wish_price_min: null,
-      wish_currency: null,
-      post_id: null,
-      shared_post: false,
-      reply_to_id: null,
-    };
-    const { error } = await db
-      .from("messages")
-      .update({ deleted_at: now, updated_at: now, ...(kept ? {} : erased) })
-      .eq("id", row.id)
-      .eq("sender_id", userId)
-      .is("deleted_at", null);
-    if (error) {
-      request.log.error({ error }, "Échec de la suppression d'un message");
-      return reply.code(500).send(SERVER_ERROR);
-    }
-    // Ses « j'aime » partent avec lui ; les réponses qui le citaient sont
-    // relues par l'app de l'autre membre (elles montrent « Message indisponible »).
-    const [reactions, quoting] = await Promise.all([
-      db.from("message_reactions").delete().eq("message_id", row.id),
-      db.from("messages").update({ updated_at: now }).eq("reply_to_id", row.id),
-    ]);
-    if (reactions.error || quoting.error) request.log.warn({ code: (reactions.error ?? quoting.error)?.code ?? null }, "Message supprimé, suites incomplètes");
-    // La copie de l'image de l'envie jointe : effacée du stockage, sauf contenu conservé.
-    if (!kept) await deleteWishCopy(fastify, userId, [row.wish_image_url, row.wish_image_thumb_url]);
-    // Jamais le texte : seulement ce qui a été fait.
-    request.log.info({ kept }, "Message supprimé par son auteur");
+    // Pas encore ouvert par l'autre membre : sans laisser de trace. La réponse est la même : elle ne dit pas s'il l'avait vu.
+    if (!(await eraseOwnMessage(fastify, request.log, found.side, found.row))) return reply.code(500).send(SERVER_ERROR);
     return reply.code(204).send();
   });
 }

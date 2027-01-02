@@ -5,14 +5,18 @@ import { z } from "zod";
 import { PRIVACY_LEVELS, type CreateVaultItemResponse, type VaultCategory, type VaultItem, type VaultItemDetail } from "@monapp/shared-types";
 import { isFileTooLargeError } from "../lib/multipartErrors.js";
 import { deleteOwnedStorageFile, extractOwnedStoragePath } from "../lib/storage.js";
+import { hasOwnFile, withOwnPhotos } from "../lib/moderationFiles.js";
 import { fetchHdImageUrls } from "../lib/pieceImages.js";
 import { queueMerchantImages, upgradeMerchantImageLater } from "../lib/merchantImage.js";
 import { edgeColorField, queueKeptEdgeColors } from "../lib/edgeColor.js";
 import { PHOTO_SIZES, optimizePhoto } from "../lib/photos.js";
 import { DatabaseReadError, INVALID_CURSOR, INVALID_ID, cursorQuerySchema, idParamsSchema, parseDbRows, parseInput } from "../lib/validation.js";
 import { findOwnMatch } from "../lib/ownMatches.js";
+import { guessVaultCategory } from "../lib/vaultCategory.js";
 import { shownPosts } from "../lib/visibility.js";
 import { forgetPurchase, markPurchase } from "../lib/wishAlerts.js";
+import { statsCountry } from "../lib/memberCountry.js";
+import { recordUsage } from "../lib/usageStats/record.js";
 
 const SHARED_POST_ROWS = z.array(z.object({ id: z.guid(), privacy: z.enum(PRIVACY_LEVELS), created_at: z.string() }));
 
@@ -33,6 +37,8 @@ const VAULT_CATEGORIES: VaultCategory[] = [
 // n'est montré avant qu'il ait vu l'information dans l'app. Ses amis le
 // voient alors en lecture seule par GET /api/users/:userId/vault
 // (routes/users.ts, lib/friendShelves.ts).
+// Une pièce ajoutée toute seule (achat signalé, migration 0071) n'est vue que
+// de lui tant qu'il ne l'a pas montrée, quel que soit ce réglage (`friendsSee`).
 const vaultOptionalFieldsSchema = z.object({
   productMatchId: z.guid().optional(),
 });
@@ -40,6 +46,7 @@ const vaultOptionalFieldsSchema = z.object({
 const updateVaultItemSchema = z.object({
   title: z.string().trim().min(1).max(120).optional(),
   category: z.enum(VAULT_CATEGORIES as [VaultCategory, ...VaultCategory[]]).optional(),
+  friendsSee: z.boolean().optional(),
 })
   // Un corps vide passait jusqu'à la base et revenait en 404 trompeur.
   .refine((body) => Object.keys(body).length > 0);
@@ -50,6 +57,9 @@ interface VaultItemRow {
   image_url: string;
   category: VaultCategory;
   verified: boolean;
+  /** Absents sans la migration 0071 ; `friends_see` vide pour une pièce ajoutée à la main. */
+  reported?: boolean;
+  friends_see?: boolean | null;
   product_match_id: string | null;
   created_at: string;
 }
@@ -62,6 +72,8 @@ function toVaultItem(row: VaultItemRow, imageHdUrl: string | null = null): Vault
     imageHdUrl,
     category: row.category,
     verified: row.verified,
+    ...(row.reported ? { reported: true } : {}),
+    ...(typeof row.friends_see === "boolean" ? { friendsSee: row.friends_see } : {}),
     productMatchId: row.product_match_id,
     createdAt: row.created_at,
   };
@@ -130,7 +142,7 @@ export default async function vaultRoutes(fastify: FastifyInstance) {
     queueMerchantImages(fastify, request.log, pageRows, hdUrls);
     // Couleur des bords des vignettes pas encore mesurées, après la réponse (même règle).
     queueKeptEdgeColors(fastify, request.log, pageRows);
-    return reply.send({ items, nextCursor, totalCount });
+    return reply.send({ items: await ownPhotos(userId, items), nextCursor, totalCount });
   });
 
   fastify.get("/api/vault/:id", { preHandler: fastify.requireAuth }, async (request, reply) => {
@@ -209,8 +221,15 @@ export default async function vaultRoutes(fastify: FastifyInstance) {
       ...merchant,
       sharedPost: shared ? { id: shared.id, privacy: shared.privacy, createdAt: shared.created_at } : null,
     };
-    return reply.send(detail);
+    return reply.send(await ownPhotos(userId, detail));
   });
+
+  /** La photo d'une pièce dont la publication est masquée (0069) reste visible
+   * de son propriétaire. Rien n'est lu si aucune n'est de lui (images de boutiques). */
+  async function ownPhotos<T extends VaultItem | VaultItem[]>(userId: string, value: T): Promise<T> {
+    const items: VaultItem[] = Array.isArray(value) ? value : [value];
+    return hasOwnFile(items.map((item) => item.imageUrl), userId) ? withOwnPhotos(fastify, userId, value) : value;
+  }
 
   // multipart toujours : soit un fichier (ajout manuel, photo importée
   // depuis l'appareil), soit un champ imageUrl (ajout depuis un produit
@@ -239,9 +258,13 @@ export default async function vaultRoutes(fastify: FastifyInstance) {
     }
 
     const title = fields.title?.trim();
-    const category = fields.category as VaultCategory | undefined;
+    // 30 décembre 2026 (demande du fondateur) : une pièce venue d'une recherche se range toute seule
+    // (lib/vaultCategory.ts), l'app n'envoie plus de catégorie. Une app plus ancienne l'envoie encore : elle est suivie.
+    // À la main (photo du membre) : toujours obligatoire.
+    const sentCategory = fields.category as VaultCategory | undefined;
+    const knownCategory = sentCategory !== undefined && VAULT_CATEGORIES.includes(sentCategory) ? sentCategory : null;
 
-    if (!title || !category || !VAULT_CATEGORIES.includes(category)) {
+    if (!title || (knownCategory === null && (sentCategory !== undefined || !fields.productMatchId))) {
       return reply.code(400).send({ error: "invalid_body", message: "Titre et catégorie sont obligatoires." });
     }
     if (title.length > 120) {
@@ -333,6 +356,7 @@ export default async function vaultRoutes(fastify: FastifyInstance) {
       return reply.code(400).send({ error: "invalid_body", message: "Une photo est obligatoire." });
     }
 
+    const category: VaultCategory = knownCategory ?? (match ? await guessVaultCategory(fastify, request.log, match.id) : "other");
     const { data: inserted, error: insertError } = await fastify.supabaseAdmin
       .from("vault_items")
       .insert({
@@ -342,9 +366,8 @@ export default async function vaultRoutes(fastify: FastifyInstance) {
         category,
         // Seulement un résultat vérifié ci-dessus.
         product_match_id: match?.id ?? null,
-        // Aucune vérification automatique pour l'instant : ça nécessite un
-        // webhook de conversion d'un vrai programme d'affiliation, pas
-        // encore rejoint. Voir la note du bloc 3.
+        // Dit par le membre, donc jamais « vérifié » : la mention ne vient que
+        // d'un achat signalé par la boutique (lib/affiliation/purchases.ts).
         verified: false,
       })
       .select("*")
@@ -364,6 +387,9 @@ export default async function vaultRoutes(fastify: FastifyInstance) {
     // échouer l'achat. Nouvelle version (0041) : c'est tout — un achat ne
     // compare rien avec les envies des autres membres (aucune observation).
     if (match) await markPurchase(fastify, request.log, userId, { merchantUrl: match.merchantUrl, merchantName: match.merchantName });
+    // Statistiques d'usage (lib/usageStats/, éteintes par défaut) : « Je l'ai achetée » seulement. Un ajout à la main
+    // n'est pas noté : son titre et sa photo sont ceux du membre.
+    if (match) recordUsage(fastify, { userId, kind: "achat", country: statsCountry(request), piece: { matchId: match.id }, source: "membre" });
     return reply.send(created);
   });
 
@@ -378,24 +404,23 @@ export default async function vaultRoutes(fastify: FastifyInstance) {
       return reply.code(400).send({ error: "invalid_body", message: "Requête invalide." });
     }
 
-    const updates: Record<string, string> = {};
-    if (parsed.data.title !== undefined) updates.title = parsed.data.title;
-    if (parsed.data.category !== undefined) updates.category = parsed.data.category;
+    const { title, category, friendsSee } = parsed.data;
+    const updates: Record<string, string | boolean> = {};
+    if (title !== undefined) updates.title = title;
+    if (category !== undefined) updates.category = category;
+    if (friendsSee !== undefined) updates.friends_see = friendsSee;
 
-    const { data: updated, error } = await fastify.supabaseAdmin
-      .from("vault_items")
-      .update(updates)
-      .eq("id", id)
-      .eq("user_id", userId)
-      .select("*")
-      .single();
+    let update = fastify.supabaseAdmin.from("vault_items").update(updates).eq("id", id).eq("user_id", userId);
+    // Pièce par pièce, seulement pour celles ajoutées toutes seules : les autres suivent le réglage du compte.
+    if (friendsSee !== undefined) update = update.not("friends_see", "is", null);
+    const { data: updated, error } = await update.select("*").single();
 
     if (error || !updated) {
       return reply.code(404).send({ error: "vault_item_not_found", message: "Pièce introuvable." });
     }
 
     const [imageHdUrl] = await fetchHdImageUrls(fastify, [updated as VaultItemRow]);
-    return reply.send(toVaultItem(updated as VaultItemRow, imageHdUrl ?? null));
+    return reply.send(await ownPhotos(userId, toVaultItem(updated as VaultItemRow, imageHdUrl ?? null)));
   });
 
   // « Changer la photo » (Lot S2) : la nouvelle photo va dans le dossier de

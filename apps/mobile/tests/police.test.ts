@@ -92,6 +92,8 @@ describe("hauteur de ligne : ni les 1,5 fois la taille du texte que Bodoni Moda 
       // Les initiales d'une photo de profil (version 6) : une taille calculée d'après le rond, et la ligne prend tout le rond
       // (2,6 fois la taille du texte), vérifiée plus bas.
       if (file === "components/avatar.tsx") return false;
+      // Le grand chiffre du minuteur de l'essayage vidéo (croquis du 30 décembre 2026) : 148 points, sa ligne vérifiée plus bas.
+      if (file === "components/tryon-video-countdown.tsx") return false;
       const size = /fontSize: font\.(display|part|title|body)\b/.exec(style)?.[1];
       return !size || !style.includes(`lineHeight: serifLineHeight.${size}`) || (style.match(/lineHeight:/g) ?? []).length !== 1;
     });
@@ -99,6 +101,9 @@ describe("hauteur de ligne : ni les 1,5 fois la taille du texte que Bodoni Moda 
     const initials = styles.filter(({ file }) => file === "components/avatar.tsx");
     expect(initials).toHaveLength(1);
     expect(initials[0]!.style).toContain("fontSize: Math.max(11, Math.round(size * 0.38)), lineHeight: size,");
+    const countdown = read("src/components/tryon-video-countdown.tsx");
+    const [numeral, numeralLine] = [/NUMERAL = (\d+);/, /NUMERAL_LINE = (\d+);/].map((line) => Number(line.exec(countdown)?.[1]));
+    expect(numeralLine).toBeGreaterThanOrEqual(numeral! * (BELOW_BASELINE + ACCENTED_CAPITAL));
     // Du plus petit rond de l'app (24) au plus grand (96) : la place d'une capitale accentuée.
     for (const size of [24, 32, 44, 48, 72, 96]) expect(size).toBeGreaterThanOrEqual(Math.max(11, Math.round(size * 0.38)) * (BELOW_BASELINE + ACCENTED_CAPITAL));
   });

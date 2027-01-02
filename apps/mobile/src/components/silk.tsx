@@ -1,9 +1,10 @@
 import { Image } from "expo-image";
 import { useEffect, useState } from "react";
 import { Text, View, type StyleProp, type TextStyle } from "react-native";
+import { useScheme } from "@/lib/on-night";
 import { reduceMotionNow } from "@/lib/use-reduce-motion";
 import { glint as glintMotion } from "@/theme/motion";
-import { getActiveScheme, space } from "@/theme/tokens";
+import { space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
 // La soie : les ondulations du logo, au bout droit des barres longues. La signature de l'app (demande du fondateur,
@@ -42,9 +43,10 @@ const GLINTS = {
 
 /** Les plis seuls, collés au bord droit de la place qu'on leur donne ; ils gardent leur bord gauche, qui se fond dans la barre. */
 export function Silk({ tone, glint }: { tone: keyof typeof SOURCES; glint?: number }) {
+  const scheme = useScheme();
   return (
     <View style={styles.silk} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Image source={SOURCES[tone][getActiveScheme() === "dark" ? "dark" : "light"]} style={styles.image} contentFit="cover" contentPosition="left" transition={0} cachePolicy="memory" accessible={false} />
+      <Image source={SOURCES[tone][scheme === "dark" ? "dark" : "light"]} style={styles.image} contentFit="cover" contentPosition="left" transition={0} cachePolicy="memory" accessible={false} />
       {glint === undefined ? null : <Glint after={glint} />}
     </View>
   );
@@ -52,6 +54,7 @@ export function Silk({ tone, glint }: { tone: keyof typeof SOURCES; glint?: numb
 
 /** `after` : combien de temps après l'arrivée du bouton. L'image n'est là que le temps de passer. */
 function Glint({ after }: { after: number }) {
+  const scheme = useScheme();
   const [passing, setPassing] = useState(false);
   useEffect(() => {
     if (reduceMotionNow()) return;
@@ -63,7 +66,7 @@ function Glint({ after }: { after: number }) {
     };
   }, []);
   if (!passing) return null;
-  return <Image source={GLINTS[getActiveScheme() === "dark" ? "dark" : "light"]} style={styles.image} contentFit="cover" contentPosition="left" transition={0} cachePolicy="memory" useAppleWebpCodec={false} allowDownscaling={false} accessible={false} />;
+  return <Image source={GLINTS[scheme === "dark" ? "dark" : "light"]} style={styles.image} contentFit="cover" contentPosition="left" transition={0} cachePolicy="memory" useAppleWebpCodec={false} allowDownscaling={false} accessible={false} />;
 }
 
 /** Les plis au bout d'un bouton, s'il reste assez de place après le libellé. Tout se joue dans la mise en page, sans mesure ni second

@@ -164,9 +164,8 @@ describe("l'écran : l'entrée sous la grande carte, ou sous « Ce n'est pas la 
     expect(component).toContain("if (!resale) return null;");
   });
 
-  it("le même composant sur iPhone et sur le site (pas dans les actions propres au site)", () => {
+  it("le même composant sur iPhone et sur le site", () => {
     expect(() => read("src/components/luxury-resale.web.tsx")).toThrow();
-    expect(read("src/components/piece-extra-actions.web.tsx")).not.toMatch(/luxury/i);
   });
 });
 
@@ -275,9 +274,9 @@ describe("statistiques : ajouts seulement, sans la pièce", () => {
     expect(ANALYTICS_EVENTS.luxury_resale_opened).toEqual({ sites_count: { kind: "count" } });
     expect(ANALYTICS_EVENTS.luxury_resale_site_opened).toEqual({ position: { kind: "count" }, sites_count: { kind: "count" } });
     // Les derniers événements du catalogue restent ceux que leurs tests attendent.
-    // Assemblage : la page look ajoute ensuite ses trois événements à la fin, puis la galerie d'une pièce (retours du build 4) le sien.
-    expect(keys.slice(-6, -4)).toEqual(["news_banner_shown", "news_line_opened"]);
-    expect(keys.slice(-4, -1)).toEqual(["look_shared", "look_stopped", "look_signup"]);
+    // Assemblage : la page look ajoute ensuite ses deux événements à la fin, puis la galerie d'une pièce (retours du build 4) le sien.
+    expect(keys.slice(-5, -3)).toEqual(["news_banner_shown", "news_line_opened"]);
+    expect(keys.slice(-3, -1)).toEqual(["look_shared", "look_stopped"]);
     expect(keys.slice(-1)).toEqual(["piece_gallery_swiped"]);
   });
 
@@ -333,7 +332,9 @@ describe("textes interdits et conditions d'utilisation", () => {
       `For a piece that seems to come from a luxury house, ${BRAND} may offer “Pre-owned luxury”: links that open, in your browser, the search page of resale sites, already filled in with words taken from the title of an offer found. The list of these sites is ${BRAND}'s choice; they are listed in alphabetical order and, as of this version, none of them pays ${BRAND}. ${BRAND} doesn't see the pieces offered on these sites, their prices or their condition: the resale site presents them and answers for them, under its own terms.`
     );
     expect(section(termsOfUse, "Liens vers les marchands")).toContain(
-      `Les liens marqués « Lien affilié » peuvent, à l'avenir, rapporter une commission à ${BRAND} lorsque vous achetez, sans aucun surcoût pour vous. À la date de cette version, aucun programme d'affiliation n'est actif : ${BRAND} ne perçoit aucune commission.`
+      // Affiliation prête, éteinte (30 décembre 2026) : la phrase est vraie avec ou sans programme actif. Même jour, la question
+      // de l'avocat : le lien qui s'ouvre juste après « Accepter et ouvrir » est affilié sans porter la mention, la phrase le dit.
+      `Les liens marqués « Lien affilié », et celui qui s'ouvre quand vous touchez « Accepter et ouvrir », peuvent rapporter une commission à ${BRAND} lorsque vous achetez, sans aucun surcoût pour vous. Un autre lien ne rapporte rien à ${BRAND}. Une commission ne change ni les pièces proposées, ni leur ordre.`
     );
     expect(JSON.stringify([termsOfUse, termsOfUseEn])).not.toMatch(/authentique|authentic\b/i);
   });

@@ -8,9 +8,16 @@ import { postVisibleTo, readAudience } from "../lib/audience.js";
 import { PRODUCT_MATCH_NOT_FOUND, findOwnMatch, findOwnMatchRow } from "../lib/ownMatches.js";
 import { merchantGalleryEnabled, merchantPageFactsEnabled } from "../lib/merchantImage.js";
 import { productMatchGallery } from "../lib/merchantGallery.js";
+import { linkIssue } from "../lib/resultLinks.js";
 import { cardPageFacts, shopOfferFor } from "../lib/shopFacts.js";
 import { searchLocaleFor } from "../lib/locale.js";
+import { statsCountry } from "../lib/memberCountry.js";
+import { affiliateChoice } from "../lib/affiliation/consent.js";
+import { affiliateLinkFor } from "../lib/affiliation/programmes.js";
+import { namesSensitivePiece } from "../lib/usageStats/neverRecorded.js";
+import { recordUsage } from "../lib/usageStats/record.js";
 import { consumeRateLimit } from "../plugins/rateLimit.js";
+import { env } from "../env.js";
 
 const TAGGING_POST_ROWS = z.array(z.object({ user_id: z.guid(), privacy: z.enum(PRIVACY_LEVELS) }));
 
@@ -135,6 +142,8 @@ export default async function productMatchesRoutes(fastify: FastifyInstance) {
         return reply.send(NO_PHOTOS);
       }
       if (!match) return reply.code(404).send(PRODUCT_MATCH_NOT_FOUND);
+      // Lien vérifié et reconnu mauvais (lib/resultLinks.ts) : les photos et le prix de cette page seraient ceux d'une autre pièce.
+      if (linkIssue(match.merchantUrl) !== null) return reply.send(NO_PHOTOS);
       const country = searchLocaleFor(request).country;
       const gallery = await productMatchGallery({ merchantUrl: match.merchantUrl, imageUrl: match.imageUrl, imageHdUrl, priceMin }, request.log, country).catch(
         (): ProductMatchPhotosResponse => NO_PHOTOS
@@ -161,7 +170,7 @@ export default async function productMatchesRoutes(fastify: FastifyInstance) {
   // ni aucune page. Allumé : 404 identique pour un résultat inexistant ou
   // d'une autre personne ; toute autre difficulté (limite du membre, résultat
   // qui a déjà un prix, page de Google, page illisible, boutique en pause,
-  // devise d'un autre pays, prix ambigu, plafonds, base indisponible) : 200
+  // devise non montrée, lien reconnu mauvais, prix ambigu, plafonds, base indisponible) : 200
   // « aucun prix ».
   fastify.get(
     "/api/product-matches/:id/offer",
@@ -179,16 +188,25 @@ export default async function productMatchesRoutes(fastify: FastifyInstance) {
       }
       if (!match) return reply.code(404).send(PRODUCT_MATCH_NOT_FOUND);
       const priceMin = match.price_min === null ? null : Number(match.price_min);
-      if (priceMin !== null || !match.merchant_url) return reply.send(NO_OFFER);
+      if (priceMin !== null || !match.merchant_url || linkIssue(match.merchant_url) !== null) return reply.send(NO_OFFER);
       const page = await cardPageFacts(match.merchant_url, match.search_id, request.log).catch(() => null);
       const offer = shopOfferFor(page, searchLocaleFor(request).country, { priceMin });
       return reply.send({ offer } satisfies ProductMatchOfferResponse);
     }
   );
 
-  // Enregistre le clic sortant vers le marchand (pour le calcul futur des
-  // commissions) puis renvoie l'URL à ouvrir. Le mobile appelle cette route
-  // avant d'ouvrir le lien, plutôt que d'ouvrir merchant_url directement.
+  // Renvoie l'adresse de la boutique à ouvrir. Décision du fondateur sur l'avis
+  // de l'avocat (30 décembre 2026, points 9 et 10) : ce qui reste écrit dépend
+  // des accords du membre, et le type de son téléphone n'est plus jamais lu.
+  // - Aucun accord : RIEN dans la base. Le journal garde la route et le code de
+  //   la réponse (lib/logPrivacy.ts), et une panne y est notée sans la pièce ni
+  //   le membre : de quoi ouvrir le lien et repérer une panne, rien d'autre.
+  // - Accord d'affiliation (Réglages → Vos achats), boutique à programme : le
+  //   lien, le membre et la date, que lib/affiliation/purchases.ts relit pour
+  //   savoir s'il a ouvert une autre pièce de cette boutique. Ni l'écran d'où il
+  //   a cliqué, ni l'appareil. Jamais une pièce de listes/piecesJamaisNotees.ts
+  //   (point 16) : l'achat, lui, se retrouve par la référence du lien.
+  // - Accord « quelles pièces plaisent » : la statistique (lib/usageStats/).
   fastify.post("/api/product-matches/:id/click", { preHandler: fastify.requireAuth }, async (request, reply) => {
     const params = parseInput(idParamsSchema, request.params, reply, INVALID_ID);
     if (!params) return;
@@ -198,11 +216,10 @@ export default async function productMatchesRoutes(fastify: FastifyInstance) {
     if (!parsedBody.success) {
       return reply.code(400).send({ error: "invalid_body", message: "Contexte de clic invalide." });
     }
-    const context = parsedBody.data?.context ?? null;
 
     const { data: match, error: matchError } = await fastify.supabaseAdmin
       .from("product_matches")
-      .select("id, search_id")
+      .select("id, search_id, product_name, merchant_url")
       .eq("id", id)
       .single();
 
@@ -238,19 +255,15 @@ export default async function productMatchesRoutes(fastify: FastifyInstance) {
       return reply.code(404).send({ error: "link_not_found", message: "Lien marchand introuvable." });
     }
 
-    const { error: clickError } = await fastify.supabaseAdmin.from("affiliate_clicks").insert({
-      affiliate_link_id: link.id,
-      user_id: userId,
-      context,
-      user_agent: request.headers["user-agent"] ?? null,
-    });
-
-    if (clickError) {
-      // On ne bloque jamais l'utilisateur pour un échec de tracking : il
-      // doit pouvoir accéder au marchand même si le clic n'a pas pu être
-      // enregistré. On le journalise pour investigation.
-      request.log.error({ clickError }, "Échec d'enregistrement du clic affilié");
+    const sensitive = namesSensitivePiece(match.product_name as string | null, match.merchant_url as string | null);
+    const counted = !sensitive && env.AFFILIATE_ENABLED && affiliateLinkFor(match.merchant_url as string | null) !== null && (await affiliateChoice(fastify, userId)) === "granted";
+    if (counted) {
+      const { error: clickError } = await fastify.supabaseAdmin.from("affiliate_clicks").insert({ affiliate_link_id: link.id, user_id: userId });
+      // Jamais bloquant : la boutique s'ouvre même si le clic n'a pas pu être noté.
+      if (clickError) request.log.error({ clickError }, "Échec d'enregistrement du clic affilié");
     }
+    // Statistiques d'usage (lib/usageStats/, éteintes par défaut) : jamais attendu.
+    recordUsage(fastify, { userId, kind: "clic_boutique", country: statsCountry(request), piece: { matchId: id } });
 
     return reply.send({ url: link.affiliate_url });
   });

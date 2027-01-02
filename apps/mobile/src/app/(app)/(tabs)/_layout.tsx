@@ -5,6 +5,7 @@ import { t } from "@/i18n";
 import { BellIcon, FeedIcon, PersonIcon, SearchIcon } from "@/components/icons";
 import { ensureStatuses, fetchCollectionsStatus, fetchMessagesStatus, fetchUnreadNotificationCount } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { preparedMessages } from "@/lib/prepare-messages";
 import { collectionsStatus } from "@/lib/collections";
 import { activityUnread, messagesEntry, unreadBadge } from "@/lib/conversations";
 import { useMessagesStatus } from "@/lib/use-messages-status";
@@ -34,6 +35,9 @@ const TAB_ICON_STROKE = 1.5;
 // Profil. Les Envies sont devenues un onglet du Profil ; les notifications, l'onglet « Activité », avec une pastille
 // quand il y a du nouveau ; les conversations, l'onglet « Messages », avec le nombre de celles qui ne sont pas lues.
 // On publie depuis le Fil (croquis 54 : le « + » en haut à droite) ; plus de « + » rond dans la barre.
+/** Le premier écran d'abord : ses propres lectures sont parties. */
+const MESSAGES_AHEAD_MS = 2_000;
+
 export default function TabsLayout() {
   const pathname = usePathname();
   const userId = useAuth().session?.user.id ?? null;
@@ -43,6 +47,13 @@ export default function TabsLayout() {
   const messages = useMessagesStatus();
   const unread = activityUnread(notificationsUnread, messages);
   const messagesTab = messagesEntry(messages);
+  // Essai du build 16 (1er janvier 2027) : la liste des messages se lit une fois le premier écran posé, l'onglet s'ouvre sans attendre.
+  const messagesEnabled = messages.enabled;
+  useEffect(() => {
+    if (!messagesEnabled) return;
+    const timer = setTimeout(() => void preparedMessages.inbox(userId), MESSAGES_AHEAD_MS);
+    return () => clearTimeout(timer);
+  }, [messagesEnabled, userId]);
   // Jamais un onglet mort : caché quand le serveur a dit que la messagerie n'est pas disponible ; décidé d'après la
   // dernière réponse claire gardée sur le téléphone, pour que la barre ne saute pas à chaque lancement
   // (lib/messages-tab.ts ; montré tant que rien n'est connu).

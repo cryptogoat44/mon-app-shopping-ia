@@ -83,7 +83,7 @@ describe("quand proposer les notifications", () => {
     expect(readMessagesStatus({ enabled: true, unreadCount: 2 }).push).toBe(false);
     expect(readMessagesStatus({ enabled: true, unreadCount: 2, push: "true" }).push).toBe(false);
     expect(readMessagesStatus({ enabled: false, unreadCount: 0, push: true }).push).toBe(false);
-    expect(readMessagesStatus({ enabled: true, unreadCount: 2, push: true })).toEqual({ enabled: true, unreadCount: 2, push: true, actions: false, reactions: false, reactionEmojis: false, activityPush: false });
+    expect(readMessagesStatus({ enabled: true, unreadCount: 2, push: true })).toEqual({ enabled: true, unreadCount: 2, push: true, actions: false, reactions: false, reactionEmojis: false, unsend: false, activityPush: false });
   });
 
   it("la feuille d'explication : une seule fois (aucune réponse encore), et pas si iOS les a déjà refusées", () => {
@@ -177,7 +177,9 @@ describe("jamais d'autorisation demandée au lancement", () => {
     expect(using(/usePushOffer\(/)).toEqual(["app/(app)/(tabs)/activite.tsx", "app/(app)/conversation.tsx", "app/(app)/envie.tsx", "app/(app)/spot/result.tsx", "components/push-offer-sheet.tsx"]);
     const screen = read("app/(app)/conversation.tsx");
     // Une seule proposition, une fois le message parti (usePushOffer ne la montre qu'une fois par visite).
-    expect(screen.match(/offerPush\(\);/g)?.length).toBe(1);
+    // 1er janvier 2027 (essai du build 16) : deux chemins (un message simple, une pièce jointe), chacun une fois parti ; jamais pendant que la suite s'écrit.
+    expect(screen.match(/offerPush\(\);/g)?.length).toBe(2);
+    expect(screen.slice(screen.indexOf("onSent: (sent) => {"), screen.indexOf("onFailed: (e) => {"))).toContain("if (composer.caret().end === 0) offerPush();");
     const send = screen.slice(screen.indexOf("async function handleSend("), screen.indexOf("// ---- Lot « messages, plus de confort » ----"));
     expect(send.indexOf("offerPush();")).toBeGreaterThan(send.indexOf("const sent = await sendMessage("));
     // Ménage d'avant le build 16 : le champ ne perd que le texte parti (ce qui a été écrit pendant l'envoi reste).
@@ -352,7 +354,8 @@ describe("une notification touchée ouvre la conversation", () => {
     expect(conversationHref(CONVERSATION)).toEqual({ pathname: "/conversation", params: { id: CONVERSATION } });
     expect(read("app/(app)/conversation.tsx")).toContain("const { id, userId, wishId, collectionItemId, matchId } = useLocalSearchParams<{");
     // Nouveau look (version 9) : l'animation du logo à l'ouverture s'arrête d'abord, l'écran touché s'ouvre tout de suite.
-    expect(read("lib/use-push-notifications.ts")).toContain("listenToNotifications((target) => {\n      skipOpening();\n      router.push(notificationHref(target));\n    })");
+    // 30 décembre 2026 : un achat confirmé est demandé tout de suite (tests/achat-confirme.test.ts).
+    expect(read("lib/use-push-notifications.ts")).toContain("listenToNotifications((target) => {\n      skipOpening();\n      if (target.kind === \"purchases\") lookForPurchases();\n      router.push(notificationHref(target));\n    }, lookForPurchases)");
     expect(notificationHref({ kind: "conversation", id: CONVERSATION })).toEqual(conversationHref(CONVERSATION));
   });
 
@@ -517,7 +520,13 @@ describe("textes en français et en anglais", () => {
     const policy = (path: string) => read(path);
     expect(policy("legal/confidentialite.ts")).toContain("Expo (650 Industries, Inc., États-Unis)");
     expect(policy("legal/confidentialite.ts")).toContain("jamais le texte du message ni l'envie jointe");
-    expect(policy("legal/confidentialite.ts")).toContain("[À vérifier : rôle d'Expo (sous-traitant)");
+    // Note réglée le 31 décembre 2026 : son rôle, et ce qu'il garde, d'après sa documentation (« Push notifications troubleshooting and FAQ »).
+    expect(policy("legal/confidentialite.ts")).toContain("Expo traite ces notifications pour notre compte, comme sous-traitant.");
+    expect(policy("legal/confidentialite.ts")).toContain("efface l'accusé de remise au bout de 24 heures");
+    expect(policy("legal/confidentialite.en.ts")).toContain("clears the delivery receipt after 24 hours");
+    // Les mises à jour à distance (app.json, « updates ») : dites aussi, avec ce qu'Expo reçoit au lancement.
+    expect(policy("legal/confidentialite.ts")).toContain("À chaque lancement, l'app demande aussi à Expo s'il existe une mise à jour");
+    expect(policy("legal/confidentialite.en.ts")).toContain("the app also asks Expo whether there is an update");
     expect(policy("legal/confidentialite.en.ts")).toContain("Expo (650 Industries, Inc., United States)");
     expect(policy("legal/confidentialite.en.ts")).toContain("never the text of the message or the attached wish");
   });
@@ -571,7 +580,10 @@ describe("notifications d'activité : quand les proposer", () => {
     expect(screen).toContain("if (backFromNotification && activityPushOn && notifications && showsActivity(notifications)) offerActivityPush();");
     expect(screen).toContain("}, [backFromNotification, activityPushOn, notifications, offerActivityPush]);");
     expect(screen).toContain("if (openedNotification.current) setBackFromNotification(true);");
-    expect(screen).toContain("const open = () => {\n      openedNotification.current = true;");
+    // Fluidité (30 décembre 2026) : les lignes de l'Activité sont mémorisées ; leurs gestes ne changent jamais d'identité.
+    const open = screen.slice(screen.indexOf("function open(notification: AppNotification"), screen.indexOf("const gestures = useStableHandlers"));
+    expect(open).toContain("openedNotification.current = true;");
+    expect(open.indexOf("openedNotification.current = true;")).toBeLessThan(open.indexOf("router.push("));
     expect(screen).not.toContain("if (activityPushOn && notifications && showsActivity(notifications)) offerActivityPush();");
     expect(screen).toContain("{activityPushOffer.sheet}");
     const sheet = read("components/push-offer-sheet.tsx");
@@ -813,7 +825,8 @@ describe("notifications d'activité : textes en français et en anglais", () => 
       return notes.slice(start, notes.indexOf("\n```\n", start));
     };
     // Le libellé anglais des feuilles : « Turn on notifications » (messages, alertes) ou « Turn on » (activité).
-    expect(part("## 3. Version anglaise")).toContain('iOS permission is asked only after "Turn on" on an explanation sheet, or when the person turns on a switch in Settings, never at launch.');
+    // Raccourci le 30 décembre 2026 (limite d'Apple : 4 000 octets), même sens.
+    expect(part("## 3. Version anglaise")).toContain('iOS permission asked only after "Turn on" on an explanation sheet, or a switch in Settings, never at launch.');
     expect(notes).not.toContain('"Enable notifications"');
     expect(en.activityPush.enable).toBe("Turn on");
     expect(en.push.offerAccept).toMatch(/^Turn on /);

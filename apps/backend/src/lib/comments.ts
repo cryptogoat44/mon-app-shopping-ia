@@ -1,6 +1,7 @@
 import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { z } from "zod";
 import { fetchBlockedUserIds } from "./blocks.js";
+import { readAhead } from "./readAhead.js";
 import { reportedIdsFor } from "./reportedByViewer.js";
 import { DatabaseReadError } from "./validation.js";
 import { findViewablePost, type PostRef } from "./visibility.js";
@@ -132,15 +133,20 @@ export interface ShownComment {
 export async function findShownComment(fastify: FastifyInstance, log: FastifyBaseLogger, viewerId: string, commentId: string): Promise<ShownComment | null> {
   const comment = await readThreadComment(fastify, commentId);
   if (comment === null || comment.hidden_at !== null) return null;
+  // Lectures indépendantes, lancées ensemble ; jugées ensuite dans le même ordre
+  // qu'avant : la publication d'abord, puis le commentaire, puis celui d'origine.
+  const blockedRead = readAhead(fetchBlockedUserIds(fastify, viewerId));
+  const reportedRead = readAhead(reportedIdsFor(fastify, log, viewerId, "comment"));
+  const parentRead = readAhead(comment.parent_id !== null ? readThreadComment(fastify, comment.parent_id) : Promise.resolve(null));
   const post = await findViewablePost(fastify, viewerId, comment.post_id);
   if (post === null) return null;
-  const [blocked, reportedIds] = await Promise.all([fetchBlockedUserIds(fastify, viewerId), reportedIdsFor(fastify, log, viewerId, "comment")]);
+  const [blocked, reportedIds] = await Promise.all([blockedRead, reportedRead]);
   const reported = new Set(reportedIds);
   const shown = (row: ThreadComment) => row.hidden_at === null && !blocked.has(row.user_id) && !reported.has(row.id);
   if (!shown(comment)) return null;
   let root = comment;
   if (comment.parent_id !== null) {
-    const parent = await readThreadComment(fastify, comment.parent_id);
+    const parent = await parentRead;
     if (parent === null || parent.post_id !== comment.post_id || !shown(parent)) return null;
     root = parent;
   }

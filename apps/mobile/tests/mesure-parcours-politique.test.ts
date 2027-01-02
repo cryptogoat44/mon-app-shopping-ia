@@ -24,10 +24,10 @@ describe("politique de confidentialité : étapes du parcours et temps d'attente
     const fr = section(privacyPolicy, "Les données que nous utilisons");
     const en = section(privacyPolicyEn, "The data we use");
     expect(fr).toContain(
-      "Des statistiques d'usage, SEULEMENT si vous l'acceptez (case facultative, décochée par défaut) : les actions que vous faites dans l'app (par exemple lancer une recherche, ajouter une pièce, publier, commenter, suivre un compte), les étapes du parcours et les temps d'attente, avec le seul identifiant interne de votre compte et quelques précisions choisies à l'avance (catégorie, visibilité choisie, nombre de résultats…). Jamais votre nom, votre e-mail, les mots que vous tapez, le texte de vos commentaires ou légendes, ni les adresses de vos images."
+      "Des statistiques d'usage, SEULEMENT si vous l'acceptez (question facultative, jamais posée à l'inscription ; sans réponse de votre part, c'est non) : les actions que vous faites dans l'app (par exemple lancer une recherche, ajouter une pièce, publier, commenter, suivre un compte), les étapes du parcours et les temps d'attente, avec le seul identifiant interne de votre compte et quelques précisions choisies à l'avance (catégorie, visibilité choisie, nombre de résultats…). Jamais votre nom, votre e-mail, les mots que vous tapez, le texte de vos commentaires ou légendes, ni les adresses de vos images."
     );
     expect(en).toContain(
-      "Usage statistics, ONLY if you agree (optional box, unticked by default): the actions you take in the app (for example starting a search, adding a piece, publishing, commenting, following an account), the steps of the journey and waiting times, with only the internal identifier of your account and a few predefined details (category, chosen visibility, number of results…). Never your name, email address, the words you type, the text of your comments or captions, or the addresses of your images."
+      "Usage statistics, ONLY if you agree (optional question, never asked at sign-up; if you don't answer, it is no): the actions you take in the app (for example starting a search, adding a piece, publishing, commenting, following an account), the steps of the journey and waiting times, with only the internal identifier of your account and a few predefined details (category, chosen visibility, number of results…). Never your name, email address, the words you type, the text of your comments or captions, or the addresses of your images."
     );
   });
 });

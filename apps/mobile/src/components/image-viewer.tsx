@@ -23,6 +23,7 @@ import { color, font, radius, space } from "@/theme/tokens";
 import { duration, easing, spring } from "@/theme/motion";
 import { themedStyles } from "@/theme/themed-styles";
 import { touchDistance } from "@/lib/avatar-crop";
+import { useWindowOpen } from "@/lib/open-windows";
 import { holdLightStatusBar } from "@/lib/preferences-context";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useScreenReader } from "@/lib/use-screen-reader";
@@ -513,6 +514,7 @@ export function ImageViewer({ hdUri, fallbackUri, label, onClose }: { hdUri?: st
   latest.current = { view, frame };
   // Heure claire tant que le plein écran (sombre) est ouvert ; à sa fermeture, le style du thème est rendu à iOS.
   useEffect(() => holdLightStatusBar(), []);
+  useWindowOpen(true);
 
   const responder = useMemo(() => {
     let base: ViewerView = VIEWER_START;

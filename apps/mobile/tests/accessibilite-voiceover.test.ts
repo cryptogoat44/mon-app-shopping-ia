@@ -43,7 +43,6 @@ describe("les chargements disent « Chargement… » (silhouettes, R25)", () => 
       "app/(app)/(tabs)/activite.tsx",
       "app/(app)/(tabs)/feed/index.tsx",
       "app/(app)/(tabs)/profile/index.tsx",
-      "app/(app)/(tabs)/messages.tsx",
       "app/(app)/profil.tsx",
       "components/saved-posts-grid.tsx",
       "components/member-list.tsx",
@@ -51,7 +50,11 @@ describe("les chargements disent « Chargement… » (silhouettes, R25)", () => 
       expect(read(file), file).toContain("<FirstLoadPlaceholder");
     }
     expect(read("components/wishlist-panel.tsx")).toContain("<LoadingIndicator style={styles.firstLoader} />");
-    expect(read("app/(app)/conversation.tsx")).toContain("<FirstLoadPlaceholder label={t.messages.loadingConversation} maxWidth={640} />");
+    // 1er janvier 2027 (essai du build 16) : les Messages sont lus d'avance ; s'il faut attendre, « Chargement… » se lit tout de suite, la roue ne se
+    // montre qu'après un instant (LateLoading).
+    expect(refresh).toMatch(/export function LateLoading[\s\S]*?\{\.\.\.loadingAccessibility\(label \?\? t\.common\.loading\)\}/);
+    expect(read("app/(app)/(tabs)/messages.tsx")).toContain("<LateLoading style={styles.late} />");
+    expect(read("app/(app)/conversation.tsx")).toContain("<LateLoading style={styles.late} label={t.messages.loadingConversation} />");
     for (const file of [
       "app/(app)/looks-partages.tsx",
       "app/(app)/blocked-users.tsx",
@@ -118,15 +121,16 @@ describe("une ligne, une phrase qui dit tout (qui, quand, prix, non lu)", () => 
     const profile = read("app/(app)/(tabs)/profile/index.tsx");
     // Nouveau look (version 8) : les compteurs communs des deux profils (components/profile-count.tsx) ; chacun, son nombre
     // et son mot, un seul arrêt.
-    expect(profile).toContain("{ value: vaultTotal, label: t.profile.purchases, accessibilityLabel: t.profile.purchasesCount(vaultTotal) },");
+    // Essai du build 16 (30 décembre 2026) : pas encore lu (hors ligne), jamais « 0 achat » : le mot seul (tests/essai-build-16.test.ts).
+    expect(profile).toContain("{ value: vaultTotal, label: t.profile.purchases, accessibilityLabel: vaultTotal === null ? t.profile.purchases : t.profile.purchasesCount(vaultTotal) },");
     expect(profile).toContain("{ value: profile?.postsCount ?? 0, label: t.profile.posts, accessibilityLabel: t.profile.postsCount(profile?.postsCount ?? 0) },");
     const stats = read("components/profile-count.tsx");
     expect(stats).toContain("<View key={item.label} style={styles.item} accessible accessibilityLabel={item.accessibilityLabel} testID={item.testID}>");
     expect(stats).toContain('accessibilityRole="link" accessibilityLabel={item.accessibilityLabel} testID={item.testID}>');
     expect(fr.profile.purchasesCount(1)).toBe("1 achat");
     expect(en.profile.postsCount(3)).toBe("3 posts");
-    // Nouveau look (version 6) : la coche et les mots « Achat vérifié », écrits sous la pièce, un seul arrêt.
-    expect(read("components/post-card.tsx")).toMatch(/<View style=\{styles\.verified\} accessible accessibilityLabel=\{t\.profile\.verified\}>\s*<VerifiedIcon [^>]*\/>\s*<Text style=\{styles\.verifiedLabel\}>\{t\.profile\.verified\}<\/Text>/);
+    // Les mots « Achat vérifié », écrits sous la pièce ; la coche, elle, est sur la photo et se tait (30 décembre 2026).
+    expect(read("components/post-card.tsx")).toContain("{verified ? <Text style={styles.verified}>{t.profile.verified}</Text> : null}");
   });
 
   it("les actions d'un commentaire disent lequel ; la grande photo d'un résultat ne répète pas le nom", () => {

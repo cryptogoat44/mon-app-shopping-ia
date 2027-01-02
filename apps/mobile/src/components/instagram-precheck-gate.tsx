@@ -4,15 +4,15 @@
 // - Le lecteur officiel est monté TOUT DE SUITE (`children`, sous son propre voile « Préparation… ») et, en même
 //   temps : la pré-lecture des oui/non par le téléphone (lib/instagram-precheck.ts, seulement avec l'accord du lecteur
 //   d'Instagram : la règle du build 6) et les pièces déjà trouvées depuis la vidéo (GET /api/video-links/pieces).
-// - La pré-lecture est attendue au plus IG_PRECHECK_WAIT_MS. Non lisible → la carte « À voir dans Instagram »
-//   (components/instagram-elsewhere-card.tsx) prend la place du lecteur ; lisible, inconnu ou trop tard → le lecteur,
-//   qui continue. Un verdict arrivé après l'attente n'est PAS appliqué : il est seulement compté (`late`) ; le script
-//   de la carte relit de toute façon les mêmes oui/non (filet), et l'appelant passe alors `unplayable`.
-// - `unplayable` (de l'appelant : Meta refuse l'intégration, ou le script lit que la vidéo ne se lit pas ici) → la
-//   carte, avec sa raison.
+// - La pré-lecture est attendue au plus IG_PRECHECK_WAIT_MS, puis le lecteur continue sans elle. Ce qu'elle dit est une
+//   LECTURE parmi d'autres (`onRead`) : l'appelant les compte avec celles du lecteur et la réponse de Meta
+//   (lib/instagram-verdict.ts). Avant le 1er janvier 2027, son « non » mettait la carte à lui seul, et pour de bon.
+// - Un « non » est relu d'ici, sous « Préparation… » ; quand les lectures s'accordent, la carte « À voir dans
+//   Instagram » (components/instagram-elsewhere-card.tsx) prend la place du lecteur, et le téléphone vérifie encore
+//   derrière elle, aussi au retour dans l'app : un seul « oui » rend la place au lecteur.
 // - Cas inconnu (mur de connexion, réseau, page changée) : jamais la carte, on ne dit jamais « réservée ».
 import { createContext, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Animated, Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Animated, AppState, Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "@/components/safe-area";
 import { useRouter } from "expo-router";
 import { normalizeVideoLink } from "@monapp/shared-types";
@@ -23,9 +23,11 @@ import { t } from "@/i18n";
 import { track } from "@/lib/analytics";
 import { fetchFoundPieces } from "@/lib/api";
 import { precheckInstagram } from "@/lib/instagram-precheck";
-import { igCardDecision, playabilityKind, playabilityVerdict, type IgCardReason } from "@/lib/instagram-playability";
+import { playabilityKind, playabilityVerdict } from "@/lib/instagram-playability";
+import { IG_CARD_LOOKS_MAX, igCard, igDisputed, igNextLook, type IgReading, type IgReadings } from "@/lib/instagram-verdict";
 import { isNetworkError } from "@/lib/network-error";
 import { readPlayerConsent } from "@/lib/player-access";
+import { autoRetryBudget } from "@/lib/player-patience";
 import { PLAYER_CONSENT_GATE } from "@/lib/spot-flags";
 import { closeSpotter } from "@/lib/spot-navigation";
 import { pendingVideoLinks } from "@/lib/pending-video-link-store";
@@ -33,7 +35,7 @@ import { InstagramElsewhereCard, type FoundPiecesState } from "@/components/inst
 import { SpotFlowHeader } from "@/components/spot-flow-header";
 import { themedStyles } from "@/theme/themed-styles";
 
-/** L'attente la plus longue de la pré-lecture ; au-delà, l'écran du build 8, et le verdict tardif n'est que compté. */
+/** L'attente la plus longue de la pré-lecture ; au-delà, le lecteur continue sans elle. */
 export const IG_PRECHECK_WAIT_MS = 1_500;
 
 /** Build 10 (enregistrement d'écran du fondateur du 13 décembre 2026 : à l'ouverture d'une publication de photos, la
@@ -48,8 +50,6 @@ export const IgKnownKindContext = createContext<"video" | "photos" | "mixed" | n
 export const IgPreReadContext = createContext<{ aspect: number | null; settled: boolean }>({ aspect: null, settled: true });
 /** Le fondu court commun (theme/motion.ts ; 200 ms avant). */
 const FADE_MS = duration.quick;
-
-type GateState = { kind: "waiting" } | { kind: "card"; reason: IgCardReason } | { kind: "children" };
 
 /** Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter, la même que le lecteur. */
 function TopBar({ onBack }: { onBack: () => void }) {
@@ -70,11 +70,17 @@ export function InstagramNotStartingLine({ url }: { url: string }) {
   );
 }
 
-export function InstagramPrecheckGate({ url, unplayable = null, children }: { url: string; unplayable?: IgCardReason | null; children: ReactNode }) {
+/** `readings` : toutes les lectures, comptées par l'appelant ; `paused` : l'écran est recouvert, rien ne part ; `held` : le
+ * membre a une pièce entourée ou une recherche en cours sur le lecteur, la carte attend qu'il ait fini. */
+export function InstagramPrecheckGate({ url, readings, paused, held, onRead, children }: { url: string; readings: IgReadings; paused: boolean; held: boolean; onRead: (reading: IgReading) => void; children: ReactNode }) {
   const router = useRouter();
   const link = normalizeVideoLink(url);
   const openUrl = link?.canonicalUrl ?? url;
-  const [state, setState] = useState<GateState>({ kind: "waiting" });
+  /** La première lecture est finie, ou l'attente passée. */
+  const [settled, setSettled] = useState(false);
+  /** Les lectures du téléphone faites avant la carte, et derrière elle. */
+  const [looks, setLooks] = useState(0);
+  const [cardLooks, setCardLooks] = useState(0);
   const [knownKind, setKnownKind] = useState<"video" | "photos" | "mixed" | null>(null);
   const [knownAspect, setKnownAspect] = useState<number | null>(null);
   const [pieces, setPieces] = useState<FoundPiecesState>({ kind: "loading" });
@@ -97,39 +103,28 @@ export function InstagramPrecheckGate({ url, unplayable = null, children }: { ur
 
   useEffect(() => {
     const run = new AbortController();
-    let decided = false;
+    let late = false;
     loadPieces();
     const timer = setTimeout(() => {
-      if (decided) return;
-      decided = true;
-      setState({ kind: "children" });
+      late = true;
+      setSettled(true);
     }, IG_PRECHECK_WAIT_MS);
     void (async () => {
       // Le téléphone ne contacte Instagram qu'avec l'accord du lecteur d'Instagram (règle du build 6) ; sans lui,
       // aucune pré-lecture, rien n'est compté, et l'écran du build 8 demande l'accord comme avant.
       const consent = PLAYER_CONSENT_GATE ? (await readPlayerConsent()).instagram : true;
       if (run.signal.aborted) return;
-      if (!consent) {
-        if (!decided) {
-          decided = true;
-          clearTimeout(timer);
-          setState({ kind: "children" });
-        }
-        return;
+      if (consent) {
+        const precheck = await precheckInstagram(url, { signal: run.signal });
+        if (run.signal.aborted) return;
+        if (precheck.playable === true) setKnownKind(precheck.kind);
+        if (precheck.playable === true) setKnownAspect(precheck.aspect);
+        track("ig_playability", { verdict: playabilityVerdict(precheck), source: "precheck", kind: playabilityKind(precheck), late: late ? "yes" : "no" });
+        setLooks(1);
+        onRead(precheck);
       }
-      const precheck = await precheckInstagram(url, { signal: run.signal });
-      if (run.signal.aborted) return;
-      if (precheck.playable === true) setKnownKind(precheck.kind);
-      if (precheck.playable === true) setKnownAspect(precheck.aspect);
-      track("ig_playability", { verdict: playabilityVerdict(precheck), source: "precheck", kind: playabilityKind(precheck), late: decided ? "yes" : "no" });
-      if (decided) return;
-      decided = true;
       clearTimeout(timer);
-      const decision = igCardDecision({ precheck, embed: "pending" });
-      if (decision.show !== "card") return setState({ kind: "children" });
-      // « Votre prochaine capture d'écran (dans les 10 minutes) sera associée à cette vidéo » : le lien est mis en attente.
-      void pendingVideoLinks.hold({ url: openUrl, platform: "instagram", creatorHandle: link?.creatorHandle ?? null });
-      setState({ kind: "card", reason: decision.reason });
+      setSettled(true);
     })();
     return () => {
       run.abort();
@@ -139,21 +134,58 @@ export function InstagramPrecheckGate({ url, unplayable = null, children }: { ur
     // Une visite par lien (lecteur.tsx monte un nouvel écran pour un autre lien).
   }, [url]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // La carte arrive en fondu (gardé sous « Réduire les animations » : un fondu, pas un mouvement) : plus bas.
-
-  // L'appelant sait que la vidéo ne se lit pas ici (Meta refuse l'intégration ; le script de la carte l'a lu) : la carte.
-  const cardReason = state.kind === "card" ? state.reason : unplayable;
+  const cardReason = held ? null : igCard(readings);
+  const carded = cardReason !== null;
+  // Un « non » relu, puis la carte vérifiée : une lecture à la fois, comptée avec les autres essais automatiques de l'heure.
+  const wait = igNextLook({ readings, looks, cardLooks });
+  const watched = !paused && !held && (wait !== null || (carded && cardLooks < IG_CARD_LOOKS_MAX && !igDisputed(readings)));
   useEffect(() => {
-    if (state.kind === "card" || unplayable === null) return;
+    if (!watched) return;
+    const run = new AbortController();
+    let gone = false;
+    const look = () => {
+      if (gone) return;
+      gone = true;
+      const now = Date.now();
+      const allowed = autoRetryBudget.waitMs("look", now) === 0;
+      if (allowed) autoRetryBudget.take("look", now);
+      void (allowed ? precheckInstagram(url, { signal: run.signal }) : Promise.resolve(null)).then((precheck) => {
+        if (run.signal.aborted) return;
+        if (carded) setCardLooks((count) => count + 1);
+        else setLooks((count) => count + 1);
+        // La sorte et le format d'abord : le lecteur rouvert prend le bon cadre dès son montage.
+        if (precheck?.playable === true) {
+          setKnownKind(precheck.kind);
+          setKnownAspect(precheck.aspect);
+        }
+        if (precheck) onRead(precheck);
+      });
+    };
+    const timer = wait === null ? null : setTimeout(look, wait);
+    // De retour dans l'app (après Instagram, ou une capture) : la carte vérifie tout de suite.
+    const app = AppState.addEventListener("change", (next) => {
+      if (carded && next === "active") look();
+    });
+    return () => {
+      run.abort();
+      if (timer) clearTimeout(timer);
+      app.remove();
+    };
+  }, [watched, wait, carded, looks, cardLooks, url, onRead]);
+
+  // « Votre prochaine capture d'écran (dans les 10 minutes) sera associée à cette vidéo » : le lien est mis en attente.
+  useEffect(() => {
+    if (!carded) return;
     void pendingVideoLinks.hold({ url: openUrl, platform: "instagram", creatorHandle: link?.creatorHandle ?? null });
-    // Une fois, quand l'appelant le dit.
+    // Une fois, quand la carte arrive.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unplayable]);
+  }, [carded]);
+  // La carte arrive en fondu (gardé sous « Réduire les animations » : un fondu, pas un mouvement).
   useEffect(() => {
     if (cardReason !== null) Animated.timing(opacity, { toValue: 1, duration: FADE_MS, easing: easing.standard, useNativeDriver: Platform.OS !== "web" }).start();
   }, [cardReason, opacity]);
 
-  const preRead = useMemo(() => ({ aspect: knownAspect, settled: state.kind !== "waiting" }), [knownAspect, state.kind]);
+  const preRead = useMemo(() => ({ aspect: knownAspect, settled }), [knownAspect, settled]);
 
   // Pendant la pré-lecture et ensuite : le lecteur officiel, monté tout de suite (sous son propre voile) ; build 11 :
   // celui d'une publication attend la fin de la pré-lecture (1,5 s au plus), dans la page d'attente.

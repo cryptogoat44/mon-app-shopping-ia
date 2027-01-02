@@ -268,9 +268,10 @@ function numberedImages(frames: readonly FrameForAi[]): ContentBlock[] {
   ]);
 }
 
-/** Mêmes réglages pour les deux modes : modèle, plafond de la réponse,
+/** Mêmes réglages pour les deux modes (et pour le contrôle des images de
+ * l'essayage, lib/tryon/pictureCheck.ts) : modèle, plafond de la réponse,
  * effort bas et pas de réflexion préalable (modèles récents). */
-function messagesRequest<Schema>(system: string, content: ContentBlock[], schema: Schema, options: MomentsRequestOptions): MessagesRequestBody<Schema> {
+export function messagesRequest<Schema>(system: string, content: ContentBlock[], schema: Schema, options: MomentsRequestOptions): MessagesRequestBody<Schema> {
   const body: MessagesRequestBody<Schema> = {
     model: options.model,
     max_tokens: MAX_OUTPUT_TOKENS,
@@ -406,7 +407,7 @@ export function excludeFace(box: CropRect, faceBottomPx: number, height: number)
 /** Contrôles d'API communs aux deux modes : un refus du modèle donne
  * « refused », tout arrêt autre que « end_turn » ou une réponse sans JSON
  * lisible, « invalid_output ». Renvoie le JSON du modèle, encore à valider. */
-function readModelOutput(json: unknown): { output: unknown; usage: { inputTokens: number; outputTokens: number } } {
+export function readModelOutput(json: unknown): { output: unknown; usage: { inputTokens: number; outputTokens: number } } {
   const parsed = apiResponseSchema.safeParse(json);
   if (!parsed.success) throw new VideoAiError("invalid_output");
   const response = parsed.data;
@@ -489,7 +490,7 @@ export function parsePiecesResponse(json: unknown, frames: readonly FrameForAi[]
  * d'hôtes, délai de 30 s). Toute réponse non réussie — limite de dépense
  * atteinte (400), trop de requêtes (429), panne (5xx), délai dépassé — donne
  * VideoAiError("unavailable") ; un corps illisible, « invalid_output ». */
-async function postToAnthropic(body: MomentsRequestBody | PiecesRequestBody, apiKey: string, timeoutMs: number = REQUEST_TIMEOUT_MS): Promise<unknown> {
+export async function postToAnthropic(body: MessagesRequestBody<unknown>, apiKey: string, timeoutMs: number = REQUEST_TIMEOUT_MS): Promise<unknown> {
   let response: Response;
   try {
     response = await safeFetch(ANTHROPIC_MESSAGES_URL, {

@@ -46,6 +46,8 @@ import {
 } from "@monapp/shared-types";
 import { COLLECTION_ROWS, ITEM_COLUMNS, ITEM_ROWS, isRemovedCopy, ownCopyUrl, readCopies, type CollectionRow } from "./collections.js";
 import { messageActionsReady } from "./messaging.js";
+import { ADMIN_LINK_SECONDS, keptFiles, withSignedPhotos } from "./moderationFiles.js";
+import { shareCards, sharesSchemaState } from "./tryon/shares.js";
 import { DatabaseReadError, parseDbRows } from "./validation.js";
 
 /** Décisions affichées par contenu (les plus récentes). */
@@ -165,6 +167,8 @@ interface Loaded {
   /** Messages signalés (lot messages), et l'extrait autour de chacun (du plus ancien au plus récent). */
   messages: Map<string, MessageRow>;
   messageContext: Map<string, MessageRow[]>;
+  /** « Avis » (0064) : les messages signalés qui portent l'image d'un essai encore gardée, et ses dimensions. */
+  tryonImages: Map<string, { width: number; height: number }>;
   /** Collections signalées (lot modération des collections), et leurs dernières envies. */
   collections: Map<string, CollectionRow>;
   collectionPreviews: Map<string, { itemCount: number; items: ModerationCollectionItem[] }>;
@@ -248,6 +252,21 @@ async function loadMessageContext(fastify: FastifyInstance, messages: MessageRow
   return new Map(entries);
 }
 
+/** « Avis » (0064) : les images d'essai des messages signalés, que la
+ * modération doit pouvoir juger. Que l'essayage soit allumé ou non ; sans
+ * 0064, aucune. Seulement le message signalé : jamais une image d'un message
+ * qui l'entoure. Lecture impossible : la file répond une erreur, plutôt qu'un
+ * message signalé montré sans dire qu'il porte une image. */
+async function loadTryonImages(fastify: FastifyInstance, messages: MessageRow[]): Promise<Map<string, { width: number; height: number }>> {
+  const ids = messages.filter((message) => message.wish_title !== null).map((message) => message.id);
+  if (ids.length === 0) return new Map();
+  const state = await sharesSchemaState(fastify);
+  if (state === "unknown") throw new DatabaseReadError("Essais envoyés illisibles");
+  if (state === "absent") return new Map();
+  const cards = await shareCards(fastify, ids);
+  return new Map([...cards].flatMap(([id, { image }]) => (image ? [[id, { width: image.width, height: image.height }] as const] : [])));
+}
+
 /** Les dernières envies de chaque collection signalée (comme les amis les
  * voient : titre, copie de l'image) et leur nombre. Rien d'autre de la
  * collection n'est lu (ni prix, ni lien, ni notes). */
@@ -317,9 +336,10 @@ async function loadAll(fastify: FastifyInstance, rows: QueueRow[], options: Queu
   for (const comment of targets.comments) userIds.add(comment.user_id);
   for (const piece of targets.pieces) userIds.add(piece.sender_id);
   for (const collection of targets.collections) userIds.add(collection.user_id);
-  const [messageContext, collectionPreviews] = await Promise.all([
+  const [messageContext, collectionPreviews, tryonImages] = await Promise.all([
     loadMessageContext(fastify, targets.messages, messageActions),
     loadCollectionPreviews(fastify, targets.collections),
+    loadTryonImages(fastify, targets.messages),
   ]);
   for (const extract of messageContext.values()) for (const message of extract) userIds.add(message.sender_id);
   for (const action of targets.actions) if (action.admin_id) userIds.add(action.admin_id);
@@ -335,6 +355,7 @@ async function loadAll(fastify: FastifyInstance, rows: QueueRow[], options: Queu
     pieces: new Map(targets.pieces.map((piece) => [piece.id, piece])),
     messages: new Map(targets.messages.map((message) => [message.id, message])),
     messageContext,
+    tryonImages,
     collections: new Map(targets.collections.map((collection) => [collection.id, collection])),
     collectionPreviews,
     profiles: new Map(people.profiles.map((profile) => [profile.id, profile])),
@@ -427,6 +448,7 @@ function previewOf(row: QueueRow, data: Loaded): ModerationPreview {
       context,
       ...(typeof message.deleted_at === "string" ? { deletedAt: message.deleted_at } : {}),
       ...(message.shared_post === true ? { sharedPost: true } : {}),
+      ...(data.tryonImages.has(message.id) ? { tryonImage: { messageId: message.id, ...data.tryonImages.get(message.id)! } } : {}),
     };
   }
   if (row.target_type === "collection") {
@@ -524,5 +546,9 @@ export async function buildModerationItems(
 ): Promise<ModerationItem[]> {
   if (rows.length === 0) return [];
   const data = await loadAll(fastify, rows, options);
-  return rows.map((row) => toItem(row, data, options));
+  const items = rows.map((row) => toItem(row, data, options));
+  // Photos rangées dans l'espace privé (0069) : l'administrateur doit pouvoir
+  // les juger. Une adresse signée courte, pour lui seul.
+  const authors = items.flatMap((item) => (item.preview.kind === "missing" ? [] : [item.preview.author.id]));
+  return withSignedPhotos(fastify, items, await keptFiles(fastify, authors), ADMIN_LINK_SECONDS);
 }

@@ -8,14 +8,21 @@ import { activityPushReady, pushSchemaState } from "./push.js";
 import type { SchemaState } from "./schemaState.js";
 import { wishAlertsSchemaState, wishAlertsSchemaVersion } from "./wishAlertsSchema.js";
 import { tryonSchemaState } from "./tryon/schema.js";
+import { tryonPostsSchemaState } from "./tryon/posts.js";
+import { sharesSchemaState } from "./tryon/shares.js";
 import { videoMemoryStoredState } from "./videoMemory.js";
 import { privateAccountsReady } from "./audience.js";
 import { commentThreadsReady } from "./comments.js";
 import { postExtrasReady } from "./postExtras.js";
 import { savedPostsReady } from "./savedPosts.js";
 import { LOOK_IMAGE_BUCKET, lookImagePath, lookPagesSchemaState, lookUrl } from "./lookPages.js";
+import { usageStatsSchemaState } from "./usageStats/schema.js";
 import { postVisibleTo, readAudience, type Audience } from "./audience.js";
 import { memberQuotasSchemaState } from "./memberQuotas.js";
+import { formulasSchemaState } from "./formulas/formula.js";
+import { purchasesSchemaState } from "./affiliation/purchases.js";
+import { countrySchemaState } from "./memberCountry.js";
+import { moderationFilesSchemaState, withTemporaryLinks } from "./moderationFiles.js";
 
 // Export RGPD (droit d'accès et de portabilité) : lecture de TOUTES les
 // données personnelles d'un compte. Toute nouvelle table contenant des
@@ -149,13 +156,53 @@ export interface ExportData {
    * création et d'expiration. Seulement les pages encore gardées : une page
    * arrêtée ou expirée est effacée. */
   sharedLooks: ExportRow[];
+  /** « Avis » (migration 0064) : les images d'essai que vous avez envoyées à
+   * un ami — à qui, les pièces, quand, jusqu'à quand. Jamais l'image ni son
+   * nom de fichier : elle se voit dans la conversation, 30 jours au plus. */
+  tryonShares: ExportRow[];
+  /** Les trois formules (migration 0063) : vos périodes d'abonnement Apple (la
+   * formule, ses dates, si elle se renouvelle, un remboursement). Ces quatre
+   * clés n'existent pas sans 0063 : le fichier est alors celui d'avant. */
+  applePeriods?: ExportRow[];
+  /** … vos bonus d'achat (le réseau, la référence de la commande, ce qu'elle
+   * a ajouté, la date)… */
+  purchaseBonuses?: ExportRow[];
+  /** … ce que vous avez consommé, période par période (13 mois au plus)… */
+  memberUsage?: ExportRow[];
+  /** … et les mois où vos liens vers les boutiques portaient une référence
+   * anonyme, pour vous rendre vos bonus. Jamais la référence elle-même. */
+  rewardRefs?: ExportRow[];
+  /** Achats signalés par une boutique partenaire (migrations 0068 et 0071) ; clé absente sans elles. */
+  reportedPurchases?: ExportRow[];
+  /** Vos photos masquées ou retirées par la modération (migration 0069), avec
+   * une adresse qui s'ouvre un jour ; clé absente sans elle. */
+  moderatedPhotos?: ExportRow[];
+  /** « Avis dans le Fil » (migration 0067) : ce que vos publications d'essai
+   * ont de plus qu'une photo (les pièces, l'avis demandé, quand ; l'image et le
+   * texte sont dans `posts` et `postMedia`)… */
+  tryonPosts: ExportRow[];
+  /** … et vos réponses aux essais publiés par d'autres : la publication, la
+   * question, votre choix, quand. Jamais les réponses des autres. */
+  tryonVotes: ExportRow[];
   /** Quotas par membre (migration 0053) : vos droits d'abonnement (le type,
    * la date de fin, d'où vient l'information, la dernière mise à jour)… */
   memberEntitlements: ExportRow[];
   /** … et vos compteurs du mois civil (heure de Paris) : recherches
    * comptées dans la part du mois, essais gratuits utilisés, essais offerts
-   * restants. Calculés à partir des données ci-dessus ; null sans 0053. */
+   * restants. Calculés à partir des données ci-dessus ; null sans 0053, et
+   * avec 0063 (rien n'est plus compté par mois civil : memberUsage). */
   monthlyQuota: ExportRow | null;
+  /** Le dernier pays connu de votre compte (migration 0073) : deux lettres et
+   * un jour ; il ferme l'essayage et les statistiques là où ils ne sont pas
+   * proposés… */
+  memberCountry?: ExportRow[];
+  /** … et le numéro de vos essais chez le prestataire qui fabrique l'image,
+   * gardé pour lui demander de les effacer. Clés absentes sans 0073. */
+  tryonProviderJobs?: ExportRow[];
+  /** Statistiques sur les pièces (migration 0066), seulement pour un membre
+   * qui l'a accepté : l'action, le jour (jamais l'heure), la pièce, sa marque,
+   * sa catégorie, son prix, le pays. Clé absente sans 0066. */
+  usageEvents?: ExportRow[];
 }
 
 /** Sections de l'export (toutes les clés sauf la date de l'export). */
@@ -274,14 +321,40 @@ export function alertExportColumns(version: number): { watches: string; tracking
 }
 
 // Essayage virtuel (migration 0042). Aucune image n'existe dans la base :
-// ni la photo du membre, ni l'image produite (jamais gardées).
+// ni la photo du membre, ni l'image produite (gardée 30 jours dans le stockage
+// privé s'il l'a envoyée à un ami : TRYON_SHARE_EXPORT_COLUMNS ; rangée avec ses
+// publications s'il l'a publiée : TRYON_POST_EXPORT_COLUMNS).
 export const TRYON_PROFILE_EXPORT_COLUMNS = "age_status, age_checked_at, consent_version, consent_accepted_at, consent_withdrawn_at";
 export const TRYON_EVENT_EXPORT_COLUMNS = "id, item_id, status, credits_used, quota_source, bonus_grant_id, error_code, duration_ms, month, created_at, finished_at";
+/** Avec les trois formules (0063) : l'accord propre à la vidéo et au direct,
+ * le mode de chaque essai, la formule et la période où il compte, sa durée.
+ * Jamais les colonnes de service : numéro du travail chez le fournisseur,
+ * dernier signe de vie, échéance, coût réservé. */
+export const TRYON_PROFILE_EXPORT_COLUMNS_FORMULAS = `${TRYON_PROFILE_EXPORT_COLUMNS}, age_minimum, live_consent_version, live_consent_accepted_at, live_consent_withdrawn_at`;
+export const TRYON_EVENT_EXPORT_COLUMNS_FORMULAS = `${TRYON_EVENT_EXPORT_COLUMNS}, mode, formula, period_start, period_end, max_seconds, seconds, live_started_at, delivered_at, unreported, offered, cost_usd`;
 export const TRYON_BONUS_GRANT_EXPORT_COLUMNS = "id, order_ref, quantity, remaining, expires_at, created_at";
+// « Avis » (migration 0064) : les essais envoyés à un ami. L'empreinte de
+// l'image (tryon_events.result_sha256), effacée au bout de 24 heures, n'est
+// pas exportée : elle ne sert qu'à reconnaître l'image que vous envoyez.
+export const TRYON_SHARE_EXPORT_COLUMNS = "message_id, recipient_id, pieces, created_at, expires_at";
+// « Avis dans le Fil » (migration 0067).
+export const TRYON_POST_EXPORT_COLUMNS = "post_id, pieces, vote, created_at";
 export const TRYON_REPORT_EXPORT_COLUMNS = "id, item_id, reason, comment, created_at";
 
 // Quotas par membre (migration 0053).
 export const MEMBER_ENTITLEMENT_EXPORT_COLUMNS = "entitlement, expires_at, source, updated_at";
+
+// Les trois formules (migration 0063). Jamais les numéros de transaction
+// d'Apple : ils servent au serveur à reconnaître l'abonnement, et le membre
+// les a sur les reçus d'Apple.
+export const APPLE_PERIOD_EXPORT_COLUMNS = "entitlement, started_at, ends_at, revoked_at, will_renew, renews_as, renewal_signed_at, used_searches, used_photos, used_videos, used_live_seconds, product_id, environment, signed_at, updated_at";
+export const PURCHASE_BONUS_EXPORT_COLUMNS = "id, network, order_ref, searches, photos, granted_at";
+export const MEMBER_USAGE_EXPORT_COLUMNS = "period_start, period_end, formula, searches, search_calls, photos, videos, live_seconds, tryon_cost_usd, updated_at";
+export const REWARD_REF_EXPORT_COLUMNS = "month, created_at";
+// Photos de la modération (migration 0069).
+export const MODERATED_PHOTO_EXPORT_COLUMNS = "id, url, reason, state, purge_after, created_at";
+// Achats signalés (migrations 0068 et 0071).
+export const REPORTED_PURCHASE_EXPORT_COLUMNS = "id, network, order_ref, product_match_id, vault_item_id, proves, accepted, state, reported_at";
 
 const PARIS_MONTH = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit" });
 
@@ -584,6 +657,22 @@ async function listSharedLooks(fastify: FastifyInstance, userId: string): Promis
   });
 }
 
+/** Ses réponses aux essais publiés (migration 0067), avec la question posée :
+ * sans elle, « 0 » ou « 1 » ne dirait rien. */
+async function listTryonVotes(db: Db, userId: string): Promise<ExportRow[]> {
+  const rows = await listWhere(db, "post_tryon_votes", "post_id, choice, created_at, updated_at", "voter_id", userId, ["created_at", "post_id"]);
+  const asked = await listIn(
+    db,
+    "post_tryons",
+    "post_id, vote",
+    "post_id",
+    rows.map((row) => String(row.post_id)),
+    ["post_id"]
+  );
+  const voteOf = new Map(asked.map((row) => [row.post_id, row.vote]));
+  return rows.map((row) => ({ post_id: row.post_id, vote: voteOf.get(row.post_id) ?? null, choice: row.choice, created_at: row.created_at, updated_at: row.updated_at }));
+}
+
 export async function collectExport(
   fastify: FastifyInstance,
   userId: string,
@@ -760,18 +849,24 @@ export async function collectExport(
   ]);
   // Essayage virtuel : sans la migration 0042, sections vides.
   const withTryon = present("tryon", await tryonSchemaState(fastify));
+  // Les trois formules : sans la migration 0063, ni leurs sections ni leurs colonnes.
+  const withFormulas = present("formulas", await formulasSchemaState(fastify));
   const [tryonProfile, tryonEvents, tryonBonusGrants, tryonReports] = await Promise.all([
     section(
       "tryonProfile",
       async () => {
         if (!withTryon) return null;
-        const { data, error } = await db.from("tryon_profiles").select(TRYON_PROFILE_EXPORT_COLUMNS).eq("user_id", userId).maybeSingle();
+        const { data, error } = await db.from("tryon_profiles").select(withFormulas ? TRYON_PROFILE_EXPORT_COLUMNS_FORMULAS : TRYON_PROFILE_EXPORT_COLUMNS).eq("user_id", userId).maybeSingle();
         if (error) throw error;
         return (data as ExportRow | null) ?? null;
       },
       null
     ),
-    section("tryonEvents", () => (withTryon ? listWhere(db, "tryon_events", TRYON_EVENT_EXPORT_COLUMNS, "user_id", userId, BY_DATE) : Promise.resolve(none)), none),
+    section(
+      "tryonEvents",
+      () => (withTryon ? listWhere(db, "tryon_events", withFormulas ? TRYON_EVENT_EXPORT_COLUMNS_FORMULAS : TRYON_EVENT_EXPORT_COLUMNS, "user_id", userId, BY_DATE) : Promise.resolve(none)),
+      none
+    ),
     section("tryonBonusGrants", () => (withTryon ? listWhere(db, "tryon_bonus_grants", TRYON_BONUS_GRANT_EXPORT_COLUMNS, "user_id", userId, BY_DATE) : Promise.resolve(none)), none),
     section("tryonReports", () => (withTryon ? listWhere(db, "tryon_reports", TRYON_REPORT_EXPORT_COLUMNS, "user_id", userId, BY_DATE) : Promise.resolve(none)), none),
   ]);
@@ -834,14 +929,74 @@ export async function collectExport(
   const withLooks = present("sharedLooks", await lookPagesSchemaState(fastify));
   const sharedLooks = await section("sharedLooks", () => (withLooks ? listSharedLooks(fastify, userId) : Promise.resolve(none)), none);
 
+  // « Avis » : sans la migration 0064, section vide.
+  const withShares = present("tryonShares", await sharesSchemaState(fastify));
+  const tryonShares = await section(
+    "tryonShares",
+    () => (withShares ? listWhere(db, "tryon_shares", TRYON_SHARE_EXPORT_COLUMNS, "sender_id", userId, ["created_at", "message_id"]) : Promise.resolve(none)),
+    none
+  );
+
+  // « Avis dans le Fil » : sans la migration 0067, sections vides.
+  const withTryonPosts = present("tryonPosts", await tryonPostsSchemaState(fastify));
+  const [tryonPosts, tryonVotes] = await Promise.all([
+    section("tryonPosts", () => (withTryonPosts ? listIn(db, "post_tryons", TRYON_POST_EXPORT_COLUMNS, "post_id", postIds, ["created_at", "post_id"]) : Promise.resolve(none)), none),
+    section("tryonVotes", () => (withTryonPosts ? listTryonVotes(db, userId) : Promise.resolve(none)), none),
+  ]);
+
   // Quotas par membre : sans la migration 0053, aucun droit et aucun compteur du mois.
+  const formulaSections = async () => {
+    const [applePeriods, purchaseBonuses, memberUsage, rewardRefs] = await Promise.all([
+      section("applePeriods", () => listWhere(db, "apple_transactions", APPLE_PERIOD_EXPORT_COLUMNS, "user_id", userId, ["started_at", "transaction_id"]), none),
+      section("purchaseBonuses", () => listWhere(db, "purchase_bonuses", PURCHASE_BONUS_EXPORT_COLUMNS, "user_id", userId, ["granted_at", "id"]), none),
+      section("memberUsage", () => listWhere(db, "member_usage", MEMBER_USAGE_EXPORT_COLUMNS, "user_id", userId, ["period_start"]), none),
+      section("rewardRefs", () => listWhere(db, "reward_refs", REWARD_REF_EXPORT_COLUMNS, "user_id", userId, ["month"]), none),
+    ]);
+    return { applePeriods, purchaseBonuses, memberUsage, rewardRefs };
+  };
+
+  // Quotas par membre : sans la migration 0053, aucun droit et aucun compteur
+  // du mois. Avec 0063, le mois civil ne compte plus rien : la consommation de
+  // chaque période (memberUsage) remplace ce compteur.
   const withQuotas = present("memberEntitlements", await memberQuotasSchemaState(fastify));
   const memberEntitlements = await section(
     "memberEntitlements",
     () => (withQuotas ? listWhere(db, "member_entitlements", MEMBER_ENTITLEMENT_EXPORT_COLUMNS, "user_id", userId, ["entitlement"]) : Promise.resolve(none)),
     none
   );
-  const monthlyQuota = withQuotas ? monthlyQuotaForExport(productSearches, tryonEvents, tryonBonusGrants, withTryon, new Date()) : null;
+  const formulas = withFormulas ? await formulaSections() : {};
+  const monthlyQuota = withQuotas && !withFormulas ? monthlyQuotaForExport(productSearches, tryonEvents, tryonBonusGrants, withTryon, new Date()) : null;
+
+  // Statistiques sur les pièces : sans la migration 0066, aucune clé (l'export reste celui d'avant).
+  const withUsage = present("usageEvents", await usageStatsSchemaState(fastify));
+  const usageEvents = await section(
+    "usageEvents",
+    () => (withUsage ? listWhere(db, "usage_events", "kind, day, piece_name, brand, category, price, currency, country, source", "user_id", userId, ["day", "id"]) : Promise.resolve(none)),
+    none
+  );
+
+  // Achats signalés par une boutique partenaire : sans les migrations 0068 et 0071, aucune clé, de même.
+  const withPurchases = present("reportedPurchases", await purchasesSchemaState(fastify));
+  const reportedPurchases = await section(
+    "reportedPurchases",
+    () => (withPurchases ? listWhere(db, "reported_purchases", REPORTED_PURCHASE_EXPORT_COLUMNS, "user_id", userId, ["reported_at", "id"]) : Promise.resolve(none)),
+    none
+  );
+
+  // Photos masquées ou retirées par la modération : sans la migration 0069, aucune clé, de même.
+  const withModeratedPhotos = present("moderatedPhotos", await moderationFilesSchemaState(fastify));
+  const moderatedPhotos = await section(
+    "moderatedPhotos",
+    async () => (withModeratedPhotos ? withTemporaryLinks(fastify, userId, await listWhere(db, "moderation_files", MODERATED_PHOTO_EXPORT_COLUMNS, "user_id", userId, BY_DATE)) : none),
+    none
+  );
+
+  // Le pays du compte et les numéros d'essai : sans la migration 0073, aucune clé, de même.
+  const withCountry = present("memberCountry", await countrySchemaState(fastify));
+  const [memberCountry, tryonProviderJobs] = await Promise.all([
+    section("memberCountry", () => (withCountry ? listWhere(db, "member_country", "country, seen_on", "user_id", userId, ["seen_on"]) : Promise.resolve(none)), none),
+    section("tryonProviderJobs", () => (withCountry ? listWhere(db, "tryon_provider_jobs", "job, provider, created_at", "user_id", userId, ["created_at", "job"]) : Promise.resolve(none)), none),
+  ]);
 
   const data: ExportData = {
     exportedAt: new Date().toISOString(),
@@ -898,7 +1053,15 @@ export async function collectExport(
     savedPosts,
     memberEntitlements,
     monthlyQuota,
+    ...(withCountry ? { memberCountry, tryonProviderJobs } : {}),
     sharedLooks,
+    tryonShares,
+    tryonPosts,
+    tryonVotes,
+    ...formulas,
+    ...(withUsage ? { usageEvents } : {}),
+    ...(withPurchases ? { reportedPurchases } : {}),
+    ...(withModeratedPhotos ? { moderatedPhotos } : {}),
   };
   return { data, failures };
 }

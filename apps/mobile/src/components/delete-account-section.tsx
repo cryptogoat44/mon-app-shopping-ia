@@ -3,11 +3,15 @@ import { Text, useWindowDimensions, View } from "react-native";
 import { ACCOUNT_DELETION_WORDS, isAccountDeletionWord } from "@monapp/shared-types";
 import { color, font, lineHeight, space, weight } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
+import { formulesText } from "@/i18n/formules";
 import { ApiError, deleteMyAccount } from "@/lib/api";
 import { Button } from "@/components/button";
 import { SettingsDestructiveRow, SettingsGroup } from "@/components/settings-rows";
 import { TextField } from "@/components/text-field";
+import { hasSubscription } from "@/lib/formulas";
+import { manageSubscription } from "@/lib/store-purchase";
 import { blockWidth, buttonLabelMaxScale } from "@/lib/text-fit";
+import { useMembership } from "@/lib/use-membership";
 import { themedStyles } from "@/theme/themed-styles";
 
 /** « Supprimer mon compte » (Réglages) : l'avertissement, puis le mot de
@@ -20,7 +24,9 @@ import { themedStyles } from "@/theme/themed-styles";
  * - le mot tapé reste l'étape de sûreté (décision du 16 décembre : pas d'alerte en plus) ; ouverte, la carte montre
  *   l'avertissement, le champ commun (R8 : plein, arrondi, son libellé lu par VoiceOver ; ni
  *   remplissage automatique, ni correction), l'erreur sous le champ (R28), puis les boutons communs (R9) : « Supprimer
- *   définitivement » en rouge, grisé tant que le mot n'est pas le bon, occupé pendant la suppression ; « Annuler ». */
+ *   définitivement » en rouge, grisé tant que le mot n'est pas le bon, occupé pendant la suppression ; « Annuler ».
+ * Un abonné (30 décembre 2026) : Apple continuerait de le faire payer. C'est dit, avec « Gérer ou résilier ». Une formule
+ * offerte n'est prélevée nulle part : rien n'en est dit. */
 export function DeleteAccountSection({ onDeleted }: { onDeleted: () => Promise<void> }) {
   const [confirming, setConfirming] = useState(false);
   const [typed, setTyped] = useState("");
@@ -30,6 +36,8 @@ export function DeleteAccountSection({ onDeleted }: { onDeleted: () => Promise<v
   const locale = getActiveLocale();
   const word = ACCOUNT_DELETION_WORDS[locale];
   const ready = isAccountDeletionWord(typed, locale) && !deleting;
+  const member = useMembership();
+  const pays = member !== null && hasSubscription(member) && member.willRenew !== false;
 
   async function handleDelete() {
     if (!ready) return;
@@ -58,6 +66,20 @@ export function DeleteAccountSection({ onDeleted }: { onDeleted: () => Promise<v
           {t.settings.deleteAccount}
         </Text>
         <Text style={styles.body}>{t.settings.deleteConfirm}</Text>
+        {pays ? (
+          <>
+            <Text style={styles.body}>{formulesText.mine.deletion}</Text>
+            <Button
+              variant="secondary"
+              fullWidth
+              label={formulesText.mine.manage}
+              accessibilityHint={formulesText.mine.manageHint}
+              onPress={() => void manageSubscription()}
+              disabled={deleting}
+              testID="resilier-avant-de-supprimer"
+            />
+          </>
+        ) : null}
         {/* « ci-dessous » ne se coupe jamais à son trait d'union. */}
         <Text style={styles.body}>{t.settings.deleteTypeWord(word).replace("-", "\u2011")}</Text>
         <TextField

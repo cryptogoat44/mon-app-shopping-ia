@@ -32,6 +32,7 @@ vi.mock("../src/env.js", async (importOriginal) => {
 import type { Resolver } from "../src/lib/publicImage.js";
 import {
   MERCHANT_PAGE_MAX_BYTES,
+  MERCHANT_PAGE_PRICE_MAX_BYTES,
   PAGE_REQUEST_HEADERS,
   extractMerchantImageUrl,
   fetchMerchantPage,
@@ -43,6 +44,7 @@ import {
   upgradeMerchantImage,
   upgradeMerchantImageLater,
 } from "../src/lib/merchantImage.js";
+import { extractShopPage } from "../src/lib/shopPage.js";
 import { fakeSupabase } from "./fakeSupabase.js";
 import rateLimitPlugin from "../src/plugins/rateLimit.js";
 import moderationPlugin from "../src/plugins/moderation.js";
@@ -223,12 +225,26 @@ describe("lecture de la page", () => {
     expect(httpsRequest).toHaveBeenCalledTimes(1);
   });
 
-  it("512 Ko lus au plus : une image annoncée plus loin n'est pas vue", async () => {
-    const filler = Buffer.alloc(MERCHANT_PAGE_MAX_BYTES, " ");
-    answerNext({ status: 200, headers: HTML, body: [filler, Buffer.from(`<meta property="og:image" content="https://cdn.example/loin.jpg">`)] });
+  // Essai du build 17 (31 décembre 2026) : une grande boutique n'écrit son prix qu'après 836 Ko.
+  const PRICE = `<script type="application/ld+json">{"@type":"Product","name":"Sac","offers":{"@type":"Offer","price":"120.00","priceCurrency":"EUR"}}</script>`;
+  const space = (bytes: number) => Buffer.alloc(bytes, " ");
+
+  it("le prix est dans les 512 premiers Ko : rien n'est lu au-delà", async () => {
+    answerNext({ status: 200, headers: HTML, body: [Buffer.from(PRICE), space(MERCHANT_PAGE_MAX_BYTES), Buffer.from(`<meta property="og:image" content="https://cdn.example/loin.jpg">`)] });
+    const near = await fetchMerchantPage(PAGE, PUBLIC);
+    expect(near).toMatchObject({ bytes: MERCHANT_PAGE_MAX_BYTES, truncated: true });
+    expect(extractMerchantImageUrl(near.html, near.url)).toBeNull();
+  });
+
+  it("le prix est plus loin : lu, jusqu'à 1,5 Mo ; au-delà, plus rien", async () => {
+    answerNext({ status: 200, headers: HTML, body: [space(MERCHANT_PAGE_MAX_BYTES), space(330 * 1024), Buffer.from(PRICE), space(100)] });
     const far = await fetchMerchantPage(PAGE, PUBLIC);
-    expect(far.html.length).toBeLessThanOrEqual(MERCHANT_PAGE_MAX_BYTES);
-    expect(extractMerchantImageUrl(far.html, far.url)).toBeNull();
+    expect(extractShopPage(far.html, far.url).offer).toMatchObject({ price: 120, currency: "EUR" });
+    expect(far.truncated).toBe(false);
+    answerNext({ status: 200, headers: HTML, body: [space(MERCHANT_PAGE_PRICE_MAX_BYTES), Buffer.from(PRICE)] });
+    const tooFar = await fetchMerchantPage(PAGE, PUBLIC);
+    expect(tooFar).toMatchObject({ bytes: MERCHANT_PAGE_PRICE_MAX_BYTES, truncated: true });
+    expect(extractShopPage(tooFar.html, tooFar.url).offer).toBeNull();
   });
 });
 

@@ -8,6 +8,7 @@ import { forgetBlockedProfile } from "@/lib/recent-profiles-store";
 import { reportReasonLabel } from "@/lib/moderation-labels";
 import { isContentReport, reportMenuLabel, reportRequest, type ReportTarget } from "@/lib/report-target";
 import { confirmDestructive } from "@/lib/confirm";
+import { forgetKnownContent } from "@/lib/known-content";
 import type { MenuAction } from "@/lib/native-menus";
 import { ActionSheet } from "@/components/action-menu";
 
@@ -69,6 +70,8 @@ export function useReportBlock() {
     }
     // Build 11 : le compte bloqué quitte « Récents » de la recherche de profils (avant le retour à l'écran d'avant).
     forgetBlockedProfile(owner, userId);
+    // Et rien de ce que l'app gardait de lui ne s'affiche d'avance (lib/known-content.ts).
+    forgetKnownContent();
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     showToast(t.moderation.blockSuccess);
     onBlocked?.(userId);

@@ -17,6 +17,7 @@ import {
 import type { ExportLookups } from "./exportLookups.js";
 import {
   APP_LOCALE_LABELS,
+  CONSENT_CHOICE_LABELS,
   CONSENT_TYPE_LABELS,
   CONVERSION_STATUS_LABELS,
   ENTITLEMENT_LABELS,
@@ -38,6 +39,9 @@ import {
   REPORT_HANDLED_LABELS,
   REPORT_REASON_LABELS,
   FEEDBACK_REASON_LABELS,
+  FORMULA_LABELS,
+  MODERATED_PHOTO_LABELS,
+  REPORTED_PURCHASE_LABELS,
   COLLECTION_VISIBILITY_LABELS,
   INVITATION_LABELS,
   MESSAGE_REACTION_LABELS,
@@ -53,8 +57,13 @@ import {
   TRYON_AGE_STATUS_LABELS,
   TRYON_EVENT_STATUS_LABELS,
   TRYON_FAILURE_LABELS,
+  TRYON_MODE_LABELS,
   TRYON_QUOTA_SOURCE_LABELS,
   TRYON_REPORT_REASON_LABELS,
+  TRYON_VOTE_LABELS,
+  USAGE_CATEGORY_LABELS,
+  USAGE_KIND_LABELS,
+  USAGE_SOURCE_LABELS,
   VAULT_CATEGORY_LABELS,
   WISH_ALERT_KIND_LABELS,
   WISH_ALERT_STATUS_LABELS,
@@ -126,6 +135,8 @@ export interface ExportHtmlOptions {
   timeZone: string;
   /** Origine de notre stockage Supabase (seules images affichées), ou null. */
   storageOrigin: string | null;
+  /** Les adresses des photos s'ouvrent un jour seulement (migration 0074). */
+  photosExpire?: boolean;
   /** Colonne inconnue rencontrée : l'appelant la journalise (section et nom
    * de colonne seulement, jamais sa valeur). */
   onUnknownColumn?: (section: ExportDataKey, column: string) => void;
@@ -380,7 +391,10 @@ function subsection(ctx: Ctx, title: string, intro: string | null, body: Part): 
 }
 
 /** Quotas par membre (migration 0053) : vos droits d'abonnement, puis vos
- * compteurs du mois. Rien sans 0053 (sections vides des exports d'avant). */
+ * compteurs du mois. Rien sans 0053 (sections vides des exports d'avant).
+ * Les trois formules (migration 0063) : vos périodes d'abonnement, votre
+ * consommation de chaque période (à la place des compteurs du mois), vos bonus
+ * d'achat et les mois où vos liens portaient une référence. Rien sans 0063. */
 function quotaParts(ctx: Ctx): Html[] {
   const entitlements = (ctx.data.memberEntitlements ?? []).map((row) =>
     new Card(ctx, "memberEntitlements", row)
@@ -395,13 +409,40 @@ function quotaParts(ctx: Ctx): Html[] {
     const card = new Card(ctx, "monthlyQuota", quota).field("month").field("searches_counted").field("tryon_free_used").field("tryon_bonus_remaining");
     parts.push(subsection(ctx, tr(ctx, EXPORT_TEXT.monthlyQuotaTitle), null, card.render()));
   }
+  const usage = newestFirst(ctx.data.memberUsage ?? [], "period_start").map((row) =>
+    new Card(ctx, "memberUsage", row).use("formula").field("period_start").field("period_end").render(enumLabel(ctx, FORMULA_LABELS, row.formula))
+  );
+  const bonuses = newestFirst(ctx.data.purchaseBonuses ?? [], "granted_at").map((row) => new Card(ctx, "purchaseBonuses", row).field("granted_at").field("order_ref").render());
+  const reported = newestFirst(ctx.data.reportedPurchases ?? [], "reported_at").map((row) =>
+    new Card(ctx, "reportedPurchases", row).field("reported_at").field("state", enumLabel(ctx, REPORTED_PURCHASE_LABELS, row.state)).render()
+  );
+  const refs = newestFirst(ctx.data.rewardRefs ?? [], "month").map((row) => new Card(ctx, "rewardRefs", row).field("month").render());
+  const paid = newestFirst(ctx.data.applePeriods ?? [], "started_at").map((row) =>
+    new Card(ctx, "applePeriods", row)
+      .use("entitlement")
+      .field("started_at")
+      .field("ends_at")
+      .field("renews_as", enumLabel(ctx, ENTITLEMENT_LABELS, row.renews_as))
+      .render(enumLabel(ctx, ENTITLEMENT_LABELS, row.entitlement))
+  );
+  const formulaParts: [Bilingual, Bilingual, Html[]][] = [
+    [EXPORT_TEXT.applePeriodsTitle, EXPORT_TEXT.applePeriodsIntro, paid],
+    [EXPORT_TEXT.memberUsageTitle, EXPORT_TEXT.memberUsageIntro, usage],
+    [EXPORT_TEXT.purchaseBonusesTitle, EXPORT_TEXT.purchaseBonusesIntro, bonuses],
+    [EXPORT_TEXT.rewardRefsTitle, EXPORT_TEXT.rewardRefsIntro, refs],
+    [EXPORT_TEXT.reportedPurchasesTitle, EXPORT_TEXT.reportedPurchasesIntro, reported],
+  ];
+  for (const [title, intro, cards] of formulaParts) {
+    if (cards.length > 0) parts.push(subsection(ctx, tr(ctx, title, { count: String(cards.length) }), tr(ctx, intro), cards));
+  }
   return parts;
 }
 
 function accountSection(ctx: Ctx): Html {
   const account = new Card(ctx, "account", ctx.data.account).field("email");
   const row = ctx.data.profile;
-  if (!row) return section(ctx, "account", [article(null, account.rows()), ...quotaParts(ctx)]);
+  const country = (ctx.data.memberCountry ?? []).map((line) => new Card(ctx, "memberCountry", line).field("country").render());
+  if (!row) return section(ctx, "account", [article(null, account.rows()), ...country, ...quotaParts(ctx)]);
   const profile = new Card(ctx, "profile", row)
     .field("username", str(row.username) ? `@${row.username as string}` : null)
     .field("display_name")
@@ -427,7 +468,7 @@ function accountSection(ctx: Ctx): Html {
     .field("friend_shelves_informed_at")
     .field("created_at")
     .field("updated_at");
-  return section(ctx, "account", [article(null, account.rows(), profile.rows()), ...quotaParts(ctx)]);
+  return section(ctx, "account", [article(null, account.rows(), profile.rows()), ...country, ...quotaParts(ctx)]);
 }
 
 function failureReason(ctx: Ctx, value: unknown): string | null {
@@ -578,6 +619,8 @@ function vaultSection(ctx: Ctx): Html {
       .field("image_url", imageOrLink(ctx, row.image_url, (site) => tr(ctx, EXPORT_TEXT.viewImage, { site })))
       .field("category", enumLabel(ctx, VAULT_CATEGORY_LABELS, row.category))
       .field("verified")
+      .field("reported")
+      .field("friends_see")
       .field("created_at")
       .render(str(row.title))
   );
@@ -1085,6 +1128,7 @@ function consentsSection(ctx: Ctx): Html {
   const cards = newestFirst(ctx.data.consents, "created_at").map((row) =>
     new Card(ctx, "consents", row)
       .use("type")
+      .field("choice", enumLabel(ctx, CONSENT_CHOICE_LABELS, row.choice))
       .field("granted_at")
       .field("revoked_at")
       .field("document_version")
@@ -1092,7 +1136,24 @@ function consentsSection(ctx: Ctx): Html {
       .use("created_at")
       .render(enumLabel(ctx, CONSENT_TYPE_LABELS, row.type))
   );
-  return section(ctx, "consents", cards);
+  return section(ctx, "consents", [...cards, ...usageParts(ctx)]);
+}
+
+/** Statistiques sur les pièces (migration 0066) : montrées seulement s'il y en a. */
+function usageParts(ctx: Ctx): Html[] {
+  const cards = newestFirst(ctx.data.usageEvents ?? [], "day").map((row) =>
+    new Card(ctx, "usageEvents", row)
+      .use("kind")
+      .field("day", day(ctx, row.day))
+      .field("piece_name")
+      .field("brand")
+      .field("category", enumLabel(ctx, USAGE_CATEGORY_LABELS, row.category))
+      .line(tr(ctx, EXPORT_COLUMNS.usageEvents.price.label), price(ctx, row.price, null, row.currency), ["price", "currency"])
+      .field("country")
+      .field("source", enumLabel(ctx, USAGE_SOURCE_LABELS, row.source))
+      .render(enumLabel(ctx, USAGE_KIND_LABELS, row.kind))
+  );
+  return cards.length === 0 ? [] : [subsection(ctx, tr(ctx, EXPORT_TEXT.usageEventsTitle, { count: String(cards.length) }), tr(ctx, EXPORT_TEXT.usageEventsIntro), cards)];
 }
 
 function decisionCard(ctx: Ctx, key: "moderationDecisionsAboutMe" | "moderationDecisionsTaken", row: ExportRow): Html {
@@ -1118,10 +1179,19 @@ function moderationSection(ctx: Ctx): Html {
     : html`<p>${tr(ctx, EXPORT_TEXT.suspendedNone)}</p>`;
   const aboutMe = newestFirst(moderationDecisionsAboutMe, "created_at").map((row) => decisionCard(ctx, "moderationDecisionsAboutMe", row));
   const taken = newestFirst(moderationDecisionsTaken, "created_at").map((row) => decisionCard(ctx, "moderationDecisionsTaken", row));
+  const photos = newestFirst(ctx.data.moderatedPhotos ?? [], "created_at").map((row) =>
+    new Card(ctx, "moderatedPhotos", row)
+      .use("url", "state")
+      .field("temporary_link", link(ctx, row.temporary_link, () => tr(ctx, EXPORT_TEXT.moderatedPhotoLink)))
+      .field("purge_after")
+      .field("created_at")
+      .render(enumLabel(ctx, MODERATED_PHOTO_LABELS, row.reason))
+  );
   return section(ctx, "moderation", [
     admin,
     suspended,
     subsection(ctx, tr(ctx, EXPORT_TEXT.aboutMeTitle), tr(ctx, EXPORT_TEXT.aboutMeIntro), aboutMe),
+    photos.length > 0 ? subsection(ctx, tr(ctx, EXPORT_TEXT.moderatedPhotosTitle, { count: String(photos.length) }), tr(ctx, EXPORT_TEXT.moderatedPhotosIntro), photos) : null,
     adminRole || taken.length > 0 ? subsection(ctx, tr(ctx, EXPORT_TEXT.takenTitle), null, taken) : null,
   ]);
 }
@@ -1209,10 +1279,12 @@ function alertsSection(ctx: Ctx): Html {
 }
 
 /** Essayage virtuel : statut d'âge et consentement, essais, essais offerts,
- * signalements. Aucune image : ni la photo, ni l'image produite n'existent
- * dans la base. */
+ * essais envoyés à un ami ou publiés, réponses, signalements. Aucune image :
+ * ni la photo, ni l'image produite n'existent dans la base (celle d'un essai
+ * publié est dans « Vos publications »). */
 function tryonSection(ctx: Ctx): Html {
-  const { tryonProfile, tryonEvents, tryonBonusGrants, tryonReports } = ctx.data;
+  const { tryonProfile, tryonEvents, tryonBonusGrants, tryonReports, tryonShares, tryonPosts, tryonVotes } = ctx.data;
+  const pieceTitles = (row: ExportRow) => (Array.isArray(row.pieces) ? row.pieces : []).flatMap((piece: { title?: unknown }) => str(piece?.title) ?? []).join(", ");
   const profile = tryonProfile
     ? new Card(ctx, "tryonProfile", tryonProfile)
         .field("age_status", enumLabel(ctx, TRYON_AGE_STATUS_LABELS, tryonProfile.age_status))
@@ -1225,8 +1297,11 @@ function tryonSection(ctx: Ctx): Html {
   const events = newestFirst(tryonEvents, "created_at").map((row) =>
     new Card(ctx, "tryonEvents", row)
       .use("created_at")
+      .field("mode", enumLabel(ctx, TRYON_MODE_LABELS, row.mode))
       .field("status", enumLabel(ctx, TRYON_EVENT_STATUS_LABELS, row.status))
-      .field("quota_source", enumLabel(ctx, TRYON_QUOTA_SOURCE_LABELS, row.quota_source))
+      // Avec 0063, un essai compte dans la formule du membre, gratuite ou non.
+      .use("formula")
+      .field("quota_source", row.quota_source === "free" && row.formula ? enumLabel(ctx, FORMULA_LABELS, row.formula) : enumLabel(ctx, TRYON_QUOTA_SOURCE_LABELS, row.quota_source))
       .field("error_code", enumLabel(ctx, TRYON_FAILURE_LABELS, row.error_code))
       .render(tr(ctx, EXPORT_TEXT.tryonEventTitle, { date: plainDate(ctx, row.created_at) }))
   );
@@ -1239,6 +1314,37 @@ function tryonSection(ctx: Ctx): Html {
       .field("created_at")
       .render(tr(ctx, EXPORT_TEXT.tryonGrantTitle, { count: String(row.quantity ?? "") }))
   );
+  const shares = newestFirst(tryonShares ?? [], "created_at").map((row) =>
+    new Card(ctx, "tryonShares", row)
+      .use("created_at")
+      .field("recipient_id", capitalize(person(ctx, row.recipient_id)))
+      .field("pieces", pieceTitles(row))
+      .field("expires_at")
+      .render(tr(ctx, EXPORT_TEXT.tryonShareTitle, { date: plainDate(ctx, row.created_at) }))
+  );
+  const published = newestFirst(tryonPosts ?? [], "created_at").map((row) =>
+    new Card(ctx, "tryonPosts", row)
+      .use("created_at")
+      .field("pieces", pieceTitles(row))
+      .field("vote", enumLabel(ctx, TRYON_VOTE_LABELS, row.vote))
+      .render(tr(ctx, EXPORT_TEXT.tryonPostTitle, { date: plainDate(ctx, row.created_at) }))
+  );
+  // « Oui » ou « Non », ou la place de la pièce choisie (la première : 1).
+  const answer = (row: ExportRow): string | null => {
+    if (typeof row.choice !== "number") return null;
+    if (row.vote === "yes_no") return tr(ctx, row.choice === 0 ? EXPORT_TEXT.yes : EXPORT_TEXT.no);
+    return tr(ctx, EXPORT_TEXT.tryonVotePiece, { count: String(row.choice + 1) });
+  };
+  const answers = newestFirst(tryonVotes ?? [], "created_at").map((row) =>
+    new Card(ctx, "tryonVotes", row)
+      .field("post_id", onPost(ctx, row.post_id))
+      .field("vote", enumLabel(ctx, TRYON_VOTE_LABELS, row.vote))
+      .field("choice", answer(row))
+      .field("created_at")
+      .field("updated_at", row.updated_at === row.created_at ? null : undefined)
+      .render()
+  );
+  const jobs = newestFirst(ctx.data.tryonProviderJobs ?? [], "created_at").map((row) => new Card(ctx, "tryonProviderJobs", row).field("job").field("created_at").render());
   const reports = newestFirst(tryonReports, "created_at").map((row) =>
     new Card(ctx, "tryonReports", row)
       .use("reason")
@@ -1249,7 +1355,11 @@ function tryonSection(ctx: Ctx): Html {
   const parts: [Bilingual, Html[]][] = [
     [EXPORT_TEXT.tryonEventsTitle, events],
     [EXPORT_TEXT.tryonGrantsTitle, grants],
+    [EXPORT_TEXT.tryonSharesTitle, shares],
+    [EXPORT_TEXT.tryonPostsTitle, published],
+    [EXPORT_TEXT.tryonVotesTitle, answers],
     [EXPORT_TEXT.tryonReportsTitle, reports],
+    [EXPORT_TEXT.tryonProviderJobsTitle, jobs],
   ];
   return section(ctx, "tryon", [
     profile,
@@ -1464,7 +1574,7 @@ ${accountName ? html`<p class="meta">${tr(ctx, EXPORT_TEXT.accountLine, { accoun
 <section class="intro">
 <p>${tr(ctx, EXPORT_TEXT.introWhat)}</p>
 <p>${tr(ctx, EXPORT_TEXT.introPrivate)}</p>
-<p>${tr(ctx, EXPORT_TEXT.introPhotos)}</p>
+<p>${tr(ctx, ctx.photosExpire ? EXPORT_TEXT.introPhotosExpire : EXPORT_TEXT.introPhotos)}</p>
 <p>${tr(ctx, EXPORT_TEXT.introPurposes)}</p>
 <p>${tr(ctx, EXPORT_TEXT.introTechnical)}</p>
 </section>

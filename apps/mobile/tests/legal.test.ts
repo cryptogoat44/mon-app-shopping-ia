@@ -2,17 +2,17 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ACCEPTED_CONSENT_VERSIONS, CONSENT_VERSIONS, LEGAL_DOCUMENT_VERSIONS, VIDEO_LINK_CONSENT_VERSIONS } from "@monapp/shared-types";
-import { consentFor, parseLegalVersion, pendingConsents, splitPlaceholders } from "../src/lib/legal";
+import { consentFor, memberSections, memberText, parseLegalVersion, pendingConsents, splitPlaceholders } from "../src/lib/legal";
 import { termsOfUse } from "../src/legal/conditions";
 import { termsOfUseEn } from "../src/legal/conditions.en";
 import { buildPrivacyPolicy, privacyPolicy } from "../src/legal/confidentialite";
 import { buildPrivacyPolicyEn, privacyPolicyEn } from "../src/legal/confidentialite.en";
 import { PLACEHOLDER_PATTERN, type LegalDocument, type PrivacyExtra } from "../src/legal/types";
-import * as iphoneExtra from "../src/legal-extra/confidentialite-extra";
-import * as siteExtra from "../src/legal-extra/confidentialite-extra.web";
+import { NO_PRIVACY_EXTRA, privacyExtraEn, privacyExtraFr } from "../src/legal-extra/confidentialite-extra";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
-import { PUBLISHER, PUBLISHER_EN, readPublisher } from "../src/legal/publisher";
+import { BRAND_EMAILS } from "../src/constants/brand";
+import { PUBLISHER, readPublisher } from "../src/legal/publisher";
 
 describe("documents juridiques", () => {
   it("lit la version d'un projet", () => {
@@ -74,8 +74,39 @@ describe("documents juridiques", () => {
     expect(filled.name).toBe("Nom Exemple");
     expect(filled.address).toBe("[À compléter : adresse postale]");
     expect(filled.email).toBe("contact@example.com");
-    // Mis en évidence à l'écran comme les autres champs à compléter.
     expect(splitPlaceholders(`Adresse : ${readPublisher({}).address}.`)[1]).toEqual({ text: "[À compléter : adresse postale]", placeholder: true });
+  });
+
+  it("un membre ne lit jamais un crochet ni un « à compléter », quoi qu'il reste à remplir (30 décembre 2026)", () => {
+    for (const doc of [termsOfUse, termsOfUseEn, privacyPolicy, privacyPolicyEn]) {
+      const read = memberSections(doc.sections).flatMap((section) => section.blocks.flat());
+      expect(read.length).toBeGreaterThan(30);
+      for (const text of read) expect(text).not.toMatch(/\[|\uFFFC|compléter :|To be completed|^\s|\s$| {2}/);
+    }
+    // L'écran passe par là, et n'a aucun autre chemin vers les textes.
+    const view = readFileSync(join(__dirname, "../src/components/legal-document-view.tsx"), "utf8");
+    expect(view).toContain("const sections = memberSections(document.sections);");
+    expect(view.match(/document\.sections/g)).toHaveLength(1);
+  });
+
+  it("la note s'en va seule, ou avec la phrase qui ne tenait que par elle ; le reste ne bouge pas", () => {
+    const who = (values: Parameters<typeof readPublisher>[0]) => {
+      const { name, status, address, email, phone } = readPublisher(values);
+      return [`App est éditée par ${name}, ${status}, ${address}.`, `Directeur de la publication : ${name}.`, `Contact : ${email} — téléphone : ${phone}.`].map(memberText);
+    };
+    expect(who({})).toEqual(["", "", ""]);
+    expect(who({ name: "Société Exemple", email: "contact@example.com" })).toEqual(["App est éditée par Société Exemple.", "Directeur de la publication : Société Exemple.", "Contact : contact@example.com."]);
+    expect(who({ name: "Société Exemple", status: "SASU au capital de 1 000 €", address: "1 rue Exemple, Paris", email: "contact@example.com", phone: "+33 1 00 00 00 00" })).toEqual([
+      "App est éditée par Société Exemple, SASU au capital de 1 000 €, 1 rue Exemple, Paris.",
+      "Directeur de la publication : Société Exemple.",
+      "Contact : contact@example.com — téléphone : +33 1 00 00 00 00.",
+    ]);
+    expect(memberText("Une règle. [À vérifier : base légale. Deux phrases.]")).toBe("Une règle.");
+    expect(memberText("Une règle. [À vérifier : base] Une suite.")).toBe("Une règle. Une suite.");
+    expect(memberText("Gardé 7 jours. Chez l'hébergeur : [À vérifier : durée].")).toBe("Gardé 7 jours.");
+    const untouched = "« Que cherchez-vous ? » : rien n'est gardé.";
+    expect(memberText(untouched)).toBe(untouched);
+    expect(memberSections([{ title: "Vide", blocks: ["[À vérifier : tout]", ["[À compléter : rien]"]] }])).toEqual([]);
   });
 
   it("aucune coordonnée personnelle dans le code des documents (dépôt public)", () => {
@@ -91,7 +122,8 @@ describe("documents juridiques", () => {
     for (const doc of [termsOfUse, privacyPolicy]) {
       const text = doc.sections.flatMap((s) => [s.title, ...s.blocks.flat()]).join("\n");
       expect(text).toContain(PUBLISHER.name);
-      expect(text).toContain(PUBLISHER.email);
+      // 31 décembre 2026 : une adresse par sujet ; chaque document donne la sienne (constants/brand.ts).
+      expect(text).toContain(doc === privacyPolicy ? BRAND_EMAILS.privacy : PUBLISHER.email);
       expect(text).toContain(PUBLISHER.address);
       expect(text).not.toMatch(/SIRET\s*:?\s*\d/);
       // Limites de mot tenant compte des lettres accentuées (« incomplètes »).
@@ -120,8 +152,16 @@ describe("politique de confidentialité exacte pour la voie C", () => {
     expect(enText.match(/\[To be verified/g)!.length).toBe(frText.match(/\[À vérifier/g)!.length);
     expect(frText).toContain("[À vérifier : exécution du contrat ou intérêt légitime.]");
     expect(enText).toContain("[To be verified: performance of the contract or legitimate interest.]");
-    expect(frText).toContain("[À vérifier : durée de conservation des textes de recherche]");
-    expect(enText).toContain("[To be verified: retention period of search texts]");
+    // Réglées le 31 décembre 2026, d'après les pages officielles : ce que garde chaque société, et ce qui encadre les transferts.
+    for (const [text, expected] of [
+      [frText, ["SerpApi les efface 31 jours après la recherche", "Les journaux techniques du serveur : 30 jours au plus chez notre hébergeur, Render.", "90 jours au plus chez Sentry. Les statistiques d'usage : un an au plus chez PostHog.", "Render, Sentry, PostHog et Expo participent au « Data Privacy Framework »", "Réseaux d'affiliation en service : aucun pour l'instant."]],
+      [enText, ["SerpApi deletes them 31 days after the search", "The server's technical logs: 30 days at most at our hosting provider, Render.", "90 days at most at Sentry. Usage statistics: one year at most at PostHog.", "Render, Sentry, PostHog and Expo take part in the EU–US Data Privacy Framework", "Affiliate networks in use: none for now."]],
+    ] as const) {
+      for (const sentence of expected) expect(text).toContain(sentence);
+    }
+    // La quarantaine (migration 0069) garde une image retirée 30 jours : la politique doit le dire avant.
+    expect(frText).toContain("Une image retirée par la modération, ou à la demande d'une personne : gardée 30 jours au plus");
+    expect(enText).toContain("An image removed by moderation, or at someone's request: kept for 30 days at most");
   });
 
   it("les trois promesses devenues fausses ont disparu", () => {
@@ -210,11 +250,12 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
   const enText = all(privacyPolicyEn);
   const VIDEOS = "Vidéos de votre téléphone, de TikTok et d'Instagram";
   const VIDEOS_EN = "Videos from your phone, TikTok and Instagram";
-  /** Mots de l'essayage : jamais dans les textes de l'app iPhone (règle 2.5.19 d'Apple). */
+  /** Mots de l'essayage : seulement dans ses ajouts (src/legal-extra), jamais dans le reste du texte. */
   const SITE_ONLY = /essayage|fashn|try-on|tryon/i;
   const FRENCH_MARKS = /[àâçéèêëîïôûùœ«»]|\b(vous|votre|le|la|les|des|une|pour|avec)\b/i;
-  const siteFr = buildPrivacyPolicy(siteExtra.privacyExtraFr);
-  const siteEn = buildPrivacyPolicyEn(siteExtra.privacyExtraEn);
+  // 30 décembre 2026 : l'essayage est dans l'app iPhone aussi ; un seul texte, avec ses ajouts, pour l'app et le site.
+  const baseFr = buildPrivacyPolicy(NO_PRIVACY_EXTRA);
+  const baseEn = buildPrivacyPolicyEn(NO_PRIVACY_EXTRA);
 
   it("ni nouvelle version ni nouvelle acceptation : la politique reste le projet du 2026-11-05", () => {
     expect(LEGAL_DOCUMENT_VERSIONS.privacy_policy).toBe("projet-2026-11-05");
@@ -237,8 +278,9 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
     expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("votre consentement, demandé à la première utilisation et de nouveau quand son texte change, que vous pouvez retirer à tout moment (Réglages → Vos données)");
     expect(section(privacyPolicyEn, "Why, and on what basis")).toContain("your consent, asked the first time you use it and again when its text changes, which you can withdraw at any time (Settings → Your data)");
     // Chaque choix est enregistré avec la version du texte présenté (POST /api/consents).
-    expect(section(privacyPolicy, "Les données que nous utilisons")).toContain("pour les statistiques d'usage, l'analyse automatique des vidéos et la précision de la pièce avec l'IA, chacun avec sa date et la version du texte qui vous a été présenté.");
-    expect(section(privacyPolicyEn, "The data we use")).toContain("for usage statistics, automatic video analysis and naming the piece with the AI, each with its date and the version of the text shown to you.");
+    // 30 décembre 2026 : les liens affiliés (« affiliate_links ») et les pièces qui plaisent (« piece_trends ») s'y ajoutent.
+    expect(section(privacyPolicy, "Les données que nous utilisons")).toContain("pour les statistiques d'usage, les pièces qui plaisent, l'analyse automatique des vidéos, la précision de la pièce avec l'IA et les liens affiliés, chacun avec sa date et la version du texte qui vous a été présenté.");
+    expect(section(privacyPolicyEn, "The data we use")).toContain("for usage statistics, pieces people like, automatic video analysis, naming the piece with the AI and affiliate links, each with its date and the version of the text shown to you.");
     // Le code : l'app n'appelle plus l'analyse d'un lien.
     expect(readFileSync(join(__dirname, "../src/lib/api.ts"), "utf8").replace(/^\s*\/\/.*$/gm, "")).not.toMatch(/video-links\/analyze/);
   });
@@ -331,14 +373,13 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
     expect(section(privacyPolicyEn, "Your rights")).toContain("Withdraw your agreement to TikTok's or Instagram's official player (iPhone app): Settings → Your data.");
   });
 
-  it("app iPhone : aucun ajout, aucune trace des fonctions du site, même plan en français et en anglais", () => {
-    for (const extra of [iphoneExtra.privacyExtraFr, iphoneExtra.privacyExtraEn]) expect(extra).toEqual(iphoneExtra.NO_PRIVACY_EXTRA);
-    expect(Object.values(iphoneExtra.NO_PRIVACY_EXTRA).every((list) => list.length === 0)).toBe(true);
-    expect(privacyPolicy).toEqual(buildPrivacyPolicy(iphoneExtra.NO_PRIVACY_EXTRA));
-    expect(privacyPolicyEn).toEqual(buildPrivacyPolicyEn(iphoneExtra.NO_PRIVACY_EXTRA));
-    expect(frText).not.toMatch(SITE_ONLY);
-    expect(enText).not.toMatch(SITE_ONLY);
-    expect(privacyPolicy.sections.map((s) => s.title)).toEqual([
+  it("app et site : la même politique, l'essayage écrit seulement dans ses ajouts, même plan en français et en anglais", () => {
+    expect(Object.values(NO_PRIVACY_EXTRA).every((list) => list.length === 0)).toBe(true);
+    expect(privacyPolicy).toEqual(buildPrivacyPolicy(privacyExtraFr));
+    expect(privacyPolicyEn).toEqual(buildPrivacyPolicyEn(privacyExtraEn));
+    expect(all(baseFr)).not.toMatch(SITE_ONLY);
+    expect(all(baseEn)).not.toMatch(SITE_ONLY);
+    expect(baseFr.sections.map((s) => s.title)).toEqual([
       "En bref",
       "Qui est responsable de vos données",
       "Les données que nous utilisons",
@@ -357,16 +398,18 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
     ]);
   });
 
-  it("site : l'essayage virtuel photo a sa section, juste après les alertes, et chaque section concernée le mentionne", () => {
-    const titles = siteFr.sections.map((s) => s.title);
-    expect(titles.length).toBe(privacyPolicy.sections.length + 1);
+  it("l'essayage virtuel photo a sa section, juste après les alertes, et chaque section concernée le mentionne", () => {
+    const titles = privacyPolicy.sections.map((s) => s.title);
+    // Deux sections depuis le 30 décembre 2026 : la photo, puis la vidéo et le miroir (un autre prestataire).
+    expect(titles.length).toBe(baseFr.sections.length + 2);
     expect(titles.indexOf("Essayage virtuel photo")).toBe(titles.indexOf("Alertes prix et stock") + 1);
-    expect(siteEn.sections.map((s) => s.title).indexOf("Virtual photo try-on")).toBe(titles.indexOf("Essayage virtuel photo"));
-    const tryon = section(siteFr, "Essayage virtuel photo");
+    expect(privacyPolicyEn.sections.map((s) => s.title).indexOf("Virtual photo try-on")).toBe(titles.indexOf("Essayage virtuel photo"));
+    const tryon = section(privacyPolicy, "Essayage virtuel photo");
     for (const sentence of [
-      "si vous avez 18 ans ou plus",
+      "Si vous avez 18 ans ou plus",
       "elle ne démarre qu'avec votre consentement",
-      "Ni votre photo ni l'image produite ne servent à entraîner une IA",
+      // Adapté le 30 décembre 2026 (avocat) : nous disons ce que nous n'autorisons pas, sans promettre à la place de FASHN.
+      "Nous n'autorisons pas FASHN à se servir de votre photo ni de l'image produite pour entraîner une IA",
       "Sur quelle base : votre consentement",
       "le retrait vaut pour l'avenir",
       "1 296 pixels au plus sur le grand côté",
@@ -375,9 +418,9 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
       "Ni votre nom, ni votre adresse e-mail, ni aucun identifiant de votre compte ne lui sont transmis",
       "Les sous-traitants de FASHN, dont certains sont situés aux États-Unis et en Asie",
       "en mémoire seulement",
-      "aucune conservation",
+      "aucune conservation sur nos serveurs",
       "Les informations d'usage et vos signalements : 12 mois",
-      "compteurs mensuels anonymes",
+      "sans lien avec aucun membre, des compteurs mensuels",
       "au plus tard sous un jour",
       "pendant 60 minutes",
       "tant que Spotto n'en demande pas la suppression",
@@ -387,19 +430,19 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
     ]) {
       expect(tryon).toContain(sentence);
     }
-    const tryonEn = section(siteEn, "Virtual photo try-on");
-    for (const sentence of ["if you are 18 or over", "FASHN, in the United Kingdom", "no retention", "for 60 minutes", "within one day at the latest", "DigitalSourceType = trainedAlgorithmicMedia", "Neither your name, nor your email address, nor any identifier of your account is sent to it"]) {
+    const tryonEn = section(privacyPolicyEn, "Virtual photo try-on");
+    for (const sentence of ["If you are 18 or over", "FASHN, in the United Kingdom", "no retention on our servers", "for 60 minutes", "within one day at the latest", "DigitalSourceType = trainedAlgorithmicMedia", "Neither your name, nor your email address, nor any identifier of your account is sent to it"]) {
       expect(tryonEn).toContain(sentence);
     }
     // Chaque liste reçoit son ajout, au bon endroit.
-    expect(section(siteFr, "En bref")).toContain("votre photo est envoyée à notre prestataire FASHN pour créer l'image");
-    expect(section(siteFr, "Pourquoi, et sur quelle base")).toContain("Créer un essayage virtuel photo, sur le site : votre consentement");
-    expect(section(siteFr, "Nos prestataires et les services tiers")).toContain("FASHN (Royaume-Uni) : création de l'essayage virtuel photo");
-    expect(section(siteFr, "Transferts hors de l'Union européenne")).toContain("si vous utilisez l'essayage virtuel photo : votre photo et l'image de la pièce, envoyées à FASHN, au Royaume-Uni");
-    expect(section(siteFr, "Combien de temps")).toContain("Les données de l'essayage virtuel photo : voir « Essayage virtuel photo »");
-    expect(section(siteFr, "Vos droits")).toContain("Retirer votre consentement à l'essayage virtuel photo : Réglages → Vos données.");
-    expect(section(siteFr, "Âge minimum")).toContain("réservé aux personnes de 18 ans et plus");
-    // Le reste du texte est celui de l'app iPhone, mot pour mot.
+    expect(section(privacyPolicy, "En bref")).toContain("votre photo est envoyée à notre prestataire FASHN pour créer l'image");
+    expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("Créer un essayage virtuel photo : votre consentement");
+    expect(section(privacyPolicy, "Nos prestataires et les services tiers")).toContain("FASHN (Royaume-Uni) : création de l'essayage virtuel photo");
+    expect(section(privacyPolicy, "Transferts hors de l'Union européenne")).toContain("si vous utilisez l'essayage virtuel photo : votre photo et l'image de la pièce, envoyées à FASHN, au Royaume-Uni");
+    expect(section(privacyPolicy, "Combien de temps")).toContain("Les données de l'essayage virtuel photo : voir « Essayage virtuel photo »");
+    expect(section(privacyPolicy, "Vos droits")).toContain("Retirer votre consentement à l'essayage virtuel photo : Réglages, à « Essayage virtuel ».");
+    expect(section(privacyPolicy, "Âge minimum")).toContain("réservé aux personnes de 18 ans et plus");
+    // Le reste du texte ne change pas, mot pour mot.
     const withoutExtra = (doc: LegalDocument, extra: PrivacyExtra) => {
       const added = new Set([...extra.summary, ...extra.bases, ...extra.providers, ...extra.transfers, ...extra.retention, ...extra.rights, ...extra.age]);
       const extraTitles = new Set(extra.sections.map((s) => s.title));
@@ -407,44 +450,79 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
         .filter((s) => !extraTitles.has(s.title))
         .map((s) => ({ ...s, blocks: s.blocks.filter((b) => typeof b !== "string" || !added.has(b)).map((b) => (typeof b === "string" ? b : b.filter((item) => !added.has(item)))) }));
     };
-    expect(withoutExtra(siteFr, siteExtra.privacyExtraFr)).toEqual(privacyPolicy.sections);
-    expect(withoutExtra(siteEn, siteExtra.privacyExtraEn)).toEqual(privacyPolicyEn.sections);
+    expect(withoutExtra(privacyPolicy, privacyExtraFr)).toEqual(baseFr.sections);
+    expect(withoutExtra(privacyPolicyEn, privacyExtraEn)).toEqual(baseEn.sections);
   });
 
-  it("site : même plan en français et en anglais, anglais sans mot français, aucun champ à compléter ni note pour l'avocat", () => {
-    expect(siteEn.sections.length).toBe(siteFr.sections.length);
-    siteEn.sections.forEach((s, index) => {
-      expect(s.blocks.length, s.title).toBe(siteFr.sections[index]!.blocks.length);
+  it("la vidéo et le miroir ont leur section, juste après la photo : Decart et le pays nommés, ce qui part, ce qui n'est pas gardé, l'accord à part", () => {
+    const titles = privacyPolicy.sections.map((s) => s.title);
+    const at = titles.indexOf("Essayage en vidéo et miroir");
+    expect(at).toBe(titles.indexOf("Essayage virtuel photo") + 1);
+    expect(privacyPolicyEn.sections.map((s) => s.title).indexOf("Video try-on and mirror")).toBe(at);
+    const live = section(privacyPolicy, "Essayage en vidéo et miroir");
+    for (const sentence of [
+      "notre prestataire Decart, aux États-Unis",
+      "un consentement à part",
+      "sans aucun son",
+      "puis l'efface aussitôt de sa mémoire",
+      "elle va directement de votre iPhone à Decart",
+      "Decart voit alors l'adresse IP de votre connexion",
+      "aucune conservation sur nos serveurs",
+      "12 mois, puis suppression automatique",
+      "que si vous touchez « Enregistrer »",
+      "L'app n'utilise pas votre micro",
+      "Ni votre nom, ni votre adresse e-mail, ni aucun identifiant de votre compte ne lui sont transmis",
+    ])
+      expect(live).toContain(sentence);
+    // Adapté le 30 décembre 2026 (avocat) : ce que Decart peut faire des images est établi, donc dit ; jamais le contraire.
+    for (const sentence of [
+      "Decart, de son côté, peut les garder et s'en servir pour entraîner son intelligence artificielle, sans limite de durée",
+      "il n'efface pas ce que Decart a déjà reçu",
+      "Combien de temps, chez Decart : sans limite de durée",
+      "réservés aux personnes de 18 ans et plus et ouverts en France seulement",
+      "accepter pour la vidéo ne vaut ni pour le miroir, ni pour l'essayage photo",
+    ])
+      expect(live).toContain(sentence);
+    expect(live).not.toMatch(/Decart (ne |n'|efface|supprime)|n'entraîn|le temps de l'essai/);
+    expect(section(privacyPolicyEn, "Video try-on and mirror")).toMatch(/may keep them and use them to train its artificial intelligence, with no time limit/);
+    expect(section(privacyPolicyEn, "Video try-on and mirror")).not.toMatch(/Decart (does not|doesn't|erases|deletes)|not train/);
+    expect(section(privacyPolicy, "En bref")).toContain("votre image est envoyée à notre prestataire Decart, aux États-Unis");
+    expect(section(privacyPolicy, "Nos prestataires et les services tiers")).toContain("Decart (États-Unis) : création de la vidéo et de l'image du miroir");
+    expect(section(privacyPolicy, "Transferts hors de l'Union européenne")).toContain("envoyées à Decart, aux États-Unis");
+    expect(section(privacyPolicy, "Vos droits")).toContain("Retirer votre consentement à l'essayage en vidéo et au miroir : Réglages, à « Essayage virtuel ».");
+    expect(section(privacyPolicyEn, "Our providers and third-party services")).toContain("Decart (United States)");
+  });
+
+  it("même plan en français et en anglais, anglais sans mot français, aucun champ à compléter ni note pour l'avocat", () => {
+    expect(privacyPolicyEn.sections.length).toBe(privacyPolicy.sections.length);
+    privacyPolicyEn.sections.forEach((s, index) => {
+      expect(s.blocks.length, s.title).toBe(privacyPolicy.sections[index]!.blocks.length);
       s.blocks.forEach((block, b) => {
-        const french = siteFr.sections[index]!.blocks[b]!;
+        const french = privacyPolicy.sections[index]!.blocks[b]!;
         expect(typeof block, `${s.title} ${b}`).toBe(typeof french);
         if (typeof block !== "string") expect(block.length, `${s.title} ${b}`).toBe((french as readonly string[]).length);
       });
     });
-    const englishLines = siteEn.sections.flatMap((s) => [s.title, ...s.blocks.flat()]).map((line) => line.replace(/\[To be[^\]]*\]/g, ""));
+    const englishLines = privacyPolicyEn.sections.flatMap((s) => [s.title, ...s.blocks.flat()]).map((line) => line.replace(/\[To be[^\]]*\]/g, ""));
     expect(englishLines.filter((line) => FRENCH_MARKS.test(line))).toEqual([]);
-    // Les ajouts du site, sans aucun crochet : ni « [À vérifier] », ni les notes des brouillons (« [à confirmer] »…).
-    // Seule exception : l'adresse de contact de l'éditeur, reprise de publisher.ts (« [À compléter] » si absente).
-    for (const extra of [siteExtra.privacyExtraFr, siteExtra.privacyExtraEn]) {
-      const texts = [...extra.summary, ...extra.bases, ...extra.providers, ...extra.transfers, ...extra.retention, ...extra.rights, ...extra.age, ...extra.sections.flatMap((s) => [s.title, ...s.blocks.flat()])].map((text) =>
-        text.replaceAll(PUBLISHER.email, "").replaceAll(PUBLISHER_EN.email, "")
-      );
+    // Les ajouts de l'essayage, sans aucun crochet : ni « [À vérifier] », ni les notes des brouillons (« [à confirmer] »…).
+    // (31 décembre 2026 : l'adresse des données personnelles, privacy@, n'est jamais un « [À compléter] ».)
+    for (const extra of [privacyExtraFr, privacyExtraEn]) {
+      const texts = [...extra.summary, ...extra.bases, ...extra.providers, ...extra.transfers, ...extra.retention, ...extra.rights, ...extra.age, ...extra.sections.flatMap((s) => [s.title, ...s.blocks.flat()])];
       expect(texts.length).toBeGreaterThan(10);
       expect(texts.filter((text) => PLACEHOLDER_PATTERN.test(text) || /\[/.test(text))).toEqual([]);
     }
-    // Autant de mentions « à vérifier » dans les deux langues, sur le site comme dans l'app.
-    expect(all(siteEn).match(/\[To be verified/g)!.length).toBe(all(siteFr).match(/\[À vérifier/g)!.length);
-    expect(all(siteFr).match(/\[À vérifier/g)!.length).toBe(frText.match(/\[À vérifier/g)!.length);
+    // Autant de mentions « à vérifier » dans les deux langues, avec ou sans les ajouts.
+    expect(all(privacyPolicyEn).match(/\[To be verified/g)!.length).toBe(all(privacyPolicy).match(/\[À vérifier/g)!.length);
+    expect(all(privacyPolicy).match(/\[À vérifier/g)!.length).toBe(all(baseFr).match(/\[À vérifier/g)!.length);
   });
 
-  it("le nom neutre des deux versions : mêmes noms exportés, importés par les deux textes sans suffixe de plateforme", () => {
-    expect(Object.keys(siteExtra).sort()).toEqual(Object.keys(iphoneExtra).sort());
-    const dir = join(__dirname, "../src/legal");
-    for (const file of ["confidentialite.ts", "confidentialite.en.ts"]) {
-      const source = readFileSync(join(dir, file), "utf8");
-      expect(source, file).toContain('from "../legal-extra/confidentialite-extra";');
-      expect(source, file).not.toMatch(/confidentialite-extra\.web/);
-    }
+  it("l'essayage sur l'iPhone : la photo gardée dans le dossier temporaire de l'app, hors sauvegarde, et comment elle s'efface", () => {
+    const tryon = section(privacyPolicy, "Essayage virtuel photo");
+    for (const sentence of ["Dans l'app iPhone, cette photo reste aussi sur votre iPhone, dans le dossier temporaire de l'app", "hors de toute sauvegarde", "quand vous vous déconnectez ou supprimez votre compte", "Nos serveurs ne la conservent jamais"]) expect(tryon).toContain(sentence);
+    expect(section(privacyPolicyEn, "Virtual photo try-on")).toContain("In the iPhone app, this photo also stays on your iPhone, in the app's temporary folder");
+    // Un seul fichier d'ajouts, importé sans suffixe de plateforme.
+    for (const file of ["confidentialite.ts", "confidentialite.en.ts"]) expect(readFileSync(join(__dirname, "../src/legal", file), "utf8"), file).toContain('from "../legal-extra/confidentialite-extra";');
   });
 });
 
@@ -776,13 +854,13 @@ describe("politique de confidentialité : retours du build 3 (lot du 2026-11-26)
     const fr = section(privacyPolicy, PROVIDERS);
     const en = section(privacyPolicyEn, PROVIDERS_EN);
     expect(fr).toContain("Notre serveur peut aussi télécharger, de la même façon, la petite image d'une pièce proposée, chez Google ou chez la boutique, pour mesurer la couleur de ses bords");
-    expect(en).toContain("Our server may also download, in the same way, the small image of a suggested piece, from Google or from the shop, to measure the colour of its edges");
+    expect(en).toContain("Our server may also download, in the same way, the small image of a suggested piece, from Google or from the shop, to measure the color of its edges");
     expect(fr).toContain("qu'une empreinte de l'adresse de cette petite image avec la couleur mesurée (ou la mention « non mesurable »), 7 jours au plus (1 jour pour « non mesurable »)");
     expect(fr).toContain("Une petite image hébergée par un réseau social, ou qui y renvoie, n'est jamais téléchargée.");
     expect(en).toContain("A small image hosted by a social network, or redirecting to one, is never downloaded.");
     // Refusé : « ne garde que la couleur » (une empreinte de l'adresse est gardée avec elle).
     expect(frText).not.toContain("ne garde que la couleur");
-    expect(enText).not.toContain("keeps only the colour");
+    expect(enText).not.toMatch(/keeps only the colou?r/);
   });
 
   it("galerie et appareil : « Proposer ma dernière vidéo » lue sur l'appareil ; carte repliée et aide du zoom gardées sur l'appareil", () => {
@@ -835,8 +913,8 @@ describe("politique : galerie de photos d'une pièce (build 5)", () => {
     expect(enProviders).toContain("Our server keeps the addresses noted (12 at most per page) in memory, never in our database, for 24 hours at most, with no link to your account or your searches");
     expect(enProviders).toContain("It does not download these photos, except, depending on a setting of our server, a few images to choose the piece's main image (see below). It returns at most 6 addresses to your phone");
     expect(enProviders).toContain("only when it is shown or is the next one");
-    expect(section(privacyPolicy, "Combien de temps")).toContain("Les adresses des autres photos d'une pièce, relevées sur la page de sa boutique, et, selon un réglage de notre serveur, le prix, la devise et la disponibilité qui y sont lus, avec l'heure de lecture et l'image principale vérifiée : en mémoire de notre serveur, jamais dans notre base de données (sauf l'adresse de l'image principale");
-    expect(section(privacyPolicyEn, "How long")).toContain("The addresses of a piece's other photos, noted on its shop's page, and, depending on a setting of our server, the price, currency and availability read there, with the time of reading and the verified main image: in our server's memory, never in our database (except the address of the main image");
+    expect(section(privacyPolicy, "Combien de temps")).toContain("Les adresses des autres photos d'une pièce, relevées sur la page de sa boutique, et, selon un réglage de notre serveur, le prix, la devise et la disponibilité qui y sont lus, avec l'heure de lecture et l'image principale vérifiée, et le résultat de la vérification des liens : en mémoire de notre serveur, jamais dans notre base de données (sauf l'adresse de l'image principale");
+    expect(section(privacyPolicyEn, "How long")).toContain("The addresses of a piece's other photos, noted on its shop's page, and, depending on a setting of our server, the price, currency and availability read there, with the time of reading and the verified main image, and the result of the link checks: in our server's memory, never in our database (except the address of the main image");
   });
 
   it("refusé : une promesse qui dirait la galerie toujours active, ou que le serveur ne garde que les photos du site de la boutique", () => {
@@ -916,7 +994,7 @@ describe("politique : préciser la pièce avec l'IA (lot 7B)", () => {
     expect(fr).not.toContain("jamais quand vos mots ne nomment aucune pièce");
     expect(fr).toContain("Si vous avez entouré une personne entière, cette zone peut contenir son visage.");
     expect(en).toContain("our server may also send Anthropic, before the visual search, the area you circled, cropped and reduced (512 pixels on a side at most, never the whole image)");
-    expect(en).toContain("Never without this agreement, never when your words only give a colour, a material or a size known to our server (for example “pink” or “leather”), never for a result reopened from your history, and only a limited number of times a day; if the AI fails or is slow, the search goes ahead on your area, without it.");
+    expect(en).toContain("Never without this agreement, never when your words only give a color, a material or a size known to our server (for example “pink” or “leather”), never for a result reopened from your history, and only a limited number of times a day; if the AI fails or is slow, the search goes ahead on your area, without it.");
     expect(en).not.toContain("never when your words name no piece");
     expect(en).toContain("If you circled a whole person, this area may contain their face.");
     expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("votre consentement, demandé dans l'app avant le premier envoi, distinct de celui de l'analyse des vidéos, que vous pouvez retirer à tout moment (Réglages → Vos données)");
@@ -991,6 +1069,22 @@ describe("politique : pages des boutiques et pellicule (build 6)", () => {
     expect(en.result.shopPrice.label).toBe("Price read on the site");
   });
 
+  // Contrôle des liens, allumé par défaut (décision du fondateur, 31 décembre 2026) : la politique le décrit, en nombres vrais.
+  it("pages des boutiques — le lien des premières pièces, vérifié avant de montrer les résultats", () => {
+    expect(frProviders).toContain("Juste après une recherche, par image ou avec vos mots, et avant de vous montrer les résultats, notre serveur peut aussi ouvrir, de la même façon, la page publique des premières pièces de chaque liste (8 au plus par liste, jamais une page de Google), pour vérifier leur lien");
+    expect(frProviders).toContain("il télécharge la petite image de la pièce et jusqu'à 4 photos de la page, pour les comparer, sans les garder");
+    expect(frProviders).toContain("Il lit d'abord le fichier «\u00a0robots.txt\u00a0» de la boutique, qui dit ce qu'un robot peut ouvrir, et le respecte.");
+    expect(frProviders).toContain("dans la devise écrite par la page, avec la mention « Prix lu sur le site »");
+    expect(enProviders).toContain("the public page of the first pieces of each list (at most 8 per list, never a Google page), to check their link");
+    expect(enProviders).toContain("it downloads the piece's small image and up to 4 photos of the page, to compare them, without keeping them");
+    expect(enProviders).toContain("It first reads the shop's “robots.txt” file, which says what a robot may open, and respects it.");
+    expect(enProviders).toContain("in the currency written by the page, with the label “Price read on the site”");
+    const links = readFileSync(join(__dirname, "../../backend/src/lib/resultLinks.ts"), "utf8");
+    expect(links).toContain("export const LINK_CHECK_FIRST = 8;");
+    expect(links).toContain("export const LINK_PHOTOS_COMPARED = 4;");
+    expect(readFileSync(join(__dirname, "../../backend/src/lib/merchantImage.ts"), "utf8")).toMatch(/export const GALLERY_MEMORY_MS = 24 \* 60 \* 60 \* 1000;/);
+  });
+
   it("pages des boutiques — refusé : l'indicatif qui dirait la lecture des prix toujours active, ou « ne télécharge pas » sans exception", () => {
     expect(frProviders).not.toContain("Il ne télécharge pas ces photos. ");
     expect(enProviders).not.toContain("It does not download these photos. ");
@@ -1027,14 +1121,13 @@ describe("politique : pages des boutiques et pellicule (build 6)", () => {
 
 describe("fiche App Store — l'ordre des propositions", () => {
   const fiche = readFileSync(join(__dirname, "../app-store/FICHE.md"), "utf8");
-  // Une pièce sans prix peut passer en grand (mots du membre, pièce gardée, boutique de la marque) : jamais une règle absolue.
-  it("permis : « en général » / « usually »", () => {
-    expect(fiche).toContain("Les propositions avec un prix passent en général en premier.");
-    expect(fiche).toContain("Results with a price usually come first.");
+  // Décision du fondateur du 30 décembre 2026 : du plus proche au moins proche, prix et stock sans effet.
+  it("permis : du plus proche au moins proche", () => {
+    expect(fiche).toContain("Elles vont de la plus proche à la moins proche.");
+    expect(fiche).toContain("They go from the closest to the least close.");
   });
-  it("refusé : la règle absolue", () => {
-    expect(fiche).not.toContain("Les propositions avec un prix passent en premier.");
-    expect(fiche).not.toContain("Results with a price come first.");
+  it("refusé : l'ancienne règle, les propositions avec un prix en premier", () => {
+    expect(fiche).not.toMatch(/avec un prix passent[^.]*en premier|with a price (usually )?come first/);
   });
 });
 
@@ -1067,10 +1160,11 @@ describe("politique et conditions : le lecteur de l'app et « Mes vidéos et pho
   // Build 9 (lot « textes juridiques du build 9 ») : la seule lecture de la page d'Instagram par le téléphone est la
   // pré-lecture des oui/non ; aucun fichier n'est téléchargé.
   it("Instagram par le téléphone (build 9) — permis : la pré-lecture des oui/non, sans cookie ni compte, Meta reçoit l'adresse IP, seulement après l'accord ; refusé : les fichiers téléchargés", () => {
-    expect(frVideos).toContain("votre téléphone lit une fois la page publique d'intégration de la publication sur le site d'Instagram, sans cookie ni compte et sans afficher de page ; Meta reçoit donc votre adresse IP");
+    // 1er janvier 2027 : la page est relue quand la publication ne s'affiche pas (lib/instagram-verdict.ts) ; « une fois » ne l'était plus.
+    expect(frVideos).toContain("votre téléphone lit la page publique d'intégration de la publication sur le site d'Instagram, et peut la relire quelques fois tant que la publication ne s'affiche pas, sans cookie ni compte et sans afficher de page ; Meta reçoit donc votre adresse IP");
     expect(frVideos).toContain("Votre téléphone ne le fait qu'une fois votre accord donné pour Instagram (le même accord que pour son lecteur officiel) ; tant que vous ne l'avez pas donné, il ne demande rien à Instagram.");
     expect(frVideos).toContain("Aucune adresse de fichier n'est lue ni gardée, rien n'est téléchargé");
-    expect(enVideos).toContain("your phone reads once the post's public embed page on Instagram's website, without cookies or an account and without showing a page; Meta therefore receives your IP address");
+    expect(enVideos).toContain("your phone reads the post's public embed page on Instagram's website, and may read it again a few times while the post does not show, without cookies or an account and without showing a page; Meta therefore receives your IP address");
     expect(enVideos).toContain("Your phone only does this once you have given your agreement for Instagram (the same agreement as for its official player); until you have given it, it requests nothing from Instagram.");
     expect(enVideos).toContain("No file address is read or kept, nothing is downloaded");
     expect(frAll).not.toContain("puis télécharge ses fichiers chez l'hébergeur de médias de Meta");
@@ -1405,5 +1499,28 @@ describe("politique : réactions aux messages (build 11)", () => {
     expect(enAll).toContain("In a conversation you can react to a message (a heart or another reaction), reply to it, send a post and delete your own messages.");
     expect(frAll).not.toContain("vous pouvez aimer un message");
     expect(enAll).not.toContain("you can like a message");
+  });
+});
+
+// Point 4 de l'avocat (30 décembre 2026) : les conditions disent ce que l'app fait déjà d'un signalement, d'un retrait et d'une suspension.
+describe("conditions d'utilisation : signaler, motif, contester", () => {
+  const read = (path: string) => readFileSync(join(__dirname, "../..", path), "utf8");
+  const section = (doc: LegalDocument, title: string) => doc.sections.find((part) => part.title === title)!.blocks.flat().join("\n");
+
+  it("français et anglais : tout ce qui se signale, le motif donné, où contester ; plus de passage à compléter sur ce point", () => {
+    const fr = section(termsOfUse, "Signaler, bloquer, modérer");
+    for (const part of ["une publication, un commentaire, un compte, une pièce reçue, un message ou une collection", "L'app vous confirme l'envoi", "prévenue dans l'app, avec le motif", "Pour contester une décision, écrivez-nous"]) expect(fr, part).toContain(part);
+    const en = section(termsOfUseEn, "Reporting, blocking, moderation");
+    for (const part of ["a post, a comment, an account, a piece you received, a message or a collection", "The app confirms that your report was sent", "told in the app, with the reason", "To contest a decision, write to us"]) expect(en, part).toContain(part);
+    expect(section(termsOfUse, "Suspension de votre compte")).toMatch(/annoncée dans l'app, avec son motif\..*Pour la contester/);
+    expect(section(termsOfUseEn, "Suspension of your account")).toMatch(/in the app, with its reason\..*To contest it/);
+    expect(section(termsOfUse, "Suspension de votre compte") + section(termsOfUseEn, "Suspension of your account")).not.toMatch(/procédure|procedure/);
+  });
+
+  it("le code : un motif est obligatoire pour masquer, retirer un élément du profil ou suspendre, et la personne le lit", () => {
+    const routes = read("backend/src/routes/moderation.ts");
+    expect(routes).toContain('.refine((d) => d.action === "dismiss" || d.reason !== undefined');
+    expect(fr.notifications.moderationReason("Spam")).toContain("Spam");
+    for (const type of ["user", "post", "comment", "piece", "message", "collection"]) expect(read("../packages/shared-types/src/index.ts")).toMatch(new RegExp(`REPORT_TARGET_TYPES = \\[[^\\]]*"${type}"`));
   });
 });

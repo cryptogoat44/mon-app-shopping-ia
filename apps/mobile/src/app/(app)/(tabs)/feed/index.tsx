@@ -14,6 +14,7 @@ import { ProfileSearchCancel, ProfileSearchInput, ProfileSearchPanel, useProfile
 import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { useReportBlock } from "@/components/report-block-menu";
 import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
+import { CapsuleRoom } from "@/components/capsule-room";
 import { Pinned, PinnedTitle, usePinnedTitle } from "@/components/pinned-title";
 import { AppRefreshControl, FirstLoadPlaceholder, LoadingIndicator } from "@/components/refresh-control";
 import { HEADER_HEIGHT, HEADER_ICON_SIZE, HeaderButton, TabRootHeader } from "@/components/screen-header";
@@ -23,9 +24,11 @@ import { t } from "@/i18n";
 import { themedStyles } from "@/theme/themed-styles";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import { useTabScrollToTop } from "@/lib/use-tab-scroll-to-top";
+import { keepUnchanged } from "@/lib/same-list";
+import { knownPosts } from "@/lib/known-content";
 import { errorKind, loadErrorMessage } from "@/lib/load-error";
 import { useResumeRefresh } from "@/lib/use-resume-refresh";
-import { mergeFeedOnFocus } from "@/lib/feed-focus-merge";
+import { mergeFeedOnFocus, takeOwnPost } from "@/lib/feed-focus-merge";
 import { freshCount, type RefreshOutcome } from "@/lib/refresh-band";
 import { useToast } from "@/lib/toast-context";
 import type { MenuAction } from "@/lib/native-menus";
@@ -45,7 +48,7 @@ const FeedPost = memo(function FeedPost({
   onAuthor: (post: Post) => void;
   onComments: (post: Post) => void;
 }) {
-  return <PostCard post={post} menuActions={menuFor(post)} onPressAuthor={() => onAuthor(post)} onOpenComments={() => onComments(post)} />;
+  return <PostCard post={post} menuActions={menuFor(post)} onPressAuthor={() => onAuthor(post)} onOpenComments={onComments} />;
 });
 
 // Charte d'homogénéité (16 décembre 2026) : la barre d'une racine d'onglet (R11 : le grand titre à gauche, 16 pt de
@@ -148,6 +151,8 @@ export default function FeedScreen() {
 
   /** La publication et ses commentaires. */
   function openComments(post: Post) {
+    // Fluidité (30 décembre 2026) : son écran s'ouvre avec ce que la carte montre déjà (lib/known-content.ts).
+    knownPosts.keep(myId, post.id, post);
     router.push({ pathname: "/publication", params: { id: post.id } });
   }
 
@@ -169,7 +174,8 @@ export default function FeedScreen() {
     try {
       const page = await fetchUntilShown(fetchForYou);
       forYouShownRef.current = true;
-      setForYouPosts(page.posts);
+      // Fluidité (30 décembre 2026) : relues sans rien de nouveau, les publications gardent leur objet : leurs cartes ne se redessinent pas.
+      setForYouPosts((prev) => keepUnchanged(prev, page.posts));
       setForYouNext(page.nextOffset);
       setForYouError(null);
       setForYouMoreError(null);
@@ -230,7 +236,7 @@ export default function FeedScreen() {
     try {
       const page = await fetchFeed();
       followingShown.current = true;
-      setPosts(page.posts);
+      setPosts((prev) => keepUnchanged(prev, page.posts));
       setNextCursor(page.nextCursor);
       setError(null);
       setMoreError(null);
@@ -247,6 +253,13 @@ export default function FeedScreen() {
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
+      // Un essai vient d'être publié (components/tryon-publish-sheet.tsx) : « Abonnements », tout en haut, où il paraît.
+      if (takeOwnPost()) {
+        rememberSegment("following");
+        setSegment("following");
+        followingAtTop.current = true;
+        followingList.current?.scrollToOffset({ offset: 0, animated: false });
+      }
       fetchFeed()
         .then((page) => {
           if (!cancelled) {
@@ -254,7 +267,7 @@ export default function FeedScreen() {
             // Fusionnée avec ce qui est affiché (la place, les pages chargées et leur suite restent), et non plus
             // remplacée (la liste revenait coupée à la première page).
             const merged = mergeFeedOnFocus(postsRef.current, page.posts, followingAtTop.current);
-            setPosts(merged.posts);
+            setPosts((prev) => keepUnchanged(prev, merged.posts));
             if (merged.resetCursor) setNextCursor(page.nextCursor);
             setError(null);
             setMoreError(null);
@@ -406,6 +419,8 @@ export default function FeedScreen() {
                   <PinnedTitle pinned={forYouTitle} style={styles.top}>
                     {titleRow}
                   </PinnedTitle>
+                  {/* Hors ligne : la capsule ne couvre pas la première publication (essai du build 17, 1er janvier 2027). */}
+                  <CapsuleRoom atTop={forYouTitle.pin.atTop} />
                   {forYouPosts === null ? null : <AccountSuggestions hiddenIds={blockedIds} onFollowed={() => void load()} />}
                   {how}
                   {forYouPosts === null ? <FirstLoadPlaceholder /> : null}
@@ -467,9 +482,12 @@ export default function FeedScreen() {
               <FeedPost post={post} menuFor={postMenu} onAuthor={openAuthor} onComments={openComments} />
             )}
             ListHeaderComponent={
-              <PinnedTitle pinned={followingTitle} style={styles.top}>
-                {titleRow}
-              </PinnedTitle>
+              <>
+                <PinnedTitle pinned={followingTitle} style={styles.top}>
+                  {titleRow}
+                </PinnedTitle>
+                <CapsuleRoom atTop={followingTitle.pin.atTop} />
+              </>
             }
             ListEmptyComponent={
               posts !== null && !error ? (

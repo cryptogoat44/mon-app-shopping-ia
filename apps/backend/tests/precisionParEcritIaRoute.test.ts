@@ -358,7 +358,8 @@ describe("30 décembre 2026 : la pièce écrite, montrée AVANT la recherche (PO
   it("réservée aux membres connectés, et limitée", () => {
     const searches = src("src/routes/searches.ts");
     const route = searches.slice(searches.indexOf("    NAMED_PIECE_AI.locatePath,"));
-    expect(route.slice(0, 300)).toContain('preHandler: [fastify.requireAuth, fastify.rateLimit("namedPieceLocate")]');
+    // Un appel à l'IA : refusé aussi à un compte suspendu (tests/compteSuspendu.test.ts).
+    expect(route.slice(0, 300)).toContain('preHandler: [fastify.requireAuth, fastify.requireActiveAccount, fastify.rateLimit("namedPieceLocate")]');
   });
 });
 

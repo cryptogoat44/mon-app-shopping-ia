@@ -22,7 +22,12 @@ import { themedStyles } from "@/theme/themed-styles";
 // - le premier chargement d'une liste : `FirstLoadPlaceholder`, la même bande posée en haut du contenu, « Chargement… » ;
 // - la suite d'une liste qui arrive en bas, ou une partie d'écran qui se charge sous un contenu déjà là (les Envies sous
 //   le profil, l'étagère d'un ami, la suite de l'historique) : `LoadingIndicator`, une petite roue à l'encre, en haut de cette partie ;
+// - les Messages (essai du build 16, 1er janvier 2027 : « j'aime pas ce chargement ») sont lus d'avance (lib/prepared-messages.ts) : rien ne
+//   s'affiche le plus souvent ; s'il faut attendre, la même petite roue, après un instant (`LateLoading`) ;
 // - plus de silhouettes grises ni d'autre roue (autre taille, autre couleur) dans ces écrans (tests/charte-chargement).
+
+/** Une attente plus courte que cela ne se montre pas. */
+const LATE_MS = 700;
 
 type AppRefreshControlProps = Omit<RefreshControlProps, "refreshing" | "onRefresh" | "tintColor" | "colors" | "progressBackgroundColor" | "titleColor" | "title"> & {
   /** Relit la liste et dit ce que cela a donné. */
@@ -91,6 +96,16 @@ export function LoadingIndicator({ style, label }: { style?: StyleProp<ViewStyle
       <ActivityIndicator color={color.encre} />
     </View>
   );
+}
+
+/** La petite roue, seulement si l'attente dure : une lecture rapide ne montre rien du tout. */
+export function LateLoading({ style, label }: { style?: StyleProp<ViewStyle>; label?: string }) {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), LATE_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return late ? <LoadingIndicator style={style} label={label} /> : <View style={style} {...loadingAccessibility(label ?? t.common.loading)} />;
 }
 
 /** En haut d'une liste qui se charge pour la première fois : la bande, « Chargement… », la soie en mouvement ; un seul élément

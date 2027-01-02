@@ -15,7 +15,9 @@ const KNOWN_PATTERNS: Array<{ match: RegExp; key: AuthErrorKey }> = [
   { match: /password should be at least/i, key: "passwordTooShort" },
   { match: /should be different from the old password/i, key: "samePassword" },
   { match: /auth session missing|session.*expired|jwt expired/i, key: "linkExpired" },
-  { match: /unable to validate email address/i, key: "invalidEmail" },
+  // « Email address "…" is invalid » (code email_address_invalid) : l'adresse est bien écrite, Supabase la refuse quand même
+  // (un domaine qui ne reçoit pas d'e-mails). Sans cette ligne, l'inscription disait « Une erreur est survenue ».
+  { match: /unable to validate email address|email address .*is invalid/i, key: "invalidEmail" },
   { match: /rate limit/i, key: "rateLimited" },
   // Build 11 (erreurs) : Supabase reprend le message de l'échec du réseau (AuthRetryableFetchError) : « fetch failed: … »
   // sur iPhone (expo/fetch), « Failed to fetch » (Chrome), « Load failed » (Safari), « NetworkError… » (Firefox).

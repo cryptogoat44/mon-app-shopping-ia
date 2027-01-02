@@ -14,6 +14,10 @@
 // dans la base, en une transaction (lib/searchCapacity.ts).
 // Sans 0053 : rien de tout cela (null), le serveur appelle serpapi_quota
 // comme avant, et le journal le dit une fois.
+// Avec 0063 en plus (les trois formules, lib/formulas/formula.ts) : la base
+// décide seule de la formule, de la part du mois (glissant) et de celle du
+// jour ; les 100 recherches et SUBSCRIBER_MONTHLY_SEARCH_CAP ne servent plus,
+// seule la réserve des abonnés vient encore d'ici.
 import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { z } from "zod";
 import { env } from "../env.js";
@@ -186,19 +190,41 @@ export async function isSubscriber(fastify: Database, log: Pick<FastifyBaseLogge
 
 // ---- Formule d'une personne ----
 
-/** Ce que serpapi_quota_v2 applique à une personne. */
+/** Avec 0063 seulement : ce que serpapi_quota_v3 dit de la période en cours. */
+export interface SearchPeriod {
+  /** Part du jour de cette formule (à la place de SERPAPI_USER_DAILY_CAP) ; null : aucune (formule payante). */
+  dayCap: number | null;
+  /** Appels pris aujourd'hui par cette personne : ce que compte le plafond du service. */
+  dayCalls: number;
+  /** Sans part du jour : la part du plafond du jour du service laissée aux
+   * AUTRES abonnés par qui en a déjà pris le tiers à lui seul (0 à 90). */
+  leftToOthers: number;
+  /** Faux (abonné) : la part du mois est appliquée, jamais montrée. */
+  shown: boolean;
+  /** Fin de la période : la part du mois repart de zéro. */
+  endsAt: Date;
+}
+
+/** Ce que serpapi_quota_v2 (0053) ou serpapi_quota_v3 (0063) applique à une personne. */
 export interface SearchTier {
   subscriber: boolean;
-  /** Part du mois civil ; null : aucune. */
+  /** Part du mois civil (0053), ou de la période, bonus d'achat compris (0063) ; null : aucune. */
   monthlyCap: number | null;
   /** Part des plafonds globaux du jour et du mois tenue hors de sa portée (0 à 90). */
   reservePercent: number;
+  period?: SearchPeriod;
+}
+
+/** La réserve à demander à serpapi_quota_v3, qui ne l'applique qu'à un
+ * compte gratuit : la même qu'avec 0053 (0 quand les abonnements sont coupés). */
+export function reserveToApply(settings: QuotaSettings): number {
+  return settings.subscriptionsEnabled ? settings.reservePercent : 0;
 }
 
 /** La formule, d'après les réglages : abonné, ou compte gratuit. */
 export function tierFor(subscriber: boolean, settings: QuotaSettings): SearchTier {
   if (subscriber) return { subscriber: true, monthlyCap: settings.subscriberMonthlyCap, reservePercent: 0 };
-  return { subscriber: false, monthlyCap: FREE_MONTHLY_SEARCH_CAP, reservePercent: settings.subscriptionsEnabled ? settings.reservePercent : 0 };
+  return { subscriber: false, monthlyCap: FREE_MONTHLY_SEARCH_CAP, reservePercent: reserveToApply(settings) };
 }
 
 /** La formule d'une personne ; null sans la migration 0053 (comme avant :

@@ -57,7 +57,7 @@ describe("la proposition des notifications après le premier « Garder »", () =
     const keep = result.slice(result.indexOf("async function keepPiece("), end);
     // Recette du build 12 : jamais pour une pièce dont « Gardée » a été touchée pendant que « Garder » finissait.
     // Retour du build 15 : pas non plus quand l'alerte vient de la ligne de la page (elle propose elle-même les notifications).
-    expect(keep).toContain('if (origin === "save" && !asked && alert && !unkeepAfterKeep.current.has(piece.id)) {');
+    expect(keep).toContain('if (origin === "save" && !asked && alert && !tryonOpen.current && !unkeepAfterKeep.current.has(piece.id)) {');
     expect(keep).toContain("alert.targetPrice !== null && alert.targetCurrency ? formatPrice(alert.targetPrice, alert.targetCurrency, getActiveLocale()) : null");
     expect(keep).toContain("alertsPushOffer.offer({ title: t.wishAlerts.keepPushOfferTitle, body: t.wishAlerts.keepPushOfferBody(below), hint: null });");
     // Après l'Envie créée et l'alerte allumée (jamais avant, jamais quand « Garder » échoue).
@@ -128,7 +128,9 @@ describe("les baisses de prix dans Activité", () => {
   });
 
   it("refusé : une ligne qui ouvre l'Envie comme une notification d'alerte, ou des statistiques en plus (la confidentialité ne les annonce pas)", () => {
-    expect(activity).toContain('onPress={() => router.push({ pathname: "/envie", params: { id: item.wishlistItemId } })}');
+    // Fluidité (30 décembre 2026) : les lignes de l'Activité sont mémorisées ; leurs gestes ne changent jamais d'identité.
+    expect(activity).toContain('openWish: (wishId) => router.push({ pathname: "/envie", params: { id: wishId } })');
+    expect(activity).toContain("onPress={() => gestures.openWish(item.wishlistItemId)}");
     expect(activity).not.toContain("FROM_ALERT");
     expect(activity).not.toMatch(/trackNews|track\(/);
     // La vignette vient des Envies déjà lues pendant la session, pour ce compte seulement : rien n'est demandé de plus.
@@ -154,7 +156,10 @@ describe("les pastilles de la barre du bas, et Profil qui s'ouvre sur les Envies
   });
 
   it("le Profil au premier plan avec une nouveauté pas encore vue : l'onglet Envies ; sinon l'onglet choisi reste", () => {
-    expect(profile).toMatch(/useEffect\(\(\) => \{\s+if \(profileFocused && newsUnseen\) setSegment\("wishlist"\);\s+\}, \[profileFocused, newsUnseen\]\);/);
+    // Fluidité (30 décembre 2026) : à chaque retour et à chaque nouveauté, sans état « devant » (il redessinait toute la grille
+    // à chaque changement d'onglet) ; toujours après l'onglet demandé par un lien, qu'une nouveauté l'emporte comme avant.
+    expect(profile).toMatch(/useFocusEffect\(\s+useCallback\(\(\) => \{\s+if \(newsUnseen\) setSegment\("wishlist"\);\s+\}, \[newsUnseen\]\)\s+\);/);
+    expect(profile.indexOf('if (newsUnseen) setSegment("wishlist")')).toBeGreaterThan(profile.indexOf("setSegment(requested)"));
     expect(profile).toContain("const newsUnseen = news.hasUnseen;");
   });
 });

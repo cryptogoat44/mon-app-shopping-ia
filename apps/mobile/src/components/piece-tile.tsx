@@ -3,8 +3,10 @@ import { PixelRatio, StyleSheet, View, type ImageStyle, type LayoutChangeEvent, 
 import { PhotoEdge } from "@/components/photo-edge";
 import { useEmerge } from "@/components/rise";
 import { SpotImage, type ImageNaturalSize } from "@/components/spot-image";
+import { VerifiedMark } from "@/components/verified-mark";
 import { EnlargeableImage, type ZoomState } from "@/components/image-viewer";
 import { photoArrived } from "@/lib/photo-flight";
+import { photoKey } from "@/lib/photo-source";
 import { gridFraming, heroFirstSight, heroPhotoBox, TILE_RATIO, twoStepSources, type HeroFirstSight, type PieceImageSize, type PieceTileVariant } from "@/lib/piece-image";
 import { color, radius } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
@@ -63,6 +65,7 @@ export function PieceTile({
   aspectRatio,
   corner = "tile",
   framed = false,
+  verified = false,
 }: {
   hdUri?: string | null;
   fallbackUri: string;
@@ -94,6 +97,8 @@ export function PieceTile({
   /** Grande image du Résultat : le cadre du fond neutre reste autour de la photo entière, comme sa place pendant
    * l'attente ; « Votre pièce » et les flèches y sont posées. */
   framed?: boolean;
+  /** Achat vérifié : sa marque, dans le coin de la photo (components/verified-mark.tsx). */
+  verified?: boolean;
 }) {
   // Version 9 : dans une grille qui s'ouvre, la photo monte dans son cadre à son arrivée (components/rise.tsx).
   const emerge = useEmerge();
@@ -102,8 +107,8 @@ export function PieceTile({
   const [natural, setNatural] = useState<{ uri: string; size: ImageNaturalSize } | null>(null);
   // Une autre pièce (liste qui réutilise ses éléments) repart de zéro. Clé
   // sur la vignette seule : quand la grande image arrive (relecture), la
-  // décision déjà prise reste.
-  const imageKey = fallbackUri;
+  // décision déjà prise reste ; quand l'adresse signée change aussi.
+  const imageKey = photoKey(fallbackUri);
   const naturalSize = natural?.uri === imageKey ? natural.size : null;
   // Une originale plus nette va remplacer la vignette (chargement en deux temps de SpotImage) : la vignette prend déjà sa place.
   // Valeur du moment : seule celle de la décision compte (sight.sharperComing).
@@ -205,6 +210,13 @@ export function PieceTile({
       ) : null}
       {emerge && variant === "grid" ? emerge.layer(image) : image}
       {variant === "hero" && shown === null ? null : edge.box ? <PhotoEdge corner={edge.corner} style={edge.box} /> : <PhotoEdge corner={edge.corner} />}
+      {!verified || (variant === "hero" && shown === null) ? null : edge.box ? (
+        <View pointerEvents="none" style={[styles.whole, edge.box]}>
+          <VerifiedMark />
+        </View>
+      ) : (
+        <VerifiedMark />
+      )}
     </View>
   );
 

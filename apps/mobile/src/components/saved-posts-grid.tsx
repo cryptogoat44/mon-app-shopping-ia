@@ -14,6 +14,7 @@ import { useRemovalHidden, useRemovalSent, useUndoableRemoval } from "@/lib/use-
 import type { MenuAction } from "@/lib/native-menus";
 import { BookmarkIcon, PhotosIcon } from "@/components/icons";
 import { SpotImage } from "@/components/spot-image";
+import { TryonThumb, gridPostLabel } from "@/components/tryon-photo";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
@@ -27,6 +28,9 @@ import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { themedStyles } from "@/theme/themed-styles";
 import { PROFILE_GRID_MAX_WIDTH } from "@/lib/cell-width";
+import { useAuth } from "@/lib/auth-context";
+import { keepUnchanged } from "@/lib/same-list";
+import { knownPosts } from "@/lib/known-content";
 import { PIECE_GRID_SMALL, pieceRows, pieceSmallCellWidth, pieceSmallGap } from "@/lib/piece-grid";
 
 /** Ce que l'écran qui la pose lit du défilement de la grille (le filet sous sa barre, R32 : components/screen-header.tsx). */
@@ -41,6 +45,7 @@ export type SavedGridScrollProps = { onScroll: (event: NativeSyntheticEvent<Nati
 export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: string | null; scrollProps?: SavedGridScrollProps }) {
   const router = useRouter();
   const { showToast } = useToast();
+  const viewerId = useAuth().session?.user.id;
   // La largeur d'une case, calculée, donnée au menu d'appui long d'iOS (point 41).
   const { width: windowWidth } = useWindowDimensions();
   const cellWidth = pieceSmallCellWidth(windowWidth, PROFILE_GRID_MAX_WIDTH);
@@ -71,7 +76,7 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
       const page = await fetchSavedPosts(null, collectionId);
       if (current !== generation.current) return "failed";
       shown.current = true;
-      setPosts(page.posts);
+      setPosts((current) => keepUnchanged(current, page.posts));
       setCursor(page.nextCursor);
       setEmptyStreak(nextEmptyStreak(0, page.posts.length, page.nextCursor !== null, false));
       return "done";
@@ -93,16 +98,17 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
       setMoreError(null);
       try {
         const page = await fetchSavedPosts(cursor, collectionId);
-        if (current !== generation.current) return;
-        setPosts((previous) => appendSavedPage(previous ?? [], page.posts));
-        setCursor(page.nextCursor);
-        setEmptyStreak((previous) => nextEmptyStreak(previous, page.posts.length, page.nextCursor !== null, byTap));
+        if (current === generation.current) {
+          setPosts((previous) => appendSavedPage(previous ?? [], page.posts));
+          setCursor(page.nextCursor);
+          setEmptyStreak((previous) => nextEmptyStreak(previous, page.posts.length, page.nextCursor !== null, byTap));
+        }
       } catch (e) {
         if (current === generation.current) setMoreError(loadErrorMessage(e, t.savedPosts.listLoadError));
-      } finally {
-        fetchingMore.current = false;
-        setLoadingMore(false);
       }
+      // Plus de `finally` (le compilateur React ne sait pas le lire) ; l'erreur ne relance rien, rendu aux mêmes moments.
+      fetchingMore.current = false;
+      setLoadingMore(false);
     },
     [collectionId, cursor]
   );
@@ -190,14 +196,18 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
           <View style={[styles.gridRow, { columnGap: cellGap, marginBottom: cellGap }]}>
             {row.map((post) => {
               const several = hasSeveralPhotos(post);
-              const label = post.caption ?? t.postDetail.title;
+              const label = gridPostLabel(post, t.postDetail.title);
               return (
                 <View key={post.id} style={{ width: cellWidth }}>
                   <ActionContextMenu actions={cellActions(post)} width={cellWidth}>
                     {(menu) => (
                       <Pressable
                         style={withPressed(styles.cell)}
-                        onPress={() => router.push({ pathname: "/publication", params: { id: post.id } })}
+                        onPress={() => {
+                          // Son écran s'ouvre avec ce que la grille montre déjà (lib/known-content.ts).
+                          knownPosts.keep(viewerId, post.id, post);
+                          router.push({ pathname: "/publication", params: { id: post.id } });
+                        }}
                         {...menu}
                         accessibilityRole="button"
                         // R13 : « plusieurs photos » est dit avec la case (la marque, dedans, n'est jamais atteinte).
@@ -205,6 +215,8 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
                       >
                         {post.mediaUrl === null ? (
                           <ImageUnavailable variant="tile" />
+                        ) : post.tryon ? (
+                          <TryonThumb post={post} />
                         ) : (
                           <SpotImage size="small" hdUri={post.mediaUrl} fallbackUri={post.mediaThumbUrl ?? post.mediaHdUrl ?? post.mediaUrl} style={styles.fill} fit="cover" recyclingKey={post.id} />
                         )}
