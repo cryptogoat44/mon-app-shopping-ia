@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -1230,6 +1231,20 @@ describe("retirer un message que l'autre membre n'a pas encore ouvert", () => {
       expect(await unreadOf(target, BOB)).toBe(1);
       expect(fake.table("conversations")[0]).toMatchObject({ last_message_id: left[1]!.message.id, last_sender_id: ALICE });
     }
+  });
+
+  // Essai du Mac du 2 janvier 2027 (2 fois sur une quarantaine) : la ligne part entre les deux lectures de la liste.
+  it("retiré pendant que la liste se lit : la conversation y reste, avec le message d'avant", async () => {
+    const fake = seeded();
+    const target = await messagesApp(fake.db);
+    const first = await send(target, ALICE, BOB, { text: "Bonjour" });
+    later();
+    await send(target, ALICE, BOB, { text: "Pardon" });
+    Object.assign(fake.table("conversations")[0]!, { last_message_id: randomUUID() });
+    for (const user of [ALICE, BOB]) expect((await listedFor(target, user))[0], user).toMatchObject({ id: first.conversationId, lastMessage: { text: "Pardon" } });
+    // Le message d'avant est un des siens, supprimé : il n'en montre rien, comme dans sa conversation.
+    Object.assign(fake.table("messages")[1]!, { deleted_at: new Date().toISOString(), text: null });
+    expect((await listedFor(target, ALICE))[0]).toMatchObject({ lastMessage: { text: "Bonjour" } });
   });
 
   it("déjà ouvert : « Message supprimé » reste chez l'autre membre, à sa place ; chez son auteur, tout est pareil dans les deux cas", async () => {

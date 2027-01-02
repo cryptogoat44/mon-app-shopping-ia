@@ -69,9 +69,10 @@ import {
   mergeMessages,
   messageActionsFor,
   messageSpokenLabel,
-  newestCreatedAt,
   nextReaction,
   nextSyncedAt,
+  notShownYet,
+  pollAfter,
   quoteOf,
   quoteText,
   reactionActionLabel,
@@ -80,6 +81,7 @@ import {
   reactionLabel,
   reactionOfAction,
   reactionsOf,
+  readUpTo,
   replyTargetOf,
   withLike,
   withReaction,
@@ -97,6 +99,7 @@ import { useStableHandlers } from "@/lib/use-stable-handlers";
 import { knownPeople, knownThreads, messagesAfterReload, threadToKeep } from "@/lib/known-content";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { canUnsend, readReadReceipts, receiptMention, sameReceipts, threadAfterPoll, threadAfterReload, threadAfterRemoval, threadAfterSend } from "@/lib/read-receipts";
+import { createReactionsUnderway } from "@/lib/reactions-underway";
 import { afterSheetClose } from "@/lib/after-sheet-close";
 import { track } from "@/lib/analytics";
 import { forgetPieceToSend, pieceToSend } from "@/lib/send-to-friend";
@@ -936,6 +939,12 @@ export default function ConversationScreen() {
   const answerCap = buttonPairMaxScale([t.messages.accept, t.messages.decline], frameInnerWidth(screenWidth, { maxWidth: 640 + 2 * space.page }) - 2 * WRITING_SIDE, "regular");
   // Date de la dernière réponse du serveur : il renvoie ce qui a changé depuis.
   const syncedAt = useRef<string | null>(null);
+  // Jusqu'où la conversation a été lue : jamais avancé par un envoi (lib/conversations.ts, readUpTo).
+  const readTo = useRef<string | null>(null);
+  // Vos réactions en route : une lecture partie avant elles ne remet pas l'ancienne (lib/reactions-underway.ts).
+  const [underway] = useState(createReactionsUnderway);
+  // Vos messages supprimés ou retirés d'ici : une lecture partie juste avant ne les ramène pas.
+  const erased = useRef(new Set<string>());
   const [answering, setAnswering] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   // Hauteur de la zone d'écriture posée sur la conversation : la fin de la conversation s'arrête au-dessus d'elle.
@@ -1013,6 +1022,7 @@ export default function ConversationScreen() {
 
   const load = useCallback(async () => {
     const before = messagesRef.current;
+    const reading = underway.reading();
     try {
       const data = await readConversation(owner, id, userId);
       if (!data) {
@@ -1023,7 +1033,8 @@ export default function ConversationScreen() {
       // messages plus anciens déjà remontés (avant, elle était recoupée à sa dernière page et revenait en bas) ; elle ne va à
       // sa fin qu'à l'ouverture ou si un message est arrivé.
       const shown = messagesRef.current;
-      const reload = messagesAfterReload(shown, data.messages, { before, keepOlder: syncedAt.current !== null });
+      const page = underway.over(data.messages, reading).filter((message) => !erased.current.has(message.id));
+      const reload = messagesAfterReload(shown, page, { before, keepOlder: syncedAt.current !== null });
       if (lastIdOf(reload.messages) !== lastIdOf(shown)) stickToEnd.current = true;
       loadedAt.current = Date.now();
       outbox.arrived(outboxKey(owner, data.other.id), data.messages);
@@ -1031,6 +1042,7 @@ export default function ConversationScreen() {
       setMessages(reload.messages);
       // Des messages plus anciens sont restés : ce qui y a changé se demande depuis la dernière relecture, pas depuis celle-ci.
       if (!reload.keptOlder) syncedAt.current = nextSyncedAt(null, data);
+      readTo.current = readUpTo(readTo.current, data.messages);
       setState("ready");
       if (data.id) markRead(data.id);
     } catch (e) {
@@ -1039,7 +1051,7 @@ export default function ConversationScreen() {
       // la conversation déjà affichée par une erreur : elle reste, avec ce qui est écrit ; hors ligne, la capsule le dit.
       else setState((current) => (current === "ready" ? current : "error"));
     }
-  }, [owner, id, userId, markRead]);
+  }, [owner, id, userId, markRead, underway]);
 
   useFocusEffect(
     useCallback(() => {
@@ -1089,8 +1101,9 @@ export default function ConversationScreen() {
     const conversationId = thread?.id;
     if (!conversationId) return "same";
     let data: ConversationThread;
+    const reading = underway.reading();
     try {
-      data = await fetchConversation(conversationId, { after: newestCreatedAt(messagesRef.current), changedSince: syncedAt.current });
+      data = await fetchConversation(conversationId, { after: pollAfter(readTo.current, syncedAt.current), changedSince: syncedAt.current });
     } catch (e) {
       // Conversation devenue introuvable (blocage, refus sur un autre appareil).
       if (e instanceof ApiError && e.status === 404) setState("not_found");
@@ -1098,11 +1111,12 @@ export default function ConversationScreen() {
     }
     const before = messagesRef.current;
     outbox.arrived(outboxKey(owner, data.other.id), data.messages);
-    const merged = mergeMessages(before, data.messages);
+    const merged = mergeMessages(before, underway.over(notShownYet(before, data.messages), reading).filter((message) => !erased.current.has(message.id)));
     // Ce que l'autre membre a aimé ou supprimé depuis la dernière relecture.
-    const next = applyChanges(merged, data.changed);
+    const next = applyChanges(merged, data.changed && underway.over(data.changed, reading));
     const touched = next !== merged;
     syncedAt.current = nextSyncedAt(syncedAt.current, data);
+    readTo.current = readUpTo(readTo.current, data.messages);
     const fresh = hasNewFromOther(before, merged);
     // « Vu » qui apparaît compte comme du nouveau : la relecture reste rapide.
     const receiptsChanged = !sameReceipts(thread?.readReceipts, readReadReceipts(data.readReceipts));
@@ -1112,7 +1126,7 @@ export default function ConversationScreen() {
     setThread((current) => threadAfterPoll(current, data));
     if (fresh) markRead(conversationId);
     return changed ? "new" : "same";
-  }, [owner, thread?.id, thread?.sendMode, thread?.state, thread?.readReceipts, markRead]);
+  }, [owner, thread?.id, thread?.sendMode, thread?.state, thread?.readReceipts, markRead, underway]);
   const { kick } = usePolling(poll);
 
   // Pas de bannière pour la conversation à l'écran (elle se relit déjà).
@@ -1307,19 +1321,23 @@ export default function ConversationScreen() {
 
   /** Le « j'aime » est montré tout de suite ; si le serveur refuse, il revient en arrière, avec un message. */
   async function toggleLike(message: ChatMessage, liked: boolean) {
+    const shown = messagesRef.current.find((entry) => entry.id === message.id) ?? message;
     if (liked) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     setMessages((current) => current.map((entry) => (entry.id === message.id ? withLike(entry, liked) : entry)));
-    try {
-      const saved = await setMessageReaction(message.id, liked);
-      setMessages((current) => applyChanges(current, [saved]));
-    } catch (e) {
-      setMessages((current) => current.map((entry) => (entry.id === message.id ? withLike(entry, !liked) : entry)));
-      showToast(e instanceof ApiError ? e.message : t.messageActions.likeError);
+    const outcome = await underway.choose(message.id, reactionsOf(shown).mine, reactionsOf(withLike(shown, liked)).mine, () => setMessageReaction(message.id, liked));
+    if (outcome.kind === "replaced") return;
+    if (outcome.kind === "saved") {
+      setMessages((current) => applyChanges(current, [outcome.message]));
+      return;
     }
+    const { error: e, back } = outcome;
+    setMessages((current) => current.map((entry) => (entry.id === message.id ? withReaction(entry, back) : entry)));
+    showToast(e instanceof ApiError ? e.message : t.messageActions.likeError);
   }
 
   /** Lot réactions : votre réaction est montrée tout de suite (la même une
-   * seconde fois la retire, une autre la remplace) ; si le serveur refuse,
+   * seconde fois la retire, une autre la remplace) et elle y reste pendant
+   * qu'elle part (lib/reactions-underway.ts) ; si le serveur refuse,
    * l'ancienne revient, avec un message. */
   async function react(message: ChatMessage, chosen: MessageReaction) {
     // Le message tel qu'il est à l'écran (le menu a pu s'ouvrir sur une version plus ancienne).
@@ -1328,18 +1346,19 @@ export default function ConversationScreen() {
     const next = nextReaction(before, chosen);
     if (next) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     setMessages((current) => current.map((entry) => (entry.id === message.id ? withReaction(entry, next) : entry)));
-    // Lot 7 (fluidité) : la réaction envoyée, écrite avant le `try` (le compilateur React y refuse `??`).
-    const sentKind = next ?? undefined;
-    try {
-      const saved = await setMessageReaction(message.id, next !== null, sentKind);
-      setMessages((current) => applyChanges(current, [saved]));
-    } catch (e) {
-      setMessages((current) => current.map((entry) => (entry.id === message.id ? withReaction(entry, before) : entry)));
-      showToast(e instanceof ApiError ? e.message : t.messageActions.reactionError);
-      // Le serveur n'a plus les six réactions (0060), ou les autres émojis (0061) : l'état est relu ; la capsule disparaît
-      // et « Aimer » revient, ou le « + » s'en va.
-      if (e instanceof ApiError && e.body.error === MESSAGE_ACTIONS_ERRORS.reactionsUnavailable) fetchMessagesStatus().catch(() => {});
+    const outcome = await underway.choose(message.id, before, next, () => setMessageReaction(message.id, next !== null, next ?? undefined));
+    // Un autre smiley choisi entre-temps : c'est lui qu'on montre.
+    if (outcome.kind === "replaced") return;
+    if (outcome.kind === "saved") {
+      setMessages((current) => applyChanges(current, [outcome.message]));
+      return;
     }
+    const { error: e, back } = outcome;
+    setMessages((current) => current.map((entry) => (entry.id === message.id ? withReaction(entry, back) : entry)));
+    showToast(e instanceof ApiError ? e.message : t.messageActions.reactionError);
+    // Le serveur n'a plus les six réactions (0060), ou les autres émojis (0061) : l'état est relu ; la capsule disparaît
+    // et « Aimer » revient, ou le « + » s'en va.
+    if (e instanceof ApiError && e.body.error === MESSAGE_ACTIONS_ERRORS.reactionsUnavailable) fetchMessagesStatus().catch(() => {});
   }
 
   // Les messages dont le cœur des deux appuis est en route vers le serveur (relecture du build 11) : un nouveau double
@@ -1422,6 +1441,7 @@ export default function ConversationScreen() {
         return;
       }
     }
+    erased.current.add(message.id);
     const shown = messagesRef.current;
     setThread((current) => threadAfterRemoval(current, shown, message.id));
     setMessages((current) => withoutContent(current, message.id, true));

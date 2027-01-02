@@ -467,11 +467,15 @@ async function lastMessages(fastify: FastifyInstance, request: FastifyRequest, u
   const reportedIds = new Set(reported);
   const clearedAt = new Map(sides.map((side) => [side.conversation_id, side.cleared_at]));
   // Le dernier est un des siens, supprimé : l'aperçu est celui du message d'avant, tel que sa conversation le montre (une lecture
-  // par conversation dans ce cas, rare). Aucun : pas d'aperçu.
+  // par conversation dans ce cas, rare). Aucun : pas d'aperçu. Pareil quand sa ligne vient de partir entre les deux lectures
+  // (« Retirer ») : sans cela, la conversation manquait à la liste le temps d'une réponse (essai du Mac du 2 janvier 2027).
   const own = rows.filter((row) => row.sender_id === userId && isDeleted(row));
+  const found = new Set(rows.map((row) => row.id));
+  const gone = conversations.filter((row) => row.last_message_id !== null && !found.has(row.last_message_id)).map((row) => row.id);
   const earlier = await Promise.all(
-    own.map(async (row) => {
-      const before = fastify.supabaseAdmin.from("messages").select(messageColumns(true)).eq("conversation_id", row.conversation_id).or(`deleted_at.is.null,sender_id.neq.${userId}`);
+    [...own.map((row) => row.conversation_id), ...gone].map(async (conversationId) => {
+      let before = fastify.supabaseAdmin.from("messages").select(messageColumns(shown.actions)).eq("conversation_id", conversationId);
+      if (shown.actions) before = before.or(`deleted_at.is.null,sender_id.neq.${userId}`);
       return parseDbRows(MESSAGE_ROWS, await before.order("created_at", { ascending: false }).limit(1), "Aperçu d'avant un message supprimé");
     })
   );

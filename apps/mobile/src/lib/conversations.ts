@@ -375,9 +375,34 @@ export function hasReactionBadge(message: Pick<ChatMessage, "liked" | "reactions
   return mine !== null || theirs !== null;
 }
 
-/** Date du dernier message reçu (curseur `after` de la relecture), ou null. */
+/** Date du plus récent de ces messages, ou null. */
 export function newestCreatedAt(messages: readonly ChatMessage[]): string | null {
   return messages.reduce<string | null>((newest, message) => (newest === null || message.createdAt > newest ? message.createdAt : newest), null);
+}
+
+// Essai du Mac du 2 janvier 2027 (build 17) : quand deux envois se croisaient, le message de l'autre membre pouvait ne jamais
+// s'afficher (5 fois sur 12). La relecture demandait ce qui suit le dernier message À L'ÉCRAN, le vôtre compris ; or le vôtre,
+// créé juste après le sien, passait devant un message jamais lu. Ce qui a été LU se retient donc à part (`readUpTo`), et seule
+// une lecture de la conversation le fait avancer, jamais un envoi.
+/** Jusqu'où la conversation est lue, après une lecture de plus ; jamais en arrière. */
+export function readUpTo(current: string | null, read: readonly ChatMessage[]): string | null {
+  const newest = newestCreatedAt(read);
+  return newest === null || (current !== null && current > newest) ? current : newest;
+}
+
+/** Ce que la relecture demande : les messages venus après cette date (`after`). La fin de ce qui est lu, ou, tant que le dernier
+ * message est tout récent, la date de la dernière réponse du serveur (`syncedAt`, prise 10 s en arrière) : un message enregistré
+ * un peu avant lui, mais visible un peu après, n'est pas sauté. Rien de lu : null, la relecture rend toute la fin. */
+export function pollAfter(readTo: string | null, syncedAt: string | null): string | null {
+  if (readTo === null || syncedAt === null) return readTo;
+  return Date.parse(syncedAt) < Date.parse(readTo) ? syncedAt : readTo;
+}
+
+/** Les messages d'une relecture qui ne sont pas encore à l'écran (elle peut en rendre de déjà connus : ceux qui ont changé
+ * viennent à part, `changed`). */
+export function notShownYet(shown: readonly ChatMessage[], read: readonly ChatMessage[]): ChatMessage[] {
+  const known = new Set(shown.map((message) => message.id));
+  return read.filter((message) => !known.has(message.id));
 }
 
 /** Un message de l'autre membre est arrivé : à marquer comme lu. */

@@ -392,8 +392,9 @@ describe("les écrans, lus comme du texte", () => {
     // Lot réactions (build 11) : la réaction aussi dit v=2 (le message renvoyé porte `reactions`).
     expect(api).toContain('authorizedFetch(`/api/messages/${encodeURIComponent(messageId)}/reaction?${SPEAKS}`, { method: "PUT", body: JSON.stringify(payload) })');
     expect(api).toContain('authorizedFetch(`/api/messages/${encodeURIComponent(messageId)}`, { method: "DELETE" })');
-    expect(screen).toContain("data = await fetchConversation(conversationId, { after: newestCreatedAt(messagesRef.current), changedSince: syncedAt.current });");
-    expect(screen).toContain("const next = applyChanges(merged, data.changed);");
+    // 2 janvier 2027 : ce qui est LU, jamais le dernier message à l'écran (tests/messages-croises.test.ts).
+    expect(screen).toContain("data = await fetchConversation(conversationId, { after: pollAfter(readTo.current, syncedAt.current), changedSince: syncedAt.current });");
+    expect(screen).toContain("const next = applyChanges(merged, data.changed && underway.over(data.changed, reading));");
     expect(screen).toContain("syncedAt.current = nextSyncedAt(syncedAt.current, data);");
   });
 
@@ -466,7 +467,7 @@ describe("les écrans, lus comme du texte", () => {
     expect(shown).toContain('return list.includes("like") || list.includes("unlike");');
     const toggle = screen.slice(screen.indexOf("async function toggleLike("), screen.indexOf("async function handleDelete("));
     expect(toggle).toContain("withLike(entry, liked)");
-    expect(toggle).toContain("withLike(entry, !liked)");
+    expect(toggle).toContain("withReaction(entry, back)");
     expect(toggle).toContain("showToast(e instanceof ApiError ? e.message : t.messageActions.likeError);");
     // Le cœur sous la bulle dit qui aime (VoiceOver), jamais par la couleur seule.
     expect(bubble).toContain("accessibilityLabel={liked}");
